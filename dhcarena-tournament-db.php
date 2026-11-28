@@ -26,6 +26,28 @@ if (!defined('DHCAT_CONFIRM_H'))   define('DHCAT_CONFIRM_H',   24);
 /* How far back the activity histogram looks. */
 if (!defined('DHCAT_HIST_DAYS'))   define('DHCAT_HIST_DAYS',   60);
 
+/*
+ * WHY QUERIES ARE RECORDED.
+ *
+ * Every query in this file is @-suppressed, because mysqli warnings on
+ * a page the owner reads on a phone are worse than useless. But a
+ * suppressed failure is indistinguishable from success that did
+ * nothing -- which is exactly how "nothing happens when I hit Open
+ * enrolment" looked. So failures are kept, and the admin page prints
+ * them.
+ */
+function &dhcat_errbuf() { static $e = array(); return $e; }
+function dhcat_q($conn, $sql) {
+	$r = @$conn->query($sql);
+	if ($r === false) {
+		$e =& dhcat_errbuf();
+		$e[] = trim(preg_replace('/\s+/', ' ', substr($sql, 0, 120))) . ' -- ' . $conn->error;
+	}
+	return $r;
+}
+/** Everything that failed this request, for the admin page to show. */
+function dhcat_errors() { $e =& dhcat_errbuf(); return $e; }
+
 function dhcat_tables() {
 	return array('dhc_tournament_enrol', 'dhc_tournaments',
 	             'dhc_tournament_players', 'dhc_tournament_matches',
@@ -316,8 +338,8 @@ function dhcat_rank($strength) {
 /* ------------------------------------------------------- lifecycle */
 
 function dhcat_current($conn) {
-	$r = @$conn->query("SELECT * FROM dhc_tournaments WHERE status IN (0,1)
-	                     ORDER BY id DESC LIMIT 1");
+	$r = dhcat_q($conn, "SELECT * FROM dhc_tournaments WHERE status IN (0,1)
+	                      ORDER BY id DESC LIMIT 1");
 	return ($r && $r->num_rows) ? $r->fetch_assoc() : null;
 }
 function dhcat_get($conn, $id) {
@@ -326,10 +348,28 @@ function dhcat_get($conn, $id) {
 }
 
 /** Open enrolment. One forming tournament at a time. */
-function dhcat_open($conn) {
-	if (dhcat_current($conn)) return 0;
-	@$conn->query("INSERT INTO dhc_tournaments (status, created_at) VALUES (0, NOW())");
-	return (int)$conn->insert_id;
+/**
+ * Open enrolment, and say why if it did not.
+ *
+ * $why comes back with the reason for a 0 so the caller never has to
+ * guess between "one is already open" and "the write failed" -- the
+ * two were reported identically, and the owner read the second as the
+ * button doing nothing at all.
+ */
+function dhcat_open($conn, &$why = '') {
+	$why = '';
+	if (dhcat_current($conn)) { $why = 'one is already open'; return 0; }
+	if (!dhcat_q($conn, "INSERT INTO dhc_tournaments (status, created_at) VALUES (0, NOW())")) {
+		$why = 'the insert failed: ' . $conn->error;
+		return 0;
+	}
+	$id = (int)$conn->insert_id;
+	if (!$id) { $why = 'the insert reported no new id -- is dhc_tournaments.id AUTO_INCREMENT?'; return 0; }
+	/* A row that the reader cannot find afterwards looks exactly like
+	   no row at all, so prove it is visible before claiming success. */
+	if (!dhcat_current($conn))
+		$why = "wrote #$id, but it cannot be read back -- check dhc_tournaments.status";
+	return $id;
 }
 
 /** Everyone in the pool is invited to confirm; confirming is the roster. */

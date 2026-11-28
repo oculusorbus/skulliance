@@ -20,11 +20,17 @@ require_once __DIR__ . '/dhcarena-bracket-render.php';
 $msgs = array();
 $missing = dhcat_schema_missing($conn);
 
+if ($missing && $_SERVER['REQUEST_METHOD'] === 'POST')
+	$msgs[] = 'That did nothing: the tables below do not exist yet, so every action is '
+	        . 'skipped. Run the script first.';
+
 if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	$a = $_POST['action'] ?? '';
 	if ($a === 'open') {
-		$id = dhcat_open($conn);
-		$msgs[] = $id ? "Opened enrolment (tournament #$id)." : 'One is already open.';
+		$id = dhcat_open($conn, $why);
+		if ($id)      $msgs[] = "Opened enrolment (tournament #$id).";
+		else          $msgs[] = "Did not open enrolment -- $why";
+		if ($why && $id) $msgs[] = $why;
 		if ($id) { dhcat_invite($conn, $id); $msgs[] = 'Invited everyone in the pool to confirm.'; }
 	} elseif ($a === 'invite') {
 		$t = dhcat_current($conn);
@@ -41,6 +47,22 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 		$t = dhcat_current($conn);
 		$why = $t ? dhcat_advance_round($conn, (int)$t['id']) : 'nothing running';
 		$msgs[] = $why === '' ? 'Round advanced.' : "Not yet: $why";
+	} elseif ($a === 'abandon') {
+		/* The unstick. A tournament that cannot be drawn or advanced --
+		   a bad draw, a wrong-shaped row, an experiment being redone --
+		   must be closable without reaching for SQL. */
+		$t0 = dhcat_current($conn);
+		if ($t0 && isset($t0['id'])) {
+			dhcat_q($conn, "UPDATE dhc_tournaments SET status=2, ended_at=NOW()
+			                 WHERE id=" . (int)$t0['id']);
+			$msgs[] = 'Closed. You can open enrolment again.';
+		} else {
+			/* No usable id means the row is unreadable: clear whatever is
+			   sitting in the open states so the page is usable again. */
+			dhcat_q($conn, "UPDATE dhc_tournaments SET status=2 WHERE status IN (0,1)");
+			$msgs[] = 'Cleared the open tournaments. If that row was malformed, drop and '
+			        . 're-create the table using the script above.';
+		}
 	} elseif ($a === 'kill') {
 		dhcat_set_off($conn, true);
 		$msgs[] = 'Tournaments are OFF. Nothing writes, pings or hands off. The Arena is untouched.';
@@ -61,7 +83,7 @@ $t = $missing ? null : dhcat_current($conn);
 $pool = $missing ? array() : dhcat_pool($conn);
 $people = array(); $confirmed = array(); $rounds = array(); $size = 0;
 if ($t) {
-	$size = (int)$t['size'];
+	$size = (int)($t['size'] ?? 0);
 	$r = @$conn->query("SELECT p.user_id,p.seed,p.confirmed_at,u.username,u.discord_id,u.avatar
 	                      FROM dhc_tournament_players p INNER JOIN users u ON u.id=p.user_id
 	                     WHERE p.tournament_id=" . (int)$t['id']);
@@ -100,6 +122,9 @@ admin_chrome('arenatourney');
          font-weight: 700; cursor: pointer; margin-right: 6px; }
 .ar-go.ghost { background: rgba(255,255,255,.08); color: #fff;
                border: 1px solid rgba(255,255,255,.2); }
+/* Reported as "nothing happens when I hit Open enrolment" -- it was
+   disabled and looked identical to a live button. */
+.ar-go[disabled] { opacity: .35; cursor: not-allowed; }
 .ar-sql { background: #07141d; border: 1px solid rgba(255,255,255,.12); padding: 12px;
           overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
 .ar-note { font-size: .78rem; color: rgba(255,255,255,.45); }
@@ -108,6 +133,17 @@ admin_chrome('arenatourney');
 <div class="ar-wrap">
 	<h1>Arena tournament</h1>
 	<?php foreach ($msgs as $m): ?><div class="ar-msg"><?php echo htmlspecialchars($m); ?></div><?php endforeach; ?>
+	<?php $errs = function_exists('dhcat_errors') ? dhcat_errors() : array(); ?>
+	<?php if ($errs): ?>
+		<div class="ar-card" style="border-color:#e05555">
+			<div class="ar-k">Queries that failed on this request</div>
+			<p class="ar-note">These are suppressed in normal operation, which is why a
+			   broken action looked like a button that did nothing.</p>
+			<?php foreach ($errs as $e): ?>
+				<div class="ar-sql" style="margin-top:6px"><?php echo htmlspecialchars($e); ?></div>
+			<?php endforeach; ?>
+		</div>
+	<?php endif; ?>
 
 	<?php $wrong = $missing ? array() : dhcat_columns_wrong($conn); ?>
 	<?php if ($wrong): ?>
@@ -166,6 +202,17 @@ admin_chrome('arenatourney');
 					<strong><?php echo count($confirmed); ?></strong> confirmed.
 				<?php else: ?> Nothing open. <?php endif; ?>
 			</p>
+			<?php
+			/* A button that does nothing has to say why. */
+			$why = array();
+			if ($t) $why[] = 'Enrolment is closed because tournament #'
+			               . (int)($t['id'] ?? 0) . ' is still open; close it to start another.';
+			else    $why[] = 'Nothing is open, so only Open enrolment is available.';
+			if ($t && !isset($t['status']))
+				$why[] = 'That row has no status column -- the table is the wrong shape. '
+				       . 'Keys found: ' . htmlspecialchars(implode(', ', array_keys($t)));
+			?>
+			<p class="ar-note" style="margin:6px 0 10px"><?php echo implode(' ', $why); ?></p>
 			<form method="POST" style="margin-top:10px;display:inline">
 				<input type="hidden" name="action" value="open">
 				<button class="ar-go" <?php echo $t ? 'disabled' : ''; ?>>Open enrolment</button></form>
@@ -177,6 +224,10 @@ admin_chrome('arenatourney');
 				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="advance">
 				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
+			<form method="POST" style="display:inline"
+			      onsubmit="return confirm('Close this tournament without a winner?');">
+				<input type="hidden" name="action" value="abandon">
+				<button class="ar-go ghost" <?php echo $t ? '' : 'disabled'; ?>>Close it</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="notify">
 				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
 		</div>

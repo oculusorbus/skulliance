@@ -250,5 +250,83 @@ ok(strpos($DB, "if (\$m['winner_id'] !== null) return false;") !== false,
 ok(strpos($DB, "if (\$col === '') return false;") !== false,
    'somebody who is not in the match can run its clock');
 
+echo "\na button that did nothing says so\n";
+/*
+ * REPORTED: "Nothing happens when I hit the open enrollment button."
+ *
+ * It was not that nothing ran -- it was that dhcat_open() returned 0
+ * for two completely different reasons (one is already open, or the
+ * write failed under @-suppression) and the page printed the same
+ * reassuring sentence for both. These drive the real function against
+ * a stub connection, because the bug was in its reporting and not in
+ * any SQL.
+ */
+require_once __DIR__ . '/dhcarena-tournament-db.php';
+
+class HarnessRes {
+	public $num_rows; private $row;
+	public function __construct($n, $row) { $this->num_rows = $n; $this->row = $row; }
+	public function fetch_assoc() { return $this->num_rows ? $this->row : null; }
+}
+class HarnessConn {
+	public $error = '', $insert_id = 0, $log = array();
+	public $failOn = '';            /* a query containing this returns false */
+	public $selects = array();      /* row counts handed out in order */
+	public function query($sql) {
+		$this->log[] = $sql;
+		if ($this->failOn !== '' && strpos($sql, $this->failOn) !== false) {
+			$this->error = 'fake mysql failure'; return false;
+		}
+		if (stripos(ltrim($sql), 'SELECT') === 0) {
+			$n = count($this->selects) ? (int)array_shift($this->selects) : 0;
+			return new HarnessRes($n, array('id'=>1,'status'=>0,'size'=>0,'round'=>0));
+		}
+		return new HarnessRes(0, array());
+	}
+}
+
+/* A failed write must not read as "one is already open". */
+$c = new HarnessConn(); $c->failOn = 'INSERT'; $why = 'untouched';
+$id = dhcat_open($c, $why);
+ok($id === 0, 'a failed insert still reports a tournament id');
+ok(strpos($why, 'insert failed') !== false,
+   'a failed write is reported as something other than a write failure');
+ok(strpos($why, 'already open') === false,
+   'a failed write is reported as "one is already open", which is the lie that hid this bug');
+ok(count(dhcat_errors()) > 0, 'the failed query is swallowed instead of recorded for the page');
+
+/* Genuinely already open: a different reason, said differently. */
+$c = new HarnessConn(); $c->selects = array(1); $why = '';
+ok(dhcat_open($c, $why) === 0 && strpos($why, 'already open') !== false,
+   'an already-open tournament is not reported as already open');
+ok(count($c->log) === 1, 'a second tournament is inserted while one is still open');
+
+/* Written but unreadable is the worst case: it looks like nothing. */
+$c = new HarnessConn(); $c->selects = array(0, 0); $c->insert_id = 7; $why = '';
+ok(dhcat_open($c, $why) === 7, 'the new id is lost');
+ok(strpos($why, 'cannot be read back') !== false,
+   'a row that was written but cannot be read back is reported as plain success');
+
+/* And the happy path stays quiet. */
+$c = new HarnessConn(); $c->selects = array(0, 1); $c->insert_id = 7; $why = 'x';
+ok(dhcat_open($c, $why) === 7 && $why === '',
+   'a normal open reports a problem it does not have');
+
+/* An id of 0 from a table whose key does not auto-increment. */
+$c = new HarnessConn(); $c->selects = array(0, 1); $c->insert_id = 0; $why = '';
+ok(dhcat_open($c, $why) === 0 && strpos($why, 'AUTO_INCREMENT') !== false,
+   'an insert that yields no id is reported as success');
+
+$ADM = (string) file_get_contents(__DIR__ . '/admin-arena-tournament-run.php');
+ok(strpos($ADM, "Did not open enrolment -- \$why") !== false,
+   'the admin page still prints its own guess instead of the reason it was given');
+ok(strpos($ADM, '.ar-go[disabled]') !== false,
+   'a disabled control looks identical to a live one, which is the other half of "nothing happens"');
+ok(strpos($ADM, "value=\"abandon\"") !== false,
+   'there is no way to clear a stuck tournament without reaching for SQL');
+/* A POST that is skipped wholesale has to admit it. */
+ok(strpos($ADM, 'That did nothing: the tables below do not exist yet') !== false,
+   'a POST skipped because the schema is absent reports nothing at all');
+
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);
