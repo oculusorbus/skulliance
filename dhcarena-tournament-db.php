@@ -14,6 +14,10 @@
  */
 require_once __DIR__ . '/dhcarena-tournament-lib.php';
 require_once __DIR__ . '/dhcarena-schedule-lib.php';
+/* dhcat_pool() tests DHCA_CREW_SIZE. Every caller today happens to have
+   loaded the Arena lib first; a cron would not, and it would fatal on a
+   constant rather than on anything to do with tournaments. */
+require_once __DIR__ . '/dhcarena-lib.php';
 
 if (!defined('DHCAT_MIN_PLAYERS')) define('DHCAT_MIN_PLAYERS', 4);
 if (!defined('DHCAT_TARGET'))      define('DHCAT_TARGET',      8);
