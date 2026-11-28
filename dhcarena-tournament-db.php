@@ -83,8 +83,22 @@ CREATE TABLE IF NOT EXISTS dhc_tournament_matches (
   b_crew        TEXT NULL,
   deadline      DATETIME NULL,
   status        TINYINT NOT NULL DEFAULT 0,  -- 0 pending, 1 played, 2 forfeit, 3 bye
+  pings         VARCHAR(64) NOT NULL DEFAULT '',
+  a_seen        DATETIME NULL,
+  b_seen        DATETIME NULL,
   UNIQUE KEY uniq_slot (tournament_id, round, slot)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The guest's Crew was never stored: dhc_arena_live keeps host_crew and
+-- the guest's picks only reached the board. The bracket shows what each
+-- player actually fielded, so it needs both.
+ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;";
+}
+
+/** The live table needs one extra column for the bracket's Crew strip. */
+function dhcat_live_missing($conn) {
+	$r = @$conn->query("SHOW COLUMNS FROM dhc_arena_live LIKE 'guest_crew'");
+	return !($r && $r->num_rows);
 }
 
 /* ---------------------------------------------------------- the pool */
@@ -175,10 +189,21 @@ function dhcat_strength($conn, $user_ids) {
 		"SELECT host_id, guest_id, winner FROM dhc_arena_live
 		  WHERE winner IS NOT NULL AND (host_id IN ($ids) OR guest_id IN ($ids))");
 	if ($r) while ($m = $r->fetch_assoc()) {
+		/*
+		 * `winner` IS THE SEAT, 1 for host and 2 for guest -- not a
+		 * user id. Comparing it to one is silent nonsense: it is only
+		 * ever true for the user whose id happens to be 1 or 2, so
+		 * every seed read as a total loss. Caught while wiring the
+		 * hand-off, which has the same trap.
+		 */
+		$seat = (int)$m['winner'];
+		$wid  = ($seat === 1) ? (int)$m['host_id']
+		      : (($seat === 2) ? (int)$m['guest_id'] : 0);
+		if (!$wid) continue;
 		foreach (array('host_id', 'guest_id') as $k) {
 			$u = (int)$m[$k];
 			if (!isset($out[$u])) continue;
-			if ((int)$m['winner'] === $u) $out[$u]['w']++; else $out[$u]['l']++;
+			if ($u === $wid) $out[$u]['w']++; else $out[$u]['l']++;
 		}
 	}
 	$r = @$conn->query("SELECT user_id, MAX(rarity_score) AS best FROM dhc_fighters
@@ -407,4 +432,223 @@ function dhcat_record($conn, $match_id, $winner_id, $live_id = 0, $aCrew = '', $
 	                      live_id=" . (int)$live_id . ", a_crew='$a', b_crew='$b'
 	                WHERE id=$mid AND winner_id IS NULL");
 	return $conn->affected_rows > 0;
+}
+
+/* ------------------------------------------- the live match hand-off */
+
+/**
+ * The pending tournament match between these two, if there is one.
+ *
+ * Players meet in exactly one live match per round, so a finished
+ * live battle between two entrants is unambiguous.
+ */
+function dhcat_match_between($conn, $u1, $u2) {
+	$u1 = (int)$u1; $u2 = (int)$u2;
+	$t = dhcat_current($conn);
+	if (!$t || (int)$t['status'] !== 1) return null;
+	$r = @$conn->query(
+		"SELECT * FROM dhc_tournament_matches
+		  WHERE tournament_id=" . (int)$t['id'] . " AND winner_id IS NULL
+		    AND ((a_id=$u1 AND b_id=$u2) OR (a_id=$u2 AND b_id=$u1))
+		  ORDER BY round ASC LIMIT 1");
+	return ($r && $r->num_rows) ? $r->fetch_assoc() : null;
+}
+
+/** Fighter ids -> what the bracket needs to draw them. */
+function dhcat_crew_thumbs($conn, $ids) {
+	$out = array();
+	if (!is_array($ids) || !$ids) return $out;
+	$in = implode(',', array_map('intval', $ids));
+	$r = @$conn->query("SELECT id, serial, name FROM dhc_fighters WHERE id IN ($in)");
+	if (!$r) return $out;
+	$by = array();
+	while ($f = $r->fetch_assoc()) $by[(int)$f['id']] = $f;
+	/* In the order they were fielded, which is the order they fought. */
+	foreach ($ids as $id) {
+		$id = (int)$id;
+		if (!isset($by[$id])) continue;
+		$out[] = array('img'  => 'dhc-card.php?serial=' . (int)$by[$id]['serial'],
+		               'name' => (string)$by[$id]['name']);
+	}
+	return $out;
+}
+
+/**
+ * A live battle just ended. If those two were due to meet in the
+ * tournament, that IS the tournament match.
+ *
+ * CALLED FROM dhcal_finish(), inside the guard that only lets the
+ * request which actually closed the battle act -- so two clients
+ * finishing at once cannot record it twice. dhcat_record() is
+ * additionally conditional on winner_id still being NULL.
+ *
+ * NOTE ON `winner`: dhc_arena_live stores the SEAT, 1 for host and 2
+ * for guest, not a user id. Reading it as an id is silent nonsense --
+ * it was wrong in the first draft of dhcat_strength().
+ */
+function dhcat_handoff($conn, $row, $hostWon) {
+	if (!$row) return false;
+	$host = (int)$row['host_id']; $guest = (int)$row['guest_id'];
+	$m = dhcat_match_between($conn, $host, $guest);
+	if (!$m) return false;
+	$winner = $hostWon ? $host : $guest;
+	$hostCrew  = dhcat_crew_thumbs($conn, json_decode((string)$row['host_crew'], true));
+	$guestCrew = dhcat_crew_thumbs($conn, json_decode((string)($row['guest_crew'] ?? ''), true));
+	/* a_crew belongs to whoever is in the a slot, not to the host. */
+	$aIsHost = ((int)$m['a_id'] === $host);
+	return dhcat_record($conn, (int)$m['id'], $winner, (int)$row['id'],
+		json_encode($aIsHost ? $hostCrew  : $guestCrew),
+		json_encode($aIsHost ? $guestCrew : $hostCrew));
+}
+
+/* ------------------------------------------------- the ready clock */
+
+/**
+ * "I am sitting here waiting." Called on a timer by the player's own
+ * page, and it is what decides a forfeit -- not whether somebody
+ * "turned up", which is not observable, and never a missed suggested
+ * hour.
+ *
+ * Each call credits at most DHCAT_READY_TICK seconds however long the
+ * page has been open, so a tab left running overnight cannot
+ * manufacture a win.
+ */
+if (!defined('DHCAT_READY_TICK')) define('DHCAT_READY_TICK', 60);
+
+function dhcat_ready($conn, $match_id, $user_id, $seconds = DHCAT_READY_TICK) {
+	$mid = (int)$match_id; $uid = (int)$user_id;
+	$add = max(0, min((int)$seconds, DHCAT_READY_TICK));
+	$r = @$conn->query("SELECT a_id, b_id, winner_id FROM dhc_tournament_matches
+	                     WHERE id=$mid LIMIT 1");
+	if (!$r || !$r->num_rows) return false;
+	$m = $r->fetch_assoc();
+	if ($m['winner_id'] !== null) return false;
+	$col = ((int)$m['a_id'] === $uid) ? 'a' : (((int)$m['b_id'] === $uid) ? 'b' : '');
+	if ($col === '') return false;
+	@$conn->query("UPDATE dhc_tournament_matches
+	                  SET {$col}_ready = {$col}_ready + $add, {$col}_seen = NOW()
+	                WHERE id=$mid");
+	return true;
+}
+
+/** Is the other player ready right now? Within two ticks counts as now. */
+function dhcat_opponent_live($m, $user_id) {
+	$uid = (int)$user_id;
+	$seen = ((int)$m['a_id'] === $uid) ? $m['b_seen'] : $m['a_seen'];
+	if (!$seen) return false;
+	return (time() - strtotime($seen)) <= (DHCAT_READY_TICK * 2);
+}
+
+/* ------------------------------------------------------- the pings */
+
+/*
+ * FOUR KINDS, AND THE BUDGET IS ENFORCED HERE RATHER THAN REMEMBERED.
+ *
+ * If someone mutes the bot's DMs they are muted for every future
+ * tournament too, and you do not get that back -- so the cap is a
+ * property of the code, not of whoever writes the next feature. Each
+ * kind is recorded on the match the moment it is sent and can never
+ * be sent twice.
+ *
+ *   paired   once, when the round draws
+ *   live     once, the first time the opponent is actually sitting there
+ *   last     once, with a day left
+ *   result   once, when it is decided
+ *
+ * 'live' is the only one that converts; the others exist so nobody is
+ * surprised by a forfeit.
+ */
+function dhcat_mark_ping($conn, $match_id, $kind) {
+	$mid = (int)$match_id;
+	$k = preg_replace('~[^a-z]~', '', (string)$kind);
+	if ($k === '') return false;
+	/* Conditional on it not already being there, so two sweeps racing
+	   cannot both decide they are the one sending it. */
+	@$conn->query("UPDATE dhc_tournament_matches
+	                  SET pings = TRIM(BOTH ',' FROM CONCAT(pings, ',', '$k'))
+	                WHERE id=$mid AND NOT FIND_IN_SET('$k', pings)");
+	return $conn->affected_rows > 0;
+}
+
+function dhcat_dm($conn, $user_id, $text) {
+	if (!function_exists('sendDM')) {
+		if (is_file(__DIR__ . '/message.php')) { ob_start(); include_once __DIR__ . '/message.php'; ob_end_clean(); }
+		if (!function_exists('sendDM')) return false;
+	}
+	$r = @$conn->query("SELECT discord_id FROM users WHERE id=" . (int)$user_id . " LIMIT 1");
+	if (!$r || !$r->num_rows) return false;
+	$did = (string)$r->fetch_assoc()['discord_id'];
+	if ($did === '') return false;
+	try { sendDM($did, $text); } catch (Exception $e) { return false; }
+	return true;
+}
+
+function dhcat_name($conn, $user_id) {
+	$r = @$conn->query("SELECT username FROM users WHERE id=" . (int)$user_id . " LIMIT 1");
+	return ($r && $r->num_rows) ? (string)$r->fetch_assoc()['username'] : 'your opponent';
+}
+
+/**
+ * Send whatever is due across the running tournament. Safe to call
+ * often: every send is gated on a flag written the moment it goes.
+ */
+function dhcat_notify_sweep($conn, $tid) {
+	$sent = 0;
+	foreach (dhcat_matches($conn, (int)$tid) as $m) {
+		if ((int)$m['status'] === 3) continue;                  /* a bye is not news */
+		$a = (int)$m['a_id']; $b = (int)$m['b_id'];
+		if (!$a || !$b) continue;
+
+		if ($m['winner_id'] !== null) {
+			if (!dhcat_pinged($m, 'result') && dhcat_mark_ping($conn, (int)$m['id'], 'result')) {
+				$w = (int)$m['winner_id']; $l = ($w === $a) ? $b : $a;
+				$how = ((int)$m['status'] === 2) ? ' on the deadline' : '';
+				dhcat_dm($conn, $w, "You advance in the Arena tournament$how. Bracket: "
+				    . "https://www.skulliance.io/staking/dhcarena-tournament.php");
+				dhcat_dm($conn, $l, "Your Arena tournament run ends here$how. Good games.");
+				$sent += 2;
+			}
+			continue;
+		}
+
+		if (!dhcat_pinged($m, 'paired') && dhcat_mark_ping($conn, (int)$m['id'], 'paired')) {
+			$when = ($m['slot_hour'] !== null)
+				? "You two are both usually around " . dhcas_hour_label((int)$m['slot_hour'])
+				  . ", so that is the suggestion. Missing it is not a forfeit -- it just rolls to tomorrow."
+				: "Your hours do not line up on one slot, so play whenever you are both on.";
+			foreach (array(array($a, $b), array($b, $a)) as $pair) {
+				dhcat_dm($conn, $pair[0], "Arena tournament: you are drawn against "
+				    . dhcat_name($conn, $pair[1]) . ". $when\n"
+				    . "https://www.skulliance.io/staking/dhcarena-tournament.php");
+				$sent++;
+			}
+		}
+
+		/* The one that actually converts: they are sitting there NOW. */
+		if (!dhcat_pinged($m, 'live')) {
+			$aLive = $m['a_seen'] && (time() - strtotime($m['a_seen'])) <= DHCAT_READY_TICK * 2;
+			$bLive = $m['b_seen'] && (time() - strtotime($m['b_seen'])) <= DHCAT_READY_TICK * 2;
+			if (($aLive || $bLive) && !($aLive && $bLive)
+			    && dhcat_mark_ping($conn, (int)$m['id'], 'live')) {
+				$there = $aLive ? $a : $b; $away = $aLive ? $b : $a;
+				dhcat_dm($conn, $away, dhcat_name($conn, $there)
+				    . " is in the Arena waiting for your tournament match right now.\n"
+				    . "https://www.skulliance.io/staking/dhcarena.php");
+				$sent++;
+			}
+		}
+
+		if (!dhcat_pinged($m, 'last') && $m['deadline']) {
+			$left = strtotime($m['deadline']) - time();
+			if ($left > 0 && $left <= 86400 && dhcat_mark_ping($conn, (int)$m['id'], 'last')) {
+				foreach (array($a, $b) as $u) {
+					dhcat_dm($conn, $u, "A day left to play your Arena tournament match against "
+					    . dhcat_name($conn, $u === $a ? $b : $a)
+					    . ". After that it is decided on who stood ready.");
+					$sent++;
+				}
+			}
+		}
+	}
+	return $sent;
 }

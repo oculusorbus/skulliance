@@ -114,6 +114,9 @@ include 'header.php';
         color: rgba(255,255,255,.4); margin-bottom: 6px; }
 .tn-big { font-size: 1.1rem; font-weight: 700; color: #fff; }
 .tn-note { font-size: .78rem; color: rgba(255,255,255,.45); margin-top: 8px; }
+.tn-ready-box { margin-top: 10px; padding: 10px 12px; background: rgba(0,0,0,.25);
+                border: 1px solid rgba(255,255,255,.12); font-size: .85rem; }
+.tn-here { margin-top: 6px; color: #00c8a0; font-weight: 700; }
 .tn-sql { background: #07141d; border: 1px solid rgba(255,255,255,.12); padding: 12px;
           overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
 </style>
@@ -195,14 +198,61 @@ include 'header.php';
 				<br>Deadline <?php echo htmlspecialchars((string)$mine['deadline']); ?>. Missing the
 				suggested hour is never a forfeit; only the deadline is.
 			</p>
-			<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+			<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
 				<?php if (!$mineAck): ?>
 				<form method="POST"><input type="hidden" name="action" value="ack">
 					<input type="hidden" name="match_id" value="<?php echo (int)$mine['id']; ?>">
 					<button class="tn-btn ghost" type="submit">I'll be there</button></form>
 				<?php endif; ?>
+				<button class="tn-btn ghost" type="button" id="tn-ready">I'm here now</button>
 				<a class="tn-btn" href="dhcarena.php" style="text-decoration:none;display:inline-block">Go to the Arena</a>
 			</div>
+			<?php /* THE READY CLOCK, SHOWN. It decides the match if the
+			         deadline passes, so the player watches it climb
+			         rather than discovering it afterwards. */ ?>
+			<div class="tn-ready-box" id="tn-ready-box" hidden>
+				<div><span class="tn-k" style="margin:0">Waiting</span>
+					<strong id="tn-you">0m</strong> &middot; them <strong id="tn-them">0m</strong></div>
+				<div id="tn-here" class="tn-here" hidden>They are here now. Go and play.</div>
+				<p class="tn-note" style="margin-top:6px">Only this decides the match if the
+				   deadline passes. Leave the page and it stops counting.</p>
+			</div>
+			<script>
+			(function () {
+				var btn = document.getElementById('tn-ready');
+				var box = document.getElementById('tn-ready-box');
+				if (!btn) return;
+				var MID = <?php echo (int)$mine['id']; ?>, on = false, timer = null;
+				function mins(s) { return Math.floor(s / 60) + 'm'; }
+				function tick() {
+					var body = new URLSearchParams(); body.append('match_id', MID);
+					fetch('ajax/arena-tournament-ready.php', { method: 'POST',
+						credentials: 'same-origin',
+						headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+						body: body.toString() })
+					  .then(function (r) { return r.json(); })
+					  .then(function (j) {
+						document.getElementById('tn-you').textContent  = mins(j.you || 0);
+						document.getElementById('tn-them').textContent = mins(j.them || 0);
+						document.getElementById('tn-here').hidden = !j.opponent_here;
+					  }).catch(function () {});
+				}
+				btn.addEventListener('click', function () {
+					on = !on;
+					btn.textContent = on ? 'Stop waiting' : "I'm here now";
+					btn.classList.toggle('ghost', !on);
+					box.hidden = !on;
+					if (on) { tick(); timer = setInterval(tick, <?php echo DHCAT_READY_TICK * 1000; ?>); }
+					else { clearInterval(timer); timer = null; }
+				});
+				/* Stop counting the moment the tab goes away, so the clock
+				   is time actually spent waiting, not time logged in. */
+				document.addEventListener('visibilitychange', function () {
+					if (document.hidden && timer) { clearInterval(timer); timer = null; }
+					else if (!document.hidden && on && !timer) timer = setInterval(tick, <?php echo DHCAT_READY_TICK * 1000; ?>);
+				});
+			})();
+			</script>
 		</div>
 	<?php endif; ?>
 

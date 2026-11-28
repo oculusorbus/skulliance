@@ -174,3 +174,23 @@ function dhcat_round_name($size, $round) {
 	if ($left == 8) return 'Quarter-finals';
 	return 'Round of ' . $left;
 }
+
+/*
+ * THE PING BUDGET, as a fact about the code rather than a habit.
+ *
+ * If someone mutes the bot they are muted for every future tournament
+ * too, and that does not come back. Four kinds, each sent once per
+ * match: 'paired' when the round draws, 'live' the first time the
+ * opponent is actually sitting there, 'last' with a day to go, and
+ * 'result' when it is decided. 'live' is the only one that converts;
+ * the rest exist so nobody is surprised by a forfeit.
+ *
+ * Pure, so the harness can hold the number to four without a database.
+ */
+function dhcat_ping_kinds() { return array('paired', 'live', 'last', 'result'); }
+
+/** Has this kind already gone for this match? */
+function dhcat_pinged($m, $kind) {
+	$sent = array_filter(explode(',', (string)(isset($m['pings']) ? $m['pings'] : '')));
+	return in_array($kind, $sent, true);
+}

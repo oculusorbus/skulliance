@@ -308,6 +308,12 @@ function dhcal_accept($conn, $user_id, $id, $fighter_ids) {
 	list($theirs, $err) = dhcal_pick($conn, $user_id, $fighter_ids);
 	if (!$theirs) return array(false, $err, null);
 
+	/* The guest's picks were only ever reaching the board. Stored now,
+	   so a finished match can say what BOTH players fielded. */
+	@$conn->query("UPDATE dhc_arena_live SET guest_crew = '"
+		. $conn->real_escape_string(json_encode(array_map('intval', $fighter_ids)))
+		. "' WHERE id = " . (int)$row['id']);
+
 	$hostIds = json_decode($row['host_crew'], true);
 	if (!is_array($hostIds)) return array(false, 'That challenge is broken.', null);
 	list($hostCrew, $err2) = dhcal_pick($conn, (int)$row['host_id'], $hostIds);
@@ -517,7 +523,27 @@ function dhcal_finish($conn, $row, &$b) {
 		$conn->real_escape_string(json_encode($b['meta']['moves'])), (int)$row['id']));
 	// Only the request that actually closed it announces, so two clients
 	// finishing the same battle at once cannot post twice.
-	if ($conn->affected_rows) dhcal_announce($conn, $row, $b, $hostWon);
+	if ($conn->affected_rows) {
+		dhcal_announce($conn, $row, $b, $hostWon);
+		/*
+		 * AND IF THOSE TWO WERE DUE TO MEET IN THE TOURNAMENT, THIS WAS
+		 * THAT MATCH. Inside the same guard, so the hand-off cannot
+		 * happen twice either; dhcat_handoff() is additionally
+		 * conditional on the slot still being undecided, and returns
+		 * false harmlessly when the players are not in a bracket --
+		 * which is almost always.
+		 *
+		 * Live matches still award nothing. The tournament reads the
+		 * result; it does not give the mode a stake it was built
+		 * without.
+		 */
+		if (is_file(__DIR__ . '/dhcarena-tournament-db.php')) {
+			require_once __DIR__ . '/dhcarena-tournament-db.php';
+			if (function_exists('dhcat_handoff')) {
+				try { dhcat_handoff($conn, $row, $hostWon); } catch (Exception $e) {}
+			}
+		}
+	}
 }
 
 function dhcal_announce($conn, $row, $b, $hostWon) {

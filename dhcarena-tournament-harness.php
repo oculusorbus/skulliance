@@ -137,5 +137,62 @@ ok(dhcat_round_name(8, 0) === 'Quarter-finals' && dhcat_round_name(8, 1) === 'Se
    && dhcat_round_name(8, 2) === 'Final', 'an eight-player bracket is misnamed');
 ok(dhcat_round_name(4, 0) === 'Semi-finals', 'a four-player bracket does not open at the semis');
 
+echo "\nthe ping budget is enforced in code, not remembered\n";
+/*
+ * A muted bot stays muted for every future tournament, so the cap
+ * cannot be a thing the next feature is trusted to respect. Each kind
+ * is flagged on the match as it is sent, by a conditional UPDATE, so
+ * two sweeps racing cannot both decide they are the sender.
+ */
+$DB = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-db.php');
+ok(count(dhcat_ping_kinds()) === 4,
+   'the ping budget is ' . count(dhcat_ping_kinds()) . ' kinds, not the four that were agreed');
+foreach (dhcat_ping_kinds() as $k)
+	ok(strpos($DB, "dhcat_mark_ping(\$conn, (int)\$m['id'], '$k')") !== false,
+	   "the '$k' ping is never flagged, so it would send on every sweep");
+ok(strpos($DB, "WHERE id=\$mid AND NOT FIND_IN_SET('\$k', pings)") !== false,
+   'the flag is not written conditionally, so two sweeps both send the same ping');
+ok(dhcat_pinged(array('pings' => 'paired,last'), 'paired') === true
+   && dhcat_pinged(array('pings' => 'paired,last'), 'live') === false
+   && dhcat_pinged(array('pings' => ''), 'paired') === false,
+   'the sent-ping test misreads the flag list');
+/* The only one that converts fires when ONE of them is there. Both
+   present needs no DM, and neither present has nobody to tell. */
+ok(strpos($DB, '($aLive || $bLive) && !($aLive && $bLive)') !== false,
+   'the opponent-is-here ping fires when both or neither are present');
+
+echo "\nthe hand-off reads the seat, not a user id\n";
+/*
+ * dhc_arena_live.winner is 1 for host and 2 for guest. Reading it as
+ * a user id is silent nonsense and was wrong in the first draft of
+ * dhcat_strength().
+ */
+/* Seeding reads the same column and had the same bug. */
+ok(strpos($DB, "\$seat = (int)\$m['winner'];") !== false
+   && strpos($DB, "(\$seat === 1) ? (int)\$m['host_id']") !== false,
+   'the seeding record compares the seat column to a user id, so every player reads as winless');
+ok(strpos($DB, '$winner = $hostWon ? $host : $guest;') !== false,
+   'the hand-off derives its winner from the seat column instead of the hostWon flag');
+ok(strpos($DB, '$aIsHost = ((int)$m[\'a_id\'] === $host);') !== false,
+   'the crews are recorded against the wrong side when the host is in the b slot');
+$LIVE = (string) file_get_contents(__DIR__ . '/dhcarena-live.php');
+ok(strpos($LIVE, 'dhcat_handoff($conn, $row, $hostWon)') !== false,
+   'a finished live match never reaches the tournament');
+/* Inside the affected_rows guard, or two clients finishing at once
+   both record it. */
+$fin = substr($LIVE, (int)strpos($LIVE, 'if ($conn->affected_rows) {'), 1400);
+ok(strpos($fin, 'dhcat_handoff') !== false,
+   'the hand-off sits outside the guard that stops a double finish');
+ok(strpos($LIVE, "SET guest_crew = '") !== false,
+   'the guest Crew is still never stored, so the bracket can only show one side');
+
+echo "\nthe ready clock cannot be farmed\n";
+ok(strpos($DB, '$add = max(0, min((int)$seconds, DHCAT_READY_TICK));') !== false,
+   'a caller can credit itself any number of seconds it likes');
+ok(strpos($DB, "if (\$m['winner_id'] !== null) return false;") !== false,
+   'time can be banked against a match that is already decided');
+ok(strpos($DB, "if (\$col === '') return false;") !== false,
+   'somebody who is not in the match can run its clock');
+
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);

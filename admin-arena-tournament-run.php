@@ -41,6 +41,10 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 		$t = dhcat_current($conn);
 		$why = $t ? dhcat_advance_round($conn, (int)$t['id']) : 'nothing running';
 		$msgs[] = $why === '' ? 'Round advanced.' : "Not yet: $why";
+	} elseif ($a === 'notify') {
+		$t = dhcat_current($conn);
+		$n = $t ? dhcat_notify_sweep($conn, (int)$t['id']) : 0;
+		$msgs[] = "$n DM(s) sent. Each kind goes once per match and is flagged as it goes.";
 	} elseif ($a === 'winner') {
 		$mid = (int)($_POST['match_id'] ?? 0); $w = (int)($_POST['winner'] ?? 0);
 		$msgs[] = dhcat_record($conn, $mid, $w) ? 'Result recorded.' : 'Already decided.';
@@ -99,6 +103,14 @@ admin_chrome('arenatourney');
 	<h1>Arena tournament</h1>
 	<?php foreach ($msgs as $m): ?><div class="ar-msg"><?php echo htmlspecialchars($m); ?></div><?php endforeach; ?>
 
+	<?php if (!$missing && dhcat_live_missing($conn)): ?>
+		<div class="ar-card">
+			<div class="ar-k">One column still missing</div>
+			<p class="ar-note">dhc_arena_live has no <code>guest_crew</code>. The tournament
+			   works without it; the bracket just cannot show what the guest fielded.</p>
+			<div class="ar-sql">ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;</div>
+		</div>
+	<?php endif; ?>
 	<?php if ($missing): ?>
 		<div class="ar-card">
 			<div class="ar-k">Create these first</div>
@@ -129,6 +141,8 @@ admin_chrome('arenatourney');
 				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="advance">
 				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
+			<form method="POST" style="display:inline"><input type="hidden" name="action" value="notify">
+				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
 		</div>
 
 		<?php if ($rounds): ?>
