@@ -1,0 +1,225 @@
+<?php
+/*
+ * The tournament, for players.
+ *
+ * Enrol once and stay in the pool until you pause -- re-signing up
+ * every cycle loses the people who simply missed the window, and the
+ * freshness filter in dhcat_pool() already drops anyone who drifted
+ * away. Confirmation is asked for ONCE, when a bracket is about to
+ * form, because that is the only moment when "yes I am around" means
+ * anything.
+ *
+ * Nothing here schedules anybody. It suggests an hour when the two
+ * players' histories say that hour is real, and it never penalises a
+ * missed suggestion -- only the round deadline decides a forfeit.
+ */
+include 'db.php';
+include 'message.php';
+include 'verify.php';
+include 'skulliance.php';
+require_once __DIR__ . '/dhcarena-lib.php';
+require_once __DIR__ . '/dhcarena-tournament-db.php';
+require_once __DIR__ . '/dhcarena-bracket-render.php';
+
+$user_id = intval($_SESSION['userData']['user_id'] ?? 0);
+$missing = dhcat_schema_missing($conn);
+$flash   = '';
+
+if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
+	$a = $_POST['action'] ?? '';
+	if ($a === 'join')      { dhcat_enrol($conn, $user_id, true);  $flash = 'You are in the pool.'; }
+	elseif ($a === 'pause') { dhcat_enrol($conn, $user_id, false); $flash = 'Paused. Nothing will be scheduled for you.'; }
+	elseif ($a === 'confirm') {
+		$t = dhcat_current($conn);
+		if ($t) { dhcat_confirm($conn, (int)$t['id'], $user_id); $flash = 'Confirmed. You will be seeded when the bracket draws.'; }
+	} elseif ($a === 'ack') {
+		$mid = (int)($_POST['match_id'] ?? 0);
+		$m = @$conn->query("SELECT a_id,b_id FROM dhc_tournament_matches WHERE id=$mid LIMIT 1");
+		if ($m && $m->num_rows) {
+			$row = $m->fetch_assoc();
+			$col = ((int)$row['a_id'] === $user_id) ? 'a_ack' : (((int)$row['b_id'] === $user_id) ? 'b_ack' : '');
+			if ($col) { @$conn->query("UPDATE dhc_tournament_matches SET $col=1 WHERE id=$mid"); $flash = 'Noted. Your opponent can see you are planning to be there.'; }
+		}
+	}
+	header('Location: dhcarena-tournament.php'); exit;
+}
+
+$state = $missing ? 'out' : dhcat_enrolled($conn, $user_id);
+$t     = $missing ? null  : dhcat_current($conn);
+$done  = null;
+if (!$missing && !$t) {
+	$r = @$conn->query("SELECT * FROM dhc_tournaments WHERE status=2 ORDER BY id DESC LIMIT 1");
+	$done = ($r && $r->num_rows) ? $r->fetch_assoc() : null;
+}
+
+/* The bracket, if one is running. */
+$rounds = array(); $size = 0; $mine = null; $people = array(); $confirmed = array();
+if ($t) {
+	$size = (int)$t['size'];
+	$r = @$conn->query(
+		"SELECT p.user_id, p.seed, p.confirmed_at, u.username, u.discord_id, u.avatar
+		   FROM dhc_tournament_players p INNER JOIN users u ON u.id = p.user_id
+		  WHERE p.tournament_id=" . (int)$t['id']);
+	if ($r) while ($row = $r->fetch_assoc()) {
+		$people[(int)$row['user_id']] = array(
+			'id' => (int)$row['user_id'], 'username' => $row['username'],
+			'discord_id' => $row['discord_id'], 'avatar' => $row['avatar'],
+			'seed' => (int)$row['seed']);
+		if ($row['confirmed_at']) $confirmed[] = (int)$row['user_id'];
+	}
+	if ($size > 0) {
+		$byRound = array();
+		foreach (dhcat_matches($conn, (int)$t['id']) as $m) $byRound[(int)$m['round']][] = $m;
+		ksort($byRound);
+		foreach ($byRound as $ri => $ms) {
+			$row = array();
+			foreach ($ms as $m) {
+				$a = isset($people[(int)$m['a_id']]) ? $people[(int)$m['a_id']] : null;
+				$b = isset($people[(int)$m['b_id']]) ? $people[(int)$m['b_id']] : null;
+				$when = '';
+				if ((int)$m['status'] === 1)      $when = 'played';
+				elseif ((int)$m['status'] === 2)  $when = 'forfeit';
+				elseif ((int)$m['status'] === 3)  $when = 'bye';
+				elseif ($m['slot_hour'] !== null) $when = 'suggested ' . dhcas_hour_label((int)$m['slot_hour']);
+				else                              $when = 'play any time';
+				$row[] = array('a' => $a, 'b' => $b, 'winner_id' => $m['winner_id'],
+					'a_crew' => json_decode((string)$m['a_crew'], true) ?: array(),
+					'b_crew' => json_decode((string)$m['b_crew'], true) ?: array(),
+					'when' => $when);
+				if ($m['winner_id'] === null && ((int)$m['a_id'] === $user_id || (int)$m['b_id'] === $user_id))
+					$mine = $m;
+			}
+			$rounds[$ri] = $row;
+		}
+	}
+}
+include 'header.php';
+?>
+<style>
+.tn-wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
+.tn-title { font-size: 2rem; font-weight: 700; color: #00c8a0; letter-spacing: .05em;
+            text-transform: uppercase; margin-bottom: 4px; }
+.tn-lede { color: rgba(255,255,255,.5); font-size: .88rem; margin: 0 0 18px; }
+.tn-card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+           padding: 16px; margin-bottom: 16px; }
+.tn-flash { background: rgba(0,200,160,.12); border-left: 3px solid #00c8a0;
+            padding: 10px 12px; font-size: .85rem; margin-bottom: 14px; }
+.tn-btn { background: var(--msp-fill, linear-gradient(180deg, rgba(255,255,255,.26) 0,
+            rgba(255,255,255,.05) 46%, rgba(0,0,0,.16) 100%)), #00c8a0;
+          color: #07111d; border: 0; padding: 12px 24px; font-weight: 700;
+          cursor: pointer; letter-spacing: .04em; }
+.tn-btn.ghost { background: rgba(255,255,255,.07); color: rgba(255,255,255,.75);
+                border: 1px solid rgba(255,255,255,.18); }
+.tn-k { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em;
+        color: rgba(255,255,255,.4); margin-bottom: 6px; }
+.tn-big { font-size: 1.1rem; font-weight: 700; color: #fff; }
+.tn-note { font-size: .78rem; color: rgba(255,255,255,.45); margin-top: 8px; }
+.tn-sql { background: #07141d; border: 1px solid rgba(255,255,255,.12); padding: 12px;
+          overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
+</style>
+<?php include 'dhcarena-bracket-css.php'; ?>
+<div class="row"><div class="main"><div class="tn-wrap">
+	<div class="tn-title">Arena Tournament</div>
+	<p class="tn-lede">Real-time matches against other players, paired with people who
+	   play when you do. Nothing is on a schedule you have to keep.</p>
+
+	<?php if ($flash): ?><div class="tn-flash"><?php echo htmlspecialchars($flash); ?></div><?php endif; ?>
+
+	<?php if ($missing): ?>
+		<div class="tn-card">
+			<div class="tn-k">Not set up yet</div>
+			<p class="tn-note">These tables do not exist: <?php echo htmlspecialchars(implode(', ', $missing)); ?></p>
+			<div class="tn-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
+		</div>
+	<?php else: ?>
+
+	<div class="tn-card">
+		<div class="tn-k">Your place in the pool</div>
+		<?php if ($state === 'in'): ?>
+			<div class="tn-big">You are in</div>
+			<p class="tn-note">You will be invited to confirm whenever a bracket is about to
+			   draw. Pause any time -- holidays, busy weeks -- and nothing will be scheduled
+			   for you until you come back.</p>
+			<form method="POST" style="margin-top:10px">
+				<input type="hidden" name="action" value="pause">
+				<button class="tn-btn ghost" type="submit">Pause me</button>
+			</form>
+		<?php else: ?>
+			<div class="tn-big"><?php echo $state === 'paused' ? 'Paused' : 'Not in the pool'; ?></div>
+			<p class="tn-note">Join once and stay in. You are only ever asked again right
+			   before a bracket draws, so a tournament never starts without you saying
+			   you are around.</p>
+			<form method="POST" style="margin-top:10px">
+				<input type="hidden" name="action" value="join">
+				<button class="tn-btn" type="submit">Join the pool</button>
+			</form>
+		<?php endif; ?>
+	</div>
+
+	<?php if ($t && (int)$t['status'] === 0): ?>
+		<div class="tn-card">
+			<div class="tn-k">A tournament is forming</div>
+			<div class="tn-big"><?php echo count($confirmed); ?> of <?php echo DHCAT_TARGET; ?> confirmed</div>
+			<?php $iAmIn = in_array($user_id, $confirmed, true); ?>
+			<?php if ($iAmIn): ?>
+				<p class="tn-note">You are confirmed. The bracket draws once enough players are in.</p>
+			<?php else: ?>
+				<p class="tn-note">Confirm that you are around over the next few days and you
+				   will be seeded when it draws.</p>
+				<form method="POST" style="margin-top:10px">
+					<input type="hidden" name="action" value="confirm">
+					<button class="tn-btn" type="submit">I'm in</button>
+				</form>
+			<?php endif; ?>
+		</div>
+	<?php endif; ?>
+
+	<?php if ($mine):
+		$opp = ((int)$mine['a_id'] === $user_id) ? (int)$mine['b_id'] : (int)$mine['a_id'];
+		$oppP = isset($people[$opp]) ? $people[$opp] : null;
+		$mineAck = ((int)$mine['a_id'] === $user_id) ? (int)$mine['a_ack'] : (int)$mine['b_ack'];
+		$oppAck  = ((int)$mine['a_id'] === $user_id) ? (int)$mine['b_ack'] : (int)$mine['a_ack']; ?>
+		<div class="tn-card">
+			<div class="tn-k">Your match</div>
+			<div class="tn-big">vs <?php echo $oppP ? htmlspecialchars($oppP['username']) : 'TBD'; ?></div>
+			<p class="tn-note">
+				<?php if ($mine['slot_hour'] !== null): ?>
+					You two are both usually around <strong><?php echo dhcas_hour_label((int)$mine['slot_hour']); ?></strong>,
+					so that is the suggestion. Miss it and it simply rolls to the same time tomorrow.
+				<?php else: ?>
+					Your hours do not line up on one clear slot, so there is no suggested time --
+					play whenever you are both on.
+				<?php endif; ?>
+				<?php if ($oppAck): ?><br><strong>They have said they will be there.</strong>
+				<?php else: ?><br>They have not confirmed a time yet, so treat it as tentative.<?php endif; ?>
+				<br>Deadline <?php echo htmlspecialchars((string)$mine['deadline']); ?>. Missing the
+				suggested hour is never a forfeit; only the deadline is.
+			</p>
+			<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+				<?php if (!$mineAck): ?>
+				<form method="POST"><input type="hidden" name="action" value="ack">
+					<input type="hidden" name="match_id" value="<?php echo (int)$mine['id']; ?>">
+					<button class="tn-btn ghost" type="submit">I'll be there</button></form>
+				<?php endif; ?>
+				<a class="tn-btn" href="dhcarena.php" style="text-decoration:none;display:inline-block">Go to the Arena</a>
+			</div>
+		</div>
+	<?php endif; ?>
+
+	<?php if ($rounds): ?>
+		<div class="tn-card">
+			<div class="tn-k">The bracket</div>
+			<?php dhcab_render($rounds, $size, $user_id); ?>
+		</div>
+	<?php elseif ($done): ?>
+		<div class="tn-card">
+			<div class="tn-k">Last tournament</div>
+			<div class="tn-big">Winner: <?php
+				$w = @$conn->query("SELECT username FROM users WHERE id=" . (int)$done['winner_id'] . " LIMIT 1");
+				echo htmlspecialchars(($w && $w->num_rows) ? $w->fetch_assoc()['username'] : 'unknown'); ?></div>
+			<p class="tn-note">A new one forms as soon as enough of the pool confirms.</p>
+		</div>
+	<?php endif; ?>
+
+	<?php endif; ?>
+</div></div></div>

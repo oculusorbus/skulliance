@@ -1,0 +1,155 @@
+<?php
+/*
+ * Running the Arena tournament: open enrolment, draw the bracket,
+ * advance rounds, settle deadlines.
+ *
+ * Every action here is one the system will eventually do on a cron.
+ * They are buttons first on purpose -- the first few tournaments are
+ * the experiment, and watching each step by hand is how we learn
+ * whether the pairing actually produces matches that get played
+ * before any of it runs unattended.
+ */
+include 'db.php';
+include 'skulliance.php';
+require_once __DIR__ . '/admin-lib.php';
+admin_require();
+require_once __DIR__ . '/dhcarena-lib.php';
+require_once __DIR__ . '/dhcarena-tournament-db.php';
+require_once __DIR__ . '/dhcarena-bracket-render.php';
+
+$msgs = array();
+$missing = dhcat_schema_missing($conn);
+
+if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
+	$a = $_POST['action'] ?? '';
+	if ($a === 'open') {
+		$id = dhcat_open($conn);
+		$msgs[] = $id ? "Opened enrolment (tournament #$id)." : 'One is already open.';
+		if ($id) { dhcat_invite($conn, $id); $msgs[] = 'Invited everyone in the pool to confirm.'; }
+	} elseif ($a === 'invite') {
+		$t = dhcat_current($conn);
+		if ($t) { dhcat_invite($conn, (int)$t['id']); $msgs[] = 'Pool re-invited.'; }
+	} elseif ($a === 'start') {
+		$t = dhcat_current($conn);
+		$why = $t ? dhcat_start($conn, (int)$t['id']) : 'nothing forming';
+		$msgs[] = $why === '' ? 'Bracket drawn.' : "Could not draw: $why";
+	} elseif ($a === 'sweep') {
+		$t = dhcat_current($conn);
+		$n = $t ? dhcat_sweep_deadlines($conn, (int)$t['id']) : 0;
+		$msgs[] = "$n match(es) settled on the deadline.";
+	} elseif ($a === 'advance') {
+		$t = dhcat_current($conn);
+		$why = $t ? dhcat_advance_round($conn, (int)$t['id']) : 'nothing running';
+		$msgs[] = $why === '' ? 'Round advanced.' : "Not yet: $why";
+	} elseif ($a === 'winner') {
+		$mid = (int)($_POST['match_id'] ?? 0); $w = (int)($_POST['winner'] ?? 0);
+		$msgs[] = dhcat_record($conn, $mid, $w) ? 'Result recorded.' : 'Already decided.';
+	}
+}
+
+$t = $missing ? null : dhcat_current($conn);
+$pool = $missing ? array() : dhcat_pool($conn);
+$people = array(); $confirmed = array(); $rounds = array(); $size = 0;
+if ($t) {
+	$size = (int)$t['size'];
+	$r = @$conn->query("SELECT p.user_id,p.seed,p.confirmed_at,u.username,u.discord_id,u.avatar
+	                      FROM dhc_tournament_players p INNER JOIN users u ON u.id=p.user_id
+	                     WHERE p.tournament_id=" . (int)$t['id']);
+	if ($r) while ($row = $r->fetch_assoc()) {
+		$people[(int)$row['user_id']] = array('id'=>(int)$row['user_id'],'username'=>$row['username'],
+			'discord_id'=>$row['discord_id'],'avatar'=>$row['avatar'],'seed'=>(int)$row['seed']);
+		if ($row['confirmed_at']) $confirmed[] = (int)$row['user_id'];
+	}
+	$byRound = array();
+	foreach (dhcat_matches($conn, (int)$t['id']) as $m) $byRound[(int)$m['round']][] = $m;
+	ksort($byRound);
+	foreach ($byRound as $ri => $ms) {
+		$row = array();
+		foreach ($ms as $m) $row[] = array(
+			'a' => $people[(int)$m['a_id']] ?? null, 'b' => $people[(int)$m['b_id']] ?? null,
+			'winner_id' => $m['winner_id'], 'a_crew'=>array(), 'b_crew'=>array(),
+			'when' => (int)$m['status'] === 3 ? 'bye'
+			        : ($m['winner_id'] ? 'done' : ($m['slot_hour'] !== null
+			          ? dhcas_hour_label((int)$m['slot_hour']) : 'any time')));
+		$rounds[$ri] = $row;
+	}
+}
+include 'header.php';
+admin_chrome('arenatourney');
+?>
+<style>
+.ar-wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 60px; }
+.ar-wrap h1 { font-size: 1.5rem; margin: 0 0 6px; }
+.ar-msg { background: rgba(0,200,160,.12); border-left: 3px solid #00c8a0;
+          padding: 9px 12px; font-size: .84rem; margin-bottom: 8px; }
+.ar-card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+           padding: 14px; margin-bottom: 14px; }
+.ar-k { font-size: .66rem; text-transform: uppercase; letter-spacing: .1em;
+        color: rgba(255,255,255,.4); margin-bottom: 6px; }
+.ar-go { background: #00c8a0; color: #07111d; border: 0; padding: 10px 16px;
+         font-weight: 700; cursor: pointer; margin-right: 6px; }
+.ar-go.ghost { background: rgba(255,255,255,.08); color: #fff;
+               border: 1px solid rgba(255,255,255,.2); }
+.ar-sql { background: #07141d; border: 1px solid rgba(255,255,255,.12); padding: 12px;
+          overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
+.ar-note { font-size: .78rem; color: rgba(255,255,255,.45); }
+</style>
+<?php include 'dhcarena-bracket-css.php'; ?>
+<div class="ar-wrap">
+	<h1>Arena tournament</h1>
+	<?php foreach ($msgs as $m): ?><div class="ar-msg"><?php echo htmlspecialchars($m); ?></div><?php endforeach; ?>
+
+	<?php if ($missing): ?>
+		<div class="ar-card">
+			<div class="ar-k">Create these first</div>
+			<p class="ar-note">Missing: <?php echo htmlspecialchars(implode(', ', $missing)); ?>.
+			   Until they exist, mysqli returns false for every query against them without
+			   throwing, so the buttons below would report success and discard the work.</p>
+			<div class="ar-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
+		</div>
+	<?php else: ?>
+		<div class="ar-card">
+			<div class="ar-k">State</div>
+			<p class="ar-note">
+				Pool: <strong><?php echo count($pool); ?></strong> eligible and unpaused.
+				<?php if ($t): ?>
+					Tournament #<?php echo (int)$t['id']; ?>,
+					<?php echo (int)$t['status'] === 0 ? 'forming' : 'running round ' . ((int)$t['round'] + 1); ?>,
+					<strong><?php echo count($confirmed); ?></strong> confirmed.
+				<?php else: ?> Nothing open. <?php endif; ?>
+			</p>
+			<form method="POST" style="margin-top:10px;display:inline">
+				<input type="hidden" name="action" value="open">
+				<button class="ar-go" <?php echo $t ? 'disabled' : ''; ?>>Open enrolment</button></form>
+			<form method="POST" style="display:inline"><input type="hidden" name="action" value="invite">
+				<button class="ar-go ghost" <?php echo $t ? '' : 'disabled'; ?>>Re-invite pool</button></form>
+			<form method="POST" style="display:inline"><input type="hidden" name="action" value="start">
+				<button class="ar-go" <?php echo ($t && (int)$t['status'] === 0) ? '' : 'disabled'; ?>>Draw bracket</button></form>
+			<form method="POST" style="display:inline"><input type="hidden" name="action" value="sweep">
+				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
+			<form method="POST" style="display:inline"><input type="hidden" name="action" value="advance">
+				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
+		</div>
+
+		<?php if ($rounds): ?>
+			<div class="ar-card"><div class="ar-k">Bracket</div>
+				<?php dhcab_render($rounds, $size, 0); ?></div>
+			<div class="ar-card">
+				<div class="ar-k">Record a result by hand</div>
+				<p class="ar-note">For the first tournaments, while the live hand-off is watched.</p>
+				<?php foreach (dhcat_matches($conn, (int)$t['id'], (int)$t['round']) as $m):
+					if ($m['winner_id'] !== null) continue; ?>
+					<form method="POST" style="margin:6px 0">
+						<input type="hidden" name="action" value="winner">
+						<input type="hidden" name="match_id" value="<?php echo (int)$m['id']; ?>">
+						<?php echo htmlspecialchars($people[(int)$m['a_id']]['username'] ?? '?'); ?>
+						vs <?php echo htmlspecialchars($people[(int)$m['b_id']]['username'] ?? '?'); ?>
+						<button class="ar-go ghost" name="winner" value="<?php echo (int)$m['a_id']; ?>">A wins</button>
+						<button class="ar-go ghost" name="winner" value="<?php echo (int)$m['b_id']; ?>">B wins</button>
+					</form>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+	<?php endif; ?>
+</div>
+<?php include 'admin-css.php'; ?>

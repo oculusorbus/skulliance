@@ -1,0 +1,141 @@
+<?php
+/* dhcarena-tournament-harness.php — CLI only. Pure. No database.
+ *
+ *     php dhcarena-tournament-harness.php
+ *
+ * Drives the two things the tournament actually reasons about: whether
+ * two players are ever awake at the same time, and how a bracket is
+ * laid out given that. Both are pure, so all of it runs here with no
+ * database and no clock.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/dhcarena-schedule-lib.php';
+require_once __DIR__ . '/dhcarena-tournament-lib.php';
+
+$fail = 0;
+function ok($c, $w) { global $fail; if (!$c) { $fail++; echo "  FAIL  $w\n"; } }
+function hrs($m) { $c = array_fill(0, 24, 0); foreach ($m as $h => $n) $c[$h] = $n; return $c; }
+
+echo "two players are only pairable if they are ever awake together\n";
+$evening  = hrs(array(19=>5, 20=>9, 21=>8, 22=>3));
+$evening2 = hrs(array(20=>6, 21=>9, 22=>7, 23=>2));
+$morning  = hrs(array(6=>7, 7=>9, 8=>5));
+ok(dhcas_overlap($evening, $evening2) > 0.5, 'two evening players do not read as compatible');
+ok(dhcas_overlap($evening, $morning) == 0.0,
+   'a morning player and an evening player read as pairable, which is a forfeit nobody chose');
+ok(dhcas_overlap($evening, $evening) > 0.99, 'a player does not overlap themselves');
+/* An empty history must not look like perfect compatibility. */
+ok(dhcas_overlap(array_fill(0,24,0), $evening) == 0.0,
+   'a player with no history reads as compatible with everyone');
+
+echo "\nand a time is only named when the hour is really shared\n";
+ok(dhcas_can_name($evening, $evening2), 'two players with a clear shared hour get no suggestion');
+ok(!dhcas_can_name($evening, $morning), 'a time is suggested for players who are never both around');
+$pk = dhcas_peak($evening, $evening2);
+ok($pk['hour'] === 21, 'the suggested hour is ' . $pk['hour'] . ', not the busiest shared one');
+/* Diffuse overlap is not a nameable hour: spread the same activity
+   across the whole day and there is no moment to point at. */
+$flat = array_fill(0, 24, 1);
+ok(!dhcas_can_name($flat, $flat),
+   'a player who is around at all hours gets a specific time, which is false precision');
+
+echo "\nthe window wraps midnight, because an evening does\n";
+$lateA = hrs(array(22=>5, 23=>8, 0=>7, 1=>4));
+$lateB = hrs(array(23=>6, 0=>9, 1=>6));
+$w = dhcas_window($lateA, $lateB);
+ok($w !== null && $w['from'] === 23 && $w['to'] === 1,
+   'the night-owl window is ' . ($w ? $w['from'] . '-' . $w['to'] : 'null') . ', not 23-1');
+ok(dhcas_hour_label(0) === 'midnight' && dhcas_hour_label(12) === 'noon'
+   && dhcas_hour_label(21) === '9pm', 'the hour labels do not read like a person');
+
+echo "\nbracket sizes and seed order\n";
+ok(dhcat_bracket_size(3) === 0, 'three players draw a bracket; that is a duel');
+ok(dhcat_bracket_size(4) === 4 && dhcat_bracket_size(5) === 8
+   && dhcat_bracket_size(9) === 16, 'the bracket is not rounded up to a power of two');
+ok(dhcat_seed_order(8) === array(1,8,4,5,2,7,3,6), 'the seed order lets 1 and 2 meet early');
+ok(dhcat_seed_order(4) === array(1,4,2,3), 'the four-player seed order is wrong');
+
+echo "\nthe bracket is laid out so the matches can actually happen\n";
+/*
+ * Seeds 1-4 are night owls and 5-8 are morning people. Straight
+ * seeding pairs 1 v 8 -- a match that cannot be played. Overlap has to
+ * win, WITHOUT letting the top two seeds meet before the final.
+ */
+$night = array(1,2,3,4);
+$ov = function ($a, $b) use ($night) {
+	return (in_array($a, $night, true) === in_array($b, $night, true)) ? 0.6 : 0.0;
+};
+$slots = dhcat_build(array(1,2,3,4,5,6,7,8), $ov);
+$total = 0.0;
+foreach (dhcat_round_pairs(8) as $p) $total += $ov($slots[$p[0]], $slots[$p[1]]);
+ok(abs($total - 2.4) < 1e-9,
+   'first-round overlap is ' . round($total, 2) . ' of a possible 2.4, so some match cannot be played');
+$h1 = (int)(array_search(1, $slots, true) / 4);
+$h2 = (int)(array_search(2, $slots, true) / 4);
+ok($h1 !== $h2, 'the top two seeds are in the same half and can meet before the final');
+ok(count($slots) === 8 && count(array_unique($slots)) === 8, 'a player is in the bracket twice');
+
+/*
+ * THREE CLUSTERS, NOT TWO -- the case that caught a real bug.
+ *
+ * Four evening players, two morning, two midday has a perfect answer:
+ * two evening matches, one morning, one midday. The first version
+ * refused every swap ACROSS the halves, which pins each player to the
+ * half they were seeded into and made that answer unreachable; it
+ * produced two unplayable matches out of four. The two-cluster test
+ * above passed throughout, because there the clusters happened to
+ * line up with the halves.
+ */
+$H = array(
+	1 => hrs(array(20=>9,21=>8,22=>4)), 2 => hrs(array(21=>7,22=>9,23=>5)),
+	3 => hrs(array(19=>6,20=>9,21=>7)), 4 => hrs(array(22=>8,23=>9,0=>5)),
+	5 => hrs(array(7=>8,8=>9,9=>4)),    6 => hrs(array(6=>7,7=>9,8=>6)),
+	7 => hrs(array(12=>8,13=>9,14=>5)), 8 => hrs(array(13=>7,14=>9,15=>4)));
+$ov3 = function ($a, $b) use ($H) { return dhcas_overlap($H[$a], $H[$b]); };
+$s3 = dhcat_build(array(1,2,3,4,5,6,7,8), $ov3);
+$playable = 0;
+foreach (dhcat_round_pairs(8) as $p) if ($ov3($s3[$p[0]], $s3[$p[1]]) > 0) $playable++;
+ok($playable === 4, "only $playable of 4 first-round matches can be played at all");
+$q1 = (int)(array_search(1, $s3, true) / 4);
+$q2 = (int)(array_search(2, $s3, true) / 4);
+ok($q1 !== $q2, 'the top two seeds share a half once the swap is free to cross it');
+
+echo "\nbyes go to the strongest, and do not count as matches\n";
+$slots5 = dhcat_build(array(1,2,3,4,5), function () { return 0.5; });
+ok(count($slots5) === 8, 'five players do not fill an eight bracket');
+ok(in_array(null, $slots5, true), 'a five-player bracket has no byes');
+$byes = 0; foreach ($slots5 as $s) if ($s === null) $byes++;
+ok($byes === 3, "five players left $byes byes, not 3");
+/* Seed 1 must not have to play in round one when there are byes. */
+$i1 = array_search(1, $slots5, true);
+$opp = ($i1 % 2 === 0) ? $slots5[$i1 + 1] : $slots5[$i1 - 1];
+ok($opp === null, 'the top seed does not get the bye, so a bye went to a weaker player');
+
+echo "\nadvancing a round\n";
+/* BOTH SIDES of the bye. Testing only one leaves the other branch
+   deletable without a failure -- it did. */
+$r1 = dhcat_advance(array(1, null, 3, 4), array(1 => 3));
+ok($r1 === array(1, 3), 'a bye in the B slot does not carry its player up: ' . json_encode($r1));
+$r2 = dhcat_advance(array(null, 2, 3, 4), array(1 => 4));
+ok($r2 === array(2, 4), 'a bye in the A slot does not carry its player up: ' . json_encode($r2));
+$r3 = dhcat_advance(array(1, 2, 3, 4), array());
+ok($r3 === array(null, null), 'an undecided match invents a winner: ' . json_encode($r3));
+
+echo "\nforfeits are decided on the ready clock, never on a missed hour\n";
+$f = dhcat_forfeit(600, 0, 1, 2);
+ok($f['winner'] === 'a' && $f['why'] === 'ready', 'the player who stood ready does not advance');
+$f = dhcat_forfeit(0, 0, 5, 2);
+ok($f['winner'] === null, 'two absent players produce a winner from nothing');
+$f = dhcat_forfeit(600, 600, 7, 2);
+ok($f['winner'] === 'b' && $f['why'] === 'seed', 'a dead heat does not fall to the better record');
+/* A few seconds is not "stood ready". */
+$f = dhcat_forfeit(5, 0, 1, 2);
+ok($f['winner'] === null, 'five seconds of presence wins a match by forfeit');
+
+echo "\nround names count back from the final\n";
+ok(dhcat_round_name(8, 0) === 'Quarter-finals' && dhcat_round_name(8, 1) === 'Semi-finals'
+   && dhcat_round_name(8, 2) === 'Final', 'an eight-player bracket is misnamed');
+ok(dhcat_round_name(4, 0) === 'Semi-finals', 'a four-player bracket does not open at the semis');
+
+echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
+exit($fail ? 1 : 0);

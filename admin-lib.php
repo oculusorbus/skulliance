@@ -1186,6 +1186,10 @@ function admin_tab_groups() {
 			   lands on the legacy policy string too, and Gauntlets reads
 			   the link table. */
 			'themelink'   => array('admin-monstrocity-themelink.php', 'Theme Links'),
+			/* Running the tournament, and the read-only feasibility
+			   report that says whether one is possible at all. */
+			'arenatourney' => array('admin-arena-tournament-run.php', 'Arena Tourney'),
+			'arenaoverlap' => array('admin-arena-tournament.php',     'Play Hours'),
 			/* Targets, and the pending count. */
 			'infiltration' => array('admin-infiltration.php', 'Infiltration'),
 		),
