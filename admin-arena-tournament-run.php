@@ -33,19 +33,19 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 		if ($why && $id) $msgs[] = $why;
 		if ($id) { dhcat_invite($conn, $id); $msgs[] = 'Invited everyone in the pool to confirm.'; }
 	} elseif ($a === 'invite') {
-		$t = dhcat_current($conn);
-		if ($t) { dhcat_invite($conn, (int)$t['id']); $msgs[] = 'Pool re-invited.'; }
+		$tour = dhcat_current($conn);
+		if ($tour) { dhcat_invite($conn, (int)$tour['id']); $msgs[] = 'Pool re-invited.'; }
 	} elseif ($a === 'start') {
-		$t = dhcat_current($conn);
-		$why = $t ? dhcat_start($conn, (int)$t['id']) : 'nothing forming';
+		$tour = dhcat_current($conn);
+		$why = $tour ? dhcat_start($conn, (int)$tour['id']) : 'nothing forming';
 		$msgs[] = $why === '' ? 'Bracket drawn.' : "Could not draw: $why";
 	} elseif ($a === 'sweep') {
-		$t = dhcat_current($conn);
-		$n = $t ? dhcat_sweep_deadlines($conn, (int)$t['id']) : 0;
+		$tour = dhcat_current($conn);
+		$n = $tour ? dhcat_sweep_deadlines($conn, (int)$tour['id']) : 0;
 		$msgs[] = "$n match(es) settled on the deadline.";
 	} elseif ($a === 'advance') {
-		$t = dhcat_current($conn);
-		$why = $t ? dhcat_advance_round($conn, (int)$t['id']) : 'nothing running';
+		$tour = dhcat_current($conn);
+		$why = $tour ? dhcat_advance_round($conn, (int)$tour['id']) : 'nothing running';
 		$msgs[] = $why === '' ? 'Round advanced.' : "Not yet: $why";
 	} elseif ($a === 'abandon') {
 		/* The unstick. A tournament that cannot be drawn or advanced --
@@ -70,8 +70,8 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 		dhcat_set_off($conn, false);
 		$msgs[] = 'Tournaments are back on.';
 	} elseif ($a === 'notify') {
-		$t = dhcat_current($conn);
-		$n = $t ? dhcat_notify_sweep($conn, (int)$t['id']) : 0;
+		$tour = dhcat_current($conn);
+		$n = $tour ? dhcat_notify_sweep($conn, (int)$tour['id']) : 0;
 		$msgs[] = "$n DM(s) sent. Each kind goes once per match and is flagged as it goes.";
 	} elseif ($a === 'winner') {
 		$mid = (int)($_POST['match_id'] ?? 0); $w = (int)($_POST['winner'] ?? 0);
@@ -79,21 +79,21 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	}
 }
 
-$t = $missing ? null : dhcat_current($conn);
+$tour = $missing ? null : dhcat_current($conn);
 $pool = $missing ? array() : dhcat_pool($conn);
 $people = array(); $confirmed = array(); $rounds = array(); $size = 0;
-if ($t) {
-	$size = (int)($t['size'] ?? 0);
+if ($tour) {
+	$size = (int)($tour['size'] ?? 0);
 	$r = @$conn->query("SELECT p.user_id,p.seed,p.confirmed_at,u.username,u.discord_id,u.avatar
 	                      FROM dhc_tournament_players p INNER JOIN users u ON u.id=p.user_id
-	                     WHERE p.tournament_id=" . (int)$t['id']);
+	                     WHERE p.tournament_id=" . (int)$tour['id']);
 	if ($r) while ($row = $r->fetch_assoc()) {
 		$people[(int)$row['user_id']] = array('id'=>(int)$row['user_id'],'username'=>$row['username'],
 			'discord_id'=>$row['discord_id'],'avatar'=>$row['avatar'],'seed'=>(int)$row['seed']);
 		if ($row['confirmed_at']) $confirmed[] = (int)$row['user_id'];
 	}
 	$byRound = array();
-	foreach (dhcat_matches($conn, (int)$t['id']) as $m) $byRound[(int)$m['round']][] = $m;
+	foreach (dhcat_matches($conn, (int)$tour['id']) as $m) $byRound[(int)$m['round']][] = $m;
 	ksort($byRound);
 	foreach ($byRound as $ri => $ms) {
 		$row = array();
@@ -196,9 +196,9 @@ admin_chrome('arenatourney');
 			<div class="ar-k">State</div>
 			<p class="ar-note">
 				Pool: <strong><?php echo count($pool); ?></strong> eligible and unpaused.
-				<?php if ($t): ?>
-					Tournament #<?php echo (int)($t['id'] ?? 0); ?>,
-					<?php echo (int)($t['status'] ?? 0) === 0 ? 'forming' : 'running round ' . ((int)($t['round'] ?? 0) + 1); ?>,
+				<?php if ($tour): ?>
+					Tournament #<?php echo (int)($tour['id'] ?? 0); ?>,
+					<?php echo (int)($tour['status'] ?? 0) === 0 ? 'forming' : 'running round ' . ((int)($tour['round'] ?? 0) + 1); ?>,
 					<strong><?php echo count($confirmed); ?></strong> confirmed.
 				<?php else: ?> Nothing open. <?php endif; ?>
 			</p>
@@ -215,21 +215,21 @@ admin_chrome('arenatourney');
 			 * wrong.
 			 */
 			$why = array(); $next = '';
-			$st = (int)($t['status'] ?? -1);
+			$st = (int)($tour['status'] ?? -1);
 			$nc = count($confirmed);
-			if (!$t) {
+			if (!$tour) {
 				$why[] = 'Nothing is open yet.';
 				$next  = 'Open enrolment -- it creates the tournament and DMs the pool to confirm.';
 			} elseif ($st === 0) {
 				$why[] = 'Open enrolment is for creating a tournament, and #'
-				       . (int)($t['id'] ?? 0) . ' already exists, so it is locked. '
+				       . (int)($tour['id'] ?? 0) . ' already exists, so it is locked. '
 				       . 'The pool can still confirm in the meantime.';
 				$next  = ($nc >= DHCAT_MIN_PLAYERS)
 					? 'Draw bracket -- ' . $nc . ' have confirmed, and ' . DHCAT_MIN_PLAYERS . ' is the minimum.'
 					: 'Wait, or Re-invite pool. Drawing needs ' . DHCAT_MIN_PLAYERS
 					  . ' confirmed and only ' . $nc . ' ' . ($nc === 1 ? 'has' : 'have') . ' so far.';
 			} elseif ($st === 1) {
-				$why[] = 'Tournament #' . (int)($t['id'] ?? 0) . ' is already running, so nothing '
+				$why[] = 'Tournament #' . (int)($tour['id'] ?? 0) . ' is already running, so nothing '
 				       . 'that sets one up is available.';
 				$next  = 'Send due pings, Settle deadlines, then Advance round once the round is decided.';
 			} else {
@@ -238,9 +238,9 @@ admin_chrome('arenatourney');
 				       . 'the current tournament. That is a bug, not a state.';
 				$next  = 'Close it, then open a fresh one.';
 			}
-			if ($t && !isset($t['status']))
+			if ($tour && !isset($tour['status']))
 				$why[] = 'That row has no status column -- the table is the wrong shape. Keys found: '
-				       . implode(', ', array_keys($t)) . '. Drop the table and re-run the script.';
+				       . implode(', ', array_keys($tour)) . '. Drop the table and re-run the script.';
 			?>
 			<p class="ar-note" style="margin:6px 0 4px"><?php echo htmlspecialchars(implode(' ', $why)); ?></p>
 			<?php if ($next): ?>
@@ -249,21 +249,21 @@ admin_chrome('arenatourney');
 			<?php endif; ?>
 			<form method="POST" style="margin-top:10px;display:inline">
 				<input type="hidden" name="action" value="open">
-				<button class="ar-go" <?php echo $t ? 'disabled' : ''; ?>>Open enrolment</button></form>
+				<button class="ar-go" <?php echo $tour ? 'disabled' : ''; ?>>Open enrolment</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="invite">
-				<button class="ar-go ghost" <?php echo $t ? '' : 'disabled'; ?>>Re-invite pool</button></form>
+				<button class="ar-go ghost" <?php echo $tour ? '' : 'disabled'; ?>>Re-invite pool</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="start">
-				<button class="ar-go" <?php echo ($t && (int)($t['status'] ?? -1) === 0) ? '' : 'disabled'; ?>>Draw bracket</button></form>
+				<button class="ar-go" <?php echo ($tour && (int)($tour['status'] ?? -1) === 0) ? '' : 'disabled'; ?>>Draw bracket</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="sweep">
-				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
+				<button class="ar-go ghost" <?php echo ($tour && (int)($tour['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="advance">
-				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
+				<button class="ar-go ghost" <?php echo ($tour && (int)($tour['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
 			<form method="POST" style="display:inline"
 			      onsubmit="return confirm('Close this tournament without a winner?');">
 				<input type="hidden" name="action" value="abandon">
-				<button class="ar-go ghost" <?php echo $t ? '' : 'disabled'; ?>>Close it</button></form>
+				<button class="ar-go ghost" <?php echo $tour ? '' : 'disabled'; ?>>Close it</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="notify">
-				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
+				<button class="ar-go ghost" <?php echo ($tour && (int)($tour['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
 		</div>
 
 		<?php if ($rounds): ?>
@@ -272,7 +272,7 @@ admin_chrome('arenatourney');
 			<div class="ar-card">
 				<div class="ar-k">Record a result by hand</div>
 				<p class="ar-note">For the first tournaments, while the live hand-off is watched.</p>
-				<?php foreach (dhcat_matches($conn, (int)$t['id'], (int)$t['round']) as $m):
+				<?php foreach (dhcat_matches($conn, (int)$tour['id'], (int)$tour['round']) as $m):
 					if ($m['winner_id'] !== null) continue; ?>
 					<form method="POST" style="margin:6px 0">
 						<input type="hidden" name="action" value="winner">

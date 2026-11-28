@@ -711,8 +711,11 @@
 		               what stopped the two drifting in the first place. */
 		            foreach (admin_tab_groups() as $group => $tabs) {
 		                printf('<span class="nav-dd-cat">%s</span>', htmlspecialchars($group));
-		                foreach ($tabs as $t) {
-		                    printf('<a href="%s">%s</a>', htmlspecialchars($t[0]), htmlspecialchars($t[1]));
+		                /* Named, not $t: header.php runs in the including
+		                   page's scope, so a one-letter loop variable here
+		                   silently overwrites one of theirs. It did. */
+		                foreach ($tabs as $hdr_tab) {
+		                    printf('<a href="%s">%s</a>', htmlspecialchars($hdr_tab[0]), htmlspecialchars($hdr_tab[1]));
 		                }
 		            } ?>
 		    </div>

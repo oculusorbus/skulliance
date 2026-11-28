@@ -342,5 +342,51 @@ ok(strpos($ADM, 'DHCAT_MIN_PLAYERS') !== false,
 ok(strpos($ADM, 'The pool can still confirm in the meantime.') !== false,
    'a forming tournament does not say that enrolling is still possible');
 
+echo "\nheader.php cannot overwrite a page variable\n";
+/*
+ * THE ACTUAL BUG BEHIND "Open enrollment is disabled".
+ *
+ * header.php is included, not called, so it runs in the including
+ * page's scope and every variable it touches is that page's variable.
+ * It looped `foreach ($tabs as $t)`, and this page had already done
+ * `$t = dhcat_current($conn)` above the include. After the nav
+ * rendered, $t was the last tab pair -- array(0 => url, 1 => label).
+ *
+ * So the page reported a tournament that did not exist, disabled
+ * Open enrolment because one was "already open", warned "Undefined
+ * array key id", and finally printed "Keys found: 0, 1", which is
+ * what gave it away. Nothing was wrong with the database at all.
+ *
+ * This finds the next one: a variable assigned before the include,
+ * read after it, and also written by header.php.
+ */
+function harness_vars($src, $assigned) {
+	$v = array();
+	if ($assigned) {
+		if (preg_match_all('/\$([a-zA-Z_]\w*)\s*=[^=]/', $src, $m)) $v = array_merge($v, $m[1]);
+		if (preg_match_all('/\bas\s+\$([a-zA-Z_]\w*)/', $src, $m)) $v = array_merge($v, $m[1]);
+	} elseif (preg_match_all('/\$([a-zA-Z_]\w*)/', $src, $m)) {
+		$v = $m[1];
+	}
+	return array_unique($v);
+}
+$HDR = (string) file_get_contents(__DIR__ . '/header.php');
+$hdrWrites = harness_vars($HDR, true);
+foreach (array('admin-arena-tournament-run.php', 'dhcarena-tournament.php',
+               'admin-arena-tournament.php') as $page) {
+	$src = (string) file_get_contents(__DIR__ . '/' . $page);
+	$cut = strpos($src, "include 'header.php'");
+	if ($cut === false) continue;
+	$clash = array_intersect(
+		harness_vars(substr($src, 0, $cut), true),   /* set before the include */
+		harness_vars(substr($src, $cut), false),     /* and still read after it */
+		$hdrWrites);                                 /* and header.php writes it */
+	ok(!$clash, "$page keeps " . implode(', ', array_map(function ($v) { return '$' . $v; }, $clash))
+	            . ' across include header.php, which overwrites it');
+}
+/* And the leak is closed at its source, not just dodged here. */
+ok(strpos($HDR, 'foreach ($tabs as $t)') === false,
+   'header.php still binds the nav loop to $t, so it clobbers that variable in every page that includes it');
+
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);
