@@ -137,6 +137,33 @@ ok(dhcat_round_name(8, 0) === 'Quarter-finals' && dhcat_round_name(8, 1) === 'Se
    && dhcat_round_name(8, 2) === 'Final', 'an eight-player bracket is misnamed');
 ok(dhcat_round_name(4, 0) === 'Semi-finals', 'a four-player bracket does not open at the semis');
 
+echo "\nthe migration can be run twice\n";
+/*
+ * Reported: #1060 Duplicate column name 'guest_crew'. Every CREATE in
+ * the script is IF NOT EXISTS, so it reads as safe to re-run -- but
+ * MySQL has no ADD COLUMN IF NOT EXISTS, so the one ALTER in there
+ * was guaranteed to fail the second time, on a column that was
+ * already correct. The ALTER is handed out separately now, and only
+ * while it is actually needed.
+ */
+/* Read as TEXT: this harness loads no database layer, and calling
+   dhcat_schema_sql() from here fataled on an undefined function. */
+$dbSrc  = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-db.php');
+preg_match('~function dhcat_schema_sql\(\).*?return\s+"(.*?)";~s', $dbSrc, $sqlM);
+$sqlTxt = isset($sqlM[1]) ? $sqlM[1] : '';
+ok(substr_count($sqlTxt, 'CREATE TABLE') === substr_count($sqlTxt, 'IF NOT EXISTS'),
+   'a CREATE in the migration is not IF NOT EXISTS, so re-running it errors');
+ok(strpos($sqlTxt, 'ALTER') === false,
+   'the migration carries an ALTER, which cannot be re-run and will fail with #1060');
+ok(strpos($dbSrc, 'function dhcat_live_sql()') !== false
+   && strpos($dbSrc, 'ADD COLUMN guest_crew TEXT NULL') !== false,
+   'the guest_crew ALTER is not available on its own');
+/* "The table exists" is not "the table is right" -- IF NOT EXISTS
+   skips a leftover of the wrong shape, which is how the first live
+   run reported a tournament and then warned about a missing id. */
+ok(strpos($dbSrc, 'function dhcat_columns_wrong(') !== false,
+   'nothing checks the COLUMNS, so a leftover table of the wrong shape passes as set up');
+
 echo "\nit can be stopped from a phone, and it cannot take the Arena with it\n";
 /*
  * This goes in front of the community before any database path has

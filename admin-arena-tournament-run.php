@@ -109,12 +109,29 @@ admin_chrome('arenatourney');
 	<h1>Arena tournament</h1>
 	<?php foreach ($msgs as $m): ?><div class="ar-msg"><?php echo htmlspecialchars($m); ?></div><?php endforeach; ?>
 
+	<?php $wrong = $missing ? array() : dhcat_columns_wrong($conn); ?>
+	<?php if ($wrong): ?>
+		<div class="ar-card" style="border-color:#e05555">
+			<div class="ar-k">A table exists but is the wrong shape</div>
+			<p class="ar-note">CREATE TABLE IF NOT EXISTS does nothing when the name is
+			   already taken, whatever its columns are -- so a leftover table passes the
+			   existence check and then every read of it comes back empty. Drop these and
+			   re-run the script, or add the missing columns.</p>
+			<?php foreach ($wrong as $tbl => $info): ?>
+				<p class="ar-note" style="margin-top:8px"><strong><?php echo htmlspecialchars($tbl); ?></strong>
+				   is missing: <code><?php echo htmlspecialchars(implode(', ', $info['missing'])); ?></code><br>
+				   it currently has: <code><?php echo htmlspecialchars(implode(', ', $info['have'])); ?></code></p>
+				<div class="ar-sql">DROP TABLE `<?php echo htmlspecialchars($tbl); ?>`;</div>
+			<?php endforeach; ?>
+			<div class="ar-sql" style="margin-top:8px"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
+		</div>
+	<?php endif; ?>
 	<?php if (!$missing && dhcat_live_missing($conn)): ?>
 		<div class="ar-card">
 			<div class="ar-k">One column still missing</div>
 			<p class="ar-note">dhc_arena_live has no <code>guest_crew</code>. The tournament
 			   works without it; the bracket just cannot show what the guest fielded.</p>
-			<div class="ar-sql">ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;</div>
+			<div class="ar-sql"><?php echo htmlspecialchars(dhcat_live_sql()); ?></div>
 		</div>
 	<?php endif; ?>
 	<?php if ($missing): ?>
@@ -144,8 +161,8 @@ admin_chrome('arenatourney');
 			<p class="ar-note">
 				Pool: <strong><?php echo count($pool); ?></strong> eligible and unpaused.
 				<?php if ($t): ?>
-					Tournament #<?php echo (int)$t['id']; ?>,
-					<?php echo (int)$t['status'] === 0 ? 'forming' : 'running round ' . ((int)$t['round'] + 1); ?>,
+					Tournament #<?php echo (int)($t['id'] ?? 0); ?>,
+					<?php echo (int)($t['status'] ?? 0) === 0 ? 'forming' : 'running round ' . ((int)($t['round'] ?? 0) + 1); ?>,
 					<strong><?php echo count($confirmed); ?></strong> confirmed.
 				<?php else: ?> Nothing open. <?php endif; ?>
 			</p>
@@ -155,13 +172,13 @@ admin_chrome('arenatourney');
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="invite">
 				<button class="ar-go ghost" <?php echo $t ? '' : 'disabled'; ?>>Re-invite pool</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="start">
-				<button class="ar-go" <?php echo ($t && (int)$t['status'] === 0) ? '' : 'disabled'; ?>>Draw bracket</button></form>
+				<button class="ar-go" <?php echo ($t && (int)($t['status'] ?? -1) === 0) ? '' : 'disabled'; ?>>Draw bracket</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="sweep">
-				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
+				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Settle deadlines</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="advance">
-				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
+				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Advance round</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="notify">
-				<button class="ar-go ghost" <?php echo ($t && (int)$t['status'] === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
+				<button class="ar-go ghost" <?php echo ($t && (int)($t['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
 		</div>
 
 		<?php if ($rounds): ?>

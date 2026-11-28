@@ -97,12 +97,59 @@ CREATE TABLE IF NOT EXISTS dhc_tournament_matches (
 CREATE TABLE IF NOT EXISTS dhc_tournament_flags (
   k VARCHAR(32)  NOT NULL PRIMARY KEY,
   v VARCHAR(64)  NOT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+}
 
--- The guest's Crew was never stored: dhc_arena_live keeps host_crew and
--- the guest's picks only reached the board. The bracket shows what each
--- player actually fielded, so it needs both.
-ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;";
+/*
+ * AND "THE TABLE EXISTS" IS NOT THE SAME AS "THE TABLE IS RIGHT".
+ *
+ * CREATE TABLE IF NOT EXISTS silently does nothing when a table of
+ * that name is already there, whatever its columns are -- so a
+ * leftover table from an earlier shape passes the existence check and
+ * then every read of it comes back missing keys. That is exactly what
+ * happened on the first live run: the admin page reported a
+ * tournament and then warned "Undefined array key id".
+ *
+ * So the check is on COLUMNS, not names, and it says what is actually
+ * there rather than leaving it to be guessed from PHP warnings.
+ */
+function dhcat_expected_columns() {
+	return array(
+		'dhc_tournament_enrol'   => array('user_id','joined_at','paused'),
+		'dhc_tournaments'        => array('id','status','size','round','winner_id','created_at'),
+		'dhc_tournament_players' => array('tournament_id','user_id','seed','slot','confirmed_at'),
+		'dhc_tournament_matches' => array('id','tournament_id','round','slot','a_id','b_id',
+		                                  'winner_id','slot_hour','a_ready','b_ready','pings',
+		                                  'a_seen','b_seen','deadline','status'),
+		'dhc_tournament_flags'   => array('k','v'),
+	);
+}
+
+/** Returns table => array('have' => [...], 'missing' => [...]) for the broken ones. */
+function dhcat_columns_wrong($conn) {
+	$bad = array();
+	foreach (dhcat_expected_columns() as $t => $want) {
+		$r = @$conn->query("SHOW COLUMNS FROM `$t`");
+		if (!$r) continue;                       /* absent: the name check reports it */
+		$have = array();
+		while ($c = $r->fetch_assoc()) $have[] = $c['Field'];
+		$miss = array_values(array_diff($want, $have));
+		if ($miss) $bad[$t] = array('have' => $have, 'missing' => $miss);
+	}
+	return $bad;
+}
+
+/*
+ * THE ALTER IS NOT IN THAT SCRIPT, DELIBERATELY.
+ *
+ * Every CREATE above is IF NOT EXISTS, so the script can be run twice
+ * safely -- and MySQL has no ADD COLUMN IF NOT EXISTS, so including
+ * the ALTER made re-running it fail with #1060 on a column that was
+ * already there. It is handed out separately, and only while
+ * dhcat_live_missing() says it is actually needed.
+ */
+function dhcat_live_sql() {
+	return "ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;";
 }
 
 /** The live table needs one extra column for the bracket's Crew strip. */

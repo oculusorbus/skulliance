@@ -31,7 +31,7 @@ if (!$missing && !dhcat_off($conn) && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	elseif ($a === 'pause') { dhcat_enrol($conn, $user_id, false); $flash = 'Paused. Nothing will be scheduled for you.'; }
 	elseif ($a === 'confirm') {
 		$t = dhcat_current($conn);
-		if ($t) { dhcat_confirm($conn, (int)$t['id'], $user_id); $flash = 'Confirmed. You will be seeded when the bracket draws.'; }
+		if ($t) { dhcat_confirm($conn, (int)($t['id'] ?? 0), $user_id); $flash = 'Confirmed. You will be seeded when the bracket draws.'; }
 	} elseif ($a === 'ack') {
 		$mid = (int)($_POST['match_id'] ?? 0);
 		$m = @$conn->query("SELECT a_id,b_id FROM dhc_tournament_matches WHERE id=$mid LIMIT 1");
@@ -56,11 +56,11 @@ if (!$missing && !$t) {
 /* The bracket, if one is running. */
 $rounds = array(); $size = 0; $mine = null; $people = array(); $confirmed = array();
 if ($t) {
-	$size = (int)$t['size'];
+	$size = (int)($t['size'] ?? 0);
 	$r = @$conn->query(
 		"SELECT p.user_id, p.seed, p.confirmed_at, u.username, u.discord_id, u.avatar
 		   FROM dhc_tournament_players p INNER JOIN users u ON u.id = p.user_id
-		  WHERE p.tournament_id=" . (int)$t['id']);
+		  WHERE p.tournament_id=" . (int)($t['id'] ?? 0));
 	if ($r) while ($row = $r->fetch_assoc()) {
 		$people[(int)$row['user_id']] = array(
 			'id' => (int)$row['user_id'], 'username' => $row['username'],
@@ -70,7 +70,7 @@ if ($t) {
 	}
 	if ($size > 0) {
 		$byRound = array();
-		foreach (dhcat_matches($conn, (int)$t['id']) as $m) $byRound[(int)$m['round']][] = $m;
+		foreach (dhcat_matches($conn, (int)($t['id'] ?? 0)) as $m) $byRound[(int)$m['round']][] = $m;
 		ksort($byRound);
 		foreach ($byRound as $ri => $ms) {
 			$row = array();
@@ -167,7 +167,7 @@ include 'header.php';
 		<?php endif; ?>
 	</div>
 
-	<?php if ($t && (int)$t['status'] === 0): ?>
+	<?php if ($t && (int)($t['status'] ?? -1) === 0): ?>
 		<div class="tn-card">
 			<div class="tn-k">A tournament is forming</div>
 			<div class="tn-big"><?php echo count($confirmed); ?> of <?php echo DHCAT_TARGET; ?> confirmed</div>
