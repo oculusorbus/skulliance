@@ -441,6 +441,22 @@ ok(strpos($TPG, "'Could not confirm: ' . \$cwhy") !== false,
 ok(strpos($TPG, "elseif (\$state === 'in'):") !== false,
    'the confirm button is offered to people who are not in the pool, where it cannot work');
 
+/* The page told the player to find 8 people when 4 draws it. */
+/* Comments stripped first: the note explaining this bug names the
+   constant, and the assertion matched its own explanation. */
+$formCard = substr($TPG, (int)strpos($TPG, 'A tournament is forming'), 1400);
+$formCard = preg_replace('#/\*.*?\*/#s', '', $formCard);
+ok(strpos($formCard, 'DHCAT_TARGET') === false,
+   'the forming card counts toward DHCAT_TARGET, which is the size it aims for and not the number it waits for');
+ok(strpos($TPG, 'DHCAT_MIN_PLAYERS - $cN') !== false,
+   'nothing on the page says how many more confirmations actually draw the bracket');
+/* Literal "--" in copy a player reads looks like a typo on a phone. */
+$body = substr($TPG, (int)strpos($TPG, '<div class="row">'));
+$body = preg_replace('/<\?php.*?\?>/s', '', $body);
+$body = preg_replace('#/\*.*?\*/#s', '', $body);
+ok(strpos($body, ' -- ') === false,
+   'player-facing copy still contains a literal double hyphen, which reads as a typo');
+
 echo "\nthere is a way back to your own match\n";
 /*
  * A bracket match carries a deadline, and the only route back to it

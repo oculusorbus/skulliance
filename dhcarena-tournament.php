@@ -156,7 +156,7 @@ include 'header.php';
 			<div class="tn-k">Paused</div>
 			<div class="tn-big">Tournaments are off for the moment</div>
 			<p class="tn-note">Nothing is scheduled and nothing will be pinged. The Arena
-			   itself is unaffected -- challenge anyone as usual.</p>
+			   itself is unaffected, so challenge anyone as usual.</p>
 		</div>
 	<?php elseif ($missing): ?>
 		<?php
@@ -191,8 +191,8 @@ include 'header.php';
 		<?php if ($state === 'in'): ?>
 			<div class="tn-big">You are in</div>
 			<p class="tn-note">You will be invited to confirm whenever a bracket is about to
-			   draw. Pause any time -- holidays, busy weeks -- and nothing will be scheduled
-			   for you until you come back.</p>
+			   draw. Pause any time, for holidays or a busy week, and nothing will be
+			   scheduled for you until you come back.</p>
 			<form method="POST" style="margin-top:10px">
 				<input type="hidden" name="action" value="pause">
 				<button class="tn-btn ghost" type="submit">Pause me</button>
@@ -212,7 +212,19 @@ include 'header.php';
 	<?php if ($tour && (int)($tour['status'] ?? -1) === 0): ?>
 		<div class="tn-card">
 			<div class="tn-k">A tournament is forming</div>
-			<div class="tn-big"><?php echo count($confirmed); ?> of <?php echo DHCAT_TARGET; ?> confirmed</div>
+			<?php
+			/*
+			 * THE NUMBER SHOWN IS THE ONE THAT DRAWS THE BRACKET.
+			 *
+			 * This read "1 of 8", which is DHCAT_TARGET -- the size the
+			 * bracket aims for, not what it waits for. DHCAT_MIN_PLAYERS
+			 * is 4, so the tournament could have drawn at half the number
+			 * the page was telling people to go and find.
+			 */
+			$cN = count($confirmed); $cNeed = max(0, DHCAT_MIN_PLAYERS - $cN);
+			?>
+			<div class="tn-big"><?php echo $cN; ?>
+				confirmed<?php echo $cNeed ? ', ' . $cNeed . ' more to draw' : ''; ?></div>
 			<?php $iAmIn = in_array($user_id, $confirmed, true); ?>
 			<?php if ($iAmIn): ?>
 				<p class="tn-note">You are confirmed. The bracket draws once enough players are in.</p>
@@ -245,8 +257,8 @@ include 'header.php';
 					You two are both usually around <strong><?php echo dhcas_hour_label((int)$mine['slot_hour']); ?></strong>,
 					so that is the suggestion. Miss it and it simply rolls to the same time tomorrow.
 				<?php else: ?>
-					Your hours do not line up on one clear slot, so there is no suggested time --
-					play whenever you are both on.
+					Your hours do not line up on one clear slot, so there is no suggested
+					time. Play whenever you are both on.
 				<?php endif; ?>
 				<?php if ($oppAck): ?><br><strong>They have said they will be there.</strong>
 				<?php else: ?><br>They have not confirmed a time yet, so treat it as tentative.<?php endif; ?>
