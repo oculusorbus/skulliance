@@ -25,7 +25,7 @@ $user_id = intval($_SESSION['userData']['user_id'] ?? 0);
 $missing = dhcat_schema_missing($conn);
 $flash   = '';
 
-if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if (!$missing && !dhcat_off($conn) && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	$a = $_POST['action'] ?? '';
 	if ($a === 'join')      { dhcat_enrol($conn, $user_id, true);  $flash = 'You are in the pool.'; }
 	elseif ($a === 'pause') { dhcat_enrol($conn, $user_id, false); $flash = 'Paused. Nothing will be scheduled for you.'; }
@@ -44,7 +44,8 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	header('Location: dhcarena-tournament.php'); exit;
 }
 
-$state = $missing ? 'out' : dhcat_enrolled($conn, $user_id);
+$off   = $missing ? false : dhcat_off($conn);
+$state = ($missing || $off) ? 'out' : dhcat_enrolled($conn, $user_id);
 $t     = $missing ? null  : dhcat_current($conn);
 $done  = null;
 if (!$missing && !$t) {
@@ -128,13 +129,20 @@ include 'header.php';
 
 	<?php if ($flash): ?><div class="tn-flash"><?php echo htmlspecialchars($flash); ?></div><?php endif; ?>
 
-	<?php if ($missing): ?>
+	<?php if ($off): ?>
+		<div class="tn-card">
+			<div class="tn-k">Paused</div>
+			<div class="tn-big">Tournaments are off for the moment</div>
+			<p class="tn-note">Nothing is scheduled and nothing will be pinged. The Arena
+			   itself is unaffected -- challenge anyone as usual.</p>
+		</div>
+	<?php elseif ($missing): ?>
 		<div class="tn-card">
 			<div class="tn-k">Not set up yet</div>
 			<p class="tn-note">These tables do not exist: <?php echo htmlspecialchars(implode(', ', $missing)); ?></p>
 			<div class="tn-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
 		</div>
-	<?php else: ?>
+	<?php elseif (!$off): ?>
 
 	<div class="tn-card">
 		<div class="tn-k">Your place in the pool</div>

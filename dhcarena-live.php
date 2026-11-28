@@ -540,7 +540,15 @@ function dhcal_finish($conn, $row, &$b) {
 		if (is_file(__DIR__ . '/dhcarena-tournament-db.php')) {
 			require_once __DIR__ . '/dhcarena-tournament-db.php';
 			if (function_exists('dhcat_handoff')) {
-				try { dhcat_handoff($conn, $row, $hostWon); } catch (Exception $e) {}
+				/*
+				 * \Throwable, NOT Exception. A TypeError or a call to
+				 * something undefined is an Error, which `catch
+				 * (Exception)` does not catch -- so a bug in the
+				 * tournament would have taken down the finish of a live
+				 * Arena match, a mode that has nothing to do with it.
+				 * The Arena must survive anything this does.
+				 */
+				try { dhcat_handoff($conn, $row, $hostWon); } catch (\Throwable $e) {}
 			}
 		}
 	}

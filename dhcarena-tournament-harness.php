@@ -137,6 +137,35 @@ ok(dhcat_round_name(8, 0) === 'Quarter-finals' && dhcat_round_name(8, 1) === 'Se
    && dhcat_round_name(8, 2) === 'Final', 'an eight-player bracket is misnamed');
 ok(dhcat_round_name(4, 0) === 'Semi-finals', 'a four-player bracket does not open at the semis');
 
+echo "\nit can be stopped from a phone, and it cannot take the Arena with it\n";
+/*
+ * This goes in front of the community before any database path has
+ * ever run, so the thing that matters most is a switch that does not
+ * need a deploy -- and a guarantee that a bug in here cannot break a
+ * live Arena match, which is a mode that has nothing to do with it.
+ */
+$DBX = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-db.php');
+foreach (array('dhcat_handoff', 'dhcat_notify_sweep', 'dhcat_ready') as $fn) {
+	$body = substr($DBX, (int)strpos($DBX, "function $fn("), 400);
+	ok(strpos($body, 'dhcat_off($conn)') !== false,
+	   "$fn ignores the off switch, so stopping the tournament would not stop it");
+}
+/* OFF must be a deliberate '1', never the result of a failed read:
+   a tournament that disables itself on a transient error mid-round is
+   worse than one that keeps going. */
+/* Scoped to dhcat_off: the same line appears in other functions, and
+   a loose search passed with this one inverted. */
+$offFn = substr($DBX, (int)strpos($DBX, 'function dhcat_off('), 260);
+ok(strpos($offFn, "if (!\$r || !\$r->num_rows) return false;") !== false,
+   'a failed flag read turns the tournament off by accident');
+$LIVEX = (string) file_get_contents(__DIR__ . '/dhcarena-live.php');
+ok(strpos($LIVEX, 'catch (\\Throwable $e) {}') !== false,
+   'the hand-off is wrapped in catch(Exception), which does NOT catch an Error -- '
+ . 'a TypeError in the tournament would break the end of a live Arena match');
+$PAGE = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+ok(strpos($PAGE, '!dhcat_off($conn) && $_SERVER[') !== false,
+   'the player page still accepts posts while tournaments are off');
+
 echo "\nthe ping budget is enforced in code, not remembered\n";
 /*
  * A muted bot stays muted for every future tournament, so the cap

@@ -28,7 +28,8 @@ if (!defined('DHCAT_HIST_DAYS'))   define('DHCAT_HIST_DAYS',   60);
 
 function dhcat_tables() {
 	return array('dhc_tournament_enrol', 'dhc_tournaments',
-	             'dhc_tournament_players', 'dhc_tournament_matches');
+	             'dhc_tournament_players', 'dhc_tournament_matches',
+	             'dhc_tournament_flags');
 }
 function dhcat_schema_missing($conn) {
 	$miss = array();
@@ -93,6 +94,11 @@ CREATE TABLE IF NOT EXISTS dhc_tournament_matches (
   UNIQUE KEY uniq_slot (tournament_id, round, slot)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS dhc_tournament_flags (
+  k VARCHAR(32)  NOT NULL PRIMARY KEY,
+  v VARCHAR(64)  NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- The guest's Crew was never stored: dhc_arena_live keeps host_crew and
 -- the guest's picks only reached the board. The bracket shows what each
 -- player actually fielded, so it needs both.
@@ -103,6 +109,33 @@ ALTER TABLE dhc_arena_live ADD COLUMN guest_crew TEXT NULL;";
 function dhcat_live_missing($conn) {
 	$r = @$conn->query("SHOW COLUMNS FROM dhc_arena_live LIKE 'guest_crew'");
 	return !($r && $r->num_rows);
+}
+
+/* --------------------------------------------------------- the switch */
+
+/*
+ * ONE SWITCH THAT TURNS THE WHOLE THING OFF.
+ *
+ * This is going in front of the community before any of the database
+ * paths have ever run, so the thing that matters most is being able
+ * to stop it from a phone without a deploy. Everything that writes,
+ * pings or hands off asks this first; with it on, the player page
+ * says so plainly and the Arena is untouched.
+ *
+ * It fails SAFE in the unusual direction: if the flags table cannot
+ * be read, the tournament stays ON, because a tournament that quietly
+ * disables itself mid-round because of a transient query failure is
+ * worse than one that keeps running.
+ */
+function dhcat_off($conn) {
+	$r = @$conn->query("SELECT v FROM dhc_tournament_flags WHERE k='off' LIMIT 1");
+	if (!$r || !$r->num_rows) return false;
+	return (string)$r->fetch_assoc()['v'] === '1';
+}
+function dhcat_set_off($conn, $off) {
+	$v = $off ? '1' : '0';
+	@$conn->query("INSERT INTO dhc_tournament_flags (k, v) VALUES ('off', '$v')
+	               ON DUPLICATE KEY UPDATE v = '$v'");
 }
 
 /* ---------------------------------------------------------- the pool */
@@ -491,7 +524,7 @@ function dhcat_crew_thumbs($conn, $ids) {
  * it was wrong in the first draft of dhcat_strength().
  */
 function dhcat_handoff($conn, $row, $hostWon) {
-	if (!$row) return false;
+	if (!$row || dhcat_off($conn)) return false;
 	$host = (int)$row['host_id']; $guest = (int)$row['guest_id'];
 	$m = dhcat_match_between($conn, $host, $guest);
 	if (!$m) return false;
@@ -520,6 +553,7 @@ function dhcat_handoff($conn, $row, $hostWon) {
 if (!defined('DHCAT_READY_TICK')) define('DHCAT_READY_TICK', 60);
 
 function dhcat_ready($conn, $match_id, $user_id, $seconds = DHCAT_READY_TICK) {
+	if (dhcat_off($conn)) return false;
 	$mid = (int)$match_id; $uid = (int)$user_id;
 	$add = max(0, min((int)$seconds, DHCAT_READY_TICK));
 	$r = @$conn->query("SELECT a_id, b_id, winner_id FROM dhc_tournament_matches
@@ -597,6 +631,7 @@ function dhcat_name($conn, $user_id) {
  * often: every send is gated on a flag written the moment it goes.
  */
 function dhcat_notify_sweep($conn, $tid) {
+	if (dhcat_off($conn)) return 0;
 	$sent = 0;
 	foreach (dhcat_matches($conn, (int)$tid) as $m) {
 		if ((int)$m['status'] === 3) continue;                  /* a bye is not news */

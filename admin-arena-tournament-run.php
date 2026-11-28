@@ -41,6 +41,12 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 		$t = dhcat_current($conn);
 		$why = $t ? dhcat_advance_round($conn, (int)$t['id']) : 'nothing running';
 		$msgs[] = $why === '' ? 'Round advanced.' : "Not yet: $why";
+	} elseif ($a === 'kill') {
+		dhcat_set_off($conn, true);
+		$msgs[] = 'Tournaments are OFF. Nothing writes, pings or hands off. The Arena is untouched.';
+	} elseif ($a === 'revive') {
+		dhcat_set_off($conn, false);
+		$msgs[] = 'Tournaments are back on.';
 	} elseif ($a === 'notify') {
 		$t = dhcat_current($conn);
 		$n = $t ? dhcat_notify_sweep($conn, (int)$t['id']) : 0;
@@ -120,6 +126,19 @@ admin_chrome('arenatourney');
 			<div class="ar-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
 		</div>
 	<?php else: ?>
+		<?php $isOff = dhcat_off($conn); ?>
+		<div class="ar-card" <?php echo $isOff ? 'style="border-color:#e05555"' : ''; ?>>
+			<div class="ar-k">The switch</div>
+			<p class="ar-note"><?php echo $isOff
+				? 'OFF. Nothing writes, pings or hands off, and the player page says so. The Arena is unaffected either way.'
+				: 'ON. If anything goes wrong mid-tournament, stop it here -- no deploy needed.'; ?></p>
+			<form method="POST" style="margin-top:8px">
+				<input type="hidden" name="action" value="<?php echo $isOff ? 'revive' : 'kill'; ?>">
+				<button class="ar-go<?php echo $isOff ? '' : ' ghost'; ?>">
+					<?php echo $isOff ? 'Turn tournaments back on' : 'Stop everything'; ?></button>
+			</form>
+		</div>
+
 		<div class="ar-card">
 			<div class="ar-k">State</div>
 			<p class="ar-note">
