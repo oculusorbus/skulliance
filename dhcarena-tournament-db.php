@@ -261,6 +261,41 @@ function dhcat_pool($conn) {
  * "this person was awake and on the site at this hour", which is the
  * only signal the pairing needs.
  */
+/**
+ * WHY THE POOL IS THE SIZE IT IS.
+ *
+ * dhcat_pool() is one query with three conditions and an @ in front
+ * of it, so every way of arriving at zero looks identical: nobody has
+ * opted in, everybody who did is paused, they have not signed in for
+ * a month, they do not own a Crew -- or the query itself failed. The
+ * owner reading "0 eligible" cannot act on any of that.
+ *
+ * So the same conditions are counted one at a time, plus the number
+ * of people who would qualify IF they opted in, which is the figure
+ * that says whether to expect anybody at all.
+ */
+function dhcat_pool_funnel($conn) {
+	$one = function ($sql) use ($conn) {
+		$r = dhcat_q($conn, $sql);
+		return ($r && $r->num_rows) ? (int)array_values($r->fetch_assoc())[0] : 0;
+	};
+	$cs  = DHCA_CREW_SIZE;
+	$crew = "(SELECT user_id FROM dhc_fighters GROUP BY user_id HAVING COUNT(*) >= $cs)";
+	return array(
+		'enrolled'   => $one("SELECT COUNT(*) AS n FROM dhc_tournament_enrol"),
+		'unpaused'   => $one("SELECT COUNT(*) AS n FROM dhc_tournament_enrol WHERE paused = 0"),
+		'recent'     => $one("SELECT COUNT(*) AS n FROM dhc_tournament_enrol e
+		                      INNER JOIN users u ON u.id = e.user_id
+		                      WHERE e.paused = 0 AND u.last_login >= NOW() - INTERVAL 30 DAY"),
+		'eligible'   => count(dhcat_pool($conn)),
+		/* Everyone who could join today but has not been asked. */
+		'addressable'=> $one("SELECT COUNT(*) AS n FROM users u
+		                      WHERE u.last_login >= NOW() - INTERVAL 30 DAY
+		                        AND u.id IN $crew
+		                        AND u.id NOT IN (SELECT user_id FROM dhc_tournament_enrol)"),
+	);
+}
+
 function dhcat_histograms($conn, $user_ids, $days = DHCAT_HIST_DAYS) {
 	$out = array();
 	$ids = array_map('intval', array_values($user_ids));

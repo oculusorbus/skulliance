@@ -2029,6 +2029,45 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
     </div>
   </div>
 
+<?php
+/*
+ * THE OPT-IN HAD NO DOOR.
+ *
+ * dhcarena-tournament.php was reachable only from the Discord DM that
+ * invites the pool -- and you join the pool by visiting that page. So
+ * nobody could ever enrol, the pool stayed at zero, and the admin page
+ * correctly reported that no tournament could be drawn.
+ *
+ * It belongs here because this is the page the people it wants are
+ * already on, and it only appears to someone who could actually
+ * enter: signed in, a Crew built, the tables present and the switch
+ * on.
+ */
+$dhct_show = false; $dhct_in = 'out';
+if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
+	require_once __DIR__ . '/dhcarena-tournament-db.php';
+	if (!dhcat_schema_missing($conn) && !dhcat_off($conn)) {
+		$dhct_show = true;
+		$dhct_in   = dhcat_enrolled($conn, $user_id);
+	}
+}
+?>
+<?php if ($dhct_show): ?>
+  <div class="a-block">
+    <?php if ($dhct_in === 'in'): ?>
+      You are in the tournament pool.
+      <a href="dhcarena-tournament.php">See where it stands</a>.
+    <?php elseif ($dhct_in === 'paused'): ?>
+      Your tournament entry is paused, so you will not be drawn into a bracket.
+      <a href="dhcarena-tournament.php">Start again</a> whenever you want.
+    <?php else: ?>
+      Tournaments pair you with someone who plays at the same time of day you do.
+      <a href="dhcarena-tournament.php">Join the pool</a> -- you are in until you pause it,
+      and you confirm each tournament before you are seeded.
+    <?php endif; ?>
+  </div>
+<?php endif; ?>
+
 <?php if ($IS_BOSS): ?>
   <?php /* THE BOSSES SAY IT IN THEIR OWN PANEL, where the button they are
            talking about is. dhca_entry_block()'s banner is about the ranked

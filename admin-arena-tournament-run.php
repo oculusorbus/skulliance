@@ -194,8 +194,18 @@ admin_chrome('arenatourney');
 
 		<div class="ar-card">
 			<div class="ar-k">State</div>
+			<?php $fun = dhcat_pool_funnel($conn); ?>
 			<p class="ar-note">
 				Pool: <strong><?php echo count($pool); ?></strong> eligible and unpaused.
+				<?php if (!count($pool)): ?>
+					<br><span style="color:#ffc46b">Nobody is eligible. Where they go:</span>
+					<?php echo (int)$fun['enrolled']; ?> opted in,
+					<?php echo (int)$fun['unpaused']; ?> of those not paused,
+					<?php echo (int)$fun['recent']; ?> signed in within 30 days,
+					<?php echo (int)$fun['eligible']; ?> own <?php echo DHCA_CREW_SIZE; ?>+ Fighters.
+					<br><strong><?php echo (int)$fun['addressable']; ?></strong> more could join today
+					and have not opted in -- that is who there is to invite.
+				<?php endif; ?>
 				<?php if ($tour): ?>
 					Tournament #<?php echo (int)($tour['id'] ?? 0); ?>,
 					<?php echo (int)($tour['status'] ?? 0) === 0 ? 'forming' : 'running round ' . ((int)($tour['round'] ?? 0) + 1); ?>,

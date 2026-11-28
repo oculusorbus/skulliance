@@ -210,6 +210,50 @@ anyway. Leaving ends the match for both of you, with no forfeit and no record.
 is never mistaken for a ladder result. Bragging rights are the whole prize,
 which is exactly why the announcement is the point rather than a footnote.
 
+## Tournaments
+
+A live match only works when both players are already at the keyboard, which
+is the situation where you did not need to arrange one. A tournament exists to
+solve that, and the bracket is the least interesting part of it.
+
+**You opt in once.** There is a link on the Arena page when you have a Crew of
+3 Fighters. Joining puts you in the standing pool and you stay there until you
+pause it, which you can do at any time. The pool also asks that you have signed
+in within the last 30 days, so a bracket is not drawn around people who have
+stopped playing.
+
+**You are paired with people who play when you play.** Every game on the
+platform writes to the same ledger, so your last 60 days of activity make a
+picture of which hours of the day you are usually around. Two players are
+compared by how much those hours overlap, and the first round is built to
+maximise it. Nobody's timezone is stored anywhere; the platform clock is
+America/Chicago and the pattern speaks for itself.
+
+When the two of you share a clear peak hour, the tournament names it. When you
+do not, it suggests a window instead, because naming a time you cannot make
+just teaches you to ignore the messages.
+
+**You confirm per tournament.** Being in the pool is not a commitment to play.
+When a bracket is about to draw, everyone in the pool is asked once, and only
+the people who answer are seeded. Anyone who does not is dropped from that
+tournament and stays in the pool for the next one. A bracket needs 4 confirmed
+players to draw at all.
+
+**A round lasts 72 hours and a missed hour is not a forfeit.** The suggested
+time is a suggestion. What settles an undecided match at the deadline is how
+long each of you actually spent waiting for the other: the ready clock on the
+match page counts up only while you have it open, and 2 minutes is enough to
+count as having turned up. You can watch it climb, which is the point. A
+forfeit should never be news.
+
+**Discord tells you four things and then stops**: that you have been paired,
+that your opponent is online now, that the deadline is close, and the result.
+Each one is sent once per match. A bot that will not shut up gets muted, and a
+muted bot is no use for the next tournament either.
+
+The bracket fills in as matches are played, showing each player's avatar, their
+seed, and the Fighters they actually fielded in that match.
+
 ## Whose move it is
 
 **When the defending Crew acts, the board says so.** Their move is announced —

@@ -342,6 +342,35 @@ ok(strpos($ADM, 'DHCAT_MIN_PLAYERS') !== false,
 ok(strpos($ADM, 'The pool can still confirm in the meantime.') !== false,
    'a forming tournament does not say that enrolling is still possible');
 
+echo "\nthe pool can actually be joined, and explains itself when empty\n";
+/*
+ * REPORTED: "Still zero eligible. That doesn't seem right."
+ *
+ * It was right, and it could never have been anything else.
+ * dhcarena-tournament.php was linked from exactly two places, both
+ * of them the body of the Discord DM that invites the pool -- and
+ * the only way into the pool is that page. Nobody could enrol, so
+ * the pool was zero forever and no bracket could ever be drawn.
+ */
+$ARENA = (string) file_get_contents(__DIR__ . '/dhcarena.php');
+ok(strpos($ARENA, 'href="dhcarena-tournament.php"') !== false,
+   'the Arena page does not link the tournament, so the only route to the opt-in is a DM sent to people who already opted in');
+/* Shown to someone who could actually enter, not to everyone. */
+ok(strpos($ARENA, 'count($crew) >= DHCA_CREW_SIZE') !== false
+   && strpos($ARENA, '!dhcat_off($conn)') !== false,
+   'the tournament invitation is shown to guests, crewless players, or while the switch is off');
+/* Relative, because the login cookie is host-only. */
+ok(strpos($ARENA, 'href="https://www.skulliance.io/staking/dhcarena-tournament.php"') === false,
+   'the invitation uses an absolute link, which drops a signed-in player on the other host');
+
+/* And zero has to say which condition emptied it. */
+ok(function_exists('dhcat_pool_funnel'), 'there is no breakdown of why the pool is empty');
+$ADM2 = (string) file_get_contents(__DIR__ . '/admin-arena-tournament-run.php');
+ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
+   'the admin page prints a bare zero with no way to tell which condition caused it');
+ok(strpos($ADM2, "\$fun['addressable']") !== false,
+   'nothing says how many people could join today, which is the number that decides whether to bother');
+
 echo "\nheader.php cannot overwrite a page variable\n";
 /*
  * THE ACTUAL BUG BEHIND "Open enrollment is disabled".
