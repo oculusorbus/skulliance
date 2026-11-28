@@ -203,16 +203,50 @@ admin_chrome('arenatourney');
 				<?php else: ?> Nothing open. <?php endif; ?>
 			</p>
 			<?php
-			/* A button that does nothing has to say why. */
-			$why = array();
-			if ($t) $why[] = 'Enrolment is closed because tournament #'
-			               . (int)($t['id'] ?? 0) . ' is still open; close it to start another.';
-			else    $why[] = 'Nothing is open, so only Open enrolment is available.';
+			/*
+			 * A DISABLED BUTTON MUST NAME THE LIVE ONE.
+			 *
+			 * "Open enrollment is disabled" was the right behaviour said
+			 * badly: Open enrolment CREATES a tournament, so one already
+			 * open correctly locks it, and the useful information is not
+			 * why that button is dead but which button isn't. A forming
+			 * tournament is not closed to newcomers either -- the pool can
+			 * still confirm -- so saying enrolment was closed was simply
+			 * wrong.
+			 */
+			$why = array(); $next = '';
+			$st = (int)($t['status'] ?? -1);
+			$nc = count($confirmed);
+			if (!$t) {
+				$why[] = 'Nothing is open yet.';
+				$next  = 'Open enrolment -- it creates the tournament and DMs the pool to confirm.';
+			} elseif ($st === 0) {
+				$why[] = 'Open enrolment is for creating a tournament, and #'
+				       . (int)($t['id'] ?? 0) . ' already exists, so it is locked. '
+				       . 'The pool can still confirm in the meantime.';
+				$next  = ($nc >= DHCAT_MIN_PLAYERS)
+					? 'Draw bracket -- ' . $nc . ' have confirmed, and ' . DHCAT_MIN_PLAYERS . ' is the minimum.'
+					: 'Wait, or Re-invite pool. Drawing needs ' . DHCAT_MIN_PLAYERS
+					  . ' confirmed and only ' . $nc . ' ' . ($nc === 1 ? 'has' : 'have') . ' so far.';
+			} elseif ($st === 1) {
+				$why[] = 'Tournament #' . (int)($t['id'] ?? 0) . ' is already running, so nothing '
+				       . 'that sets one up is available.';
+				$next  = 'Send due pings, Settle deadlines, then Advance round once the round is decided.';
+			} else {
+				$why[] = 'There is a row in dhc_tournaments with status ' . $st
+				       . ', which is neither forming (0) nor running (1), yet it came back as '
+				       . 'the current tournament. That is a bug, not a state.';
+				$next  = 'Close it, then open a fresh one.';
+			}
 			if ($t && !isset($t['status']))
-				$why[] = 'That row has no status column -- the table is the wrong shape. '
-				       . 'Keys found: ' . htmlspecialchars(implode(', ', array_keys($t)));
+				$why[] = 'That row has no status column -- the table is the wrong shape. Keys found: '
+				       . implode(', ', array_keys($t)) . '. Drop the table and re-run the script.';
 			?>
-			<p class="ar-note" style="margin:6px 0 10px"><?php echo implode(' ', $why); ?></p>
+			<p class="ar-note" style="margin:6px 0 4px"><?php echo htmlspecialchars(implode(' ', $why)); ?></p>
+			<?php if ($next): ?>
+				<p class="ar-note" style="margin:0 0 10px;color:#00c8a0">
+					Next: <?php echo htmlspecialchars($next); ?></p>
+			<?php endif; ?>
 			<form method="POST" style="margin-top:10px;display:inline">
 				<input type="hidden" name="action" value="open">
 				<button class="ar-go" <?php echo $t ? 'disabled' : ''; ?>>Open enrolment</button></form>

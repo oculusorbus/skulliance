@@ -327,6 +327,20 @@ ok(strpos($ADM, "value=\"abandon\"") !== false,
 /* A POST that is skipped wholesale has to admit it. */
 ok(strpos($ADM, 'That did nothing: the tables below do not exist yet') !== false,
    'a POST skipped because the schema is absent reports nothing at all');
+/*
+ * And a locked control has to point at the live one. Reported as
+ * "Open enrollment is disabled" -- correct, since that button creates
+ * a tournament, but the page said enrolment was CLOSED, which is
+ * false while one is forming: the pool can still confirm.
+ */
+ok(strpos($ADM, 'Enrolment is closed because') === false,
+   'the page still says enrolment is closed while a tournament is forming, which is not true');
+ok(strpos($ADM, 'Next: ') !== false,
+   'the page explains why a button is dead without naming the one that is not');
+ok(strpos($ADM, 'DHCAT_MIN_PLAYERS') !== false,
+   'the next step quotes a confirmation threshold it has not read from the code');
+ok(strpos($ADM, 'The pool can still confirm in the meantime.') !== false,
+   'a forming tournament does not say that enrolling is still possible');
 
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);
