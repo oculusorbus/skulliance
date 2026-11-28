@@ -31,7 +31,15 @@ if (!$missing && !dhcat_off($conn) && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	elseif ($a === 'pause') { dhcat_enrol($conn, $user_id, false); $flash = 'Paused. Nothing will be scheduled for you.'; }
 	elseif ($a === 'confirm') {
 		$tour = dhcat_current($conn);
-		if ($tour) { dhcat_confirm($conn, (int)($tour['id'] ?? 0), $user_id); $flash = 'Confirmed. You will be seeded when the bracket draws.'; }
+		if (!$tour) {
+			$flash = 'There is no tournament forming right now.';
+		} elseif (dhcat_confirm($conn, (int)($tour['id'] ?? 0), $user_id, $cwhy)) {
+			$flash = 'Confirmed. You will be seeded when the bracket draws.';
+		} else {
+			/* It used to say "Confirmed" either way, including when the
+			   write matched no rows at all. */
+			$flash = 'Could not confirm: ' . $cwhy . '.';
+		}
 	} elseif ($a === 'ack') {
 		$mid = (int)($_POST['match_id'] ?? 0);
 		$m = @$conn->query("SELECT a_id,b_id FROM dhc_tournament_matches WHERE id=$mid LIMIT 1");
@@ -41,7 +49,20 @@ if (!$missing && !dhcat_off($conn) && $_SERVER['REQUEST_METHOD'] === 'POST') {
 			if ($col) { @$conn->query("UPDATE dhc_tournament_matches SET $col=1 WHERE id=$mid"); $flash = 'Noted. Your opponent can see you are planning to be there.'; }
 		}
 	}
+	/*
+	 * THE MESSAGE HAS TO SURVIVE THE REDIRECT.
+	 *
+	 * $flash is a local variable and the next line ends the request, so
+	 * every message this block produced was discarded before anything
+	 * rendered. Post/Redirect/Get is right; throwing the result away
+	 * with it is what made a working button look like a dead one.
+	 */
+	$_SESSION['tn_flash'] = $flash;
 	header('Location: dhcarena-tournament.php'); exit;
+}
+if (isset($_SESSION['tn_flash'])) {
+	$flash = (string)$_SESSION['tn_flash'];
+	unset($_SESSION['tn_flash']);
 }
 
 $off   = $missing ? false : dhcat_off($conn);
@@ -195,13 +216,18 @@ include 'header.php';
 			<?php $iAmIn = in_array($user_id, $confirmed, true); ?>
 			<?php if ($iAmIn): ?>
 				<p class="tn-note">You are confirmed. The bracket draws once enough players are in.</p>
-			<?php else: ?>
+			<?php elseif ($state === 'in'): ?>
 				<p class="tn-note">Confirm that you are around over the next few days and you
 				   will be seeded when it draws.</p>
 				<form method="POST" style="margin-top:10px">
 					<input type="hidden" name="action" value="confirm">
 					<button class="tn-btn" type="submit">I'm in</button>
 				</form>
+			<?php else: ?>
+				<?php /* Offering "I'm in" to somebody who has not joined the pool
+				         is a button that cannot work. Ask for the step that is
+				         actually missing instead. */ ?>
+				<p class="tn-note">Join the pool above and you can confirm for this one.</p>
 			<?php endif; ?>
 		</div>
 	<?php endif; ?>

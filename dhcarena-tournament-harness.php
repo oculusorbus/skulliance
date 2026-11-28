@@ -371,6 +371,76 @@ ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
 ok(strpos($ADM2, "\$fun['addressable']") !== false,
    'nothing says how many people could join today, which is the number that decides whether to bother');
 
+echo "\nconfirming actually seats you\n";
+/*
+ * REPORTED: "I'm in button does nothing."
+ *
+ * dhcat_invite() is the only other writer of dhc_tournament_players
+ * and it runs ONCE, over the pool as it stood when enrolment opened.
+ * The first tournament was opened before anybody had joined, so that
+ * table was empty, and dhcat_confirm() was a bare UPDATE -- it
+ * matched no rows, set nothing, and returned void. The button came
+ * back unchanged every time with no error anywhere on the page.
+ */
+class CfRes {
+	public $num_rows; private $rows;
+	public function __construct($rows) { $this->rows = $rows; $this->num_rows = count($rows); }
+	public function fetch_assoc() { return array_shift($this->rows); }
+}
+class CfConn {
+	public $error = '', $insert_id = 0, $log = array();
+	public $status = 0;        /* the forming tournament */
+	public $inPool = true;     /* is the user eligible */
+	public $seated = false;    /* does a players row exist */
+	public $confirmed = false;
+	public function query($sql) {
+		$this->log[] = preg_replace('/\s+/', ' ', trim($sql));
+		if (strpos($sql, 'FROM dhc_tournaments WHERE id') !== false)
+			return new CfRes(array(array('id'=>1,'status'=>$this->status,'size'=>0,'round'=>0)));
+		if (strpos($sql, 'FROM dhc_tournament_enrol e') !== false)
+			return new CfRes($this->inPool ? array(array('id'=>7,'username'=>'x','discord_id'=>'','avatar'=>'','fighters'=>3)) : array());
+		if (strpos($sql, 'INSERT IGNORE INTO dhc_tournament_players') !== false) { $this->seated = true; return new CfRes(array()); }
+		if (strpos($sql, 'UPDATE dhc_tournament_players SET confirmed_at') !== false) {
+			if ($this->seated) $this->confirmed = true;      /* an UPDATE needs a row */
+			return new CfRes(array());
+		}
+		if (strpos($sql, 'confirmed_at IS NOT NULL') !== false)
+			return new CfRes($this->confirmed ? array(array('user_id'=>7)) : array());
+		return new CfRes(array());
+	}
+}
+
+/* The exact reported case: forming tournament, in the pool, no seat. */
+$c = new CfConn(); $why = 'untouched';
+ok(dhcat_confirm($c, 1, 7, $why) === true,
+   'confirming does nothing when the players row was never created, which is every player who joined the pool after enrolment opened');
+ok($why === '', 'a successful confirm still reports a reason');
+$ins = false; foreach ($c->log as $q) if (strpos($q, 'INSERT IGNORE INTO dhc_tournament_players') !== false) $ins = true;
+ok($ins, 'confirming never creates the missing seat, so it can only ever work for people who were already invited');
+
+/* The pool is the gate: not in it, not seated. */
+$c = new CfConn(); $c->inPool = false; $why = '';
+ok(dhcat_confirm($c, 1, 7, $why) === false && strpos($why, 'not in the pool') !== false,
+   'somebody who never joined the pool is seated anyway by pressing confirm');
+$ins = false; foreach ($c->log as $q) if (strpos($q, 'INSERT IGNORE') !== false) $ins = true;
+ok(!$ins, 'a non-member still gets a row written for them');
+
+/* And a tournament past forming cannot be joined late. */
+$c = new CfConn(); $c->status = 1; $why = '';
+ok(dhcat_confirm($c, 1, 7, $why) === false && strpos($why, 'not forming') !== false,
+   'a running tournament still accepts confirmations, which seats somebody into a drawn bracket');
+
+/* The page has to show the result of all that. */
+$TPG = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+ok(strpos($TPG, "\$_SESSION['tn_flash'] = \$flash;") !== false,
+   'the handler redirects with the message in a local variable, so every button on the page is silent');
+ok(strpos($TPG, "unset(\$_SESSION['tn_flash']);") !== false,
+   'the flash is never cleared, so it repeats on every later page view');
+ok(strpos($TPG, "'Could not confirm: ' . \$cwhy") !== false,
+   'the page says Confirmed whether or not anything was written');
+ok(strpos($TPG, "elseif (\$state === 'in'):") !== false,
+   'the confirm button is offered to people who are not in the pool, where it cannot work');
+
 echo "\nthere is a way back to your own match\n";
 /*
  * A bracket match carries a deadline, and the only route back to it

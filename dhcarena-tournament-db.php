@@ -414,9 +414,44 @@ function dhcat_invite($conn, $tid) {
 		@$conn->query("INSERT IGNORE INTO dhc_tournament_players (tournament_id, user_id)
 		               VALUES ($tid, " . (int)$uid . ")");
 }
-function dhcat_confirm($conn, $tid, $user_id) {
-	@$conn->query("UPDATE dhc_tournament_players SET confirmed_at = NOW()
-	                WHERE tournament_id=" . (int)$tid . " AND user_id=" . (int)$user_id);
+/**
+ * Confirm for a forming tournament, creating the seat if it is missing.
+ *
+ * WHY THIS IS AN UPSERT AND NOT AN UPDATE. dhcat_invite() is the only
+ * other writer of dhc_tournament_players, and it runs ONCE, over the
+ * pool as it stood when enrolment opened. Anybody who joins the pool
+ * after that moment has no row here -- so the UPDATE matched nothing,
+ * confirmed_at was never set, and the "I'm in" button came back
+ * unchanged however many times it was pressed, with no error anywhere.
+ *
+ * That is not an edge case: the first tournament was opened before a
+ * single person had joined the pool, which is the normal order of
+ * events for the first one of anything.
+ *
+ * Returns whether the player is confirmed afterwards, so a caller can
+ * say something true rather than assuming.
+ */
+function dhcat_confirm($conn, $tid, $user_id, &$why = '') {
+	$tid = (int)$tid; $uid = (int)$user_id; $why = '';
+	$t = dhcat_get($conn, $tid);
+	if (!$t || (int)($t['status'] ?? -1) !== 0) {
+		$why = 'that tournament is not forming any more';
+		return false;
+	}
+	/* The pool is the gate: confirming must not seat somebody who has
+	   not opted in, paused, or no longer has a Crew. */
+	$pool = dhcat_pool($conn);
+	if (!isset($pool[$uid])) {
+		$why = 'you are not in the pool, so there is nothing to confirm for';
+		return false;
+	}
+	dhcat_q($conn, "INSERT IGNORE INTO dhc_tournament_players (tournament_id, user_id)
+	                VALUES ($tid, $uid)");
+	dhcat_q($conn, "UPDATE dhc_tournament_players SET confirmed_at = NOW()
+	                 WHERE tournament_id=$tid AND user_id=$uid");
+	if (in_array($uid, dhcat_confirmed($conn, $tid), true)) return true;
+	$why = 'the seat could not be written';
+	return false;
 }
 function dhcat_confirmed($conn, $tid) {
 	$out = array();
