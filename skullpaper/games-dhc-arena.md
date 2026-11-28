@@ -216,9 +216,10 @@ A live match only works when both players are already at the keyboard, which
 is the situation where you did not need to arrange one. A tournament exists to
 solve that, and the bracket is the least interesting part of it.
 
-**You opt in once.** There is a link on the Arena page when you have a Crew of
-3 Fighters. Joining puts you in the standing pool and you stay there until you
-pause it, which you can do at any time. The pool also asks that you have signed
+**You opt in once.** The **Tournament** tab sits next to Arena and Bosses, and
+the Arena page invites you once you have a Crew of 3 Fighters. Joining puts you
+in the standing pool and you stay there until you pause it, which you can do at
+any time. The pool also asks that you have signed
 in within the last 30 days, so a bracket is not drawn around people who have
 stopped playing.
 
@@ -252,7 +253,9 @@ Each one is sent once per match. A bot that will not shut up gets muted, and a
 muted bot is no use for the next tournament either.
 
 The bracket fills in as matches are played, showing each player's avatar, their
-seed, and the Fighters they actually fielded in that match.
+seed, and the Fighters they actually fielded in that match. It is on the
+Tournament tab whether or not you are in it, so there is something to watch
+when you are knocked out or sitting one out.
 
 ## Whose move it is
 

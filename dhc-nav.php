@@ -58,6 +58,19 @@ $dhcnav_items = array(
 	   pointer panel in the Arena's setup column -- a whole panel spent on one
 	   link, in the column where the Crew is picked. A tab is what it was. */
 	'bosses'     => array('dhcbosses.php',   'Bosses',     'battle', 0, 0),
+	/*
+	 * THE TENTH CHIP, AND THE NOTE ABOVE SAYS THE ANSWER TO GROWTH IS
+	 * FEWER ENTRIES. This one is taken anyway because of what it is:
+	 * a player in a bracket has a match with a deadline on it, and the
+	 * route back to it was a Discord DM. Everything else on this strip
+	 * is somewhere you choose to go; this is somewhere you are expected.
+	 *
+	 * Next to Arena and Bosses because it is the third answer to "who
+	 * am I fighting", and gated because a guest has no Crew to enter
+	 * with -- the sign-in redirect the flag produces is the honest
+	 * destination.
+	 */
+	'tournament' => array('dhcarena-tournament.php', 'Tournament', 'compete', 1, 0),
 	/* Public, like the Arena and the Collection: it is a picture of what the
 	   Arena has been doing, and every name and avatar on it is already on a
 	   leaderboard. Label is the noun and hint the verb, like the rest. */

@@ -371,6 +371,30 @@ ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
 ok(strpos($ADM2, "\$fun['addressable']") !== false,
    'nothing says how many people could join today, which is the number that decides whether to bother');
 
+echo "\nthere is a way back to your own match\n";
+/*
+ * A bracket match carries a deadline, and the only route back to it
+ * was a Discord DM. It is a nav chip now -- the tenth, against that
+ * file's own advice, because every other chip is somewhere you choose
+ * to go and this is somewhere you are expected.
+ */
+$NAV = (string) file_get_contents(__DIR__ . '/dhc-nav.php');
+ok(strpos($NAV, "'tournament' => array('dhcarena-tournament.php', 'Tournament', 'compete'") !== false,
+   'the tournament is not on the DHC nav, so the only route back to a timed match is a DM');
+/* Gated: a guest has no Crew, and the flag is what sends them to sign-in. */
+ok(preg_match("/'tournament'\s*=>\s*array\([^)]*'compete',\s*1,/", $NAV) === 1,
+   'the tournament chip is ungated, so a guest is walked into the login redirect instead of the sign-in page');
+$TP = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+ok(strpos($TP, "\$dhcnav_at = 'tournament'") !== false,
+   'the tournament page does not carry the strip, so the chip is a one-way door');
+/* Relative, because the login cookie is host-only. */
+ok(strpos($NAV, "'https://www.skulliance.io/staking/dhcarena-tournament.php'") === false,
+   'the chip uses an absolute href, which can hop hosts and sign the player out');
+
+/* And the page is a player page now, not an admin URL somebody typed. */
+ok(strpos($TP, "if (!empty(\$tn_rights['ok'])):") !== false,
+   'a player with a half-migrated database is shown the CREATE TABLE script');
+
 echo "\nheader.php cannot overwrite a page variable\n";
 /*
  * THE ACTUAL BUG BEHIND "Open enrollment is disabled".

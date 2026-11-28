@@ -123,6 +123,7 @@ include 'header.php';
 </style>
 <?php include 'dhcarena-bracket-css.php'; ?>
 <div class="row"><div class="main"><div class="tn-wrap">
+<?php $dhcnav_at = 'tournament'; $dhcnav_guest = false; include 'dhc-nav.php'; ?>
 	<div class="tn-title">Arena Tournament</div>
 	<p class="tn-lede">Real-time matches against other players, paired with people who
 	   play when you do. Nothing is on a schedule you have to keep.</p>
@@ -137,10 +138,30 @@ include 'header.php';
 			   itself is unaffected -- challenge anyone as usual.</p>
 		</div>
 	<?php elseif ($missing): ?>
+		<?php
+		/*
+		 * A PLAYER IS NOT SHOWN THE SCHEMA.
+		 *
+		 * This branch used to print the table names and the whole CREATE
+		 * TABLE script to whoever opened the page. That was written when
+		 * the only way here was an admin typing the URL; it is on the DHC
+		 * nav now, so the first person to hit it during a half-finished
+		 * migration is a player, and what they get is a wall of SQL and
+		 * the map of a table they cannot do anything about.
+		 */
+		require_once __DIR__ . '/admin-lib.php';
+		$tn_rights = function_exists('adminRights') ? adminRights() : array('ok' => false);
+		?>
 		<div class="tn-card">
 			<div class="tn-k">Not set up yet</div>
-			<p class="tn-note">These tables do not exist: <?php echo htmlspecialchars(implode(', ', $missing)); ?></p>
-			<div class="tn-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
+			<?php if (!empty($tn_rights['ok'])): ?>
+				<p class="tn-note">These tables do not exist: <?php echo htmlspecialchars(implode(', ', $missing)); ?></p>
+				<div class="tn-sql"><?php echo htmlspecialchars(dhcat_schema_sql()); ?></div>
+			<?php else: ?>
+				<div class="tn-big">Tournaments are not running yet</div>
+				<p class="tn-note">Nothing to join for the moment. The Arena itself is
+				   unaffected, so challenge anyone as usual.</p>
+			<?php endif; ?>
 		</div>
 	<?php elseif (!$off): ?>
 
