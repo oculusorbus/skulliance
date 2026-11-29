@@ -401,8 +401,12 @@ ok(strpos($wrapCss, 'text-align: left') !== false,
 ok(strpos($TPC, '.tn-card {') !== false && strpos(substr($TPC, (int)strpos($TPC, '.tn-card {'), 200), 'text-align: left') !== false,
    'the cards do not restate text-align, so their contents centre');
 /* The masthead, matching Fighters and Rivalries. */
-ok(strpos($TPC, 'text-transform:none') !== false && strpos($TPC, 'Archivo Black') !== false,
-   'the title is not the 22px Archivo Black masthead every other DHC page uses');
+/* The face itself belongs to dhc-type.php; naming it again here is
+   how two pages one tab apart end up on different type. */
+ok(strpos($TPC, 'text-transform:none') !== false
+   && strpos(preg_replace('#/\*.*?\*/#s', '', $TPC), 'Archivo Black') === false
+   && strpos($TPC, 'dhc_type_styles()') !== false,
+   'the page names its own display face instead of taking it from dhc-type.php');
 ok(strpos($TPC, '<div class="tn-top">') !== false && strpos($TPC, 'class="tn-stats"') !== false,
    'there is no masthead row, so the title sits alone above an empty band');
 /*

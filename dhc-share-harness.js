@@ -478,9 +478,56 @@ console.log('\none typeface across every DHC surface\n');
 	   actually sets the family. Two mutations survived that way. */
 	const bodyRule = type.slice(type.indexOf('.dhcf-wrap, .dhcg-wrap'));
 	const bodySel  = bodyRule.slice(0, bodyRule.indexOf('{'));
+	const inBody = (sel) =>
+		new RegExp('(^|,\\s*)' + sel.replace('.', '\\.') + '\\s*(,|$)', 'm').test(bodySel.trim());
 	for (const sel of ['.dhcf-wrap', '.dhcg-wrap', '.arena-wrap', '.shell', '.dhcnav', '#dhcg-veil']) {
-		ok(new RegExp('(^|,\\s*)' + sel.replace('.', '\\.') + '\\s*(,|$)').test(bodySel.trim()),
+		ok(inBody(sel),
 		   'dhc-type.php does not give ' + sel + ' the body face, so that surface renders in the site font');
+	}
+
+	/*
+	 * AND THE LIST IS DERIVED, NOT RESTATED.
+	 *
+	 * The loop above names six selectors, so it can only ever confirm the
+	 * six it already knows -- which is why .tn-wrap, .riv-wrap, .sg-wrap,
+	 * .dhcs-wrap and .dhcp were all missing while this stayed green and
+	 * the comment above claimed "a new surface cannot quietly miss".
+	 * Rivalries and Siege even called dhc_type_styles(), so their nav
+	 * strip was in the DHC face and their own body text was not.
+	 *
+	 * Each page's own wrapper is read out of the page instead.
+	 */
+	const dhcPages = {
+		'dhcfighters.php': 'dhc-assembler.php',   /* value: who emits it, if not the page */
+		'dhcgallery.php': null, 'dhcarena.php': null, 'dhcarena-tournament.php': null,
+		'rivalries.php': null, 'siege.php': null, 'dhcportal.php': null,
+		'dhcsandbox.php': 'dhc-assembler.php',
+	};
+	for (const page of Object.keys(dhcPages)) {
+		const src = fs.readFileSync(path.join(__dirname, page), 'utf8');
+		const m = src.match(/<div class="((?:dhc|arena|tn|riv|sg)[a-z-]*(?:-wrap|p))"/);
+		if (!m) continue;                       /* a mode switch with no wrapper of its own */
+		ok(inBody('.' + m[1]),
+		   page + ' renders inside .' + m[1] + ', which dhc-type.php does not give the body '
+		   + 'face, so that page falls back to the site Arial');
+	}
+	/* Every one of them has to emit the block, directly or through the
+	   file it includes. */
+	for (const [page, via] of Object.entries(dhcPages)) {
+		const src = fs.readFileSync(path.join(__dirname, page), 'utf8');
+		ok(src.indexOf('dhc_type_styles()') > -1 || (via && src.indexOf(via) > -1),
+		   page + ' never emits the shared type block, so it keeps the site font whatever '
+		   + 'dhc-type.php says');
+	}
+	/* The faces load once, from the file that names them. */
+	ok(/fonts\.googleapis\.com[^"]*Archivo\+Black/.test(type),
+	   'dhc-type.php names Archivo Black and JetBrains Mono but never loads them, so only '
+	   + 'pages that load them elsewhere get the real faces');
+	for (const f of ['dhc-assembler.php', 'dhcarena.php', 'dhcgallery.php']) {
+		const src = fs.readFileSync(path.join(__dirname, f), 'utf8');
+		ok(!/<link[^>]*fonts\.googleapis\.com[^>]*(Archivo|JetBrains)/.test(src),
+		   f + ' loads the DHC faces itself, so the pages that include it render in the real '
+		   + 'fonts and its siblings render in the fallbacks off the same stack');
 	}
 	ok(/#dhcg-veil h1, #dhcg-veil h2, #dhcg-veil h3/.test(type),
 	   'the panel headings are not covered, so a Fighter name renders in the body face');

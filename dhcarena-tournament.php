@@ -141,9 +141,12 @@ include 'header.php';
   text-align: left;
   --ink:#07111d; --panel:#0a1929; --panel2:#0d1e2e; --line:#1b3346;
   --bone:#e8eaed; --dim:#7a9eb0; --ochre:#00c8a0; }
-.tn-wrap h1 { font-family:"Archivo Black",Impact,sans-serif; font-weight:400;
-  margin:0; font-size:22px; color:var(--bone); text-align:left;
-  text-transform:none; letter-spacing:.02em; border-bottom:0; padding-bottom:0; }
+/* The family comes from dhc-type.php, which owns it for every DHC
+   surface. Naming it again here is how two pages one tab apart end
+   up on different faces. */
+.tn-wrap h1 { font-weight:400; margin:0; font-size:22px; color:var(--bone);
+  text-align:left; text-transform:none; letter-spacing:.02em;
+  border-bottom:0; padding-bottom:0; }
 /* One row across the full width: title and blurb take what they need,
    the counts sit hard right, so the band is used rather than leaving
    two thirds of it empty. */
@@ -193,6 +196,7 @@ include 'header.php';
 .tn-sql { background: #07141d; border: 1px solid rgba(255,255,255,.12); padding: 12px;
           overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
 </style>
+<?php require_once __DIR__ . '/dhc-type.php'; dhc_type_styles(); ?>
 <?php include 'dhcarena-bracket-css.php'; ?>
 <?php
 /*

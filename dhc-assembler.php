@@ -295,7 +295,9 @@ if ($dhca_owned !== null) {
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;600&display=swap">
+<?php /* The font link moved to dhc-type.php: loading it here gave the real
+         faces to the two pages that include this file and left the other
+         seven DHC pages on the fallbacks, off an identical stack. */ ?>
 <?php /* One typeface for every DHC surface -- see dhc-type.php. Emitted
          before this page's own rules so a page can still override. */
        dhc_type_styles(); ?>

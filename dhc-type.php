@@ -19,12 +19,15 @@
  *   - dhc-nav.php, the strip on all four pages, declares nothing at all and
  *     simply inherited whatever it happened to be sitting in.
  *
- * NOTE WHAT IS NOT HAPPENING HERE: neither family is actually loaded. There
- * is no @font-face and no Google Fonts link anywhere in the repo, so
- * "JetBrains Mono" resolves to ui-monospace/Menlo and "Archivo Black" to
- * Impact. That is fine and deliberate-looking, but it does mean the fix is
- * about reaching every element with the same STACK, not about shipping
- * fonts. Adding real webfonts is a separate decision with its own costs.
+ * THE FACES ARE LOADED HERE, and that is a correction to what this note
+ * used to say. When this file was written nothing in the repo loaded either
+ * family, so both resolved to a fallback everywhere and the job was only to
+ * reach every element with the same STACK. dhc-assembler.php has since
+ * added a Google Fonts link -- which meant Fighters and the Sandbox got the
+ * real faces and the other seven DHC pages got Impact and Menlo off an
+ * identical stack. Same CSS, different type, on pages one tab apart. The
+ * link now sits next to the rule that names the families, so every surface
+ * resolves the same way.
  *
  * SIZES ARE LEFT ALONE. The Arena runs at 13px against 14px elsewhere, and
  * its board is laid out around that; changing it to match is a layout
@@ -50,10 +53,20 @@ function dhc_type_styles() {
 	if (defined('DHC_TYPE_RENDERED')) return;
 	define('DHC_TYPE_RENDERED', 1);
 ?>
+<?php /*
+ * AND THE FACES THEMSELVES, which only dhc-assembler.php was
+ * loading. So Fighters and the Sandbox got real Archivo Black and
+ * JetBrains Mono while every other DHC page fell back to Impact and
+ * Menlo off the same stack -- the same CSS, visibly different type,
+ * which is most of what "fonts across the board don't match" was.
+ * The link belongs with the rule that names the families.
+ */ ?>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 /* Every DHC surface, including the ones that are not inside a page wrapper:
    the detail panel is fixed-position and the nav strip travels. */
-.dhcf-wrap, .dhcg-wrap, .arena-wrap, .shell, .dhcnav, #dhcg-veil {
+.dhcf-wrap, .dhcg-wrap, .arena-wrap, .shell, .dhcnav, #dhcg-veil,
+.tn-wrap, .riv-wrap, .sg-wrap, .dhcs-wrap, .dhcp {
   --dhc-body: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --dhc-display: "Archivo Black", Impact, sans-serif;
   font-family: var(--dhc-body);
@@ -67,6 +80,11 @@ function dhc_type_styles() {
 .dhcg-wrap h1, .dhcg-wrap h2, .dhcg-wrap h3,
 .arena-wrap h1, .arena-wrap h2, .arena-wrap h3,
 .shell h1, .shell h2, .shell h3,
+.tn-wrap h1, .tn-wrap h2, .tn-wrap h3,
+.riv-wrap h1, .riv-wrap h2, .riv-wrap h3,
+.sg-wrap h1, .sg-wrap h2, .sg-wrap h3,
+.dhcs-wrap h1, .dhcs-wrap h2, .dhcs-wrap h3,
+.dhcp h1, .dhcp h2, .dhcp h3,
 #dhcg-veil h1, #dhcg-veil h2, #dhcg-veil h3 {
   font-family: var(--dhc-display);
   font-weight: 400;
@@ -75,6 +93,11 @@ function dhc_type_styles() {
 .dhcg-wrap button, .dhcg-wrap input, .dhcg-wrap select, .dhcg-wrap textarea,
 .arena-wrap button, .arena-wrap input, .arena-wrap select, .arena-wrap textarea,
 .shell button, .shell input, .shell select, .shell textarea,
+.tn-wrap button, .tn-wrap input, .tn-wrap select, .tn-wrap textarea,
+.riv-wrap button, .riv-wrap input, .riv-wrap select, .riv-wrap textarea,
+.sg-wrap button, .sg-wrap input, .sg-wrap select, .sg-wrap textarea,
+.dhcs-wrap button, .dhcs-wrap input, .dhcs-wrap select, .dhcs-wrap textarea,
+.dhcp button, .dhcp input, .dhcp select, .dhcp textarea,
 .dhcnav button, .dhcnav input, .dhcnav select,
 #dhcg-veil button, #dhcg-veil input, #dhcg-veil select {
   font-family: inherit;
