@@ -454,6 +454,32 @@ echo "\nthe page shows every flag, in its own colour\n";
 	   'the record is printed on every chip, so a two-chip card says it twice');
 }
 
+echo "\nyour own card shows your rank without becoming a target\n";
+{
+	$pg = file_get_contents(__DIR__ . '/dhcarena.php');
+	/* RENDER ONLY. $foesList feeds the Rivals count, the paid-today
+	   lookup and the attack flow; a row that is you belongs in none of
+	   them. */
+	ok(strpos($pg, '$foeRender = $foesList;') !== false,
+	   'your own card is spliced into $foesList itself, so it counts as a rival and '
+	 . 'reaches the attack flow');
+	ok(preg_match('/array_splice\(\$foesList,[^)]*\$me/', $pg) !== 1,
+	   'the self row is spliced into the live rival list rather than a copy');
+	ok(strpos($pg, 'count($foesList); ?></b><span>Rivals</span>') !== false,
+	   'the Rivals tile counts the render list, so it is one too many');
+	/* Not selectable, and not quoted odds against itself. */
+	ok(substr_count($pg, "querySelectorAll('.a-foe:not(.a-self)')") === 3,
+	   'the self card is still picked up by the rival click handler, the odds painter or '
+	 . 'the deselect sweep, so it looks selectable and then the server refuses it');
+	ok(strpos($pg, "querySelectorAll('.a-foe')") === false,
+	   'something still selects every .a-foe including your own card');
+	/* It has to carry the one number it exists to show. */
+	ok(preg_match('/lethality.{0,12}myL/', $pg) === 1,
+	   'the self row has no lethality, so the card that exists to show your rank shows nothing');
+ok(strpos($pg, '.a-foe.a-self{') !== false,
+	   'the self card is styled exactly like a rival, so it reads as something to attack');
+}
+
 echo "\nevery flag the library can award reaches the page\n";
 {
 	/*

@@ -288,6 +288,42 @@ foreach ($standTags as $sid => $st) {
 	array_splice($foesList, $at, 0, array($st['row']));
 }
 $foesList = array_values($foesList);
+
+/*
+ * YOUR OWN CARD, AT YOUR OWN RANK.
+ *
+ * The list is ordered by lethality and you are not in it, so the one
+ * number it is sorted by is the one number you cannot see for
+ * yourself. Asked for directly: "it allows you to see how you rank on
+ * the rivals list."
+ *
+ * RENDER ONLY. $foesList stays exactly as it was -- it feeds the
+ * Rivals count, the paid-today lookup and the attack flow, and none of
+ * those should gain a row that is you. The card is spliced into a
+ * copy, marked, and dropped out of the click handler and the odds
+ * painter in the script below; dhca_start() refuses a self-attack
+ * anyway, but a card that looks selectable and then refuses is worse
+ * than one that never offered.
+ */
+$foeRender = $foesList;
+if ($user_id && count($crew) >= DHCA_CREW_SIZE) {
+	$myL = dhca_lethality($conn, array($user_id));
+	$me  = array(
+		'user_id'   => $user_id,
+		'username'  => $_SESSION['userData']['username'] ?? 'You',
+		'discord_id'=> $_SESSION['userData']['discord_id'] ?? '',
+		'avatar'    => $_SESSION['userData']['avatar'] ?? '',
+		'fighters'  => count($crew),
+		'best'      => 0,
+		'lethality' => (int)($myL[$user_id] ?? 0),
+		'self'      => true,
+	);
+	$at = count($foeRender);
+	foreach ($foeRender as $i => $o) {
+		if ((int)$me['lethality'] > (int)($o['lethality'] ?? 0)) { $at = $i; break; }
+	}
+	array_splice($foeRender, $at, 0, array($me));
+}
 /* Which of them have already paid out today -- one query for the whole
    list, the same fact dhca_already_rewarded() checks per battle. */
 $paidToday = $user_id ? dhca_paid_today($conn, $user_id) : array();
@@ -1651,6 +1687,14 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
    to call it anything yet. Between the yellow you are winning and the
    red you are losing, which is where the thing it describes sits. */
 .arena-wrap .a-foe .nemtag.t-instigator{background:#e07b1f;color:#2a1600}
+/* Teal: this one is you. Not a rival and not a warning -- a marker,
+   so the row you are reading your own rank off is unmistakable. */
+.arena-wrap .a-foe .nemtag.t-you{background:#00c8a0;color:#07111d}
+/* AND IT DOES NOT LOOK CLICKABLE, because it is not. Dashed, no hover
+   lift, default cursor: everything else in this list is a target. */
+.arena-wrap .a-foe.a-self{border-style:dashed;border-color:rgba(0,200,160,.45);
+  background:rgba(0,200,160,.05);cursor:default}
+.arena-wrap .a-foe.a-self:hover{transform:none}
 /* The card follows whichever chip should change what you do next. */
 .arena-wrap .a-foe.lead-nemesis{border-color:rgba(122,62,216,.55);background:rgba(122,62,216,.07)}
 .arena-wrap .a-foe.lead-tormentor{border-color:rgba(196,35,72,.6);background:rgba(196,35,72,.07)}
@@ -2325,7 +2369,7 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
         <p class="a-sub" style="margin:0">Nobody else has a Crew yet. Check back once more stakers have built three Fighters.</p>
       <?php else: ?>
       <div class="a-foes">
-      <?php foreach ($foesList as $o):
+      <?php foreach ($foeRender as $o): $isMe = !empty($o['self']);
         /* avatar_url() picks the extension from the hash -- an animated avatar
            is served as .gif only, and .jpg 404s on some. '' when there is none,
            which this template already handles. */
@@ -2355,9 +2399,11 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
                     : (in_array('duck', $tags, true) ? 'duck'
                     : (in_array('nemesis', $tags, true) ? 'nemesis'
                     : (in_array('instigator', $tags, true) ? 'instigator' : ''))); ?>
-        <div class="a-foe<?php echo $paid ? ' paid' : ''; ?><?php echo $nem ? ' nem' : ''; ?><?php
+        <div class="a-foe<?php echo $isMe ? ' a-self' : ''; ?><?php echo $paid ? ' paid' : ''; ?><?php
+             echo $nem ? ' nem' : ''; ?><?php
              echo $lead !== '' ? ' lead-' . $lead : ''; ?>" data-uid="<?php echo (int)$o['user_id']; ?>"
              data-best="<?php echo (int)$o['best']; ?>">
+          <?php if ($isMe): ?><span class="nemtags"><span class="nemtag t-you">You</span></span><?php endif; ?>
           <?php if ($tags): ?>
             <span class="nemtags">
 <?php         $tagText = array('nemesis' => 'Arch nemesis', 'tormentor' => 'Tormentor',
@@ -5198,7 +5244,9 @@ function paintPicked(){
  * Fighter would quote odds that change the moment you pick anyone else.
  */
 function paintOdds(){
-  var foes = document.querySelectorAll('.a-foe');
+  /* :not(.a-self) -- your own card is in the list to show your rank, not
+     to be attacked or quoted odds against yourself. */
+  var foes = document.querySelectorAll('.a-foe:not(.a-self)');
   if (!foes.length || !ARENA_BANDS.length) return;
   var mine = 0;
   picked.forEach(function(id){
@@ -5300,9 +5348,9 @@ allCards.forEach(function(c){
 if ($('aPrev')) $('aPrev').addEventListener('click', function(){ page--; paintPage(); });
 if ($('aNext')) $('aNext').addEventListener('click', function(){ page++; paintPage(); });
 
-document.querySelectorAll('.a-foe').forEach(function(r){
+document.querySelectorAll('.a-foe:not(.a-self)').forEach(function(r){
   r.addEventListener('click', function(){
-    document.querySelectorAll('.a-foe').forEach(function(x){ x.classList.remove('sel'); });
+    document.querySelectorAll('.a-foe:not(.a-self)').forEach(function(x){ x.classList.remove('sel'); });
     r.classList.add('sel'); rival = +r.getAttribute('data-uid');
     paintPicker();
   });

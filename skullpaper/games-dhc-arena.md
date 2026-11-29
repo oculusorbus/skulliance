@@ -449,6 +449,11 @@ new player with one lucky pull above someone whose Crew would beat you; rarity
 is close to unrelated to combat strength, so that ranking was pointing people at
 the wrong opponent. Ties go to the deeper roster.
 
+**Your own card is in the list**, at your own rank, marked **You** and dashed
+so it is plainly not a target. The list is sorted on a number you could not
+otherwise see for yourself, and the card beside it is the rival it puts you
+next to. It cannot be selected and it is not counted as a rival.
+
 **The list keeps that order.** A flagged rival stays on the card they were
 already on, so you find people where you left them. The only one that moves is a
 rival the list did not have room for, and they slot in where their own lethality
