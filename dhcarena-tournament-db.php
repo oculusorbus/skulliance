@@ -774,9 +774,23 @@ function dhcat_dm($conn, $user_id, $text) {
 	if (!$r || !$r->num_rows) return false;
 	$did = (string)$r->fetch_assoc()['discord_id'];
 	if ($did === '') return false;
-	try { sendDM($did, $text); } catch (Exception $e) { return false; }
-	return true;
+	/* \Throwable, not Exception: a TypeError inside the sender is an
+	   Error, and catching only Exception would let it end the sweep. */
+	try { $ok = sendDM($did, $text); } catch (\Throwable $e) { $ok = false; }
+	if (!$ok) { $u =& dhcat_unreachbuf(); $u[(int)$user_id] = true; }
+	return (bool)$ok;
 }
+/*
+ * WHO COULD NOT BE TOLD.
+ *
+ * A member can have DMs from server members turned off, and plenty
+ * do. The sweep used to report "4 DMs sent" whether or not any of
+ * them arrived, so a player who was never reachable looked exactly
+ * like a player who ignored their match -- and the deadline then
+ * forfeited them for it.
+ */
+function &dhcat_unreachbuf() { static $u = array(); return $u; }
+function dhcat_unreachable() { $u =& dhcat_unreachbuf(); return array_keys($u); }
 
 function dhcat_name($conn, $user_id) {
 	$r = @$conn->query("SELECT username FROM users WHERE id=" . (int)$user_id . " LIMIT 1");
@@ -787,9 +801,86 @@ function dhcat_name($conn, $user_id) {
  * Send whatever is due across the running tournament. Safe to call
  * often: every send is gated on a flag written the moment it goes.
  */
+/**
+ * Post the round's pairings to the Arena channel, once.
+ *
+ * THE DM IS NOT A DELIVERY GUARANTEE. Plenty of members have DMs
+ * from server members turned off, and for them every ping this
+ * system sends lands nowhere -- they find out they were in a
+ * tournament when the deadline forfeits them. A channel post with
+ * both players mentioned reaches anyone who is in the server at all,
+ * which is everybody who could be in the bracket.
+ *
+ * ONE POST PER ROUND, NOT ONE PER MATCH. Eight players is four
+ * matches, and four near-identical posts in a row is the kind of
+ * thing that gets a channel muted -- which would cost the fallback
+ * its only advantage over the DM.
+ *
+ * Flagged in dhc_tournament_flags under a key naming the round, so
+ * pressing the button twice cannot post it twice.
+ */
+function dhcat_announce_round($conn, $tid, $round) {
+	if (dhcat_off($conn)) return false;
+	if (!function_exists('skl_discordmsg')) return false;
+	$tid = (int)$tid; $round = (int)$round;
+	$key = "ann:$tid:$round";                        /* fits k VARCHAR(32) */
+	/* The flag is claimed by an INSERT that fails on a duplicate, so
+	   two presses racing cannot both get through. */
+	if (!dhcat_q($conn, "INSERT INTO dhc_tournament_flags (k, v)
+	                     VALUES ('" . $conn->real_escape_string($key) . "', '1')"))
+		return false;
+
+	$ms = dhcat_matches($conn, $tid, $round);
+	if (!$ms) return false;
+	$lines = array(); $mentions = array();
+	foreach ($ms as $m) {
+		$a = (int)$m['a_id']; $b = (int)$m['b_id'];
+		if ((int)$m['status'] === 3 || !$a || !$b) continue;   /* a bye is not news */
+		$when = ($m['slot_hour'] !== null)
+			? ' around ' . dhcas_hour_label((int)$m['slot_hour'])
+			: ' whenever you are both on';
+		$lines[] = '**' . dhcat_name($conn, $a) . '** vs **' . dhcat_name($conn, $b) . '**' . $when;
+		foreach (array($a, $b) as $uid) {
+			$d = dhcat_discord_id($conn, $uid);
+			if ($d !== '') $mentions[$d] = true;
+		}
+	}
+	if (!$lines) return false;
+
+	/* dhcat_round_name($size, $round) takes the BRACKET size first, not
+	   the round, and it reads it off the tournament rather than the
+	   match count -- a round with byes has fewer matches than the
+	   bracket implies. */
+	$tRow  = dhcat_get($conn, $tid);
+	$bSize = (int)($tRow['size'] ?? (count($lines) * 2));
+	skl_discordmsg(
+		dhcat_round_name($bSize, $round) . ' pairings',
+		implode("\n", $lines)
+		  . "\n\nYou have " . DHCAT_ROUND_HOURS . " hours. Missing the suggested time is not "
+		  . "a forfeit, it just rolls over.",
+		'',
+		'https://www.skulliance.io/staking/dhcarena-tournament.php',
+		'dhcarena',
+		'', '00c8a0', null, null,
+		/* The mentions ride in $content, which is the one part of the
+		   message that actually notifies somebody. */
+		implode(' ', array_map(function ($d) { return '<@' . $d . '>'; }, array_keys($mentions)))
+	);
+	return true;
+}
+function dhcat_discord_id($conn, $user_id) {
+	$r = dhcat_q($conn, "SELECT discord_id FROM users WHERE id=" . (int)$user_id . " LIMIT 1");
+	return ($r && $r->num_rows) ? (string)$r->fetch_assoc()['discord_id'] : '';
+}
+
 function dhcat_notify_sweep($conn, $tid) {
 	if (dhcat_off($conn)) return 0;
 	$sent = 0;
+	/* The channel post first, because it is the one that reaches a
+	   player whose DMs are closed. Flagged per round, so this is a
+	   no-op on every press after the first. */
+	$tNow = dhcat_get($conn, $tid);
+	if ($tNow && dhcat_announce_round($conn, $tid, (int)($tNow['round'] ?? 0))) $sent++;
 	foreach (dhcat_matches($conn, (int)$tid) as $m) {
 		if ((int)$m['status'] === 3) continue;                  /* a bye is not news */
 		$a = (int)$m['a_id']; $b = (int)$m['b_id'];

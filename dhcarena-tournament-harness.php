@@ -371,6 +371,46 @@ ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
 ok(strpos($ADM2, "\$fun['addressable']") !== false,
    'nothing says how many people could join today, which is the number that decides whether to bother');
 
+echo "\na DM is not a delivery guarantee\n";
+/*
+ * RAISED: "Not everyone is going to have dms turned on for skull bot
+ * or the server."
+ *
+ * Right, and the consequence was not just a missed notification.
+ * sendDM() returned nothing and checked nothing, so a refusal
+ * (Discord 50007, "Cannot send messages to this user") looked
+ * exactly like a delivery. The sweep reported "4 DMs sent", the
+ * player never heard anything, and the deadline then forfeited them
+ * for not turning up to a match they were never told about.
+ */
+$MSG = (string) file_get_contents(__DIR__ . '/message.php');
+ok(strpos($MSG, 'return is_array($sent) && isset($sent["id"]);') !== false,
+   'sendDM still swallows the result, so a closed DM is indistinguishable from a delivered one');
+ok(strpos($MSG, 'if (!isset($newDM["id"])) return false;') !== false,
+   'sendDM reports success even when the DM channel could not be opened');
+ok(strpos($DB, '$u =& dhcat_unreachbuf(); $u[(int)$user_id] = true;') !== false,
+   'nothing records who could not be reached');
+ok(strpos($ADM2, 'Could not DM: ') !== false,
+   'the admin page never names the players who were not reachable');
+/* Error, not Exception: a TypeError in the sender would end the sweep. */
+ok(strpos($DB, 'catch (\\Throwable $e) { $ok = false; }') !== false,
+   'dhcat_dm catches only Exception, so an Error in the sender kills the whole notify sweep');
+
+/* The fallback that actually reaches a closed-DM member. */
+ok(strpos($DB, "'dhcarena',") !== false && strpos($DB, 'function dhcat_announce_round') !== false,
+   'there is no non-DM route to a player, so DMs off means never being told at all');
+ok(strpos($DB, "'<@' . \$d . '>'") !== false,
+   'the channel post does not mention the players, so it notifies nobody');
+/* One post per round, claimed by an INSERT that fails on a duplicate. */
+ok(strpos($DB, '"ann:$tid:$round"') !== false
+   && strpos($DB, "INSERT INTO dhc_tournament_flags (k, v)") !== false,
+   'the pairings post is not flagged, so pressing the button twice posts it twice');
+ok(strpos($DB, 'if ((int)$m[\'status\'] === 3 || !$a || !$b) continue;') !== false,
+   'a bye is announced as a pairing');
+/* dhcat_round_name takes the bracket size FIRST. */
+ok(strpos($DB, 'dhcat_round_name($bSize, $round)') !== false,
+   'the round name is called with its arguments the wrong way round');
+
 echo "\nconfirming actually seats you\n";
 /*
  * REPORTED: "I'm in button does nothing."

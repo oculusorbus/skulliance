@@ -252,6 +252,11 @@ that your opponent is online now, that the deadline is close, and the result.
 Each one is sent once per match. A bot that will not shut up gets muted, and a
 muted bot is no use for the next tournament either.
 
+Plenty of people have DMs from server members turned off, so **each round's
+pairings are also posted in the Arena channel with both players mentioned**.
+That reaches anyone who is in the server at all. It is one post per round, not
+one per match, for the same reason the DM budget is four.
+
 The bracket fills in as matches are played, showing each player's avatar, their
 seed, and the Fighters they actually fielded in that match. It is on the
 Tournament tab whether or not you are in it, so there is something to watch

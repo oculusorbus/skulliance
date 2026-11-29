@@ -80,14 +80,30 @@ function MakeRequest($endpoint, $data) {
     return json_decode($request, true);
 }
 
+/**
+ * DM a Discord user. Returns whether it was actually delivered.
+ *
+ * WHY IT REPORTS NOW. A member can have DMs from server members
+ * turned off, and Discord answers that with 50007 "Cannot send
+ * messages to this user". This swallowed both calls and returned
+ * nothing, so a closed DM was indistinguishable from a delivered one
+ * and every caller assumed it had told somebody. For the Arena
+ * tournament that is the difference between a player who did not
+ * turn up and a player who was never asked.
+ *
+ * The return is additive: nothing read it before, so no caller
+ * changes behaviour by it existing.
+ */
 function sendDM($discord_id, $message, $image_url = ''){
     $newDM = MakeRequest('/users/@me/channels', array("recipient_id" => $discord_id));
-    if(isset($newDM["id"])) {
-        $payload = array("content" => $message);
-        if ($image_url !== '') {
-            $payload["embeds"] = array(array("image" => array("url" => $image_url)));
-        }
-        MakeRequest("/channels/".$newDM["id"]."/messages", $payload);
+    if (!isset($newDM["id"])) return false;
+    $payload = array("content" => $message);
+    if ($image_url !== '') {
+        $payload["embeds"] = array(array("image" => array("url" => $image_url)));
     }
+    $sent = MakeRequest("/channels/".$newDM["id"]."/messages", $payload);
+    /* A delivered message comes back as the message object, with an id.
+       A refusal comes back as {"message": ..., "code": 50007}. */
+    return is_array($sent) && isset($sent["id"]);
 }
 ?>

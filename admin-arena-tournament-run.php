@@ -72,7 +72,18 @@ if (!$missing && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	} elseif ($a === 'notify') {
 		$tour = dhcat_current($conn);
 		$n = $tour ? dhcat_notify_sweep($conn, (int)$tour['id']) : 0;
-		$msgs[] = "$n DM(s) sent. Each kind goes once per match and is flagged as it goes.";
+		$msgs[] = "$n message(s) sent. Each kind goes once per match and is flagged as it goes, "
+		        . "and the round's pairings also go to the Arena channel with both players mentioned.";
+		/* A member with DMs closed is not a member who ignored you. */
+		$un = dhcat_unreachable();
+		if ($un) {
+			$names = array();
+			foreach ($un as $uid) $names[] = dhcat_name($conn, $uid);
+			$msgs[] = 'Could not DM: ' . implode(', ', $names)
+			        . '. They have DMs from server members turned off, so the channel post is '
+			        . 'the only thing that reached them. Do not read a missed match from them '
+			        . 'as not turning up.';
+		}
 	} elseif ($a === 'winner') {
 		$mid = (int)($_POST['match_id'] ?? 0); $w = (int)($_POST['winner'] ?? 0);
 		$msgs[] = dhcat_record($conn, $mid, $w) ? 'Result recorded.' : 'Already decided.';
