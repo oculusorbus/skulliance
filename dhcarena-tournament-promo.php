@@ -105,13 +105,12 @@ a.a-tn-go{display:inline-block;width:auto;background:var(--ochre,#00c8a0);
 <?php if ($tnp_state === 'out'): ?>
   <div class="a-tn">
     <p class="a-tn-k">Arena tournament</p>
-    <h2>Find someone who plays when you do.</h2>
-    <p>A live invite lasts ten minutes, so a challenge only lands if the other player
-      happens to be sitting there. A tournament reads the hours you actually play, puts
-      you against someone whose hours look like yours, names a time you can both make,
-      and then gives you three days to meet.</p>
-    <p>Your avatar goes on the bracket. The Fighters you field fill in behind it as
-      you win.</p>
+    <h2>Compete against other players in real time.</h2>
+    <p>The tournament considers the hours you play and pits you against another player
+      with similar cadence, schedules a time both of you are available, and provides
+      3 days to complete a match.</p>
+    <p>Upon joining, your avatar will be added to the bracket. After your match, the
+      fighters you selected will be added too.</p>
     <div class="a-tn-stats">
       <div class="a-tn-stat"><b><?php echo (int)DHCAT_ROUND_HOURS; ?>h</b><span>To play a round</span></div>
       <div class="a-tn-stat"><b><?php echo (int)DHCAT_MIN_PLAYERS; ?></b><span>To start a bracket</span></div>
@@ -121,7 +120,7 @@ a.a-tn-go{display:inline-block;width:auto;background:var(--ochre,#00c8a0);
     <div class="a-tn-row">
       <a class="a-tn-go" href="dhcarena-tournament.php">Join the pool</a>
       <p class="a-tn-fine">Join once and stay in until you pause. You confirm each
-        tournament before you are seeded, and a missed hour is never a forfeit.</p>
+        tournament before you are seeded, and a missed match is never a forfeit.</p>
     </div>
   </div>
 <?php elseif ($tnp_state === 'paused'): ?>
