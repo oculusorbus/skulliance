@@ -259,6 +259,40 @@ echo "\nflags are highlighted in place, not clustered at the top\n";
 	   'the least lethal rival was hoisted to the front because it carries a flag');
 }
 
+echo "\nthe card shows the number the list is sorted by\n";
+{
+	/*
+	 * REPORTED: "Why are you still displaying best on the list as if it
+	 * has any bearing on the order?"
+	 *
+	 * It did not any more. The card printed the rival's highest rarity
+	 * score, which was the sort key until the list moved to lethality --
+	 * so the meta line became a column of numbers running up and down a
+	 * list ordered by something else, which reads as no order at all.
+	 *
+	 * Rarity still decides the trait-drop band, so data-best stays: it
+	 * is what paintOdds() subtracts to pick the band, and removing it
+	 * silently sends every rival to the bottom table.
+	 */
+	$pg = file_get_contents(__DIR__ . '/dhcarena.php');
+	/* Wide enough to reach the meta line: the explanatory comment above it
+	   is itself several hundred characters, and a 2600 window stopped short
+	   of the span it was meant to test. */
+	$card = substr($pg, (int)strpos($pg, '<div class="a-foe'), 4200);
+	$cardCode = preg_replace('#/\*.*?\*/#s', '', $card);
+	ok(strpos($cardCode, "Fighters \xc2\xb7 lethality") !== false,
+	   'the rival card does not show lethality, which is the order the list is in');
+	ok(strpos($cardCode, "\xc2\xb7 best ") === false,
+	   'the rival card still prints the rarity score as its headline number, as though '
+	 . 'the list were ordered by it');
+	/* But the band still needs it. */
+	ok(strpos($cardCode, 'data-best=') !== false,
+	   'data-best was removed with the visible number, so paintOdds() reads 0 for every '
+	 . 'rival and quotes the lowest trait-drop band to everybody');
+	ok(strpos($pg, "getAttribute('data-best')") !== false,
+	   'nothing consumes data-best any more, so rarity has quietly stopped banding the drop');
+}
+
 echo "\nthe page shows every flag, in its own colour\n";
 {
 	$p = file_get_contents(__DIR__ . '/dhcarena.php');

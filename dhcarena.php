@@ -2371,7 +2371,19 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
                    the skull like everywhere else. */ ?>
           <img src="<?php echo htmlspecialchars($av); ?>" alt="">
           <span class="n"><?php echo htmlspecialchars($o['username']); ?></span>
-          <span class="m"><?php echo (int)$o['fighters']; ?> Fighters · best <?php echo number_format((int)$o['best']); ?></span>
+          <?php /* THE NUMBER ON THE CARD IS THE NUMBER IT IS SORTED BY.
+                   This read "best 1,234", the rival's highest rarity score,
+                   which is what the list used to be ordered on. The order
+                   moved to lethality and the number did not, so the cards
+                   appeared to be in no order at all -- a column of rarity
+                   scores running up and down the list.
+
+                   Rarity has not stopped mattering, it just does not matter
+                   HERE: data-best below still drives the trait-drop band, and
+                   .odds prints that as a percentage once a Crew is picked,
+                   which is the place rarity actually decides something. */ ?>
+          <span class="m"><?php echo (int)$o['fighters']; ?> Fighters · lethality <?php
+            echo number_format((int)($o['lethality'] ?? 0)); ?></span>
           <?php /* Filled by paintOdds() once a Crew is picked: the gap depends
                    on which Fighters you bring, so it cannot be rendered here.
 
