@@ -441,10 +441,17 @@ the arena's name** there and it tells you what it is doing to the fight.
 Once you have fought someone **three times or more**, the Arena flags up to
 three of your opponents in the rival list, each with your record against them.
 
-**The list keeps its own order.** A flagged rival stays on the card they were
-already on, so the picker still reads from rarest Crew down and you find people
-where you left them. The only one that moves is a rival the list did not have
-room for, and they slot in where their own Crew puts them.
+**The list is ordered by lethality** — the average strength of the three
+Fighters that player would actually field if you attacked them, scored the same
+way their defence is picked. It used to read from rarest Crew down, which put a
+new player with one lucky pull above someone whose Crew would beat you; rarity
+is close to unrelated to combat strength, so that ranking was pointing people at
+the wrong opponent. Ties go to the deeper roster.
+
+**The list keeps that order.** A flagged rival stays on the card they were
+already on, so you find people where you left them. The only one that moves is a
+rival the list did not have room for, and they slot in where their own lethality
+puts them.
 
 | Chip | Who it is | Colour |
 |---|---|---|

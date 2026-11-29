@@ -186,5 +186,78 @@ echo "\nquiet\n";
 bh_ok(empty($GLOBALS['bh_warn']), 'no notice or warning from any of the above');
 foreach ($GLOBALS['bh_warn'] as $w) echo "       $w\n";
 
+echo "\nthe rival list is ordered by who would actually beat you\n";
+/*
+ * REPORTED: the list was ORDER BY MAX(rarity_score), so "someone that
+ * has a handful of fighters but has a rare one is listed at the top".
+ * rarity_score is how unusual a build is across the collection and is
+ * not an input to a single line of the battle engine, so the ranking
+ * rewarded a good spread of trait drops and pointed players at the
+ * wrong opponent.
+ *
+ * Lethality is the average strength of the three Fighters the
+ * defender would actually field -- dhca_defending_crew()'s own choice,
+ * scored with dhca_defending_crew()'s own arithmetic.
+ */
+class LeConn {
+	public $fighters = array();   /* rows: id, user_id, traits */
+	public function query($sql) {
+		if (strpos($sql, 'FROM dhc_fighters') !== false
+		    && strpos($sql, 'disassembled_at IS NULL') !== false)
+			return new BhResult($this->fighters);
+		return false;
+	}
+}
+function le_f($id, $uid, $traits) {
+	return array('id'=>$id, 'user_id'=>$uid, 'traits'=>json_encode($traits));
+}
+/* Two REAL builds, keyed by real slugs: an invented trait name falls
+   through to the base stat line, and the first version of this test
+   scored two different-looking builds identically because of it. */
+$weak   = array('weapon' => 'axe');                  /* pow 19 */
+$strong = array('weapon' => 'bio-weapon-strap');     /* pow 30 */
+$eWeak   = dhca_effective(dhca_build_fighter($weak,   '', 'w', dhcf_rarity()));
+$eStrong = dhca_effective(dhca_build_fighter($strong, '', 's', dhcf_rarity()));
+$vWeak   = $eWeak['hp']   * $eWeak['pow'];
+$vStrong = $eStrong['hp'] * $eStrong['pow'];
+bh_ok($vStrong !== $vWeak, 'the two test builds score identically, so the ordering checks prove nothing');
+
+$c = new LeConn();
+$c->fighters = array(
+	/* user 1: three of the strong build */
+	le_f(1,1,$strong), le_f(2,1,$strong), le_f(3,1,$strong),
+	/* user 2: one strong and four weak -- the "one lucky pull" case */
+	le_f(4,2,$strong), le_f(5,2,$weak), le_f(6,2,$weak), le_f(7,2,$weak), le_f(8,2,$weak),
+);
+$leth = dhca_lethality($c, array(1,2));
+bh_ok($leth[1] === $vStrong, 'three identical Fighters do not average to their own strength');
+bh_ok($leth[2] === (int)round(($vStrong + $vWeak + $vWeak) / 3),
+   'lethality is not the average of the three that would be fielded');
+bh_ok($leth[1] > $leth[2],
+   'a player with one strong Fighter among weak ones ranks level with a player whose whole Crew is strong');
+
+/* Only the best three count, however deep the roster. */
+$c2 = new LeConn();
+$c2->fighters = array(le_f(1,9,$strong), le_f(2,9,$strong), le_f(3,9,$strong),
+                      le_f(4,9,$weak), le_f(5,9,$weak), le_f(6,9,$weak));
+$l2 = dhca_lethality($c2, array(9));
+bh_ok($l2[9] === $vStrong, 'weak Fighters beyond the Crew drag the score down, so depth reads as weakness');
+
+/* Fewer than a Crew: averaged over what there is, not padded with zeroes. */
+$c3 = new LeConn(); $c3->fighters = array(le_f(1,5,$strong));
+$l3 = dhca_lethality($c3, array(5));
+bh_ok($l3[5] === $vStrong, 'a short roster is averaged over three, which understates it');
+
+/* The ranking metric and the Crew that turns up share one definition. */
+$LIB = (string) file_get_contents(__DIR__ . '/dhcarena-lib.php');
+$dcrew = substr($LIB, (int)strpos($LIB, 'function dhca_defending_crew'), 900);
+bh_ok(strpos($dcrew, 'dhca_effective($built)') !== false,
+   'dhca_defending_crew() scores its own picks, so the list can rank on a number the defence does not use');
+bh_ok(strpos($LIB, 'ORDER BY best DESC') === false,
+   'dhca_opponents() still orders by rarity');
+$opp = substr($LIB, (int)strpos($LIB, 'function dhca_opponents'), 2200);
+bh_ok(strpos($opp, "return (int)\$b['fighters'] - (int)\$a['fighters'];") !== false,
+   'a tie in lethality is not broken by roster size, so the order is arbitrary between equals');
+
 echo "\n" . ($fail ? "$fail check(s) FAILED\n" : "all cooldown checks passed\n");
 exit($fail ? 1 : 0);

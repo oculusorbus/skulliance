@@ -461,19 +461,43 @@ function dhca_standouts($conn, $user_id) {
 function dhca_opponents($conn, $user_id, $limit = 24) {
 	$user_id = (int)$user_id; $limit = (int)$limit;
 	$out = array();
+	/*
+	 * ORDERED BY LETHALITY, NOT RARITY.
+	 *
+	 * This was ORDER BY MAX(rarity_score) DESC LIMIT 24, and rarity is
+	 * not an input to the battle engine. A new player with three
+	 * unoptimised Fighters and one lucky rare pull outranked a player
+	 * whose Crew would actually beat you, so the list sent people at
+	 * the wrong opponent and called a good spread of trait drops a
+	 * threat.
+	 *
+	 * Lethality cannot be computed in SQL -- it comes from the built
+	 * Fighter -- so the sort and the limit move into PHP. The HAVING
+	 * still does the filtering, so only the eligible rows are built.
+	 */
 	$sql = "SELECT u.id AS user_id, u.username, u.discord_id, u.avatar,
 	               COUNT(f.id) AS fighters, MAX(f.rarity_score) AS best
 	        FROM users u
 	        INNER JOIN dhc_fighters f ON f.user_id = u.id
 	        WHERE u.id <> $user_id
 	        GROUP BY u.id
-	        HAVING fighters >= ".DHCA_CREW_SIZE."
-	        ORDER BY best DESC
-	        LIMIT $limit";
+	        HAVING fighters >= ".DHCA_CREW_SIZE;
 	$res = $conn->query($sql);
 	if (!$res) return $out;
-	while ($r = $res->fetch_assoc()) $out[] = $r;
-	return $out;
+	$rows = array();
+	while ($r = $res->fetch_assoc()) $rows[] = $r;
+	if (!$rows) return $out;
+
+	$leth = dhca_lethality($conn, array_map(function ($r) { return $r['user_id']; }, $rows));
+	foreach ($rows as $i => $r) $rows[$i]['lethality'] = (int)(isset($leth[(int)$r['user_id']])
+		? $leth[(int)$r['user_id']] : 0);
+	/* Ties break on how many Fighters they have: with the same Crew
+	   strength, the deeper roster is the harder draw. */
+	usort($rows, function ($a, $b) {
+		if ($a['lethality'] !== $b['lethality']) return $b['lethality'] - $a['lethality'];
+		return (int)$b['fighters'] - (int)$a['fighters'];
+	});
+	return array_slice($rows, 0, $limit);
 }
 
 /* An arch nemesis needs a history, not an incident. */
@@ -542,10 +566,13 @@ function dhca_nemesis($conn, $user_id) {
 	/* The picker renders every rival from the same shape, so the nemesis has
 	   to arrive wearing it -- otherwise the card needs a second template and
 	   the two drift. fighters/best come from the same place dhca_opponents()
-	   reads them. */
+	   reads them, and lethality is what the list is now ordered by, so a
+	   standout spliced in without it would sort as the least dangerous
+	   player on the page. */
 	$c = $conn->query("SELECT COUNT(*) AS fighters, MAX(rarity_score) AS best
 	                   FROM dhc_fighters WHERE user_id = ".(int)$r['user_id']);
 	$cr = ($c && $c->num_rows) ? $c->fetch_assoc() : array('fighters' => 0, 'best' => 0);
+	$lth = dhca_lethality($conn, array((int)$r['user_id']));
 
 	/* Fewer Fighters than a Crew needs and they cannot be fielded, so there is
 	   nothing to pin -- the same bar dhca_opponents() applies. */
@@ -558,6 +585,7 @@ function dhca_nemesis($conn, $user_id) {
 		'avatar'        => $r['avatar'],
 		'fighters'      => (int)$cr['fighters'],
 		'best'          => (int)$cr['best'],
+		'lethality'     => (int)(isset($lth[(int)$r['user_id']]) ? $lth[(int)$r['user_id']] : 0),
 		'battles'       => (int)$r['battles'],
 		'my_wins'       => (int)$r['my_wins'],
 		'their_wins'    => (int)$r['their_wins'],
@@ -595,6 +623,69 @@ function dhca_nemesis($conn, $user_id) {
  * owner's OWN attack still defends for them. Nobody is left undefended for
  * having played.
  */
+/**
+ * EFFECTIVE health and EFFECTIVE damage for one built Fighter -- what
+ * the engine is actually going to use.
+ *
+ * Armour is health you do not lose, and crit and a companion's assist
+ * are damage you do not have to roll for. Ignoring them scores a
+ * Fighter on half of what decides the fight.
+ *
+ * Pulled out of dhca_defending_crew() so the rival list can rank
+ * players on the same number the defence is picked with. Two copies
+ * of this arithmetic is two answers to "who is dangerous".
+ */
+function dhca_effective($built) {
+	return array(
+		'hp'  => (int)round($built['maxHp'] / max(0.5, 1 - $built['resist'])),
+		'pow' => (int)round($built['power']
+			* (1 + $built['critC'] * (DHCA_CRIT_MULT - 1))
+			* (1 + $built['assist'] * DHCA_ASSIST_SHARE)),
+	);
+}
+
+/**
+ * LETHALITY: the average strength of the three Fighters a player
+ * would actually field if you attacked them.
+ *
+ * WHY NOT RARITY, WHICH IS WHAT THE RIVAL LIST USED. rarity_score is
+ * how unusual a build's traits are across the collection; it is not an
+ * input to a single line of the battle engine. So the list put a new
+ * player with three unoptimised Fighters and one lucky rare pull above
+ * a player whose Crew would actually beat you, and sent people to
+ * fight the wrong opponent. It rewarded a good spread of trait drops
+ * and called it a threat ranking.
+ *
+ * ONE BULK QUERY, not dhca_defending_crew() per candidate: that runs a
+ * query each and there can be a hundred of them on a page load. Same
+ * scoring through dhca_effective(), same top-three-by-hp*pow choice,
+ * so this cannot disagree with the Crew that turns up.
+ */
+function dhca_lethality($conn, $user_ids) {
+	$ids = array();
+	foreach ((array)$user_ids as $u) { $u = (int)$u; if ($u > 0) $ids[$u] = true; }
+	if (!$ids) return array();
+	$res = $conn->query("SELECT id, user_id, traits FROM dhc_fighters
+	                      WHERE disassembled_at IS NULL
+	                        AND user_id IN (" . implode(',', array_keys($ids)) . ")");
+	if (!$res) return array();
+	$rarity = dhcf_rarity();
+	$per = array();
+	while ($r = $res->fetch_assoc()) {
+		$tr = json_decode((string)$r['traits'], true);
+		if (!is_array($tr)) $tr = array();
+		$e = dhca_effective(dhca_build_fighter($tr, '', 's' . (int)$r['id'], $rarity));
+		$per[(int)$r['user_id']][] = $e['hp'] * $e['pow'];
+	}
+	$out = array();
+	foreach ($per as $uid => $vals) {
+		rsort($vals);
+		$three = array_slice($vals, 0, DHCA_CREW_SIZE);
+		$out[$uid] = count($three) ? (int)round(array_sum($three) / count($three)) : 0;
+	}
+	return $out;
+}
+
 function dhca_defending_crew($conn, $user_id) {
 	$crew = dhca_crew($conn, $user_id);
 	if (count($crew) <= DHCA_CREW_SIZE) return $crew;   // no choice to make
@@ -603,14 +694,8 @@ function dhca_defending_crew($conn, $user_id) {
 	foreach ($crew as $i => $f) {
 		$built = dhca_build_fighter(is_array($f['traits']) ? $f['traits'] : array(),
 		                            '', 'd'.$i, $rarity);
-		/* EFFECTIVE health and EFFECTIVE damage, not the raw numbers. Armour is
-		   health you do not lose, and crit and a companion's assist are damage
-		   you do not have to roll for -- ignoring them would field a Crew chosen
-		   on half of what the engine is about to use. */
-		$crew[$i]['_hp']  = (int)round($built['maxHp'] / max(0.5, 1 - $built['resist']));
-		$crew[$i]['_pow'] = (int)round($built['power']
-			* (1 + $built['critC'] * (DHCA_CRIT_MULT - 1))
-			* (1 + $built['assist'] * DHCA_ASSIST_SHARE));
+		$e = dhca_effective($built);
+		$crew[$i]['_hp'] = $e['hp']; $crew[$i]['_pow'] = $e['pow'];
 	}
 	usort($crew, function($a, $b) {
 		return ($b['_hp'] * $b['_pow']) <=> ($a['_hp'] * $a['_pow']);

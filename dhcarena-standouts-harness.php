@@ -180,10 +180,16 @@ echo "\nflags are highlighted in place, not clustered at the top\n";
 	 *
 	 * BUT A FLAG ON A CARD THAT NEVER RENDERS IS THE FEATURE FAILING
 	 * SILENTLY, which is why the nemesis was hoisted originally:
-	 * dhca_opponents() is ORDER BY best DESC LIMIT 24, so the person you
-	 * have a history with is very often not on the screen at all. A
-	 * flagged rival who is missing still has to be inserted -- at the
-	 * place their own rarity puts them.
+	 * dhca_opponents() returns only the two dozen most lethal players, so
+	 * the person you have a history with is very often not on the screen
+	 * at all. A flagged rival who is missing still has to be inserted --
+	 * at the place their own lethality puts them.
+	 *
+	 * THE KEY CHANGED. This ordered on rarity until the owner pointed out
+	 * that rarity is not an input to the battle engine, so a new player
+	 * with one lucky pull outranked a Crew that would beat you. Both the
+	 * list and this insertion moved to lethality together; they have to,
+	 * or a spliced-in standout sorts against a number nobody else has.
 	 *
 	 * The placement block is LIFTED OUT OF THE PAGE and run, rather than
 	 * reasoned about: it is the only part of this that reorders a list.
@@ -196,8 +202,9 @@ echo "\nflags are highlighted in place, not clustered at the top\n";
 	       : substr($src, $a, $b - $a + strlen('$foesList = array_values($foesList);'));
 
 	$base = array();
-	foreach (array(900, 800, 700, 600, 500) as $i => $bst) {
-		$base[] = array('user_id' => 10 + $i, 'best' => $bst);
+	foreach (array(900, 800, 700, 600, 500) as $i => $lth) {
+		$base[] = array('user_id' => 10 + $i, 'best' => 100,
+		                'lethality' => $lth, 'fighters' => 5);
 	}
 	$ids = function ($l) {
 		$o = array();
@@ -212,37 +219,44 @@ echo "\nflags are highlighted in place, not clustered at the top\n";
 
 	/* Already in the list: nothing moves. */
 	$got = $run(array(
-		11 => array('row' => array('user_id'=>11,'best'=>800,'battles'=>9,'my_wins'=>5,'their_wins'=>4),
+		11 => array('row' => array('user_id'=>11,'lethality'=>800,'fighters'=>5,'battles'=>9,'my_wins'=>5,'their_wins'=>4),
 		            'tags' => array('nemesis')),
-		13 => array('row' => array('user_id'=>13,'best'=>600,'battles'=>9,'my_wins'=>8,'their_wins'=>1),
+		13 => array('row' => array('user_id'=>13,'lethality'=>600,'fighters'=>5,'battles'=>9,'my_wins'=>8,'their_wins'=>1),
 		            'tags' => array('duck')),
 	));
 	ok($ids($got) === array(10, 11, 12, 13, 14),
 	   'flagged rivals were moved; the list reads ' . implode(' ', $ids($got))
-	 . ' instead of its own rarity order');
+	 . ' instead of its own lethality order');
 	/* And the flagged card carries the record, or the chip has no numbers. */
 	ok(isset($got[1]['battles']) && (int)$got[1]['battles'] === 9,
 	   'the card kept its position but not the history, so its chip cannot print a record');
 	ok(!isset($got[0]['battles']), 'an unflagged card was given a history it does not have');
 
-	/* Missing from the top 24: inserted, by rarity. */
+	/* Missing from the top 24: inserted, by lethality. */
 	foreach (array(array(1000, 0), array(650, 3), array(100, 5)) as $case) {
-		list($best, $want) = $case;
+		list($lth, $want) = $case;
 		$got = $run(array(99 => array(
-			'row'  => array('user_id'=>99,'best'=>$best,'battles'=>9,'my_wins'=>2,'their_wins'=>7),
+			'row'  => array('user_id'=>99,'lethality'=>$lth,'fighters'=>5,'battles'=>9,'my_wins'=>2,'their_wins'=>7),
 			'tags' => array('tormentor'))));
 		$at = array_search(99, $ids($got), true);
 		ok(count($got) === 6, 'a flagged rival outside the top 24 was not added at all');
 		ok($at === $want,
-		   'a flagged rival with rarity ' . $best . ' landed at position ' . var_export($at, true)
-		 . ', not ' . $want . ' -- it should sit where its own rarity puts it');
+		   'a flagged rival with lethality ' . $lth . ' landed at position ' . var_export($at, true)
+		 . ', not ' . $want . ' -- it should sit where its own lethality puts it');
 	}
+	/* A tie goes to the deeper roster, the same way the list sorts. */
+	$got = $run(array(99 => array(
+		'row'  => array('user_id'=>99,'lethality'=>700,'fighters'=>9,'battles'=>9,'my_wins'=>2,'their_wins'=>7),
+		'tags' => array('tormentor'))));
+	ok(array_search(99, $ids($got), true) === 2,
+	   'a standout tied on lethality is not placed by roster size, so it sorts differently '
+	 . 'from every other row in the same list');
 	/* Specifically: never pinned to the front just for being flagged. */
 	$got = $run(array(99 => array(
-		'row'  => array('user_id'=>99,'best'=>100,'battles'=>9,'my_wins'=>2,'their_wins'=>7),
+		'row'  => array('user_id'=>99,'lethality'=>100,'fighters'=>5,'battles'=>9,'my_wins'=>2,'their_wins'=>7),
 		'tags' => array('tormentor'))));
 	ok((int)$got[0]['user_id'] === 10,
-	   'the least rare rival was hoisted to the front because it carries a flag');
+	   'the least lethal rival was hoisted to the front because it carries a flag');
 }
 
 echo "\nthe page shows every flag, in its own colour\n";

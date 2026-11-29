@@ -224,29 +224,30 @@ $foesList  = $user_id ? dhca_opponents($conn, $user_id) : array();
 /*
  * THE ARCH NEMESIS, PINNED TO THE FRONT.
  *
- * dhca_opponents() is ORDER BY best DESC LIMIT 24 -- the same two dozen
- * highest-rarity players for everybody -- so the one opponent you actually
+ * dhca_opponents() returns the two dozen most lethal players, which is
+ * much the same two dozen for everybody -- so the one opponent you actually
  * have a history with is very often not on the screen at all. Highlighting a
  * card that never renders is the whole feature failing silently, so the
  * nemesis is hoisted when present and inserted when not.
  *
- * It is also the first entry in that list chosen by something predictive: the
- * ordering it jumps is by rarity_score, which the comment on dhca_defenders()
- * measures at +0.04 correlation with combat strength.
+ * It used to be the only entry in that list chosen by something predictive,
+ * back when the ordering it jumps was rarity_score -- measured at +0.04
+ * correlation with combat strength. The list is ordered on lethality now,
+ * so the nemesis is hoisted for the history rather than for the sorting.
  */
 /*
  * THREE FLAGS, HIGHLIGHTED WHERE THEY STAND.
  *
- * NOT hoisted to the front. The list is ordered by rarity and that order
+ * NOT hoisted to the front. The list is ordered by lethality and that order
  * is the one a player reads it in, so pulling three cards out of it to
  * cluster at the top reorders everybody else's position for the sake of
  * a label. A flag is a mark on a rival, not a ranking of its own.
  *
  * BUT A FLAG ON A CARD THAT NEVER RENDERS IS THE WHOLE FEATURE FAILING
  * SILENTLY, and that is why the nemesis was hoisted in the first place:
- * dhca_opponents() is ORDER BY best DESC LIMIT 24, the same two dozen
- * highest-rarity players for everybody, so the person you actually have
- * a history with is very often not on the screen at all. So a flagged
+ * dhca_opponents() returns only the two dozen most lethal players, so the
+ * person you actually have a history with is very often not on the screen
+ * at all. So a flagged
  * rival who is missing is still INSERTED -- just at the place their own
  * rarity puts them rather than at the top, which is where they would
  * have been if the list were not cut at 24.
@@ -274,11 +275,15 @@ foreach ($standTags as $sid => $st) {
 		break;
 	}
 	if ($have) continue;
-	/* Missing from the top 24: slotted in by rarity, so the list still
-	   reads in one order. */
+	/* Missing from the top 24: slotted in by lethality, so the list still
+	   reads in one order. This compared 'best' while the list was ordered
+	   by rarity; both moved together. */
 	$at = count($foesList);
 	foreach ($foesList as $i => $o) {
-		if ((int)$st['row']['best'] > (int)$o['best']) { $at = $i; break; }
+		$sl = (int)($st['row']['lethality'] ?? 0); $ol = (int)($o['lethality'] ?? 0);
+		if ($sl > $ol || ($sl === $ol && (int)$st['row']['fighters'] > (int)$o['fighters'])) {
+			$at = $i; break;
+		}
 	}
 	array_splice($foesList, $at, 0, array($st['row']));
 }
