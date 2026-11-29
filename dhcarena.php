@@ -1295,48 +1295,6 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
   border-radius:3px;padding:9px 12px;font-size:12px;margin-bottom:14px}
 .arena-wrap .a-block a{color:var(--ochre)}
 /*
- * THE TOURNAMENT CALL-OUT.
- *
- * A marketing panel and not a notice. This is the only place a player
- * ever learns tournaments exist, and the first version was one
- * sentence in an .a-block, which reads as a system message and gets
- * skipped like one.
- *
- * Its own button class on purpose: flexbox.css makes a bare .button a
- * 2rem full-width slab and sets text-align:center on `a`, so both the
- * alignment and the colour are restated here rather than inherited.
- * Hover is behind (hover:hover) because on a phone it sticks after
- * the tap and the button then looks pressed for the rest of the page.
- */
-.arena-wrap .a-tn{border:1px solid var(--ochre);border-radius:3px;margin-bottom:14px;
-  padding:17px 19px;text-align:left;background:
-    linear-gradient(135deg,rgba(0,200,160,.20),rgba(0,200,160,.02) 58%),var(--panel2)}
-.arena-wrap .a-tn.quiet{background:var(--panel2);border-color:var(--line)}
-.arena-wrap .a-tn-k{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--ochre);margin:0 0 7px}
-/* flexbox.css sets h2 to uppercase, 300 weight, ochre, with a
-   border-bottom. All four are wrong for a headline inside a framed
-   panel: a whole sentence in caps is shouting, and the rule drawn
-   under it reads as a divider nobody asked for. */
-.arena-wrap .a-tn h2{font-size:20px;line-height:1.3;margin:0 0 10px;font-weight:700;
-  color:var(--bone);letter-spacing:0;text-align:left;text-transform:none;
-  border-bottom:0;padding-bottom:0;font-family:inherit}
-.arena-wrap .a-tn p{font-size:12.5px;line-height:1.65;margin:0 0 9px;color:var(--bone);
-  opacity:.85;max-width:none}
-.arena-wrap .a-tn .a-stats{margin:13px 0 14px}
-.arena-wrap .a-tn .a-stat{border-color:rgba(0,200,160,.32)}
-.arena-wrap .a-tn-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.arena-wrap .a-tn-fine{font-size:11px;line-height:1.55;color:var(--dim);margin:0;flex:1 1 220px}
-.arena-wrap a.a-tn-go{display:inline-block;width:auto;background:var(--ochre);
-  color:var(--ink);border:0;border-radius:3px;padding:11px 22px;font-size:12.5px;
-  font-weight:700;letter-spacing:.04em;text-decoration:none;text-align:center}
-@media (hover:hover){.arena-wrap a.a-tn-go:hover{background:#2de0bd;color:var(--ink)}}
-@media (max-width:520px){
-  .arena-wrap .a-tn{padding:14px}
-  .arena-wrap .a-tn h2{font-size:17px}
-  .arena-wrap a.a-tn-go{display:block;width:100%}
-}
-/*
  * THE PANELS IN A ROW ARE THE SAME HEIGHT.
  *
  * This was align-items:start, so each one stopped at its own content and
@@ -2076,58 +2034,25 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
  * THE OPT-IN HAD NO DOOR.
  *
  * dhcarena-tournament.php was reachable only from the Discord DM that
- * invites the pool -- and you join the pool by visiting that page. So
- * nobody could ever enrol, the pool stayed at zero, and the admin page
- * correctly reported that no tournament could be drawn.
+ * invites the pool, and you join the pool by visiting that page. So
+ * nobody could ever enrol, the pool stayed at zero, and the admin
+ * page correctly reported that no tournament could be drawn.
  *
  * It belongs here because this is the page the people it wants are
  * already on, and it only appears to someone who could actually
  * enter: signed in, a Crew built, the tables present and the switch
- * on.
+ * on. The panel itself is dhcarena-tournament-promo.php, shared with
+ * the admin page so the wording reviewed there is the wording
+ * players get.
  */
-$dhct_show = false; $dhct_in = 'out';
 if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
 	require_once __DIR__ . '/dhcarena-tournament-db.php';
 	if (!dhcat_schema_missing($conn) && !dhcat_off($conn)) {
-		$dhct_show = true;
-		$dhct_in   = dhcat_enrolled($conn, $user_id);
+		$tnp_state = dhcat_enrolled($conn, $user_id);
+		include __DIR__ . '/dhcarena-tournament-promo.php';
 	}
 }
 ?>
-<?php if ($dhct_show && $dhct_in === 'out'): ?>
-  <div class="a-tn">
-    <p class="a-tn-k">Arena tournament</p>
-    <h2>Find someone who plays when you do.</h2>
-    <p>A live invite lasts ten minutes, so a challenge only lands if the other player
-      happens to be sitting there. A tournament reads the hours you actually play, puts
-      you against someone whose hours look like yours, names a time you can both make,
-      and then gives you three days to meet.</p>
-    <p>Your avatar goes on the bracket. The Fighters you field fill in behind it as
-      you win.</p>
-    <div class="a-stats">
-      <div class="a-stat"><b><?php echo (int)DHCAT_ROUND_HOURS; ?>h</b><span>To play a round</span></div>
-      <div class="a-stat"><b><?php echo (int)DHCAT_MIN_PLAYERS; ?></b><span>To start a bracket</span></div>
-      <div class="a-stat"><b><?php echo (int)DHCA_CREW_SIZE; ?></b><span>Fighters you need</span></div>
-      <div class="a-stat"><b>0</b><span>Cost to enter</span></div>
-    </div>
-    <div class="a-tn-row">
-      <a class="a-tn-go" href="dhcarena-tournament.php">Join the pool</a>
-      <p class="a-tn-fine">Join once and stay in until you pause. You confirm each
-        tournament before you are seeded, and a missed hour is never a forfeit.</p>
-    </div>
-  </div>
-<?php elseif ($dhct_show && $dhct_in === 'paused'): ?>
-  <div class="a-tn quiet">
-    <p class="a-tn-k">Arena tournament</p>
-    <p>Your entry is paused, so you will not be drawn into a bracket.
-      <a href="dhcarena-tournament.php">Start again</a> whenever you want.</p>
-  </div>
-<?php elseif ($dhct_show): ?>
-  <div class="a-tn quiet">
-    <p class="a-tn-k">Arena tournament</p>
-    <p>You are in the pool. <a href="dhcarena-tournament.php">See where it stands</a>.</p>
-  </div>
-<?php endif; ?>
 
 <?php if ($IS_BOSS): ?>
   <?php /* THE BOSSES SAY IT IN THEIR OWN PANEL, where the button they are

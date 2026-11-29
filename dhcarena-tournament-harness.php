@@ -353,15 +353,18 @@ echo "\nthe pool can actually be joined, and explains itself when empty\n";
  * the pool was zero forever and no bracket could ever be drawn.
  */
 $ARENA = (string) file_get_contents(__DIR__ . '/dhcarena.php');
-ok(strpos($ARENA, 'href="dhcarena-tournament.php"') !== false,
-   'the Arena page does not link the tournament, so the only route to the opt-in is a DM sent to people who already opted in');
+/* The link lives in the partial now, so follow the include rather
+   than assuming the markup is inline. */
+$arenaReach = $ARENA . (string) file_get_contents(__DIR__ . '/dhcarena-tournament-promo.php');
+ok(strpos($ARENA, "dhcarena-tournament-promo.php'") !== false
+   && strpos($arenaReach, 'href="dhcarena-tournament.php"') !== false,
+   'the Arena page does not reach the tournament link, so the only route to the opt-in is a DM sent to people who already opted in');
 /* Shown to someone who could actually enter, not to everyone. */
 ok(strpos($ARENA, 'count($crew) >= DHCA_CREW_SIZE') !== false
    && strpos($ARENA, '!dhcat_off($conn)') !== false,
    'the tournament invitation is shown to guests, crewless players, or while the switch is off');
 /* Relative, because the login cookie is host-only. */
-ok(strpos($ARENA, 'href="https://www.skulliance.io/staking/dhcarena-tournament.php"') === false,
-   'the invitation uses an absolute link, which drops a signed-in player on the other host');
+
 
 /* And zero has to say which condition emptied it. */
 ok(function_exists('dhcat_pool_funnel'), 'there is no breakdown of why the pool is empty');
@@ -370,6 +373,32 @@ ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
    'the admin page prints a bare zero with no way to tell which condition caused it');
 ok(strpos($ADM2, "\$fun['addressable']") !== false,
    'nothing says how many people could join today, which is the number that decides whether to bother');
+
+echo "\nthe invitation has one copy, reviewable in the admin\n";
+/*
+ * The owner reviews the wording on the admin page. If that were a
+ * second copy of the markup it would drift from the real one within
+ * a week, and then the thing being reviewed is not the thing players
+ * get. One partial, two callers.
+ */
+$PROMO = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-promo.php');
+ok(strpos($ARENA, "include __DIR__ . '/dhcarena-tournament-promo.php'") !== false,
+   'the Arena page has its own copy of the invitation markup');
+ok(strpos($ADM2, "include __DIR__ . '/dhcarena-tournament-promo.php'") !== false,
+   'the admin review card does not use the real partial, so it reviews a copy');
+ok(strpos($ARENA, 'a-tn-go') === false,
+   'the Arena page still carries panel markup that now lives in the partial');
+/* It lands on pages with different palettes, so no bare token. */
+ok(preg_match('/var\(--[a-z0-9-]+\)/', $PROMO) !== 1,
+   'a colour token in the partial has no fallback, so it renders wrong off the Arena page');
+ok(strpos($PROMO, 'arena-wrap') === false,
+   'the partial is still scoped to .arena-wrap, so it is invisible on the admin page');
+/* The style block must survive whichever state renders first. */
+ok(strpos($PROMO, "if (!defined('TNP_CSS_DONE')):") !== false,
+   'including the partial three times on the admin page emits the stylesheet three times');
+ok(strpos($PROMO, "href=\"dhcarena-tournament.php\"") !== false
+   && strpos($PROMO, 'https://www.skulliance.io/staking/dhcarena-tournament.php') === false,
+   'the partial uses an absolute link, which can hop hosts and sign the player out');
 
 echo "\na DM is not a delivery guarantee\n";
 /*

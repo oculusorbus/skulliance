@@ -203,6 +203,34 @@ admin_chrome('arenatourney');
 			</form>
 		</div>
 
+		<?php
+		/*
+		 * THE PANEL ITSELF, NOT A PICTURE OF IT.
+		 *
+		 * This is the same file dhcarena.php includes, so what is
+		 * reviewed here is literally what a player sees -- a second copy
+		 * for the preview would drift from the real one and then the
+		 * review would be of the wrong thing.
+		 *
+		 * All three states at once, because the two quiet ones are only
+		 * reachable by actually being in the pool and are otherwise
+		 * never looked at.
+		 */
+		?>
+		<div class="ar-card">
+			<div class="ar-k">What a player sees on the Arena page</div>
+			<p class="ar-note" style="margin:0 0 12px">Live copy, pulled from the same
+			   partial the Arena includes. Tell me what to change and it changes in
+			   both places.</p>
+			<?php foreach (array('out' => 'Not in the pool (the invitation)',
+			                     'in'  => 'Already in the pool',
+			                     'paused' => 'Paused') as $tnp_k => $tnp_label): ?>
+				<p class="ar-note" style="margin:14px 0 6px;color:rgba(255,255,255,.75)">
+					<?php echo htmlspecialchars($tnp_label); ?></p>
+				<?php $tnp_state = $tnp_k; include __DIR__ . '/dhcarena-tournament-promo.php'; ?>
+			<?php endforeach; ?>
+		</div>
+
 		<div class="ar-card">
 			<div class="ar-k">State</div>
 			<?php $fun = dhcat_pool_funnel($conn); ?>
