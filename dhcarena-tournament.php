@@ -118,12 +118,63 @@ if ($tour) {
 include 'header.php';
 ?>
 <style>
-.tn-wrap { max-width: 1000px; margin: 0 auto; padding: 20px 16px 60px; }
-.tn-title { font-size: 2rem; font-weight: 700; color: #00c8a0; letter-spacing: .05em;
-            text-transform: uppercase; margin-bottom: 4px; }
-.tn-lede { color: rgba(255,255,255,.5); font-size: .88rem; margin: 0 0 18px; }
-.tn-card { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
-           padding: 16px; margin-bottom: 16px; }
+/*
+ * PAGE CHROME, MATCHING THE REST OF DHC.
+ *
+ * This page was built on its own and looked it, beside Fighters,
+ * Collection and Rivalries: a 1000px column centred in a 2000px
+ * container, a 2rem uppercase teal title centred above a centred
+ * lede, and cards whose contents were centred too. Every other DHC
+ * page is a full-width left-aligned masthead with a 22px Archivo
+ * Black title, a small subtitle beside it and counts hard right.
+ *
+ * NO MAX-WIDTH OF ITS OWN. The platform's .container already caps at
+ * 2000px and centres, so capping again just made this page narrower
+ * than the nav strip above it -- the same note dhcfighters.php
+ * carries, for the same mistake.
+ *
+ * AND EVERYTHING RESTATES text-align:left, because flexbox.css sets
+ * text-align:center on .main and on a bare `a`. That is why the
+ * centring was there: not a choice, an inheritance.
+ */
+.tn-wrap { padding: 14px; max-width: 100%; margin: 0 auto; overflow-x: clip;
+  text-align: left;
+  --ink:#07111d; --panel:#0a1929; --panel2:#0d1e2e; --line:#1b3346;
+  --bone:#e8eaed; --dim:#7a9eb0; --ochre:#00c8a0; }
+.tn-wrap h1 { font-family:"Archivo Black",Impact,sans-serif; font-weight:400;
+  margin:0; font-size:22px; color:var(--bone); text-align:left;
+  text-transform:none; letter-spacing:.02em; border-bottom:0; padding-bottom:0; }
+/* One row across the full width: title and blurb take what they need,
+   the counts sit hard right, so the band is used rather than leaving
+   two thirds of it empty. */
+.tn-top { display:flex; flex-wrap:wrap; align-items:center;
+  justify-content:space-between; gap:12px 28px; margin:0 0 16px; }
+.tn-intro { flex:1 1 420px; min-width:0; }
+.tn-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; margin:0 0 4px; }
+.tn-head .sub { font-size:12px; opacity:.65; }
+.tn-lede { color:var(--dim); font-size:11.5px; line-height:1.6; margin:0; text-align:left; }
+/* flex:0 1 auto + min-width:0, not 0 0 auto: a tile row that cannot
+   shrink keeps its max-content width and pushes the page sideways on
+   a phone instead of wrapping. */
+.tn-stats { display:flex; flex-wrap:wrap; gap:8px; margin:0; flex:0 1 auto; min-width:0; }
+.tn-stat { border:1px solid var(--line); border-radius:3px; padding:7px 12px;
+  min-width:0; flex:0 1 auto; }
+.tn-stat b { display:block; font-size:17px; font-variant-numeric:tabular-nums;
+  white-space:nowrap; color:var(--bone); }
+.tn-stat span { font-size:9.5px; letter-spacing:.12em; text-transform:uppercase;
+  opacity:.6; white-space:nowrap; }
+@media (max-width:520px){
+  .tn-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
+  .tn-stat { padding:6px 8px; }
+  .tn-stat b { font-size:15px; }
+  .tn-stat span { white-space:normal; letter-spacing:.06em; line-height:1.2;
+    overflow-wrap:anywhere; }
+}
+.tn-card { background: var(--panel2); border: 1px solid var(--line);
+           border-radius: 3px; padding: 16px; margin-bottom: 14px; text-align: left; }
+.tn-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  gap:14px; align-items:start; }
+.tn-grid .tn-card { margin-bottom:0; }
 .tn-flash { background: rgba(0,200,160,.12); border-left: 3px solid #00c8a0;
             padding: 10px 12px; font-size: .85rem; margin-bottom: 14px; }
 .tn-btn { background: var(--msp-fill, linear-gradient(180deg, rgba(255,255,255,.26) 0,
@@ -145,9 +196,32 @@ include 'header.php';
 <?php include 'dhcarena-bracket-css.php'; ?>
 <div class="row"><div class="main"><div class="tn-wrap">
 <?php $dhcnav_at = 'tournament'; $dhcnav_guest = false; include 'dhc-nav.php'; ?>
-	<div class="tn-title">Arena Tournament</div>
-	<p class="tn-lede">Real-time matches against other players, paired with people who
-	   play when you do. Nothing is on a schedule you have to keep.</p>
+	<?php
+	/* The tiles say where the tournament actually is, which is what
+	   somebody opening this tab came to find out. Same shape and
+	   wording style as the Arena's and the Fighters' counts. */
+	$tnState = ($state === 'in') ? 'In' : (($state === 'paused') ? 'Paused' : 'Out');
+	$tnRound = ($tour && (int)($tour['status'] ?? -1) === 1)
+	           ? dhcat_round_name((int)($tour['size'] ?? 0), (int)($tour['round'] ?? 0))
+	           : (($tour ? 'Forming' : 'None'));
+	?>
+	<div class="tn-top">
+		<div class="tn-intro">
+			<div class="tn-head">
+				<h1>Arena Tournament</h1>
+				<span class="sub">paired on when you play</span>
+			</div>
+			<p class="tn-lede">Real-time matches against other players, paired with people
+			   who play when you do. Nothing is on a schedule you have to keep, and missing
+			   a suggested hour is never a forfeit.</p>
+		</div>
+		<div class="tn-stats">
+			<div class="tn-stat"><b><?php echo htmlspecialchars($tnState); ?></b><span>You</span></div>
+			<div class="tn-stat"><b><?php echo count($confirmed); ?></b><span>Confirmed</span></div>
+			<div class="tn-stat"><b><?php echo (int)DHCAT_MIN_PLAYERS; ?></b><span>To draw</span></div>
+			<div class="tn-stat"><b><?php echo htmlspecialchars($tnRound); ?></b><span>Stage</span></div>
+		</div>
+	</div>
 
 	<?php if ($flash): ?><div class="tn-flash"><?php echo htmlspecialchars($flash); ?></div><?php endif; ?>
 
@@ -186,6 +260,11 @@ include 'header.php';
 		</div>
 	<?php elseif (!$off): ?>
 
+	<?php /* Side by side rather than stacked: two cards of one line each,
+	         full width on a 2000px container, is the same wasted band the
+	         centred column had. auto-fit means they stack on their own at
+	         phone width with no second breakpoint. */ ?>
+	<div class="tn-grid">
 	<div class="tn-card">
 		<div class="tn-k">Your place in the pool</div>
 		<?php if ($state === 'in'): ?>
@@ -239,10 +318,11 @@ include 'header.php';
 				<?php /* Offering "I'm in" to somebody who has not joined the pool
 				         is a button that cannot work. Ask for the step that is
 				         actually missing instead. */ ?>
-				<p class="tn-note">Join the pool above and you can confirm for this one.</p>
+				<p class="tn-note">Join the pool and you can confirm for this one.</p>
 			<?php endif; ?>
 		</div>
 	<?php endif; ?>
+	</div><?php /* .tn-grid */ ?>
 
 	<?php if ($mine):
 		$opp = ((int)$mine['a_id'] === $user_id) ? (int)$mine['b_id'] : (int)$mine['a_id'];

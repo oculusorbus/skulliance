@@ -374,6 +374,41 @@ ok(strpos($ADM2, 'dhcat_pool_funnel($conn)') !== false,
 ok(strpos($ADM2, "\$fun['addressable']") !== false,
    'nothing says how many people could join today, which is the number that decides whether to bother');
 
+echo "\nthe page looks like the rest of DHC\n";
+/*
+ * REPORTED: "Tournaments doesn't fit into the setup of the other DHC
+ * tabs and pages."
+ *
+ * It was built on its own and looked it: a 1000px column centred
+ * inside the platform's 2000px container, a 2rem uppercase teal
+ * title centred over a centred lede, and cards whose contents were
+ * centred too. Every other DHC page is a full-width left-aligned
+ * masthead, 22px Archivo Black title, small subtitle beside it,
+ * counts hard right.
+ *
+ * Both halves of that have bitten before. dhcfighters.php and
+ * rivalries.php each carry a note about capping a measure beside an
+ * empty band, and the centring was never a choice -- flexbox.css
+ * sets text-align:center on .main and on a bare `a`, so a component
+ * that does not restate it inherits it.
+ */
+$TPC = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+$wrapCss = substr($TPC, (int)strpos($TPC, '.tn-wrap {'), 400);
+ok(preg_match('/\.tn-wrap\s*{[^}]*max-width:\s*\d+px/', $TPC) !== 1,
+   'the page caps its own measure inside a container that already caps and centres, so it renders narrower than the nav above it');
+ok(strpos($wrapCss, 'text-align: left') !== false,
+   'the wrapper does not restate text-align, so flexbox.css centres the whole page');
+ok(strpos($TPC, '.tn-card {') !== false && strpos(substr($TPC, (int)strpos($TPC, '.tn-card {'), 200), 'text-align: left') !== false,
+   'the cards do not restate text-align, so their contents centre');
+/* The masthead, matching Fighters and Rivalries. */
+ok(strpos($TPC, 'text-transform:none') !== false && strpos($TPC, 'Archivo Black') !== false,
+   'the title is not the 22px Archivo Black masthead every other DHC page uses');
+ok(strpos($TPC, '<div class="tn-top">') !== false && strpos($TPC, 'class="tn-stats"') !== false,
+   'there is no masthead row, so the title sits alone above an empty band');
+/* Tokens declared locally, since this page is not inside .arena-wrap. */
+ok(strpos($wrapCss, '--ochre:#00c8a0') !== false,
+   'the page uses colour tokens it never declares, which resolve to nothing');
+
 echo "\nthe invitation has one copy, reviewable in the admin\n";
 /*
  * The owner reviews the wording on the admin page. If that were a
