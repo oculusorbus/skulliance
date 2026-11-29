@@ -450,6 +450,12 @@ ok(strpos($formCard, 'DHCAT_TARGET') === false,
    'the forming card counts toward DHCAT_TARGET, which is the size it aims for and not the number it waits for');
 ok(strpos($TPG, 'DHCAT_MIN_PLAYERS - $cN') !== false,
    'nothing on the page says how many more confirmations actually draw the bracket');
+/* Same rule for the DMs: a Discord message is player-facing copy. */
+$dmText = '';
+foreach (explode("dhcat_dm(", $DB) as $k => $chunk) if ($k) $dmText .= substr($chunk, 0, 400);
+ok(strpos($dmText, ' -- ') === false,
+   'a tournament DM contains a literal double hyphen, which reads as a typo in Discord');
+
 /* Literal "--" in copy a player reads looks like a typo on a phone. */
 $body = substr($TPG, (int)strpos($TPG, '<div class="row">'));
 $body = preg_replace('/<\?php.*?\?>/s', '', $body);

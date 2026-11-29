@@ -810,7 +810,7 @@ function dhcat_notify_sweep($conn, $tid) {
 		if (!dhcat_pinged($m, 'paired') && dhcat_mark_ping($conn, (int)$m['id'], 'paired')) {
 			$when = ($m['slot_hour'] !== null)
 				? "You two are both usually around " . dhcas_hour_label((int)$m['slot_hour'])
-				  . ", so that is the suggestion. Missing it is not a forfeit -- it just rolls to tomorrow."
+				  . ", so that is the suggestion. Missing it is not a forfeit, it just rolls to tomorrow."
 				: "Your hours do not line up on one slot, so play whenever you are both on.";
 			foreach (array(array($a, $b), array($b, $a)) as $pair) {
 				dhcat_dm($conn, $pair[0], "Arena tournament: you are drawn against "
