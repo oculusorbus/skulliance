@@ -93,6 +93,13 @@ drawn rather than listed, and a Fighter who fell is greyed while a survivor
 keeps its colour and a lit edge. Almost every run is a wipe, so the survivor is
 the thing worth looking for.
 
+**A bar on each row is that run's share of its own wave.** The damage figure
+alone cannot say whether 1,601 was most of a crew's health or a scratch — that
+depends entirely on what the wave took in total, which changes every week. The
+shares of one wave add up to the whole of it, so the bar is also a picture of
+who actually brought that crew down. A run still out there has no bar: it has
+not touched the wave yet.
+
 ## The cache: a trait for every round you turn up
 
 Every **round** you send a Crew that does real damage banks **one trait**. Miss a

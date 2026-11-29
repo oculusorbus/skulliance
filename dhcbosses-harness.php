@@ -3744,5 +3744,64 @@ echo "\nand the feed names every wave that fell at a break\n";
 ok(strpos($ARE, '$fellWaves = range($wv, (int)$prevWave - 1);') !== false,
    'the wave break names only one wave again, so a wave cleared in the same battle disappears');
 
+echo "\nthe feed says what share of the wave each run was\n";
+{
+	/*
+	 * A row reports its own damage and nothing else, so 1,601 is either
+	 * most of a crew's health or a scratch and the number cannot say
+	 * which. The bar is that figure as a share of what the whole wave
+	 * took.
+	 */
+	$feed = array(
+		array('wave' => 3, 'dealt' => 10439, 'outcome' => 1),
+		array('wave' => 3, 'dealt' => 10523, 'outcome' => 1),
+		array('wave' => 3, 'dealt' =>  1715, 'outcome' => 1),
+		array('wave' => 2, 'dealt' =>   479, 'outcome' => 1),
+		array('wave' => 2, 'dealt' =>   259, 'outcome' => 1),
+	);
+	$t = dhcb_wave_totals($feed);
+	ok($t[3] === 10439 + 10523 + 1715, 'wave 3 did not total its own rows');
+	ok($t[2] === 479 + 259, 'wave 2 did not total its own rows');
+	ok(count($t) === 2, 'the totals are not separated by wave');
+
+	/* The shares of a wave add up to the whole of it. */
+	$sum = 0;
+	foreach ($feed as $r) if ((int)$r['wave'] === 3)
+		$sum += dhcb_wave_share($r['dealt'], $t[3], false);
+	ok(abs($sum - 1.0) < 1e-9, 'the shares of one wave do not add up to 100%, so the bars lie');
+
+	/* A run still out there has done nothing to the wave yet. */
+	ok(dhcb_wave_share(0, $t[3], true) === null, 'a live run is given a bar it cannot have earned');
+	/* And a wave nobody has scratched gets no bar rather than a divide by
+	   zero. CAUGHT, because PHP 8 throws DivisionByZeroError here and a
+	   fatal reports as a crashed harness instead of a failed check --
+	   detection either way, but one of them names the problem. */
+	$dz = null;
+	try { $dz = dhcb_wave_share(0, 0, false); }
+	catch (\Throwable $e) { $dz = 'threw ' . get_class($e); }
+	ok($dz === null, 'a wave with no damage yet divides by zero: ' . var_export($dz, true));
+	/* Live rows still contribute nothing to the denominator. */
+	$t2 = dhcb_wave_totals(array(array('wave' => 5, 'dealt' => 0, 'outcome' => 0),
+	                             array('wave' => 5, 'dealt' => 100, 'outcome' => 1)));
+	ok($t2[5] === 100, 'a run still out there inflated the wave total');
+	ok(abs(dhcb_wave_share(100, $t2[5], false) - 1.0) < 1e-9,
+	   'the only run to land anything is not shown as the whole of the wave');
+	/* A missing or malformed row cannot push another row past 100%. */
+	$t3 = dhcb_wave_totals(array(array('wave' => 1, 'dealt' => -50), array('wave' => 1, 'dealt' => 50)));
+	ok($t3[1] === 50, 'a negative damage row reduced the wave total, pushing other bars over 100%');
+	/* Wave 0 or missing is folded to 1, the same clamp the feed applies. */
+	$t4 = dhcb_wave_totals(array(array('dealt' => 7), array('wave' => 0, 'dealt' => 3)));
+	ok(isset($t4[1]) && $t4[1] === 10, 'a row with no wave is counted under a wave of its own');
+
+	/* And the page actually draws it, in the band it was leaving empty. */
+	$pg = file_get_contents(__DIR__ . '/dhcarena.php');
+	ok(strpos($pg, 'dhcb_wave_totals($dhcb_feed)') !== false,
+	   'the feed never computes the wave totals');
+	ok(strpos($pg, 'class="a-runbar"') !== false, 'there is no bar in the row');
+	ok(strpos($pg, '.arena-wrap .a-runbar{') !== false, 'the bar has no styling, so it is invisible');
+	ok(strpos($pg, '.arena-wrap .a-runbar:empty{display:none}') !== false,
+	   'an empty bar still takes a whole line on a phone');
+}
+
 echo "\n" . ($fail ? "$fail check(s) FAILED\n" : "all DHC Bosses checks passed\n");
 exit($fail ? 1 : 0);

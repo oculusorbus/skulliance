@@ -3128,3 +3128,39 @@ function dhcb_share_button($dealt, $killedNames, $prog) {
 	if (!function_exists('shareOnXButton')) return '';
 	return shareOnXButton(dhcb_share_text($dealt, $killedNames, $prog), 'dhcbosses.php');
 }
+
+/**
+ * Total damage dealt to each wave, from one pass over the feed.
+ *
+ * The feed row reports its own damage, which on its own cannot say
+ * whether 1,601 was most of a crew's health or a scratch. The share
+ * needs the wave's total, and a wave is only finished being counted
+ * once every row of it has been read -- so it is a pass of its own
+ * before anything renders.
+ *
+ * KEYED ON THE WAVE ALONE, which is safe because the feed is one week
+ * and waves stand up in order within it; the break lines in the feed
+ * rely on the same property.
+ *
+ * A run still out there (outcome 0) has dealt nothing yet and adds
+ * zero, which is correct -- it has not touched the wave so far.
+ * Negative damage cannot happen and is floored anyway, so one bad row
+ * cannot make another row's share exceed the bar.
+ */
+function dhcb_wave_totals($feed) {
+	$out = array();
+	foreach ((array)$feed as $r) {
+		$k = max(1, (int)(isset($r['wave']) ? $r['wave'] : 0));
+		if (!isset($out[$k])) $out[$k] = 0;
+		$out[$k] += max(0, (int)(isset($r['dealt']) ? $r['dealt'] : 0));
+	}
+	return $out;
+}
+
+/** One run's share of its wave, or null when there is nothing to show. */
+function dhcb_wave_share($dealt, $waveTotal, $live = false) {
+	$waveTotal = (int)$waveTotal;
+	if ($live || $waveTotal <= 0) return null;
+	return max(0, (int)$dealt) / $waveTotal;
+}
+

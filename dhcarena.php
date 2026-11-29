@@ -1918,6 +1918,20 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 .arena-wrap .a-runnum b{display:block;font-size:13px;color:#e8eaed;font-weight:600;
   font-variant-numeric:tabular-nums}
 .arena-wrap .a-runnum span{font-size:9px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
+/*
+ * SHARE OF THE WAVE. Fills the band every row was already leaving
+ * empty between the figures and the result, so the feed does not get
+ * taller for it. flex:1 1 90px with min-width:0 -- it gives the space
+ * back to the Crew and the result first when the row narrows, rather
+ * than being the thing that forces a wrap.
+ */
+.arena-wrap .a-runbar{flex:1 1 90px;min-width:0;display:flex;align-items:center;gap:8px}
+.arena-wrap .a-runbar .t{flex:1 1 auto;min-width:0;height:5px;border-radius:2px;
+  background:rgba(255,255,255,.07);overflow:hidden}
+.arena-wrap .a-runbar .t i{display:block;height:100%;background:var(--ochre);
+  border-radius:2px;min-width:1px}
+.arena-wrap .a-runbar .p{flex:0 0 34px;text-align:right;font-size:10px;color:var(--dim);
+  font-variant-numeric:tabular-nums}
 .arena-wrap .a-runout{font-size:9px;letter-spacing:.11em;text-transform:uppercase;
   color:var(--dim);white-space:nowrap}
 .arena-wrap .a-runout.ok{color:var(--teal)}
@@ -1978,6 +1992,10 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
   .arena-wrap .a-runres{margin-left:0}
   /* No reserved slot on a phone -- 122px of nothing is most of the row. */
   .arena-wrap .a-runkills{flex:0 0 auto}
+  /* The bar takes the full second line rather than competing with the
+     figures for a 400px row; an empty one disappears entirely. */
+  .arena-wrap .a-runbar{flex:1 1 100%;order:9}
+  .arena-wrap .a-runbar:empty{display:none}
 }
 .arena-wrap #arenaBattle{display:none;margin-top:12px}
 .arena-wrap #arenaBattle.on{display:block}
@@ -2952,6 +2970,24 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
            wave break inside the folded part folds with it. */
         $shown = 0;
         $FEED_OPEN = 12;
+        /*
+         * WHAT SHARE OF THE WAVE THIS RUN WAS.
+         *
+         * The row already reports its own damage, but 1,601 means
+         * nothing without knowing what the wave took in total -- it is
+         * either most of a crew's health or a scratch, and the number
+         * alone cannot say which. One pass over the feed first, because
+         * the share needs the wave's total and the wave is only finished
+         * being counted once every row of it has been read.
+         *
+         * KEYED ON THE WAVE ALONE, which is safe because this feed is one
+         * week and waves stand up in order within it -- the same property
+         * the break lines below rely on.
+         *
+         * A run still out there has no damage yet and contributes zero,
+         * which is correct: it has not done anything to the wave so far.
+         */
+        $waveDealt = dhcb_wave_totals($dhcb_feed);
       ?>
       <?php foreach ($dhcb_feed as $rn):
         $wv = max(1, (int)$rn['wave']);
@@ -3088,6 +3124,24 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
                  number says the Crew achieved nothing. */ ?>
         <div class="a-runnum"><b><?php echo $live ? '&mdash;' : number_format((int)$rn['dealt']); ?></b><span>damage</span></div>
         <div class="a-runnum"><b><?php echo $live ? '&mdash;' : (int)$rn['rounds']; ?></b><span>rounds</span></div>
+        <?php
+          /* The band between the figures and the result was empty on every
+             row, which is where this goes rather than making the feed any
+             taller. No bar when the wave has taken nothing yet -- a full
+             row of zero-width troughs says less than nothing. */
+          $wTot  = isset($waveDealt[$wv]) ? (int)$waveDealt[$wv] : 0;
+          $share = dhcb_wave_share((int)$rn['dealt'], $wTot, $live);
+        ?>
+        <?php if ($share !== null): ?>
+          <div class="a-runbar" title="<?php echo number_format((int)$rn['dealt']); ?> of
+               <?php echo number_format($wTot); ?> damage dealt to wave <?php echo (int)$wv; ?>">
+            <span class="t"><i style="width:<?php echo round($share * 100, 1); ?>%"></i></span>
+            <span class="p"><?php echo $share >= 0.095 ? round($share * 100)
+              : number_format($share * 100, 1); ?>%</span>
+          </div>
+        <?php else: ?>
+          <div class="a-runbar"></div>
+        <?php endif; ?>
         <?php /* The outcome a player cares about is not win or lose -- almost
                  every run is a wipe and still pays. What is worth saying is
                  whether anybody walked away, and whether anything went down. */ ?>
