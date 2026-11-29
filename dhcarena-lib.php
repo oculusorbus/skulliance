@@ -351,10 +351,15 @@ function dhca_hms($secs) {
  * them with the template it already has.
  */
 function dhca_standouts($conn, $user_id) {
-	$out = array('nemesis' => null, 'tormentor' => null, 'duck' => null);
+	$out = array('nemesis' => null, 'tormentor' => null, 'duck' => null,
+	             'instigator' => null);
 	$uid = (int)$user_id;
 	if ($uid <= 0) return $out;
 	$min = (int)DHCA_NEMESIS_MIN;
+	/* The floor drops to whichever bar is lower so one query still
+	   serves every flag; the three that need a record re-apply $min
+	   themselves below, so none of their behaviour changes. */
+	$floor = min($min, (int)DHCA_INSTIGATOR_MIN);
 
 	/* The same aggregate dhca_nemesis() runs, without the LIMIT, so three
 	   flags cost one query rather than three. */
@@ -379,7 +384,7 @@ function dhca_standouts($conn, $user_id) {
 	             ) t
 	        INNER JOIN users u ON u.id = t.other
 	        GROUP BY t.other, u.username, u.discord_id, u.avatar
-	        HAVING battles >= $min";
+	        HAVING battles >= $floor";
 	$res = $conn->query($sql);
 	if (!$res) return $out;                       // table not there yet
 
@@ -393,7 +398,29 @@ function dhca_standouts($conn, $user_id) {
 	}
 	if (!$rows) return $out;
 
+	$instCut = strtotime('-' . (int)DHCA_INSTIGATOR_DAYS . ' days');
 	foreach ($rows as $r) {
+		/*
+		 * INSTIGATOR, and it is settled before the other three because
+		 * it is the only one that looks BELOW their bar. Somebody with
+		 * enough battles to be a nemesis is already named by one of
+		 * them; what this finds is the person on their way there.
+		 */
+		if ($r['battles'] < $min
+		    && (int)$r['they_attacked'] >= (int)DHCA_INSTIGATOR_MIN
+		    && $r['last_at'] && strtotime((string)$r['last_at']) >= $instCut) {
+			$cI = $out['instigator'];
+			if (!$cI
+			    || (int)$r['they_attacked'] > (int)$cI['they_attacked']
+			    /* Equally persistent: the one who was here most recently,
+			       because this flag is about what is happening now. */
+			    || ((int)$r['they_attacked'] === (int)$cI['they_attacked']
+			        && strtotime((string)$r['last_at']) > strtotime((string)$cI['last_at'])))
+				$out['instigator'] = $r;
+		}
+		/* The other three describe a record, so they need one. */
+		if ($r['battles'] < $min) continue;
+
 		/* Nemesis: the ORDER BY dhca_nemesis() uses, in php. */
 		$score = $r['battles'] - abs($r['net']);
 		$cur   = $out['nemesis'];
@@ -431,6 +458,15 @@ function dhca_standouts($conn, $user_id) {
 	                     FROM dhc_fighters WHERE user_id IN (" . implode(',', array_keys($ids)) . ")
 	                    GROUP BY user_id");
 	if ($c) while ($cr = $c->fetch_assoc()) $crew[(int)$cr['user_id']] = $cr;
+	/*
+	 * AND LETHALITY, because the picker swaps THIS row in over the one
+	 * dhca_opponents() built -- it has to, that is where the record
+	 * lives -- so anything missing here is lost from a card that was
+	 * rendering fine. It showed "lethality 0" on the arch nemesis while
+	 * every ordinary rival had a number, which is the two row builders
+	 * drifting exactly as the note in dhca_nemesis() warns.
+	 */
+	$sleth = dhca_lethality($conn, array_keys($ids));
 
 	foreach ($out as $k => $r) {
 		if (!$r) continue;
@@ -444,10 +480,12 @@ function dhca_standouts($conn, $user_id) {
 			'avatar'        => $r['avatar'],
 			'fighters'      => $f,
 			'best'          => (int)$crew[$id]['best'],
+			'lethality'     => (int)(isset($sleth[$id]) ? $sleth[$id] : 0),
 			'battles'       => $r['battles'],
 			'my_wins'       => $r['my_wins'],
 			'their_wins'    => $r['their_wins'],
 			'they_attacked' => (int)$r['they_attacked'],
+			'last_at'       => $r['last_at'],
 		);
 	}
 	return $out;
@@ -502,6 +540,25 @@ function dhca_opponents($conn, $user_id, $limit = 24) {
 
 /* An arch nemesis needs a history, not an incident. */
 define('DHCA_NEMESIS_MIN', 3);
+
+/*
+ * AN INSTIGATOR IS A RIVALRY THAT HAS NOT HAPPENED YET.
+ *
+ * The other three flags all need DHCA_NEMESIS_MIN battles, because a
+ * record is what they are about. This one is the opposite: somebody
+ * who keeps CHOOSING you, before there is enough history to call it
+ * anything. Two attacks is not a pattern on its own -- but two
+ * attacks THEY started, recently, while the record between you is
+ * still too thin to flag, is the shape a nemesis has at the
+ * beginning.
+ *
+ * So it cannot overlap the other three by construction: it only
+ * considers people below the bar the other three stand on.
+ */
+if (!defined('DHCA_INSTIGATOR_MIN'))  define('DHCA_INSTIGATOR_MIN', 2);
+/* And recent, or it is not a sign of anything. Somebody who came at
+   you twice in the spring is history, not a warning. */
+if (!defined('DHCA_INSTIGATOR_DAYS')) define('DHCA_INSTIGATOR_DAYS', 21);
 
 /*
  * THE PLAYER YOU ARE LOCKED WITH.

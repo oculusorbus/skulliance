@@ -257,7 +257,7 @@ $foesList  = $user_id ? dhca_opponents($conn, $user_id) : array();
  * rather than listed twice, which is why $standTags is keyed by user id.
  */
 $standouts = $user_id ? dhca_standouts($conn, $user_id) : array();
-foreach (array('nemesis', 'tormentor', 'duck') as $sk) {
+foreach (array('nemesis', 'tormentor', 'duck', 'instigator') as $sk) {
 	if (empty($standouts[$sk])) continue;
 	$sid = (int)$standouts[$sk]['user_id'];
 	if (!isset($standTags[$sid])) $standTags[$sid] = array('row' => $standouts[$sk], 'tags' => array());
@@ -1647,10 +1647,15 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 /* Yellow: you beat them. Dark text, because white on yellow is unreadable
    -- #e0b500 against #07111d is the only pairing here that needs it. */
 .arena-wrap .a-foe .nemtag.t-duck{background:#e0b500;color:#2a1d00}
+/* Orange: they keep picking the fight and there is not enough history
+   to call it anything yet. Between the yellow you are winning and the
+   red you are losing, which is where the thing it describes sits. */
+.arena-wrap .a-foe .nemtag.t-instigator{background:#e07b1f;color:#2a1600}
 /* The card follows whichever chip should change what you do next. */
 .arena-wrap .a-foe.lead-nemesis{border-color:rgba(122,62,216,.55);background:rgba(122,62,216,.07)}
 .arena-wrap .a-foe.lead-tormentor{border-color:rgba(196,35,72,.6);background:rgba(196,35,72,.07)}
 .arena-wrap .a-foe.lead-duck{border-color:rgba(224,181,0,.5);background:rgba(224,181,0,.06)}
+.arena-wrap .a-foe.lead-instigator{border-color:rgba(224,123,31,.5);background:rgba(224,123,31,.06)}
 /* EVERY NUMBER CARRIES ITS SUBJECT. This was "21-10", then "Won 21 · Lost
    10", and neither said WHOSE -- reported twice. The labels are quiet and
    the figures are loud, so it scans as three facts rather than a sentence.
@@ -2342,16 +2347,21 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
                  nemesis is a volume fact. Blending the two colours was the
                  other option and a blend means neither of the things it is
                  made of -- nobody can read maroon as "purple and red". */
+              /* Instigator sits LAST in this order on purpose: it is the
+                 only flag about something that has not happened yet, so
+                 any of the other three -- all of which describe a real
+                 record -- should be what the card is coloured for. */
               $lead = in_array('tormentor', $tags, true) ? 'tormentor'
                     : (in_array('duck', $tags, true) ? 'duck'
-                    : (in_array('nemesis', $tags, true) ? 'nemesis' : '')); ?>
+                    : (in_array('nemesis', $tags, true) ? 'nemesis'
+                    : (in_array('instigator', $tags, true) ? 'instigator' : ''))); ?>
         <div class="a-foe<?php echo $paid ? ' paid' : ''; ?><?php echo $nem ? ' nem' : ''; ?><?php
              echo $lead !== '' ? ' lead-' . $lead : ''; ?>" data-uid="<?php echo (int)$o['user_id']; ?>"
              data-best="<?php echo (int)$o['best']; ?>">
           <?php if ($tags): ?>
             <span class="nemtags">
 <?php         $tagText = array('nemesis' => 'Arch nemesis', 'tormentor' => 'Tormentor',
-                               'duck'    => 'Sitting duck');
+                               'duck'    => 'Sitting duck', 'instigator' => 'Instigator');
               /* THE RECORD ONCE, on the last chip. The word alone does not
                  make anybody pause -- 11-12 does -- but both chips on a
                  card describe the SAME opponent, so printing it on each

@@ -436,10 +436,11 @@ the arena's name** there and it tells you what it is doing to the fight.
 
 ---
 
-## Three rivals the picker points out
+## Four rivals the picker points out
 
 Once you have fought someone **three times or more**, the Arena flags up to
 three of your opponents in the rival list, each with your record against them.
+A fourth chip works the other way, and marks somebody you have barely fought.
 
 **The list is ordered by lethality** — the average strength of the three
 Fighters that player would actually field if you attacked them, scored the same
@@ -458,16 +459,29 @@ puts them.
 | **Arch nemesis** | Who you are most locked with | Purple |
 | **Tormentor** | Who beats you. Think twice | Red |
 | **Sitting duck** | Who you beat | Yellow |
+| **Instigator** | Keeps coming at you, no record yet | Orange |
 
 **Tormentor and Sitting duck need a one-sided record.** Being 6-5 against
 somebody is neither; you have to actually be behind to have a tormentor and
 actually be ahead to have a sitting duck. So the same person can never wear
 both.
 
+**Instigator is the one flag about something that has not happened yet.** The
+other three describe a record, so they need three battles before they mean
+anything. This one looks below that bar: somebody who has attacked *you* at
+least twice in the last three weeks, while the history between you is still too
+thin to call it a rivalry. It is the shape an arch nemesis has at the beginning.
+
+Because it only considers people under the three-battle bar, it can never land
+on the same person as the other three — once there is a record, one of them has
+the word instead.
+
 **The nemesis often wears a second chip**, because whoever you fight most is
 usually whoever you have the most record against. The card shows both, each
 keeping its own colour, and takes its border from the record one - that is the
-chip that should change what you do next.
+chip that should change what you do next. An Instigator chip never takes the
+border while another chip is present, for the same reason: a record beats a
+hunch.
 
 ## Your arch nemesis
 

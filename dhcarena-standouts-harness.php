@@ -42,13 +42,32 @@ class SoConn {
 		if (strpos($sql, 'dhc_arena_battles') !== false) {
 			$out = array();
 			foreach ($this->pairs as $p) {
-				/* The HAVING the real query applies. */
-				if ($p[1] < DHCA_NEMESIS_MIN) continue;
+				/* The HAVING the real query applies -- the LOWER of the two
+				   bars, since instigator is the one that looks below the
+				   other three. Hardcoding DHCA_NEMESIS_MIN here made that
+				   flag untestable: the stub filtered out every row it
+				   could ever have been awarded on. */
+				if ($p[1] < min(DHCA_NEMESIS_MIN, DHCA_INSTIGATOR_MIN)) continue;
 				$out[] = array('user_id' => $p[0], 'username' => 'u' . $p[0],
 				               'discord_id' => '1', 'avatar' => 'a',
 				               'battles' => $p[1], 'my_wins' => $p[2], 'their_wins' => $p[3],
-				               'they_attacked' => 0, 'last_at' => '2026-10-01');
+				               'they_attacked' => isset($p[4]) ? $p[4] : 0,
+				               'last_at' => isset($p[5]) ? $p[5] : date('Y-m-d', strtotime('-1 day')));
 			}
+			return new SoRes($out);
+		}
+		/* TWO DIFFERENT QUERIES HIT dhc_fighters. The count/best one, and
+		   dhca_lethality()'s, which wants traits. Answering both with the
+		   same rows handed lethality a NULL traits column for everybody,
+		   so every player scored identically and the bug this is here to
+		   catch stayed invisible. */
+		if (strpos($sql, 'disassembled_at IS NULL') !== false) {
+			$out = array(); $fid = 1;
+			foreach ($this->crew as $uid => $n)
+				for ($i = 0; $i < $n; $i++)
+					$out[] = array('id' => $fid++, 'user_id' => $uid,
+					               /* a real slug, or the build falls back to base stats */
+					               'traits' => json_encode(array('weapon' => 'bio-weapon-strap')));
 			return new SoRes($out);
 		}
 		if (strpos($sql, 'dhc_fighters') !== false) {
@@ -142,8 +161,18 @@ echo "\nnobody is flagged on too little evidence\n";
 	$lib = file_get_contents(__DIR__ . '/dhcarena-lib.php');
 	$fn  = substr($lib, strpos($lib, 'function dhca_standouts('));
 	$fn  = substr($fn, 0, strpos($fn, "\n}"));
-	ok(strpos($fn, 'HAVING battles >= $min') !== false,
+	/* The floor is the LOWER of the two bars now that instigator looks
+	   below the other three, so the literal changed -- but there still
+	   has to be one, and it still has to be derived from both. */
+	ok(strpos($fn, 'HAVING battles >= $floor') !== false,
 	   'the aggregate no longer filters on a minimum number of battles');
+	ok(strpos($fn, '$floor = min($min, (int)DHCA_INSTIGATOR_MIN);') !== false,
+	   'the floor is not derived from both bars, so raising one silently stops filtering '
+	 . 'or starts hiding the flag that needs the lower one');
+	/* And the three that describe a record still demand one. */
+	ok(strpos($fn, "if (\$r['battles'] < \$min) continue;") !== false,
+	   'lowering the aggregate floor let nemesis, tormentor and duck be awarded on '
+	 . 'fewer battles than they require');
 	ok(strpos($fn, '$min = (int)DHCA_NEMESIS_MIN;') !== false,
 	   'the minimum is not DHCA_NEMESIS_MIN, so it can drift from the nemesis bar');
 
@@ -156,13 +185,98 @@ echo "\nnobody is flagged on too little evidence\n";
 	ok($who($r['duck']) === 2, 'the player who CAN be fielded was dropped too');
 }
 
+echo "\na flagged card keeps every number an ordinary one has\n";
+{
+	/*
+	 * REPORTED, twice, with screenshots: "Lethality zero? How? everyone
+	 * else has a score." The arch nemesis and the sitting duck both
+	 * printed "lethality 0" beside rivals showing five figures.
+	 *
+	 * dhca_standouts() builds its own row, and the picker SWAPS IT IN
+	 * over the one dhca_opponents() built -- it has to, that is where
+	 * the record lives -- so any key missing here is lost from a card
+	 * that was rendering correctly a moment earlier. Adding lethality
+	 * to dhca_nemesis() and not to this one is exactly the drift the
+	 * note in dhca_nemesis() warns about.
+	 *
+	 * So the shapes are compared, rather than lethality being spot
+	 * checked: the next key added to one of them has the same problem.
+	 */
+	$r = so(array(array(1, 20, 2, 18), array(2, 20, 18, 2), array(3, 40, 20, 20)));
+	foreach (array('nemesis', 'tormentor', 'duck') as $k) {
+		if (!$r[$k]) continue;
+		ok(isset($r[$k]['lethality']),
+		   "the $k row has no lethality at all, so the card shows nothing where every "
+		 . 'other rival shows a number');
+		ok((int)$r[$k]['lethality'] > 0,
+		   "the $k row carries lethality 0 while its Fighters score above zero");
+	}
+	/* Every key an ordinary rival card reads must survive the swap. */
+	$needed = array('user_id','username','discord_id','avatar','fighters','best','lethality');
+	foreach (array('nemesis','tormentor','duck') as $k) {
+		if (!$r[$k]) continue;
+		$missing = array_values(array_diff($needed, array_keys($r[$k])));
+		ok(!$missing, "the $k row is missing " . implode(', ', $missing)
+		 . ' -- the picker swaps this row in, so the card loses them');
+	}
+}
+
+echo "\nan instigator is a rivalry that has not happened yet\n";
+{
+	$recent = date('Y-m-d H:i:s', strtotime('-2 days'));
+	$stale  = date('Y-m-d H:i:s', strtotime('-' . (DHCA_INSTIGATOR_DAYS + 10) . ' days'));
+	/* pairs: id, battles, my_wins, their_wins, they_attacked, last_at */
+	$r = so(array(array(1, 20, 2, 18), array(7, 2, 0, 2, 2, $recent)));
+	ok($r['instigator'] && (int)$r['instigator']['user_id'] === 7,
+	   'somebody who has come at you twice recently is not flagged as an instigator');
+	ok((int)$r['nemesis']['user_id'] !== 7 && (int)$r['tormentor']['user_id'] !== 7,
+	   'the instigator was also awarded a flag that needs a record, so one player wears two '
+	 . 'contradictory labels');
+
+	/* Below the bar on initiations: they fought you, they did not come for you. */
+	$r = so(array(array(7, 2, 1, 1, 1, $recent)));
+	ok(!$r['instigator'], 'one attack reads as a pattern');
+
+	/* Old news is not a warning. */
+	$r = so(array(array(7, 2, 0, 2, 2, $stale)));
+	ok(!$r['instigator'], 'somebody who came at you months ago still reads as a threat forming');
+
+	/* Enough history and they belong to one of the other three. */
+	$r = so(array(array(7, DHCA_NEMESIS_MIN, 1, 2, 3, $recent)));
+	ok(!$r['instigator'],
+	   'a player with a full record is still called an instigator, so the flag that means '
+	 . '"not yet a rivalry" lands on an actual rivalry');
+
+	/* The more persistent of two gets the word. */
+	$r = so(array(array(7, 2, 0, 2, 2, $recent), array(8, 2, 0, 2, 2, $recent)));
+	ok($r['instigator'], 'two equally persistent newcomers produced no flag at all');
+	/* And it still needs a Crew, like every other flag. */
+	$r = so(array(array(7, 2, 0, 2, 2, $recent)), array(7 => DHCA_CREW_SIZE - 1));
+	ok(!$r['instigator'], 'an instigator who cannot field a Crew is still offered as a rival');
+}
+
 echo "\nthree flags, one query\n";
 {
+	/*
+	 * THE PROPERTY IS "CONSTANT", NOT "TWO".
+	 *
+	 * One aggregate, one crew lookup, one lethality lookup -- a query
+	 * per flag, or per flagged player, is what dhca_fighter_perf()
+	 * exists to avoid. Pinning the literal 2 meant adding lethality
+	 * failed this test for being a third BULK query, which is not the
+	 * thing worth preventing. So it is measured against a bigger input
+	 * instead: four flags over eight candidates still costs the same.
+	 */
 	$r = so(array(array(1, 20, 2, 18), array(2, 20, 18, 2), array(3, 40, 20, 20)));
-	/* One aggregate plus one crew lookup. Three separate round trips to
-	   decorate one list is what dhca_fighter_perf() exists to avoid. */
-	ok($r['_conn']->queries === 2,
-	   'dhca_standouts() made ' . $r['_conn']->queries . ' queries; it should make two');
+	$small = $r['_conn']->queries;
+	$big = so(array(array(1, 20, 2, 18), array(2, 20, 18, 2), array(3, 40, 20, 20),
+	                array(4, 30, 10, 20), array(5, 9, 1, 8), array(6, 12, 7, 5),
+	                array(7, 2, 0, 2, 2), array(8, 2, 1, 1, 2)));
+	ok($small === $big['_conn']->queries,
+	   'dhca_standouts() made ' . $small . ' queries for three candidates and '
+	 . $big['_conn']->queries . ' for eight, so the cost grows with the pool');
+	ok($small <= 3,
+	   'dhca_standouts() made ' . $small . ' queries; three bulk lookups is the budget');
 	/* QUERIES that touch the table, not mentions of it: the aggregate is
 	   a UNION ALL and names dhc_arena_battles twice inside one statement,
 	   so counting the string said "two" for correct code. */
@@ -275,18 +389,25 @@ echo "\nthe card shows the number the list is sorted by\n";
 	 * silently sends every rival to the bottom table.
 	 */
 	$pg = file_get_contents(__DIR__ . '/dhcarena.php');
-	/* Wide enough to reach the meta line: the explanatory comment above it
-	   is itself several hundred characters, and a 2600 window stopped short
-	   of the span it was meant to test. */
+	/*
+	 * THE META SPAN ITSELF, not a window of the card with comments
+	 * stripped. Two earlier attempts at this: a 2600-character window
+	 * stopped short of the line once an explanatory comment was added
+	 * above it, and stripping /* ... *(/ out of the window spliced prose
+	 * across comment boundaries so "Fighters" matched inside a sentence.
+	 * The span is one line and cannot be confused with commentary.
+	 */
+	preg_match('/<span class="m">.*?<\/span>/s', $pg, $mm);
+	$cardCode = isset($mm[0]) ? $mm[0] : '';
+	ok($cardCode !== '', 'the rival card meta line could not be found at all');
 	$card = substr($pg, (int)strpos($pg, '<div class="a-foe'), 4200);
-	$cardCode = preg_replace('#/\*.*?\*/#s', '', $card);
 	ok(strpos($cardCode, "Fighters \xc2\xb7 lethality") !== false,
 	   'the rival card does not show lethality, which is the order the list is in');
 	ok(strpos($cardCode, "\xc2\xb7 best ") === false,
 	   'the rival card still prints the rarity score as its headline number, as though '
 	 . 'the list were ordered by it');
 	/* But the band still needs it. */
-	ok(strpos($cardCode, 'data-best=') !== false,
+	ok(strpos($card, 'data-best=') !== false,
 	   'data-best was removed with the visible number, so paintOdds() reads 0 for every '
 	 . 'rival and quotes the lowest trait-drop band to everybody');
 	ok(strpos($pg, "getAttribute('data-best')") !== false,
@@ -333,6 +454,34 @@ echo "\nthe page shows every flag, in its own colour\n";
 	   'the record is printed on every chip, so a two-chip card says it twice');
 }
 
+echo "\nevery flag the library can award reaches the page\n";
+{
+	/*
+	 * DERIVED FROM dhca_standouts(), not restated. The instigator flag
+	 * was computed, returned, and rendered nowhere: the page looped a
+	 * hardcoded array('nemesis','tormentor','duck'), so the chip simply
+	 * did not exist. A list written out in two files is a list that
+	 * will disagree with itself.
+	 */
+	$pg  = file_get_contents(__DIR__ . '/dhcarena.php');
+	$r   = so(array(array(1, 20, 2, 18), array(2, 20, 18, 2), array(3, 40, 20, 20),
+	                array(7, 2, 0, 2, 2, date('Y-m-d H:i:s', strtotime('-1 day')))));
+	$flags = array_keys(array_filter($r, function ($k) {
+		return $k !== '_conn';
+	}, ARRAY_FILTER_USE_KEY));
+	ok(count($flags) >= 4, 'dhca_standouts() returned ' . count($flags) . ' flags; expected at least four');
+	foreach ($flags as $k) {
+		ok(strpos($pg, "'" . $k . "'") !== false,
+		   "dhca_standouts() can award '$k' and dhcarena.php never mentions it");
+		ok(preg_match("/\\\$tagText\\s*=\\s*array\\([^;]*'" . $k . "'\\s*=>/s", $pg) === 1,
+		   "'$k' has no label in \$tagText, so its chip renders as a PHP warning");
+		ok(preg_match("/foreach \\(array\\([^)]*'" . $k . "'[^)]*\\) as \\\$sk\\)/", $pg) === 1,
+		   "'$k' is never collected into \$standTags, so the flag is computed and thrown away");
+		ok(preg_match('/\\.nemtag\\.t-' . $k . '\\{/', $pg) === 1,
+		   "'$k' has no chip colour, so it renders in the default maroon and reads as another flag");
+	}
+}
+
 echo "\nevery chip is readable\n";
 {
 	/* White on #e0b500 is 1.95:1, which is why the duck chip is the only
@@ -351,7 +500,7 @@ echo "\nevery chip is readable\n";
 		return ($l1 + 0.05) / ($l2 + 0.05);
 	};
 	$p = file_get_contents(__DIR__ . '/dhcarena.php');
-	foreach (array('nemesis', 'tormentor', 'duck') as $k) {
+	foreach (array('nemesis', 'tormentor', 'duck', 'instigator') as $k) {
 		preg_match('/\.nemtag\.t-' . $k . '\{([^}]*)\}/', $p, $m);
 		ok($m, 'no rule for the ' . $k . ' chip');
 		if (!$m) continue;
