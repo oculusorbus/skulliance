@@ -405,6 +405,28 @@ ok(strpos($TPC, 'text-transform:none') !== false && strpos($TPC, 'Archivo Black'
    'the title is not the 22px Archivo Black masthead every other DHC page uses');
 ok(strpos($TPC, '<div class="tn-top">') !== false && strpos($TPC, 'class="tn-stats"') !== false,
    'there is no masthead row, so the title sits alone above an empty band');
+/*
+ * REPORTED: "Not the same positioning" and "the tournament submenu
+ * shouldn't bounce around when navigating DHC."
+ *
+ * Both were one wrapper. flexbox.css gives .main `padding: 20px;
+ * text-align: center`, so a page inside .row > .main starts 20px
+ * further in and lower than one whose wrapper sits straight in
+ * .container -- and the nav strip is the first thing in that
+ * wrapper, so it visibly jumped between DHC tabs. Fighters,
+ * Collection and Rivalries all skip it.
+ *
+ * That rule was also the source of the centring, which I had been
+ * restating away component by component instead of removing.
+ */
+$dhcPages = array('dhcarena-tournament.php', 'dhcfighters.php', 'rivalries.php');
+foreach ($dhcPages as $pg) {
+	$src = (string) file_get_contents(__DIR__ . '/' . $pg);
+	$src = preg_replace('#/\*.*?\*/#s', '', $src);
+	ok(strpos($src, '<div class="row"><div class="main">') === false,
+	   "$pg wraps its content in .row > .main, which pads it 20px further in than its "
+	   . 'siblings and makes the shared nav strip jump when you change tab');
+}
 /* Tokens declared locally, since this page is not inside .arena-wrap. */
 ok(strpos($wrapCss, '--ochre:#00c8a0') !== false,
    'the page uses colour tokens it never declares, which resolve to nothing');
@@ -426,8 +448,34 @@ ok(strpos($ARENA, 'a-tn-go') === false,
 /* It lands on pages with different palettes, so no bare token. */
 ok(preg_match('/var\(--[a-z0-9-]+\)/', $PROMO) !== 1,
    'a colour token in the partial has no fallback, so it renders wrong off the Arena page');
-ok(strpos($PROMO, 'arena-wrap') === false,
+/* Comments stripped: the note explaining this names .arena-wrap, and
+   the assertion matched its own explanation. Second time today. */
+$promoCode = preg_replace('#/\*.*?\*/#s', '', $PROMO);
+ok(strpos($promoCode, 'arena-wrap') === false,
    'the partial is still scoped to .arena-wrap, so it is invisible on the admin page');
+/*
+ * AND IT MUST NOT BORROW A CLASS EITHER.
+ *
+ * The tiles were .a-stat, whose real rules -- display:flex on the
+ * row, display:block on the number, the border -- live in
+ * dhcarena.php under .arena-wrap. Inside the Arena the panel
+ * inherited them and looked right; on the admin page it rendered as
+ * "72hTo play a round" with no borders. The token fallbacks were
+ * only half the job: a shared partial cannot depend on a class its
+ * host happens to define, and a-tn* is the only namespace it owns.
+ */
+preg_match_all('/class="([^"]*)"/', $PROMO, $cm);
+$borrowed = array();
+foreach ($cm[1] as $attr)
+	foreach (preg_split('/\s+/', trim($attr)) as $cls)
+		if ($cls !== '' && strpos($cls, 'a-') === 0 && strpos($cls, 'a-tn') !== 0)
+			$borrowed[$cls] = true;
+ok(!$borrowed,
+   'the partial uses ' . implode(', ', array_keys($borrowed))
+   . ' from the Arena page stylesheet, which does not exist where the admin page renders it');
+/* The specific property whose absence produced the reported mess. */
+ok(preg_match('/\.a-tn-stat b\{[^}]*display:block/', $PROMO) === 1,
+   'the tile number is not display:block, so it runs into its own label');
 /* The style block must survive whichever state renders first. */
 ok(strpos($PROMO, "if (!defined('TNP_CSS_DONE')):") !== false,
    'including the partial three times on the admin page emits the stylesheet three times');

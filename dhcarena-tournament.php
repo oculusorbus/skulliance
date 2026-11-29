@@ -194,7 +194,25 @@ include 'header.php';
           overflow-x: auto; font: .72rem/1.5 monospace; white-space: pre; color: #9fd8ff; }
 </style>
 <?php include 'dhcarena-bracket-css.php'; ?>
-<div class="row"><div class="main"><div class="tn-wrap">
+<?php
+/*
+ * STRAIGHT INTO .container, THE WAY EVERY OTHER DHC PAGE DOES IT.
+ *
+ * This was wrapped in .row > .main, and flexbox.css gives .main
+ * `padding: 20px; text-align: center`. Two consequences, both
+ * reported:
+ *
+ *   The nav strip moved. dhcfighters.php and rivalries.php put their
+ *   wrapper straight in the container, so their strip starts at the
+ *   14px page padding. Here it started 34px in and lower down, and
+ *   the submenu jumped every time you crossed between DHC tabs.
+ *
+ *   And it is where the centring came from. Restating text-align on
+ *   each component was treating the symptom; the cause was one
+ *   inherited rule from a wrapper this page did not need.
+ */
+?>
+<div class="tn-wrap">
 <?php $dhcnav_at = 'tournament'; $dhcnav_guest = false; include 'dhc-nav.php'; ?>
 	<?php
 	/* The tiles say where the tournament actually is, which is what
@@ -419,4 +437,4 @@ include 'header.php';
 	<?php endif; ?>
 
 	<?php endif; ?>
-</div></div></div>
+</div>
