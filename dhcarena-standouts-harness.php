@@ -42,12 +42,8 @@ class SoConn {
 		if (strpos($sql, 'dhc_arena_battles') !== false) {
 			$out = array();
 			foreach ($this->pairs as $p) {
-				/* The HAVING the real query applies -- the LOWER of the two
-				   bars, since instigator is the one that looks below the
-				   other three. Hardcoding DHCA_NEMESIS_MIN here made that
-				   flag untestable: the stub filtered out every row it
-				   could ever have been awarded on. */
-				if ($p[1] < min(DHCA_NEMESIS_MIN, DHCA_INSTIGATOR_MIN)) continue;
+				/* The HAVING the real query applies. */
+				if ($p[1] < DHCA_NEMESIS_MIN) continue;
 				$out[] = array('user_id' => $p[0], 'username' => 'u' . $p[0],
 				               'discord_id' => '1', 'avatar' => 'a',
 				               'battles' => $p[1], 'my_wins' => $p[2], 'their_wins' => $p[3],
@@ -161,18 +157,8 @@ echo "\nnobody is flagged on too little evidence\n";
 	$lib = file_get_contents(__DIR__ . '/dhcarena-lib.php');
 	$fn  = substr($lib, strpos($lib, 'function dhca_standouts('));
 	$fn  = substr($fn, 0, strpos($fn, "\n}"));
-	/* The floor is the LOWER of the two bars now that instigator looks
-	   below the other three, so the literal changed -- but there still
-	   has to be one, and it still has to be derived from both. */
-	ok(strpos($fn, 'HAVING battles >= $floor') !== false,
+	ok(strpos($fn, 'HAVING battles >= $min') !== false,
 	   'the aggregate no longer filters on a minimum number of battles');
-	ok(strpos($fn, '$floor = min($min, (int)DHCA_INSTIGATOR_MIN);') !== false,
-	   'the floor is not derived from both bars, so raising one silently stops filtering '
-	 . 'or starts hiding the flag that needs the lower one');
-	/* And the three that describe a record still demand one. */
-	ok(strpos($fn, "if (\$r['battles'] < \$min) continue;") !== false,
-	   'lowering the aggregate floor let nemesis, tormentor and duck be awarded on '
-	 . 'fewer battles than they require');
 	ok(strpos($fn, '$min = (int)DHCA_NEMESIS_MIN;') !== false,
 	   'the minimum is not DHCA_NEMESIS_MIN, so it can drift from the nemesis bar');
 
@@ -221,38 +207,105 @@ echo "\na flagged card keeps every number an ordinary one has\n";
 	}
 }
 
-echo "\nan instigator is a rivalry that has not happened yet\n";
+echo "\nthe instigator is the runner-up, not a newcomer\n";
 {
-	$recent = date('Y-m-d H:i:s', strtotime('-2 days'));
-	$stale  = date('Y-m-d H:i:s', strtotime('-' . (DHCA_INSTIGATOR_DAYS + 10) . ' days'));
+	/*
+	 * REPORTED: "Apparently, I don't have an instigator."
+	 *
+	 * The first rule looked BELOW the three-battle bar -- somebody with
+	 * almost no record who had already attacked twice. In an Arena with
+	 * any history that is vanishingly rare, and a recency window made
+	 * it rarer, so the flag never appeared on anybody. A flag that
+	 * cannot fire is not conservative, it is dead.
+	 *
+	 * It is the runner-up now: whoever starts the most battles against
+	 * you, out of the people the other three chips did not take.
+	 */
+	$old = date('Y-m-d H:i:s', strtotime('-200 days'));
+	$new = date('Y-m-d H:i:s', strtotime('-1 day'));
 	/* pairs: id, battles, my_wins, their_wins, they_attacked, last_at */
-	$r = so(array(array(1, 20, 2, 18), array(7, 2, 0, 2, 2, $recent)));
-	ok($r['instigator'] && (int)$r['instigator']['user_id'] === 7,
-	   'somebody who has come at you twice recently is not flagged as an instigator');
-	ok((int)$r['nemesis']['user_id'] !== 7 && (int)$r['tormentor']['user_id'] !== 7,
-	   'the instigator was also awarded a flag that needs a record, so one player wears two '
-	 . 'contradictory labels');
+	/* The nemesis is deliberately the MOST aggressive here. Without it
+	   the exclusion is untested: if the unflagged row also has the
+	   highest count, dropping the exclusion changes nothing and the
+	   mutation survives. It did. */
+	$r = so(array(
+		array(1, 20,  2, 18,  3, $new),  /* tormentor: worst record */
+		array(2, 20, 18,  2,  1, $new),  /* duck */
+		array(3, 40, 20, 20, 12, $new),  /* nemesis, and the biggest aggressor of all */
+		array(4, 12,  6,  6,  9, $new),  /* nobody's chip -- the runner-up */
+	));
+	ok($r['instigator'] && (int)$r['instigator']['user_id'] === 4,
+	   'the most persistent attacker left unflagged is not named the instigator');
 
-	/* Below the bar on initiations: they fought you, they did not come for you. */
-	$r = so(array(array(7, 2, 1, 1, 1, $recent)));
-	ok(!$r['instigator'], 'one attack reads as a pattern');
+	/* It must not double up on a card that already says something. */
+	foreach (array('nemesis', 'tormentor', 'duck') as $k) {
+		if (!$r[$k] || !$r['instigator']) continue;
+		ok((int)$r[$k]['user_id'] !== (int)$r['instigator']['user_id'],
+		   "the instigator is also the $k, so one card wears two chips and the runner-up "
+		 . 'nobody noticed is still not surfaced');
+	}
 
-	/* Old news is not a warning. */
-	$r = so(array(array(7, 2, 0, 2, 2, $stale)));
-	ok(!$r['instigator'], 'somebody who came at you months ago still reads as a threat forming');
-
-	/* Enough history and they belong to one of the other three. */
-	$r = so(array(array(7, DHCA_NEMESIS_MIN, 1, 2, 3, $recent)));
+	/* A real record is still required -- this is a runner-up in the
+	   same pool, not a separate, lower bar. */
+	$r = so(array(array(7, DHCA_NEMESIS_MIN - 1, 0, 1, 5, $new)));
 	ok(!$r['instigator'],
-	   'a player with a full record is still called an instigator, so the flag that means '
-	 . '"not yet a rivalry" lands on an actual rivalry');
+	   'somebody under the battle floor was flagged, so the instigator runs on a different '
+	 . 'population from the chips it is a runner-up to');
 
-	/* The more persistent of two gets the word. */
-	$r = so(array(array(7, 2, 0, 2, 2, $recent), array(8, 2, 0, 2, 2, $recent)));
-	ok($r['instigator'], 'two equally persistent newcomers produced no flag at all');
-	/* And it still needs a Crew, like every other flag. */
-	$r = so(array(array(7, 2, 0, 2, 2, $recent)), array(7 => DHCA_CREW_SIZE - 1));
+	/*
+	 * One attack is not a character.
+	 *
+	 * THE FIXTURE MATTERS MORE THAN THE ASSERTION HERE. The first
+	 * version of this gave every row a chip -- tormentor, nemesis and
+	 * duck between them -- so there was nobody left for the instigator
+	 * to be awarded to, and it passed with the minimum check deleted.
+	 * Each case below leaves exactly one unflagged row, which is the
+	 * only way the rule under test gets to run.
+	 */
+	$r = so(array(
+		array(1, 40, 20, 20, 0, $new),   /* nemesis: score 40 */
+		array(2, 20,  2, 18, 0, $new),   /* tormentor */
+		array(3,  9,  6,  3, 0, $new),   /* duck */
+		array(4, 12,  6,  6, 1, $new),   /* unflagged, one initiation */
+	));
+	ok(!$r['instigator'], 'a single initiated battle reads as instigating');
+
+	/* Ties go to whoever did it most recently -- two unflagged rows. */
+	$r = so(array(
+		array(1, 40, 20, 20, 0, $new),
+		array(2, 20,  2, 18, 0, $new),
+		array(3,  9,  6,  3, 0, $new),
+		array(5, 12,  6,  6, 2, $old),
+		array(6, 12,  6,  6, 2, $new),
+	));
+	ok($r['instigator'] && (int)$r['instigator']['user_id'] === 6,
+	   'two equally persistent attackers were not separated by who is still at it');
+
+	/* VOLUME BEATS RECENCY, which needs two unflagged rows with
+	   DIFFERENT counts -- with equal counts the comparison never runs
+	   and deleting it survives. It did. */
+	$r = so(array(
+		array(1, 40, 20, 20, 0, $new),
+		array(2, 20,  2, 18, 0, $new),
+		array(3,  9,  6,  3, 0, $new),
+		/* ORDER MATTERS: the bigger attacker must arrive SECOND, or the
+		   first eligible row is taken by the !$cI branch and the
+		   comparison never runs. With them the other way round,
+		   deleting the comparison still passed. */
+		array(6, 12,  6,  6, 3, $new),   /* three times, yesterday */
+		array(5, 12,  6,  6, 9, $old),   /* nine times, a while back */
+	));
+	ok($r['instigator'] && (int)$r['instigator']['user_id'] === 5,
+	   'the most recent attacker won over the most persistent one; recency is the '
+	 . 'tiebreak, not the measure');
+
+	/* And it needs a Crew, like every other flag. */
+	$r = so(array(array(4, 12, 6, 6, 9, $new)), array(4 => DHCA_CREW_SIZE - 1));
 	ok(!$r['instigator'], 'an instigator who cannot field a Crew is still offered as a rival');
+
+	/* Nobody attacking you means no chip, rather than an arbitrary one. */
+	$r = so(array(array(1, 20, 2, 18, 0, $new), array(2, 20, 18, 2, 0, $new)));
+	ok(!$r['instigator'], 'a flag was awarded although nobody has initiated anything');
 }
 
 echo "\nthree flags, one query\n";

@@ -356,10 +356,6 @@ function dhca_standouts($conn, $user_id) {
 	$uid = (int)$user_id;
 	if ($uid <= 0) return $out;
 	$min = (int)DHCA_NEMESIS_MIN;
-	/* The floor drops to whichever bar is lower so one query still
-	   serves every flag; the three that need a record re-apply $min
-	   themselves below, so none of their behaviour changes. */
-	$floor = min($min, (int)DHCA_INSTIGATOR_MIN);
 
 	/* The same aggregate dhca_nemesis() runs, without the LIMIT, so three
 	   flags cost one query rather than three. */
@@ -384,7 +380,7 @@ function dhca_standouts($conn, $user_id) {
 	             ) t
 	        INNER JOIN users u ON u.id = t.other
 	        GROUP BY t.other, u.username, u.discord_id, u.avatar
-	        HAVING battles >= $floor";
+	        HAVING battles >= $min";
 	$res = $conn->query($sql);
 	if (!$res) return $out;                       // table not there yet
 
@@ -398,29 +394,7 @@ function dhca_standouts($conn, $user_id) {
 	}
 	if (!$rows) return $out;
 
-	$instCut = strtotime('-' . (int)DHCA_INSTIGATOR_DAYS . ' days');
 	foreach ($rows as $r) {
-		/*
-		 * INSTIGATOR, and it is settled before the other three because
-		 * it is the only one that looks BELOW their bar. Somebody with
-		 * enough battles to be a nemesis is already named by one of
-		 * them; what this finds is the person on their way there.
-		 */
-		if ($r['battles'] < $min
-		    && (int)$r['they_attacked'] >= (int)DHCA_INSTIGATOR_MIN
-		    && $r['last_at'] && strtotime((string)$r['last_at']) >= $instCut) {
-			$cI = $out['instigator'];
-			if (!$cI
-			    || (int)$r['they_attacked'] > (int)$cI['they_attacked']
-			    /* Equally persistent: the one who was here most recently,
-			       because this flag is about what is happening now. */
-			    || ((int)$r['they_attacked'] === (int)$cI['they_attacked']
-			        && strtotime((string)$r['last_at']) > strtotime((string)$cI['last_at'])))
-				$out['instigator'] = $r;
-		}
-		/* The other three describe a record, so they need one. */
-		if ($r['battles'] < $min) continue;
-
 		/* Nemesis: the ORDER BY dhca_nemesis() uses, in php. */
 		$score = $r['battles'] - abs($r['net']);
 		$cur   = $out['nemesis'];
@@ -444,6 +418,35 @@ function dhca_standouts($conn, $user_id) {
 		        && $r['battles'] > $out['duck']['battles']))) {
 			$out['duck'] = $r;
 		}
+	}
+
+	/*
+	 * INSTIGATOR, SETTLED LAST because it is defined by what the other
+	 * three did not take. Whoever started the most battles against you,
+	 * among everybody still unlabelled.
+	 *
+	 * ALREADY-FLAGGED ARE OUT, all three of them and not just the two
+	 * the word is measured against. A second chip on a card that
+	 * already has one tells you nothing you were not about to read
+	 * anyway; the whole value here is surfacing somebody you would
+	 * otherwise scroll past.
+	 *
+	 * DHCA_INSTIGATOR_MIN initiations at least, so "they attacked me
+	 * once" is not a character. Ties go to whoever did it most
+	 * recently -- the flag is about a thing still happening.
+	 */
+	$taken = array();
+	foreach (array('nemesis', 'tormentor', 'duck') as $k)
+		if ($out[$k]) $taken[(int)$out[$k]['user_id']] = true;
+	foreach ($rows as $r) {
+		if (isset($taken[(int)$r['user_id']])) continue;
+		if ((int)$r['they_attacked'] < (int)DHCA_INSTIGATOR_MIN) continue;
+		$cI = $out['instigator'];
+		if (!$cI
+		    || (int)$r['they_attacked'] > (int)$cI['they_attacked']
+		    || ((int)$r['they_attacked'] === (int)$cI['they_attacked']
+		        && strtotime((string)$r['last_at']) > strtotime((string)$cI['last_at'])))
+			$out['instigator'] = $r;
 	}
 
 	/* Fighters and best rarity, for the card template -- and the same bar
@@ -542,23 +545,26 @@ function dhca_opponents($conn, $user_id, $limit = 24) {
 define('DHCA_NEMESIS_MIN', 3);
 
 /*
- * AN INSTIGATOR IS A RIVALRY THAT HAS NOT HAPPENED YET.
+ * AN INSTIGATOR IS THE RUNNER-UP.
  *
- * The other three flags all need DHCA_NEMESIS_MIN battles, because a
- * record is what they are about. This one is the opposite: somebody
- * who keeps CHOOSING you, before there is enough history to call it
- * anything. Two attacks is not a pattern on its own -- but two
- * attacks THEY started, recently, while the record between you is
- * still too thin to flag, is the shape a nemesis has at the
- * beginning.
+ * Whoever comes at you most, out of the people who did not already
+ * earn one of the other three chips. Not an arch nemesis and not a
+ * tormentor -- but on that road, and worth noticing before they get
+ * there.
  *
- * So it cannot overlap the other three by construction: it only
- * considers people below the bar the other three stand on.
+ * THE FIRST VERSION LOOKED BELOW THE THREE-BATTLE BAR instead, for
+ * somebody with almost no record who had already attacked twice. It
+ * read well and it flagged nobody: in an Arena with any history, a
+ * player you have fought exactly twice who started both is vanishingly
+ * rare, and the recency window made it rarer. A flag that never
+ * appears is not a conservative flag, it is a dead one.
+ *
+ * So it ranks the real pool on who INITIATES, and takes the best one
+ * left over. Overlap is prevented by excluding the already-flagged
+ * rather than by the bar, which is also closer to what the word means:
+ * the next one down.
  */
-if (!defined('DHCA_INSTIGATOR_MIN'))  define('DHCA_INSTIGATOR_MIN', 2);
-/* And recent, or it is not a sign of anything. Somebody who came at
-   you twice in the spring is history, not a warning. */
-if (!defined('DHCA_INSTIGATOR_DAYS')) define('DHCA_INSTIGATOR_DAYS', 21);
+if (!defined('DHCA_INSTIGATOR_MIN')) define('DHCA_INSTIGATOR_MIN', 2);
 
 /*
  * THE PLAYER YOU ARE LOCKED WITH.

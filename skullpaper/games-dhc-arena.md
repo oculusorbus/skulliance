@@ -464,22 +464,23 @@ puts them.
 | **Arch nemesis** | Who you are most locked with | Purple |
 | **Tormentor** | Who beats you. Think twice | Red |
 | **Sitting duck** | Who you beat | Yellow |
-| **Instigator** | Keeps coming at you, no record yet | Orange |
+| **Instigator** | Starts the most fights with you | Orange |
 
 **Tormentor and Sitting duck need a one-sided record.** Being 6-5 against
 somebody is neither; you have to actually be behind to have a tormentor and
 actually be ahead to have a sitting duck. So the same person can never wear
 both.
 
-**Instigator is the one flag about something that has not happened yet.** The
-other three describe a record, so they need three battles before they mean
-anything. This one looks below that bar: somebody who has attacked *you* at
-least twice in the last three weeks, while the history between you is still too
-thin to call it a rivalry. It is the shape an arch nemesis has at the beginning.
+**Instigator is the runner-up.** Whoever has started the most battles against
+you, out of the people the other three chips did not take. Not your arch
+nemesis and not your tormentor, but the next one down that road — worth noticing
+before they get there. It needs at least two battles they began, so one attack
+is not a character, and ties go to whoever did it most recently.
 
-Because it only considers people under the three-battle bar, it can never land
-on the same person as the other three — once there is a record, one of them has
-the word instead.
+It is the only chip measured on who *picks the fight* rather than on who wins
+it, which is why somebody can carry it while the record between you is level.
+It never doubles up: a player who already has one of the other three is skipped,
+because the whole point is surfacing someone you would otherwise scroll past.
 
 **The nemesis often wears a second chip**, because whoever you fight most is
 usually whoever you have the most record against. The card shows both, each
