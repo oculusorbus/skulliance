@@ -435,6 +435,77 @@ foreach ($dhcPages as $pg) {
 ok(strpos($wrapCss, '--ochre:#00c8a0') !== false,
    'the page uses colour tokens it never declares, which resolve to nothing');
 
+echo "\nwho has confirmed, with faces, on both pages\n";
+{
+	/* One partial, two callers -- the roster is on the player page and
+	   in the admin, and a second copy of this markup would drift the way
+	   the rival card drifted from the standout row. */
+	$render = function ($people, $confirmed) {
+		$tnr_people = $people; $tnr_confirmed = $confirmed;
+		ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php';
+		return (string) ob_get_clean();
+	};
+	$body = function ($html) { return preg_replace('#<style>.*?</style>#s', '', $html); };
+
+	$ppl = array(
+		7 => array('username'=>'oculusorbus','discord_id'=>'123','avatar'=>'abc','seed'=>2),
+		9 => array('username'=>'vanwink','discord_id'=>'','avatar'=>'','seed'=>1),
+		4 => array('username'=>'tallnupinks','discord_id'=>'','avatar'=>'','seed'=>0),
+	);
+	$h = $render($ppl, array(7, 9));
+	ok(strpos($h, 'Confirmed (2)') !== false, 'the roster does not count the confirmed');
+	ok(strpos($h, 'vanwink') < strpos($h, 'oculusorbus'),
+	   'a drawn bracket is not listed in seed order');
+	ok(strpos($h, 'Invited, not confirmed (1)') !== false
+	   && strpos($h, 'tallnupinks') > strpos($h, 'Invited'),
+	   'somebody who has not confirmed is listed among those who have');
+
+	/* Before the draw every seed is 0, so a seeded order would be a lie. */
+	$und = array(3 => array('username'=>'zeta','discord_id'=>'','avatar'=>'','seed'=>0),
+	             1 => array('username'=>'alpha','discord_id'=>'','avatar'=>'','seed'=>0),
+	             2 => array('username'=>'Mike','discord_id'=>'','avatar'=>'','seed'=>0));
+	$u = $body($render($und, array(1,2,3)));
+	ok(strpos($u,'alpha') < strpos($u,'Mike') && strpos($u,'Mike') < strpos($u,'zeta'),
+	   'an undrawn roster is not alphabetical, so it looks ordered by something it is not');
+	ok(strpos($u, 'class="s"') === false,
+	   'a seed badge is shown before the bracket is drawn, when every seed is still 0');
+
+	ok(strpos($render($ppl, array()), 'Nobody has confirmed yet') !== false,
+	   'an empty roster renders as a bare heading');
+	/* EVERY img HAS A SRC, which is the actual property. The first
+	   version looked for icons/skull.png in the output and passed with
+	   the template's fallback deleted -- avatar_url() has a skull
+	   fallback of its own, so the needle was found whatever this file
+	   did. */
+	preg_match_all('/<img[^>]*>/', $body($render($ppl, array(7))), $imgs);
+	ok(count($imgs[0]) === 3, 'the roster did not render one image per player');
+	$blank = 0;
+	foreach ($imgs[0] as $tag)
+		if (!preg_match('/src="[^"]+"/', $tag)) $blank++;
+	ok($blank === 0,
+	   "$blank player image(s) rendered with an empty src, which is a broken image where a "
+	 . 'face should be');
+	$xss = array(1 => array('username'=>'<script>x</script>','discord_id'=>'','avatar'=>'','seed'=>0));
+	ok(strpos($render($xss, array(1)), '<script>x') === false,
+	   'a username is printed unescaped');
+	/* Emitted once however many times it is included. */
+	ok(substr_count($render($ppl, array(7)) . $render($ppl, array(9)), '<style>') === 0,
+	   'the stylesheet is emitted again on a later include');
+
+	/* And both pages actually use it. Read here rather than relying on
+	   a $TPG defined further down the file -- it was undefined at this
+	   point and strpos(null, ...) reported a failure that was mine. */
+	foreach (array('dhcarena-tournament.php', 'admin-arena-tournament-run.php') as $pg) {
+		$src = (string) file_get_contents(__DIR__ . '/' . $pg);
+		ok(strpos($src, "dhcarena-tournament-roster.php'") !== false,
+		   "$pg never shows who has confirmed");
+	}
+	/* The partial owns its own colours, like the promo one. */
+	$ROS = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-roster.php');
+	ok(preg_match('/var\(--[a-z0-9-]+\)/', $ROS) !== 1,
+	   'a colour token in the roster has no fallback, so it renders wrong on the admin page');
+}
+
 echo "\nthe invitation has one copy, reviewable in the admin\n";
 /*
  * The owner reviews the wording on the admin page. If that were a

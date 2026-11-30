@@ -313,6 +313,14 @@ admin_chrome('arenatourney');
 				<button class="ar-go ghost" <?php echo $tour ? '' : 'disabled'; ?>>Close it</button></form>
 			<form method="POST" style="display:inline"><input type="hidden" name="action" value="notify">
 				<button class="ar-go ghost" <?php echo ($tour && (int)($tour['status'] ?? -1) === 1) ? '' : 'disabled'; ?>>Send due pings</button></form>
+			<?php /* BELOW the controls, not inside them: dropped between two
+			         of the inline forms it cut the button row in half. */ ?>
+			<?php if ($tour && $people): ?>
+				<div style="margin-top:16px">
+					<?php $tnr_people = $people; $tnr_confirmed = $confirmed;
+					      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
+				</div>
+			<?php endif; ?>
 		</div>
 
 		<?php if ($rounds): ?>

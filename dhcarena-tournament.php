@@ -342,6 +342,13 @@ include 'header.php';
 				         actually missing instead. */ ?>
 				<p class="tn-note">Join the pool and you can confirm for this one.</p>
 			<?php endif; ?>
+			<?php /* Faces, because "1 confirmed" does not tell you whether
+			         anybody you know is in it -- which is the thing that
+			         decides whether somebody else bothers. */ ?>
+			<div style="margin-top:14px">
+				<?php $tnr_people = $people; $tnr_confirmed = $confirmed;
+				      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
+			</div>
 		</div>
 	<?php endif; ?>
 	</div><?php /* .tn-grid */ ?>

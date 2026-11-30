@@ -234,6 +234,11 @@ When the two of you share a clear peak hour, the tournament names it. When you
 do not, it suggests a window instead, because naming a time you cannot make
 just teaches you to ignore the messages.
 
+**Who is in is shown with faces.** The Tournament tab lists everyone who has
+confirmed, with their avatar and name, and their seed once the bracket is
+drawn. Anyone invited who has not answered yet is listed underneath, dimmed, so
+a tournament that is one person short says who that is.
+
 **You confirm per tournament.** Being in the pool is not a commitment to play.
 When a bracket is about to draw, everyone in the pool is asked once, and only
 the people who answer are seeded. Anyone who does not is dropped from that
