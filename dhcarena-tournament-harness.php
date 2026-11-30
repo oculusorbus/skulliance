@@ -492,14 +492,61 @@ echo "\nwho has confirmed, with faces, on both pages\n";
 	ok(substr_count($render($ppl, array(7)) . $render($ppl, array(9)), '<style>') === 0,
 	   'the stylesheet is emitted again on a later include');
 
+	/*
+	 * SINGLE-GROUP MODE, for the enrolment pool. A pool has no second
+	 * state -- dhcat_pool() only returns people who are in it -- so it
+	 * is one labelled list with the Fighters count as the badge.
+	 */
+	$pool = array(
+		4 => array('username'=>'tallnupinks','discord_id'=>'','avatar'=>'','fighters'=>36),
+		9 => array('username'=>'vanwink','discord_id'=>'','avatar'=>'','fighters'=>5),
+	);
+	$tnr_people = $pool; $tnr_label = 'In the pool'; $tnr_badge = 'fighters';
+	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php';
+	$pl = (string) ob_get_clean();
+	ok(strpos($pl, 'In the pool (2)') !== false, 'the pool is not drawn as its own labelled list');
+	ok(strpos($pl, 'Confirmed') === false,
+	   'the pool is split into confirmed and not, which is a state a pool does not have');
+	ok(strpos($pl, '>36<') !== false, 'the Fighters count is not shown on a pool entry');
+
+	/*
+	 * AND THE INPUTS ARE CONSUMED. Both pages include this twice in one
+	 * request. These are plain globals, so $tnr_confirmed left over from
+	 * the first include silently put the second into split mode.
+	 */
+	$tnr_people = $ppl; $tnr_confirmed = array(7);
+	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php'; ob_end_clean();
+	$tnr_people = $pool; $tnr_label = 'In the pool'; $tnr_badge = 'fighters';
+	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php';
+	$after = (string) ob_get_clean();
+	ok(strpos($after, 'Confirmed') === false,
+	   'a pool rendered after a confirmed list inherits its split, so everybody shows as '
+	 . 'not yet confirmed');
+	ok(strpos($after, 'In the pool (2)') !== false,
+	   'the pool label did not survive a previous include on the same page');
+
 	/* And both pages actually use it. Read here rather than relying on
 	   a $TPG defined further down the file -- it was undefined at this
 	   point and strpos(null, ...) reported a failure that was mine. */
 	foreach (array('dhcarena-tournament.php', 'admin-arena-tournament-run.php') as $pg) {
 		$src = (string) file_get_contents(__DIR__ . '/' . $pg);
-		ok(strpos($src, "dhcarena-tournament-roster.php'") !== false,
-		   "$pg never shows who has confirmed");
+		ok(substr_count($src, "dhcarena-tournament-roster.php'") === 2,
+		   "$pg does not draw both the confirmed list and the pool");
+		ok(strpos($src, "\$tnr_badge = 'fighters'") !== false,
+		   "$pg never asks for the pool's Fighters count");
 	}
+	/* The pool list must not be hidden behind "you are already in". */
+	$tp = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+	$poolCard = substr($tp, (int)strpos($tp, 'Your place in the pool'), 2400);
+	$joinAt = strpos($poolCard, 'Join the pool</button>');
+	$listAt = strpos($poolCard, "\$tnr_label = 'In the pool'");
+	ok($joinAt !== false && $listAt !== false && $listAt > $joinAt,
+	   'the pool list sits inside the already-joined branch, so the people it is meant to '
+	 . 'convince never see it');
+	/* And it is gated on there BEING a pool, not switched off -- the
+	   placement check above passes just as happily on a dead branch. */
+	ok(preg_match('/<\?php if \(\$pool\): \?>\s*<div style="margin-top:14px">/', $tp) === 1,
+	   'the pool block is not gated on $pool, so it is either always drawn or never');
 	/* The partial owns its own colours, like the promo one. */
 	$ROS = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-roster.php');
 	ok(preg_match('/var\(--[a-z0-9-]+\)/', $ROS) !== 1,

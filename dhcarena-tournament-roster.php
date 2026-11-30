@@ -9,22 +9,40 @@
  *
  * Set before including:
  *
- *     $tnr_people    = array(user_id => array(username, discord_id, avatar, seed));
- *     $tnr_confirmed = array(user_id, ...);
+ *     $tnr_people    = array(user_id => array(username, discord_id, avatar, ...));
+ *     $tnr_confirmed = array(user_id, ...);   // optional: splits the list
+ *     $tnr_label     = 'In the pool';          // used when there is no split
+ *     $tnr_badge     = 'seed' | 'fighters' | '';
  *     include 'dhcarena-tournament-roster.php';
+ *
+ * WITH $tnr_confirmed it draws two groups, the confirmed and the ones
+ * still to answer. Without it, one group under $tnr_label -- which is
+ * what the enrolment pool needs, because a pool has no second state:
+ * dhcat_pool() only ever returns people who are in it.
  *
  * SCOPED, WITH A FALLBACK ON EVERY TOKEN, because the Arena pages
  * declare --ochre and the admin page does not. Same rule as
  * dhcarena-tournament-promo.php and dhc-nav.php.
  */
 require_once __DIR__ . '/avatar-lib.php';
-if (!isset($tnr_people))    $tnr_people    = array();
-if (!isset($tnr_confirmed)) $tnr_confirmed = array();
+if (!isset($tnr_people)) $tnr_people = array();
+if (!isset($tnr_label))  $tnr_label  = 'In the pool';
+if (!isset($tnr_badge))  $tnr_badge  = 'seed';
+/* null, not array(): an empty array of confirmations is a real state
+   -- a tournament where nobody has answered yet -- and must not read
+   the same as "this list has no second group at all". */
+$tnr_split = isset($tnr_confirmed) && is_array($tnr_confirmed);
+/* Initialised unconditionally, not only when there is no split: a
+   caller that sets $tnr_confirmed to something that is not an array
+   used to reach array_map() with it and take the page down with a
+   TypeError. A roster is decoration; it does not get to kill a page. */
+if (!isset($tnr_confirmed) || !is_array($tnr_confirmed)) $tnr_confirmed = array();
 
 $tnr_yes = array(); $tnr_no = array();
 foreach ($tnr_people as $tnr_id => $tnr_p) {
-	if (in_array((int)$tnr_id, array_map('intval', $tnr_confirmed), true)) $tnr_yes[] = $tnr_p;
-	else                                                                   $tnr_no[]  = $tnr_p;
+	if (!$tnr_split
+	    || in_array((int)$tnr_id, array_map('intval', $tnr_confirmed), true)) $tnr_yes[] = $tnr_p;
+	else                                                                      $tnr_no[]  = $tnr_p;
 }
 /* Seeded order once the bracket is drawn, alphabetical before it --
    seed is 0 for everybody until dhcat_start() runs, and a list that
@@ -62,9 +80,11 @@ if (!defined('TNR_CSS_DONE')):
 </style>
 <?php endif; ?>
 <div class="tnr">
-	<p class="tnr-k">Confirmed (<?php echo count($tnr_yes); ?>)</p>
+	<p class="tnr-k"><?php echo htmlspecialchars($tnr_split ? 'Confirmed' : $tnr_label);
+		?> (<?php echo count($tnr_yes); ?>)</p>
 	<?php if (!$tnr_yes): ?>
-		<p class="tnr-none">Nobody has confirmed yet.</p>
+		<p class="tnr-none"><?php echo $tnr_split
+			? 'Nobody has confirmed yet.' : 'Nobody is in the pool yet.'; ?></p>
 	<?php else: ?>
 		<ul class="tnr-list">
 		<?php foreach ($tnr_yes as $tnr_p): ?>
@@ -73,8 +93,10 @@ if (!defined('TNR_CSS_DONE')):
 				     src="<?php echo htmlspecialchars((!empty($tnr_p['discord_id']) && !empty($tnr_p['avatar']))
 					? avatar_url($tnr_p['discord_id'], $tnr_p['avatar']) : 'icons/skull.png'); ?>">
 				<span class="n"><?php echo htmlspecialchars((string)($tnr_p['username'] ?? 'Unknown')); ?></span>
-				<?php if ((int)($tnr_p['seed'] ?? 0) > 0): ?>
+				<?php if ($tnr_badge === 'seed' && (int)($tnr_p['seed'] ?? 0) > 0): ?>
 					<span class="s">#<?php echo (int)$tnr_p['seed']; ?></span>
+				<?php elseif ($tnr_badge === 'fighters' && (int)($tnr_p['fighters'] ?? 0) > 0): ?>
+					<span class="s" title="Fighters built"><?php echo (int)$tnr_p['fighters']; ?></span>
 				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
@@ -95,3 +117,16 @@ if (!defined('TNR_CSS_DONE')):
 		</ul>
 	<?php endif; ?>
 </div>
+<?php
+/*
+ * THE INPUTS ARE CONSUMED.
+ *
+ * A page includes this twice -- once for the confirmed list and once
+ * for the pool -- and these are plain globals, so $tnr_confirmed set
+ * by the first include was still set for the second and silently put
+ * the pool into split mode. Every include declares its own.
+ */
+unset($tnr_people, $tnr_confirmed, $tnr_label, $tnr_badge,
+      $tnr_split, $tnr_yes, $tnr_no, $tnr_sort, $tnr_p, $tnr_id);
+?>
+

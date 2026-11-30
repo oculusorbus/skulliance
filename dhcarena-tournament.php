@@ -65,6 +65,7 @@ if (isset($_SESSION['tn_flash'])) {
 	unset($_SESSION['tn_flash']);
 }
 
+$pool  = ($missing || dhcat_off($conn)) ? array() : dhcat_pool($conn);
 $off   = $missing ? false : dhcat_off($conn);
 $state = ($missing || $off) ? 'out' : dhcat_enrolled($conn, $user_id);
 $tour     = $missing ? null  : dhcat_current($conn);
@@ -307,6 +308,19 @@ include 'header.php';
 				<input type="hidden" name="action" value="join">
 				<button class="tn-btn" type="submit">Join the pool</button>
 			</form>
+		<?php endif; ?>
+		<?php /* OUTSIDE THE BRANCH, because it matters most to somebody
+		         who has NOT joined: a pool of one is a tournament that will
+		         not draw, and "who else is in" is the thing that decides
+		         whether a person bothers. It was inside the already-in
+		         branch first, which showed it only to people who no longer
+		         needed convincing. */ ?>
+		<?php if ($pool): ?>
+			<div style="margin-top:14px">
+				<?php $tnr_people = $pool; $tnr_label = 'In the pool';
+				      $tnr_badge = 'fighters';
+				      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
+			</div>
 		<?php endif; ?>
 	</div>
 

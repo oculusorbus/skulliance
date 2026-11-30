@@ -321,6 +321,16 @@ admin_chrome('arenatourney');
 					      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
 				</div>
 			<?php endif; ?>
+			<?php /* The pool is who COULD be drawn in, which is a different
+			         question from who is in this one -- and when enrolment is
+			         open it is the list you are waiting on. */ ?>
+			<?php if ($pool): ?>
+				<div style="margin-top:16px">
+					<?php $tnr_people = $pool; $tnr_label = 'In the pool';
+					      $tnr_badge = 'fighters';
+					      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
+				</div>
+			<?php endif; ?>
 		</div>
 
 		<?php if ($rounds): ?>
