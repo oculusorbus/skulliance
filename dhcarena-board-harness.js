@@ -29,7 +29,21 @@ class El {
   get style(){ const m=this._style; return {
     setProperty:(k,v)=>m.set(k,v), getPropertyValue:(k)=>m.has(k)?m.get(k):'',
     set gridTemplateColumns(v){ m.set('grid-template-columns', v); },
-    get gridTemplateColumns(){ return m.get('grid-template-columns')||''; } }; }
+    get gridTemplateColumns(){ return m.get('grid-template-columns')||''; },
+    /* previewDrag() writes these straight onto a cell. The old rebuild
+       destroyed the node and took them with it; now the node survives. */
+    set transform(v){ m.set('transform', v); },  get transform(){ return m.get('transform')||''; },
+    set transition(v){ m.set('transition', v); },get transition(){ return m.get('transition')||''; },
+    set zIndex(v){ m.set('z-index', v); },       get zIndex(){ return m.get('z-index')||''; } }; }
+  querySelectorAll(sel){
+    const want = sel.replace('.','') , out = [];
+    const walk = (n) => n.children.forEach(c => {
+      if (c._cls.split(/\s+/).includes(want)) out.push(c);
+      walk(c);
+    });
+    walk(this);
+    return out;
+  }
   set innerHTML(h){ this._html=h; this.children = parse(h); }
   get innerHTML(){ return this._html !== null ? this._html : this.children.map(serialize).join(''); }
   querySelector(sel){
@@ -89,9 +103,16 @@ const gemInfo = (side, v) => ({ icon: v % 2 ? 'blade' : null, emoji: '*' });
 const iconUrl = (n) => 'icons/' + n + '.svg';
 const paintBombKey = () => {};
 let gridEl = new El('div');
+/* The real clearOffsets(), lifted too rather than reimplemented -- it is
+   the drag's own undo and paintBoard is meant to call exactly it. */
+const coA = src.indexOf('function clearOffsets(');
+const coBody = src.slice(coA, src.indexOf('function previewDrag('));
+ok(coA > -1 && coBody.length > 0, 'clearOffsets() could not be lifted out of dhcarena.php');
+
 const paintBoard = new Function('N','BOMB_CROSS','BOMB_BOARD','SHAPE','gemInfo','iconUrl',
   'paintBombKey','getS','getGrid',
-  body + '; return function(d,s){ S = getS(); gridEl = getGrid(); return paintBoard(d,s); };'
+  'var gridEl;' + coBody + body
+  + '; return function(d,s){ S = getS(); gridEl = getGrid(); return paintBoard(d,s); };'
 )(N, BOMB_CROSS, BOMB_BOARD, SHAPE, gemInfo, iconUrl, paintBombKey, () => S, () => gridEl);
 
 const randomBoard = (seed) => {
@@ -155,6 +176,47 @@ console.log('\na board that changes size still rebuilds');
   ok(grid.children.length === N * N,
      'a grid with the wrong number of cells was updated in place instead of rebuilt, so '
      + 'the board stays the wrong size');
+}
+
+console.log('\na repaint clears what the drag left on the cells');
+{
+  /*
+   * REPORTED immediately after the rebuild was removed: "i grab and move
+   * tiles and then tiles elsewhere switch/move... a match was there then
+   * changed."
+   *
+   * previewDrag() slides cells by writing style.transform, transition
+   * and zIndex onto them. `gridEl.innerHTML = h` destroyed those nodes
+   * and took the leftovers with them, so a transform that was never
+   * cleared was invisible. Reusing the nodes means it SURVIVES -- and a
+   * tile sitting one cell over looks exactly like a board that
+   * rearranged itself.
+   */
+  let grid = new El('div'); gridEl = grid;
+  S = randomBoard(3); paintBoard(false, false);          /* cold build */
+
+  /* Mid-drag: three cells shoved sideways, as previewDrag leaves them. */
+  [0, 5, 23].forEach(i => {
+    grid.children[i].style.transform = 'translateX(40px) scale(1.06)';
+    grid.children[i].style.transition = 'transform .12s';
+    grid.children[i].style.zIndex = '5';
+  });
+  grid.children[7].className += ' sel';
+
+  S = randomBoard(4); paintBoard(false, false);           /* the move resolves */
+
+  let stuck = grid.children.filter(c => c.style.transform !== ''
+                                     || c.style.transition !== ''
+                                     || c.style.zIndex !== '').length;
+  ok(stuck === 0,
+     stuck + ' cell(s) kept the offset the drag left on them, so tiles stay displaced '
+     + 'after the move resolves -- which reads as the board moving on its own');
+  ok(!grid.children[7].className.split(/\s+/).includes('sel'),
+     'the selected class survived the repaint, so a cell stays lit after its move');
+  /* And it uses the drag's own undo rather than a second copy of it. */
+  ok(/clearOffsets\(\);/.test(body),
+     'paintBoard() clears the offsets with its own inline copy instead of calling '
+     + 'clearOffsets(), so the two can disagree about what a drag leaves behind');
 }
 
 console.log('\nthe battle log cannot grow without limit');

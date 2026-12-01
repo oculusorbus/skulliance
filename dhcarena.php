@@ -3969,6 +3969,26 @@ function paintBoard(dropAnim, settle){
   if (cells.length !== N*N) {
     gridEl.innerHTML = h;
   } else {
+    /*
+     * CLEAR WHAT THE DRAG LEFT BEHIND.
+     *
+     * REPORTED straight after the rebuild was removed: "i grab and move
+     * tiles and then tiles elsewhere switch/move... a match was there
+     * then changed."
+     *
+     * previewDrag() slides cells by writing style.transform, transition
+     * and zIndex straight onto them. Replacing the grid's innerHTML used
+     * to destroy those nodes, so a transform that was never cleared went
+     * with them and nobody could tell. Reusing the nodes means a stale
+     * transform SURVIVES the repaint -- and a tile sitting one cell
+     * over looks exactly like a board that rearranged itself, or like a
+     * match that was there and then was not.
+     *
+     * clearOffsets() is the same function the drag itself uses to put
+     * them back, so there is one definition of what a drag leaves and
+     * one way of undoing it.
+     */
+    clearOffsets();
     for (i = 0; i < N*N; i++) {
       var c = cells[i];
       if (c.className !== cls[i]) c.className = cls[i];
