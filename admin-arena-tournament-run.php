@@ -327,7 +327,6 @@ admin_chrome('arenatourney');
 			<?php if ($pool): ?>
 				<div style="margin-top:16px">
 					<?php $tnr_people = $pool; $tnr_label = 'In the pool';
-					      $tnr_badge = 'fighters';
 					      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
 				</div>
 			<?php endif; ?>

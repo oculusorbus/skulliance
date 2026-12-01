@@ -318,7 +318,6 @@ include 'header.php';
 		<?php if ($pool): ?>
 			<div style="margin-top:14px">
 				<?php $tnr_people = $pool; $tnr_label = 'In the pool';
-				      $tnr_badge = 'fighters';
 				      include __DIR__ . '/dhcarena-tournament-roster.php'; ?>
 			</div>
 		<?php endif; ?>

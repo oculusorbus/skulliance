@@ -12,7 +12,7 @@
  *     $tnr_people    = array(user_id => array(username, discord_id, avatar, ...));
  *     $tnr_confirmed = array(user_id, ...);   // optional: splits the list
  *     $tnr_label     = 'In the pool';          // used when there is no split
- *     $tnr_badge     = 'seed' | 'fighters' | '';
+ *     $tnr_badge     = 'seed' | '';
  *     include 'dhcarena-tournament-roster.php';
  *
  * WITH $tnr_confirmed it draws two groups, the confirmed and the ones
@@ -93,10 +93,15 @@ if (!defined('TNR_CSS_DONE')):
 				     src="<?php echo htmlspecialchars((!empty($tnr_p['discord_id']) && !empty($tnr_p['avatar']))
 					? avatar_url($tnr_p['discord_id'], $tnr_p['avatar']) : 'icons/skull.png'); ?>">
 				<span class="n"><?php echo htmlspecialchars((string)($tnr_p['username'] ?? 'Unknown')); ?></span>
+				<?php /* NO FIGHTER COUNT. It shipped on the pool list as a bare
+				         "inguada 6" and the first thing asked was what the 6 meant.
+				         Labelling it was the obvious fix and the wrong one: everybody
+				         in the pool is already past the Crew requirement, so the
+				         number answers a question nobody has. The seed stays because
+				         it only exists once a bracket is drawn, where the order is
+				         the point. */ ?>
 				<?php if ($tnr_badge === 'seed' && (int)($tnr_p['seed'] ?? 0) > 0): ?>
 					<span class="s">#<?php echo (int)$tnr_p['seed']; ?></span>
-				<?php elseif ($tnr_badge === 'fighters' && (int)($tnr_p['fighters'] ?? 0) > 0): ?>
-					<span class="s" title="Fighters built"><?php echo (int)$tnr_p['fighters']; ?></span>
 				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>

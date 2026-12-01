@@ -501,13 +501,22 @@ echo "\nwho has confirmed, with faces, on both pages\n";
 		4 => array('username'=>'tallnupinks','discord_id'=>'','avatar'=>'','fighters'=>36),
 		9 => array('username'=>'vanwink','discord_id'=>'','avatar'=>'','fighters'=>5),
 	);
-	$tnr_people = $pool; $tnr_label = 'In the pool'; $tnr_badge = 'fighters';
+	$tnr_people = $pool; $tnr_label = 'In the pool';
 	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php';
 	$pl = (string) ob_get_clean();
 	ok(strpos($pl, 'In the pool (2)') !== false, 'the pool is not drawn as its own labelled list');
 	ok(strpos($pl, 'Confirmed') === false,
 	   'the pool is split into confirmed and not, which is a state a pool does not have');
-	ok(strpos($pl, '>36<') !== false, 'the Fighters count is not shown on a pool entry');
+	/*
+	 * NOTHING AFTER THE NAME. The pool list shipped with each player's
+	 * Fighter count as a bare "inguada 6", and the first thing asked
+	 * was what the 6 meant. Everybody in the pool is already past the
+	 * Crew requirement, so it answered a question nobody had.
+	 */
+	ok(strpos($pl, '36') === false && strpos($pl, '>5<') === false,
+	   'the pool list still prints a number after the name');
+	preg_match_all('#<span class="s">#', $pl, $bm);
+	ok($bm[0] === array(), 'a badge is still rendered on a pool entry');
 
 	/*
 	 * AND THE INPUTS ARE CONSUMED. Both pages include this twice in one
@@ -516,7 +525,7 @@ echo "\nwho has confirmed, with faces, on both pages\n";
 	 */
 	$tnr_people = $ppl; $tnr_confirmed = array(7);
 	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php'; ob_end_clean();
-	$tnr_people = $pool; $tnr_label = 'In the pool'; $tnr_badge = 'fighters';
+	$tnr_people = $pool; $tnr_label = 'In the pool';
 	ob_start(); include __DIR__ . '/dhcarena-tournament-roster.php';
 	$after = (string) ob_get_clean();
 	ok(strpos($after, 'Confirmed') === false,
@@ -532,8 +541,8 @@ echo "\nwho has confirmed, with faces, on both pages\n";
 		$src = (string) file_get_contents(__DIR__ . '/' . $pg);
 		ok(substr_count($src, "dhcarena-tournament-roster.php'") === 2,
 		   "$pg does not draw both the confirmed list and the pool");
-		ok(strpos($src, "\$tnr_badge = 'fighters'") !== false,
-		   "$pg never asks for the pool's Fighters count");
+		ok(strpos($src, "\$tnr_badge = 'fighters'") === false,
+		   "$pg still asks for a Fighters count beside each name");
 	}
 	/* The pool list must not be hidden behind "you are already in". */
 	$tp = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');

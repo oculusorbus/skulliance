@@ -239,9 +239,9 @@ confirmed, with their avatar and name, and their seed once the bracket is
 drawn. Anyone invited who has not answered yet is listed underneath, dimmed, so
 a tournament that is one person short says who that is.
 
-**The pool is listed the same way**, with each player's Fighter count, whether
-or not you have joined it — a pool of one is a tournament that will not draw,
-and who else is in it is the thing that decides whether anybody bothers.
+**The pool is listed the same way**, whether or not you have joined it — a pool
+of one is a tournament that will not draw, and who else is in it is the thing
+that decides whether anybody bothers.
 
 **You confirm per tournament.** Being in the pool is not a commitment to play.
 When a bracket is about to draw, everyone in the pool is asked once, and only
