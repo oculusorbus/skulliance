@@ -3701,10 +3701,25 @@ function gemInfo(side, g){
 function artUrl(slot, name, size){ return ART+'/'+size+'/'+slot+'/'+name+'.png'; }
 /* Boss art is a path from the staking root, not from the trait tree. */
 var ART_ROOT = <?php echo json_encode(rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/staking/x'), '/') . '/'); ?>;
+/*
+ * THE LOG IS CAPPED.
+ *
+ * It was only ever emptied between battles, so a long one grew it
+ * without limit -- and a long one is exactly the case the iOS black
+ * screen was reported on. It is the smaller half of that problem next
+ * to the grid rebuild, but it is unbounded, and unbounded is the part
+ * that eventually matters.
+ *
+ * The oldest lines go, because the box is scrolled to the bottom on
+ * every write: what a player reads is the end of it.
+ */
+var LOG_MAX = 150;
 function logLine(kind, text){
   var l = $('log'); if (!l) return;
   var d = document.createElement('div'); d.className = 'log-'+kind; d.textContent = text;
-  l.appendChild(d); l.scrollTop = l.scrollHeight;
+  l.appendChild(d);
+  while (l.childElementCount > LOG_MAX) l.removeChild(l.firstElementChild);
+  l.scrollTop = l.scrollHeight;
 }
 /**
  * The one banner over the board, and the reason it takes a priority.
@@ -3870,7 +3885,7 @@ function paintBombKey(){
 
 function paintBoard(dropAnim, settle){
   gridEl.style.gridTemplateColumns = 'repeat('+N+',1fr)';
-  var h = '', i;
+  var h = '', i, cls = [], faces = [], gcs = [];
   for (i=0; i<N*N; i++) {
     var v = S.board[i], bm = S.bomb ? Math.abs(S.bomb[i]||0) : 0, gi = gemInfo('mine', v);
     /* TWO BOMBS, TWO ICONS. A cross bomb clears its row and column; a board
@@ -3898,24 +3913,72 @@ function paintBoard(dropAnim, settle){
      * same thing in a fixed place. For a bomb it said something the legend
      * did not, so the bomb key now joins the legend while a bomb is live.
      */
-    h += '<div class="cell '+SHAPE[v]+(bm?' bomb'+(bm===BOMB_BOARD?' bomb2':''):'')
-       + (dropAnim?' drop':'')+(settle?' settle':'')+'" data-i="'+i+'"'
-       + ' style="--gc:var(--g'+v+')">'
-       /* A BOMB'S GEM GETS AN UNCLIPPED WRAPPER, and only a bomb's.
-          clip-path is applied AFTER filter on the same element, so a
-          drop-shadow on .g is clipped away by .g's own hexagon or shield --
-          which is why those two shapes never glowed however the glow was
-          written. The shadow has to be cast by an ancestor that is not
-          clipped, and it cannot be .cell, because .cell paints an opaque
-          square and the shadow would trace that instead of the gem.
-          Added per bomb rather than per cell: there are rarely more than a
-          handful, and the other forty-odd keep the markup they had. */
-       + (bm ? '<span class="bglow">' : '')
-       + '<div class="g"><span class="em">'+face+'</span></div>'
-       + (bm ? '</span>' : '')
+    cls[i]  = 'cell '+SHAPE[v]+(bm?' bomb'+(bm===BOMB_BOARD?' bomb2':''):'')
+            + (dropAnim?' drop':'')+(settle?' settle':'');
+    faces[i] = face;
+    gcs[i]   = 'var(--g'+v+')';
+    /* A BOMB'S GEM GETS AN UNCLIPPED WRAPPER.
+       clip-path is applied AFTER filter on the same element, so a
+       drop-shadow on .g is clipped away by .g's own hexagon or shield --
+       which is why those two shapes never glowed however the glow was
+       written. The shadow has to be cast by an ancestor that is not
+       clipped, and it cannot be .cell, because .cell paints an opaque
+       square and the shadow would trace that instead of the gem.
+
+       EVERY CELL CARRIES IT NOW, not only the bombs. It was added per
+       bomb to keep the markup of the other forty-odd unchanged, but
+       that made the cells structurally different from one another,
+       which is what forced the whole grid to be rebuilt rather than
+       updated. The wrapper costs nothing on a cell that is not a bomb:
+       the drop-shadow comes from `.cell.bomb .bglow`, so a plain cell's
+       wrapper has no filter and no layer. */
+    h += '<div class="'+cls[i]+'" data-i="'+i+'" style="--gc:'+gcs[i]+'">'
+       + '<span class="bglow"><div class="g"><span class="em">'+face+'</span></div></span>'
        + '</div>';
   }
-  gridEl.innerHTML = h;
+  /*
+   * THE GRID IS UPDATED, NOT REBUILT.
+   *
+   * REPORTED on iOS: "any long string in dhc bosses or arenas and the
+   * game screen flickers and in some cases goes completely black and I
+   * have to refresh. 2 or 3 bombs n strings all good, but going for a
+   * while and it bugs out."
+   *
+   * This used to be `gridEl.innerHTML = h` every time, and it is called
+   * once per cascade step -- so a long chain tore down and recreated all
+   * forty-nine cells, several times a second.
+   *
+   * THAT IS EXPENSIVE HERE IN A WAY IT USUALLY IS NOT. Every cell's
+   * glyph is drawn with `-webkit-mask: var(--ico)` and carries a
+   * `filter: drop-shadow`, and each of those is a compositing trigger on
+   * WebKit. Replacing the markup throws away the decoded mask and the
+   * layer for all forty-nine and makes the engine build them again from
+   * scratch; do that enough times in a row and the WebKit process hits
+   * its memory ceiling and discards the page's backing store, which is
+   * exactly a screen that goes black until you reload. A short chain is
+   * a couple of rebuilds and stays under it, which is why two or three
+   * bombs were always fine.
+   *
+   * Reusing the nodes keeps the masks decoded and the layers alive, so
+   * the cost of a step is a few attribute writes instead of 49 element
+   * constructions. The full build still runs once, and again if the
+   * board ever changes size.
+   */
+  var cells = gridEl.children;
+  if (cells.length !== N*N) {
+    gridEl.innerHTML = h;
+  } else {
+    for (i = 0; i < N*N; i++) {
+      var c = cells[i];
+      if (c.className !== cls[i]) c.className = cls[i];
+      if (c.style.getPropertyValue('--gc') !== gcs[i]) c.style.setProperty('--gc', gcs[i]);
+      var em = c.querySelector('.em');
+      /* The face is markup (a masked <span class="ico">), so it is
+         compared as a string and only written when it differs -- which
+         for most cells on most steps it does not. */
+      if (em && em.innerHTML !== faces[i]) em.innerHTML = faces[i];
+    }
+  }
   paintBombKey();
 }
 function paintChrome(){
