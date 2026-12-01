@@ -408,6 +408,27 @@ function dhcat_open($conn, &$why = '') {
 }
 
 /** Everyone in the pool is invited to confirm; confirming is the roster. */
+/**
+ * Does this player owe the forming tournament a confirmation?
+ *
+ * In the pool, a tournament forming, and not yet confirmed for it.
+ *
+ * ONE DEFINITION, because two pages ask it: the tournament page, to
+ * put the prompt above everything else, and the Arena page, which is
+ * where the player actually is. A fourth player joined the pool,
+ * was told "You are in the pool" and then "You are in", and never
+ * confirmed -- they believed they had entered the tournament. Both
+ * surfaces have to agree about what is still owed.
+ */
+function dhcat_needs_confirm($conn, $user_id) {
+	$uid = (int)$user_id;
+	if ($uid <= 0 || dhcat_off($conn)) return false;
+	if (dhcat_enrolled($conn, $uid) !== 'in') return false;
+	$t = dhcat_current($conn);
+	if (!$t || (int)($t['status'] ?? -1) !== 0) return false;
+	return !in_array($uid, dhcat_confirmed($conn, (int)($t['id'] ?? 0)), true);
+}
+
 function dhcat_invite($conn, $tid) {
 	$tid = (int)$tid;
 	foreach (dhcat_pool($conn) as $uid => $p)

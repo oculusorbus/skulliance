@@ -243,6 +243,11 @@ a tournament that is one person short says who that is.
 of one is a tournament that will not draw, and who else is in it is the thing
 that decides whether anybody bothers.
 
+**Joining the pool is not entering a tournament**, and the two are easy to
+confuse — a player joined, was told they were in, and never confirmed. So while
+a confirmation is outstanding the Tournament tab leads with it, the Arena page
+says so too, and the pool card reads "In the pool" rather than "You are in".
+
 **You confirm per tournament.** Being in the pool is not a commitment to play.
 When a bracket is about to draw, everyone in the pool is asked once, and only
 the people who answer are seeded. Anyone who does not is dropped from that

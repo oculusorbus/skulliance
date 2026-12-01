@@ -27,7 +27,25 @@ $flash   = '';
 
 if (!$missing && !dhcat_off($conn) && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	$a = $_POST['action'] ?? '';
-	if ($a === 'join')      { dhcat_enrol($conn, $user_id, true);  $flash = 'You are in the pool.'; }
+	if ($a === 'join') {
+		dhcat_enrol($conn, $user_id, true);
+		/*
+		 * AND WHAT IS LEFT TO DO.
+		 *
+		 * It said "You are in the pool." and stopped, which reads as
+		 * finished -- and the card it lands on then says "You are in" as
+		 * well. A player joined, read both, and never scrolled to the
+		 * card asking them to confirm, so the tournament sat one short
+		 * of drawing with somebody in the pool who believed they had
+		 * entered it. Two messages saying "in" and the actual
+		 * requirement below the fold.
+		 */
+		$jt = dhcat_current($conn);
+		$flash = ($jt && (int)($jt['status'] ?? -1) === 0)
+			? 'You are in the pool. One step left: a tournament is forming right now, '
+			  . 'so confirm for it and you will be seeded when it draws.'
+			: 'You are in the pool. You will be asked to confirm when a tournament forms.';
+	}
 	elseif ($a === 'pause') { dhcat_enrol($conn, $user_id, false); $flash = 'Paused. Nothing will be scheduled for you.'; }
 	elseif ($a === 'confirm') {
 		$tour = dhcat_current($conn);
@@ -66,6 +84,10 @@ if (isset($_SESSION['tn_flash'])) {
 }
 
 $pool  = ($missing || dhcat_off($conn)) ? array() : dhcat_pool($conn);
+/* Set once the roster is read, below: being in the pool with a
+   tournament forming that you have NOT confirmed for is the one state
+   on this page that needs something from the player. */
+$needConfirm = false;
 $off   = $missing ? false : dhcat_off($conn);
 $state = ($missing || $off) ? 'out' : dhcat_enrolled($conn, $user_id);
 $tour     = $missing ? null  : dhcat_current($conn);
@@ -90,6 +112,9 @@ if ($tour) {
 			'seed' => (int)$row['seed']);
 		if ($row['confirmed_at']) $confirmed[] = (int)$row['user_id'];
 	}
+	/* The same test the Arena page asks, so the two cannot disagree
+	   about what is still owed. */
+	$needConfirm = dhcat_needs_confirm($conn, $user_id);
 	if ($size > 0) {
 		$byRound = array();
 		foreach (dhcat_matches($conn, (int)($tour['id'] ?? 0)) as $m) $byRound[(int)$m['round']][] = $m;
@@ -174,6 +199,18 @@ include 'header.php';
   .tn-stat span { white-space:normal; letter-spacing:.06em; line-height:1.2;
     overflow-wrap:anywhere; }
 }
+/* The one thing the page needs from you, above everything it only
+   tells you. Ochre edge and a filled button, because every other block
+   on this page is a statement and this is a question. */
+.tn-act { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:12px 20px; border:1px solid var(--ochre); border-radius:3px; padding:14px 16px;
+  margin-bottom:14px; text-align:left;
+  background:linear-gradient(135deg,rgba(0,200,160,.14),rgba(0,200,160,.02) 60%),var(--panel2); }
+.tn-act > div { flex:1 1 320px; min-width:0; }
+.tn-act strong { display:block; font-size:14px; color:var(--bone); margin-bottom:3px; }
+.tn-act span { display:block; font-size:11.5px; line-height:1.55; color:var(--dim); }
+.tn-act form { flex:0 0 auto; }
+@media (max-width:520px){ .tn-act form, .tn-act .tn-btn { width:100%; } }
 .tn-card { background: var(--panel2); border: 1px solid var(--line);
            border-radius: 3px; padding: 16px; margin-bottom: 14px; text-align: left; }
 .tn-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
@@ -283,6 +320,30 @@ include 'header.php';
 		</div>
 	<?php elseif (!$off): ?>
 
+	<?php if ($needConfirm): ?>
+		<?php /*
+		       * THE OUTSTANDING ACTION GOES FIRST.
+		       *
+		       * The confirm button lived in the "A tournament is forming"
+		       * card, which is the second card down -- below the fold on a
+		       * phone. Somebody joined the pool, was told twice that they
+		       * were in, and never saw it. Where the one thing a page needs
+		       * from you sits is not a detail.
+		       */ ?>
+		<div class="tn-act">
+			<div>
+				<strong>You are not in this tournament yet.</strong>
+				<span>One tap confirms you for the bracket forming now. Missing a
+				      suggested hour is never a forfeit, and you can still pause
+				      after this one.</span>
+			</div>
+			<form method="POST">
+				<input type="hidden" name="action" value="confirm">
+				<button class="tn-btn" type="submit">I'm in</button>
+			</form>
+		</div>
+	<?php endif; ?>
+
 	<?php /* Side by side rather than stacked: two cards of one line each,
 	         full width on a 2000px container, is the same wasted band the
 	         centred column had. auto-fit means they stack on their own at
@@ -291,9 +352,15 @@ include 'header.php';
 	<div class="tn-card">
 		<div class="tn-k">Your place in the pool</div>
 		<?php if ($state === 'in'): ?>
-			<div class="tn-big">You are in</div>
-			<p class="tn-note">You will be invited to confirm whenever a bracket is about to
-			   draw. Pause any time, for holidays or a busy week, and nothing will be
+			<?php /* "You are in" is true of the POOL and was being read as true
+			         of the tournament. While a confirmation is outstanding the
+			         headline says which of the two it means. */ ?>
+			<div class="tn-big"><?php echo $needConfirm ? 'In the pool' : 'You are in'; ?></div>
+			<p class="tn-note"><?php echo $needConfirm
+				? 'Being in the pool is not the same as being in a tournament. You are asked '
+				  . 'to confirm each one, which is what the prompt above is for.'
+				: 'You will be invited to confirm whenever a bracket is about to draw.'; ?>
+			   Pause any time, for holidays or a busy week, and nothing will be
 			   scheduled for you until you come back.</p>
 			<form method="POST" style="margin-top:10px">
 				<input type="hidden" name="action" value="pause">

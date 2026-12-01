@@ -435,6 +435,72 @@ foreach ($dhcPages as $pg) {
 ok(strpos($wrapCss, '--ochre:#00c8a0') !== false,
    'the page uses colour tokens it never declares, which resolve to nothing');
 
+echo "\nbeing in the pool is not being in a tournament\n";
+{
+	/*
+	 * REPORTED: "A 4th player has joined the pool but they didn't
+	 * confirm. I wonder if the process is confusing and they thought
+	 * they joined the tournament."
+	 *
+	 * They had every reason to. Joining flashed "You are in the pool."
+	 * and the card it landed on said "You are in" -- two messages saying
+	 * in -- while the confirm button sat in the SECOND card down, below
+	 * the fold on a phone. The tournament then sat one short of drawing
+	 * with somebody in the pool who believed they had entered it.
+	 */
+	$TP2 = (string) file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+	$code = preg_replace('#/\*.*?\*/#s', '', $TP2);
+
+	/* The outstanding action comes before everything that only informs. */
+	$actAt  = strpos($code, 'class="tn-act"');
+	$cardAt = strpos($code, 'Your place in the pool');
+	ok($actAt !== false, 'there is no prompt for an outstanding confirmation');
+	ok($actAt !== false && $cardAt !== false && $actAt < $cardAt,
+	   'the confirm prompt still sits below the cards, which is below the fold on a phone');
+	ok(preg_match('/<div class="tn-act">.*?name="action" value="confirm".*?<\/form>/s', $code) === 1,
+	   'the prompt does not carry the button, so it is a sign pointing at another card');
+
+	/* And it only appears when something is actually owed. */
+	ok(strpos($code, '<?php if ($needConfirm): ?>') !== false,
+	   'the prompt is not gated on there being a confirmation outstanding');
+	ok(strpos($code, 'dhcat_needs_confirm($conn, $user_id)') !== false,
+	   'the page decides for itself what is owed instead of asking the shared test');
+
+	/* "You are in" must not be said while a tournament is unconfirmed. */
+	ok(strpos($code, "\$needConfirm ? 'In the pool' : 'You are in'") !== false,
+	   'the pool card still says "You are in" while the tournament is unconfirmed, which is '
+	 . 'the sentence that was believed');
+
+	/* Joining says what is left rather than stopping at "in". */
+	ok(strpos($code, 'One step left') !== false,
+	   'joining the pool still reports as finished when a tournament is forming');
+
+	/* The Arena page, where the player actually is, says it too. */
+	$PR = (string) file_get_contents(__DIR__ . '/dhcarena-tournament-promo.php');
+	ok(strpos($PR, 'You are in the pool, but not in this tournament.') !== false,
+	   'the Arena panel says nothing about an outstanding confirmation');
+	ok(strpos($ARENA, 'dhcat_needs_confirm($conn, $user_id)') !== false,
+	   'the Arena page never asks whether a confirmation is owed');
+	/* Defaulted and consumed, like the roster partial's inputs. */
+	ok(strpos($PR, 'if (!isset($tnp_needs)) $tnp_needs = false;') !== false,
+	   'the flag is not defaulted, so an undefined one decides which panel shows');
+	ok(strpos($PR, 'unset($tnp_state, $tnp_needs);') !== false,
+	   'the flag is not consumed, so the admin page\'s second include inherits the first');
+
+	/* Behaviourally: three states, three different panels. */
+	$show = function ($state, $needs) {
+		$tnp_state = $state; $tnp_needs = $needs;
+		ob_start(); include __DIR__ . '/dhcarena-tournament-promo.php';
+		return preg_replace('#<style>.*?</style>#s', '', (string) ob_get_clean());
+	};
+	ok(strpos($show('in', true),  'not in this tournament') !== false,
+	   'a player with a confirmation owed gets the quiet in-pool panel');
+	ok(strpos($show('in', false), 'not in this tournament') === false,
+	   'a player with nothing owed is told they are not in the tournament');
+	ok(strpos($show('out', false), 'Compete against other players') !== false,
+	   'somebody outside the pool no longer gets the invitation');
+}
+
 echo "\nwho has confirmed, with faces, on both pages\n";
 {
 	/* One partial, two callers -- the roster is on the player page and

@@ -2121,6 +2121,7 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
 	require_once __DIR__ . '/dhcarena-tournament-db.php';
 	if (!dhcat_schema_missing($conn) && !dhcat_off($conn)) {
 		$tnp_state = dhcat_enrolled($conn, $user_id);
+		$tnp_needs = dhcat_needs_confirm($conn, $user_id);
 		include __DIR__ . '/dhcarena-tournament-promo.php';
 	}
 }

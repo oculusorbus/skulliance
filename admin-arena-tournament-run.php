@@ -222,12 +222,22 @@ admin_chrome('arenatourney');
 			<p class="ar-note" style="margin:0 0 12px">Live copy, pulled from the same
 			   partial the Arena includes. Tell me what to change and it changes in
 			   both places.</p>
-			<?php foreach (array('out' => 'Not in the pool (the invitation)',
-			                     'in'  => 'Already in the pool',
-			                     'paused' => 'Paused') as $tnp_k => $tnp_label): ?>
+			<?php foreach (array(
+				'out'    => 'Not in the pool (the invitation)',
+				'needs'  => 'In the pool, has not confirmed for the tournament forming',
+				'in'     => 'Already in the pool',
+				'paused' => 'Paused',
+			) as $tnp_k => $tnp_label): ?>
 				<p class="ar-note" style="margin:14px 0 6px;color:rgba(255,255,255,.75)">
 					<?php echo htmlspecialchars($tnp_label); ?></p>
-				<?php $tnp_state = $tnp_k; include __DIR__ . '/dhcarena-tournament-promo.php'; ?>
+				<?php
+				/* 'needs' is not an enrolment state -- it is being in the pool
+				   with a confirmation outstanding, which is the state the
+				   fourth player was stuck in without knowing. */
+				$tnp_state = ($tnp_k === 'needs') ? 'in' : $tnp_k;
+				$tnp_needs = ($tnp_k === 'needs');
+				include __DIR__ . '/dhcarena-tournament-promo.php';
+				?>
 			<?php endforeach; ?>
 		</div>
 

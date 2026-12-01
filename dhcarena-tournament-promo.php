@@ -27,6 +27,10 @@
 require_once __DIR__ . '/dhcarena-lib.php';
 require_once __DIR__ . '/dhcarena-tournament-db.php';
 if (!isset($tnp_state)) $tnp_state = 'out';
+/* Defaulted and unset at the end, like $tnr_* in the roster partial:
+   the admin page includes this several times in one request and a flag
+   left over from an earlier include would show the wrong panel. */
+if (!isset($tnp_needs)) $tnp_needs = false;
 if (!defined('TNP_CSS_DONE')):
 	define('TNP_CSS_DONE', 1);
 ?>
@@ -129,9 +133,23 @@ a.a-tn-go{display:inline-block;width:auto;background:var(--ochre,#00c8a0);
     <p>Your entry is paused, so you will not be drawn into a bracket.
       <a href="dhcarena-tournament.php">Start again</a> whenever you want.</p>
   </div>
+<?php elseif (!empty($tnp_needs)): ?>
+  <?php /* BEING IN THE POOL IS NOT BEING IN A TOURNAMENT, and a player
+           read it as exactly that. This is not the quiet acknowledgement
+           the other in-pool state gets: there is something owed. */ ?>
+  <div class="a-tn">
+    <p class="a-tn-k">Arena tournament</p>
+    <h2>You are in the pool, but not in this tournament.</h2>
+    <p>A bracket is forming now and it needs you to confirm before it draws.
+      Missing a suggested hour is never a forfeit.</p>
+    <div class="a-tn-row">
+      <a class="a-tn-go" href="dhcarena-tournament.php">Confirm now</a>
+    </div>
+  </div>
 <?php elseif ($tnp_state !== ''): ?>
   <div class="a-tn quiet">
     <p class="a-tn-k">Arena tournament</p>
     <p>You are in the pool. <a href="dhcarena-tournament.php">See where it stands</a>.</p>
   </div>
 <?php endif; ?>
+<?php unset($tnp_state, $tnp_needs); ?>
