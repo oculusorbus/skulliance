@@ -25,15 +25,27 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB  = os.path.join(HERE, 'web', '1000')
 
-# slug, display name, category directory, tier
+# LAYERS, NOT A SLUG, because a tethered weapon is one trait in two files.
+# Soul Harvester is a scythe worn behind the body and the strap that crosses
+# in front of it; they are tethered, so neither is ever obtained alone and a
+# card showing one half misrepresents what a player gets. A separate card for
+# the strap would be worse -- it is ALIASed onto the weapon and has no rarity
+# of its own, so it would read as something you could pull independently.
+#
+# Layers draw in the order given, which is their z-order minus the torso that
+# normally sits between them. The same applies to the other six composite
+# pairs in LAYER-MANIFEST.json if a future delivery includes one.
+#
+# (layers, display name, category label, tier)
 TRAITS = [
-    ('black-red-skulliance-tee',    'Black Red Skulliance Tee',    'torso',     'MYTHIC'),
-    ('black-white-skulliance-tee',  'Black White Skulliance Tee',  'torso',     'MYTHIC'),
-    ('red-black-skulliance-tee',    'Red Black Skulliance Tee',    'torso',     'LEGENDARY'),
-    ('yellow-black-skulliance-tee', 'Yellow Black Skulliance Tee', 'torso',     'LEGENDARY'),
-    ('mycelium-messiah',            'Mycelium Messiah',            'headgear',  'MYTHIC'),
-    ('soul-harvester',              'Soul Harvester',              'weapon',    'MYTHIC'),
-    ('tardigrade-tank',             'Tardigrade Tank',             'companion', 'MYTHIC'),
+    ([('torso', 'black-red-skulliance-tee')],    'Black Red Skulliance Tee',    'torso',     'MYTHIC'),
+    ([('torso', 'black-white-skulliance-tee')],  'Black White Skulliance Tee',  'torso',     'MYTHIC'),
+    ([('torso', 'red-black-skulliance-tee')],    'Red Black Skulliance Tee',    'torso',     'LEGENDARY'),
+    ([('torso', 'yellow-black-skulliance-tee')], 'Yellow Black Skulliance Tee', 'torso',     'LEGENDARY'),
+    ([('headgear', 'mycelium-messiah')],         'Mycelium Messiah',            'headgear',  'MYTHIC'),
+    ([('weapon', 'soul-harvester'),
+      ('weapon', 'soul-harvester-strap')],       'Soul Harvester + Strap',      'weapon',    'MYTHIC'),
+    ([('companion', 'tardigrade-tank')],         'Tardigrade Tank',             'companion', 'MYTHIC'),
 ]
 TITLE    = 'SEVEN NEW TRAITS'
 SUBTITLE = 'DHC2 Fighters   ·   drawn by Maxingo   ·   in the pool now'
@@ -105,16 +117,17 @@ def main():
         # A short last row is centred, the way the five-trait sheet was.
         span = len(row) * CARD_W + (len(row) - 1) * GAP
         x    = (width - span) // 2
-        for slug, name, cat, tier in row:
+        for layers, name, cat, tier in row:
             d.rectangle([x, y, x + CARD_W - 1, y + card_h - 1], fill=CARD)
 
             art = checker(CARD_W, ART_H)
-            src = os.path.join(WEB, cat, slug + '.png')
-            if os.path.exists(src):
+            for lcat, lslug in layers:
+                src = os.path.join(WEB, lcat, lslug + '.png')
+                if not os.path.exists(src):
+                    ImageDraw.Draw(art).text((16, 16), 'missing: ' + src, fill=(255, 80, 80))
+                    continue
                 piece = Image.open(src).convert('RGBA').resize((ART_H, ART_H), Image.LANCZOS)
                 art.paste(piece, ((CARD_W - ART_H) // 2, 0), piece)
-            else:
-                ImageDraw.Draw(art).text((16, 16), 'missing: ' + src, fill=(255, 80, 80))
             im.paste(art, (x, y))
 
             ay = y + ART_H
