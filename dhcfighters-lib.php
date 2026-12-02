@@ -1630,6 +1630,61 @@ function dhcf_layer_clip_css($clip) {
 	return '';
 }
 
+/**
+ * What a rescore WOULD change, without writing anything.
+ *
+ * SPLIT OUT so the CLI and the admin page cannot disagree about the damage.
+ * They showed the same numbers only because the loop was copied, and a
+ * second opinion about this shape is the bug class that has cost this
+ * codebase twice already.
+ *
+ * Returns ['rows','live','gone','hashfix','changed'] where changed is a
+ * list of [id, user_id, old, new] sorted by the size of the move.
+ */
+function dhcf_rescore_preview($conn) {
+	$out = array('rows' => 0, 'live' => 0, 'gone' => 0, 'hashfix' => 0, 'changed' => array());
+	$res = $conn->query("SELECT id, user_id, traits, rarity_score, traits_hash, disassembled_at
+	                       FROM dhc_fighters");
+	if (!$res) return $out;
+	$rows = array();
+	while ($r = $res->fetch_assoc()) $rows[] = $r;
+
+	foreach ($rows as $r) {
+		$out['rows']++;
+		if ($r['disassembled_at'] !== null) $out['gone']++;
+		$t   = json_decode($r['traits'], true) ?: array();
+		$new = (int)dhcf_score_with_bonus($conn, (int)$r['user_id'], $t, (int)$r['id'])['total'];
+		$old = (int)$r['rarity_score'];
+		if ($new !== $old) $out['changed'][] = array((int)$r['id'], (int)$r['user_id'], $old, $new);
+		if (dhcf_traits_hash($t) !== $r['traits_hash']) $out['hashfix']++;
+	}
+	$out['live'] = $out['rows'] - $out['gone'];
+	usort($out['changed'], function ($a, $b) { return abs($b[3] - $b[2]) <=> abs($a[3] - $a[2]); });
+	return $out;
+}
+
+/**
+ * Drop the cached rank pools. Returns how many files went.
+ *
+ * NECESSARY AFTER A RESCORE AND EASY TO MISS. dhcf_rank_pool() keys its
+ * cache on COUNT(*) and MAX(updated_at), on the reasoning that nothing but
+ * a Fighter being saved, edited or disassembled can change the pool. A
+ * rescore breaks that assumption: it rewrites rarity_score on every row and
+ * touches neither the count nor updated_at, so the stamp is unmoved and the
+ * stale pool is served until somebody happens to save a Fighter.
+ *
+ * Clearing here rather than bumping updated_at on purpose -- that column is
+ * when the PLAYER last changed their Fighter, and a maintenance pass has no
+ * business rewriting it.
+ */
+function dhcf_rank_cache_clear() {
+	$n = 0;
+	foreach ((array)glob(__DIR__ . '/dhcrenders/rankpool-*.json') as $f) {
+		if (@unlink($f)) $n++;
+	}
+	return $n;
+}
+
 function dhcf_rescore_all($conn) {
 	$n = 0;
 	// Hashes first, so the originality pass below compares against a table

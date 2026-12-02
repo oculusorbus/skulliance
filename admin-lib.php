@@ -1180,6 +1180,12 @@ function admin_tab_groups() {
 			   between them the eye had to cross three unrelated tools to
 			   get from one to the other. */
 			'dhcbosses'   => array('admin-dhcbosses.php',   'DHC Bosses'),
+			/* What to do after Maxingo delivers art. Rarity is liquid, so
+			   new traits re-spread every rate in their category and every
+			   saved score stops agreeing with the table -- which used to
+			   mean dhcf-rescore.php over SSH, plus deleting the cached rank
+			   pools, a step that lived only in somebody's shell history. */
+			'dhctraits'   => array('admin-dhc-traits.php',  'DHC Traits'),
 			/* AFTER the two boss tabs, not between them -- they are
 			   required to stay adjacent and the harness enforces it.
 			   One-time conversion, but it stays: a theme added tomorrow

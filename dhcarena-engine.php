@@ -346,10 +346,33 @@ function dhca_build_fighter($traits, $name, $uid, $rarity) {
 		$t = isset($rarity[$cat][$slug][0]) ? $rarity[$cat][$slug][0] : 'common';
 		return isset($mult[$t]) ? $mult[$t] : 1.0;
 	};
-	// §4: variance BETWEEN traits must be wider than the gap between tiers, or
-	// rarity decides the fight. Deterministic per slug, so a trait is itself.
-	$v = function($slug) {
+	/*
+	 * §4: variance BETWEEN traits must be wider than the gap between tiers, or
+	 * rarity decides the fight. Deterministic per slug, so a trait is itself.
+	 *
+	 * PINNED BY HAND WHERE THE ART DISAGREES WITH THE DICE. The hash is fair
+	 * and it is also blind: the two Mythic Skulliance tees drew 0.92 and 0.97
+	 * while the two Legendary ones drew 1.30 and 1.09, so the rarer pair --
+	 * the pair that LOOKS meaner -- landed weaker than the commoner pair. A
+	 * player cannot see a hash; they can see that the black tee with the red
+	 * sigil ought to hit harder than the yellow one.
+	 *
+	 * Only the two that needed moving are pinned. The Legendary pair keeps
+	 * its natural roll, so this corrects an ordering rather than flattening
+	 * the variance that §4 exists to protect. Same philosophy as PINNED in
+	 * gen-rarity.py: derived by default, overridden by hand with the reason
+	 * written down.
+	 *
+	 * Values must stay inside the hash's own range, 1 +/- DHCA_VARIANCE/2,
+	 * or a pinned trait becomes something no rolled trait could ever be.
+	 */
+	static $pinned = array(
+		'black-red-skulliance-tee'   => 1.30,
+		'black-white-skulliance-tee' => 1.26,
+	);
+	$v = function($slug) use ($pinned) {
 		if ($slug === '') return 1.0;
+		if (isset($pinned[$slug])) return $pinned[$slug];
 		return 1 + ((dhca_hash($slug) % 1000)/1000 - 0.5) * DHCA_VARIANCE;
 	};
 

@@ -9,10 +9,21 @@
  * the table it came from, and the leaderboard ranks people on stale numbers
  * until this runs.
  *
- * CLI ONLY, and deliberately so. It rewrites every row in dhc_fighters, and
- * there is no admin role anywhere in this codebase to gate a web version behind
- * -- a login check alone would leave a whole-table rewrite reachable by any
- * staker. Shell access is the gate.
+ * THERE IS NOW A PAGE FOR THIS: admin-dhc-traits.php. The claim that used to
+ * sit here -- "there is no admin role anywhere in this codebase to gate a web
+ * version behind" -- was simply out of date: adminRights() is user 1 and
+ * nobody else, and every other admin page already trusts it with project
+ * creation and mission economics. A release step that lives only in somebody's
+ * shell history is a release step that gets skipped.
+ *
+ * This stays for shell use, and both read dhcf_rescore_preview() so the two
+ * cannot report different damage. It also stays CLI-only itself.
+ *
+ * NOTE the page does one thing this does not: it clears the cached rank pools
+ * afterwards. dhcf_rank_pool() keys its cache on COUNT(*) and MAX(updated_at),
+ * and a rescore moves neither, so without that the leaderboard keeps serving
+ * pre-rescore numbers. Run dhcf_rank_cache_clear() after this, or use the
+ * page.
  *
  * Run from the staking directory on the server:
  *
@@ -60,29 +71,20 @@ while ($r = $res->fetch_assoc()) $rows[] = $r;
 if (!$rows) { echo "No saved Fighters. Nothing to do.\n"; exit(0); }
 
 // Work out the deltas BEFORE writing anything, so a dry run and the real run
-// report the same thing and the operator sees the damage first.
-$changed = array(); $hashfix = 0; $gone = 0;
-foreach ($rows as $r) {
-	if ($r['disassembled_at'] !== null) $gone++;
-	$t   = json_decode($r['traits'], true) ?: array();
-	$sc  = dhcf_score_with_bonus($conn, (int)$r['user_id'], $t, (int)$r['id']);
-	$new = (int)$sc['total'];
-	$old = (int)$r['rarity_score'];
-	if ($new !== $old) $changed[] = array($r['id'], $r['user_id'], $old, $new);
-	if (dhcf_traits_hash($t) !== $r['traits_hash']) $hashfix++;
-}
+// report the same thing and the operator sees the damage first. Shared with
+// admin-dhc-traits.php so the page and the shell cannot disagree.
+$p = dhcf_rescore_preview($conn);
 
-printf("%d rows (%d live, %d disassembled) · %d scores change · %d hashes need rewriting\n\n",
-	count($rows), count($rows) - $gone, $gone, count($changed), $hashfix);
+printf("%d rows (%d live, %d disassembled) \xc2\xb7 %d scores change \xc2\xb7 %d hashes need rewriting\n\n",
+	$p['rows'], $p['live'], $p['gone'], count($p['changed']), $p['hashfix']);
 
-if ($changed) {
-	usort($changed, function ($a, $b) { return abs($b[3]-$b[2]) <=> abs($a[3]-$a[2]); });
+if ($p['changed']) {
 	echo "largest moves:\n";
-	foreach (array_slice($changed, 0, 15) as $c) {
+	foreach (array_slice($p['changed'], 0, 15) as $c) {
 		printf("  #%-5d user %-6d %7s -> %-7s  %+d\n",
-			$c[0], $c[1], number_format($c[2]), number_format($c[3]), $c[3]-$c[2]);
+			$c[0], $c[1], number_format($c[2]), number_format($c[3]), $c[3] - $c[2]);
 	}
-	if (count($changed) > 15) printf("  ... and %d more\n", count($changed) - 15);
+	if (count($p['changed']) > 15) printf("  ... and %d more\n", count($p['changed']) - 15);
 	echo "\n";
 }
 
@@ -93,3 +95,4 @@ if (!$confirm) {
 
 $n = dhcf_rescore_all($conn);
 printf("Rescored %d Fighters.\n", $n);
+printf("Cleared %d cached rank pool(s).\n", dhcf_rank_cache_clear());
