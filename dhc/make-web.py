@@ -96,7 +96,29 @@ HERE  = os.path.dirname(os.path.abspath(__file__))
 WEB   = os.path.join(HERE, 'web')
 SIZES = (1000, 250)
 # _originals first: a delivery folder may still hold a superseded copy.
-SOURCE_DIRS = ('_originals', 'Missing Traits', 'DHC New traits')
+SOURCE_DIRS = ('_originals', 'Missing Traits', 'DHC New traits', 'New traits Nov 29')
+
+# ---------------------------------------------------------------------------
+# THE ARMLESS PLATES, WHICH ARE NOT IN THE INDEX.
+#
+# web/<size>/torso-noarms/<slug>.png is used instead of the torso whenever
+# arms are worn, and dhc-assembler.php finds them by GLOBBING that directory
+# rather than reading trait-index.json -- deliberately, so the set can be
+# filled in one plate at a time. They therefore have no `source` recorded
+# anywhere and no build path; the 27 that predate this script were made by
+# hand.
+#
+# They cannot be keyed by filename like everything else, because a delivery
+# ships the plate under THE SAME NAME as the torso it belongs to, one folder
+# down. source_map() is filename -> path with setdefault, so the two would
+# shadow each other and which one won would depend on walk order. The path is
+# given explicitly here instead, relative to dhc/.
+NOARMS = {
+    'black-red-skulliance-tee':    'New traits Nov 29/no-arms/Black Red Skulliance tee.png',
+    'black-white-skulliance-tee':  'New traits Nov 29/no-arms/Black White Skulliance tee.png',
+    'red-black-skulliance-tee':    'New traits Nov 29/no-arms/Red Black Skulliance tee.png',
+    'yellow-black-skulliance-tee': 'New traits Nov 29/no-arms/Yellow Black Skulliance tee.png',
+}
 
 
 def source_map():
@@ -137,6 +159,29 @@ def main():
     found = source_map()
 
     missing, changed, same, refused = [], [], 0, []
+
+    # The armless plates, targeted as torso-noarms or torso-noarms/<slug>.
+    for slug, rel in sorted(NOARMS.items()):
+        key = 'torso-noarms/' + slug
+        if only and 'torso-noarms' not in only and key not in only:
+            continue
+        src = os.path.join(HERE, rel)
+        if not os.path.exists(src):
+            missing.append(f"{key}  (source {rel})")
+            continue
+        for size in SIZES:
+            dest = os.path.join(WEB, str(size), 'torso-noarms', slug + '.png')
+            data = render(src, size)
+            old  = open(dest, 'rb').read() if os.path.exists(dest) else None
+            if old == data:
+                same += 1
+                continue
+            changed.append((dest, len(old) if old else 0, len(data)))
+            if run:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, 'wb') as fh:
+                    fh.write(data)
+
     for cat, items in sorted(idx.items()):
         for slug, v in sorted(items.items()):
             key = cat + '/' + slug

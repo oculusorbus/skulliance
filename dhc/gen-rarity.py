@@ -45,7 +45,8 @@ ALIAS = {
  'weapon':     {'Scythe Sash':'Scythe', 'Skull Krusher Sash':'Skull Krusher',
                 # the strap halves, same as the two sashes above
                 'Bio Weapon Strap':'Bio Weapon',
-                'Bone Blaster 3X Strap':'Bone Blaster 3X'},
+                'Bone Blaster 3X Strap':'Bone Blaster 3X',
+                'Soul Harvester Strap':'Soul Harvester'},
  'arms':       {'Deteriorated MK100 Blaster Arms':'Damaged MK100 Blaster Arms',
                 # renamed on the platform; the chain still says "Replacement"
                 'Perforator Arm Accent':'Perforator Arm Replacement',
@@ -124,6 +125,17 @@ PINNED = {
  # count-0 default: mythic. The first two because they are huge and oddly
  # shaped and would skew what a Fighter looks like; the Skulliance Helmet
  # because it is the house's own badge.
+ #
+ # 2026-12-01 delivery. Two of the four tees are pinned legendary at the
+ # owner's call, for the Samurai reason: a set players will want to collect
+ # is a reason to make it gettable. The other two stay mythic, so the run
+ # ships both a chase pair and a reachable pair rather than four of either.
+ ('torso','red-black-skulliance-tee'):    'legendary',
+ ('torso','yellow-black-skulliance-tee'): 'legendary',
+ # Left to the count-0 default (mythic): black-red-skulliance-tee,
+ # black-white-skulliance-tee, mycelium-messiah, soul-harvester,
+ # tardigrade-tank. soul-harvester-strap never scores on its own -- it is
+ # ALIASed onto Soul Harvester above, so it inherits whatever the weapon gets.
 }
 
 def tier(c):

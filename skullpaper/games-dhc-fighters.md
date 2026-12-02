@@ -191,6 +191,17 @@ metadata.
 | Legendary | 1 or 2 |
 | Mythic | none — the art exists but no minted Fighter uses it |
 
+**Art drawn after the mint is an exception to that last row.** A trait nobody
+wears scores as Mythic because nothing on chain wears it — which is the right
+answer for a piece deliberately held back, and the wrong one for a piece simply
+drawn later. Taken literally it would make every new delivery the rarest thing
+in the game by default. So some new pieces are set to Legendary by hand
+instead, when they are something players should be able to collect rather than
+chase: the Samurai set was, and of the four Skulliance tees delivered on
+1 December the Red Black and Yellow Black are, while the Black Red and Black
+White stay Mythic. A run therefore ships both a reachable pair and a chase pair
+rather than four of either.
+
 Rarer traits are worth more points, but not overwhelmingly so: the rarest trait
 is worth roughly two and a half times the commonest, not three hundred times.
 That keeps both things worth doing — filling every slot on a Fighter matters as

@@ -232,6 +232,16 @@
    "file": "amplified-dreadnought.png",
    "source": "Amplified_Dreadnought.png"
   },
+  "black-red-skulliance-tee": {
+   "name": "Black Red Skulliance Tee",
+   "file": "black-red-skulliance-tee.png",
+   "source": "Black Red Skulliance tee.png"
+  },
+  "black-white-skulliance-tee": {
+   "name": "Black White Skulliance Tee",
+   "file": "black-white-skulliance-tee.png",
+   "source": "Black White Skulliance tee.png"
+  },
   "bone-robot": {
    "name": "Bone robot",
    "file": "bone-robot.png",
@@ -332,6 +342,11 @@
    "file": "planet-p-386-punk.png",
    "source": "Planet_P-386_Punk.png"
   },
+  "red-black-skulliance-tee": {
+   "name": "Red Black Skulliance Tee",
+   "file": "red-black-skulliance-tee.png",
+   "source": "Red Black Skulliance tee.png"
+  },
   "red-cyborg": {
    "name": "Red Cyborg",
    "file": "red-cyborg.png",
@@ -361,6 +376,11 @@
    "name": "Virtual Raider",
    "file": "virtual-raider.png",
    "source": "Virtual_Raider.png"
+  },
+  "yellow-black-skulliance-tee": {
+   "name": "Yellow Black Skulliance Tee",
+   "file": "yellow-black-skulliance-tee.png",
+   "source": "Yellow Black Skulliance tee.png"
   },
   "zx350-centinel": {
    "name": "ZX350 Centinel",
@@ -783,6 +803,11 @@
    "file": "mk200-cyber-plague-vr-mask.png",
    "source": "MK200_Cyber_Plague_VR_Mask.png"
   },
+  "mycelium-messiah": {
+   "name": "Mycelium Messiah",
+   "file": "mycelium-messiah.png",
+   "source": "Mycelium Messiah (helmet).png"
+  },
   "neural-crown": {
    "name": "Neural Crown",
    "file": "neural-crown.png",
@@ -939,6 +964,16 @@
    "name": "Skull Krusher Sash",
    "file": "skull-krusher-sash.png",
    "source": "Skull_Krusher_.png"
+  },
+  "soul-harvester": {
+   "name": "Soul Harvester",
+   "file": "soul-harvester.png",
+   "source": "Soul Harvester (Front).png"
+  },
+  "soul-harvester-strap": {
+   "name": "Soul Harvester Strap",
+   "file": "soul-harvester-strap.png",
+   "source": "Soul Harvester (back).png"
   }
  },
  "companion": {
@@ -981,6 +1016,11 @@
    "name": "Steel Code Sea Predator",
    "file": "code-sea-predator.png",
    "source": "Code_Sea_Predator.png"
+  },
+  "tardigrade-tank": {
+   "name": "Tardigrade Tank",
+   "file": "tardigrade-tank.png",
+   "source": "Tardigrade Tank.png"
   },
   "threat-seeker-antenna": {
    "name": "Threat Seeker Antenna",
