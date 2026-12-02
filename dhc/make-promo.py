@@ -25,16 +25,16 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB  = os.path.join(HERE, 'web', '1000')
 
-# LAYERS, NOT A SLUG, because a tethered weapon is one trait in two files.
-# Soul Harvester is a scythe worn behind the body and the strap that crosses
-# in front of it; they are tethered, so neither is ever obtained alone and a
-# card showing one half misrepresents what a player gets. A separate card for
-# the strap would be worse -- it is ALIASed onto the weapon and has no rarity
-# of its own, so it would read as something you could pull independently.
+# SOUL HARVESTER GETS TWO PANES, one per half. They are tethered -- neither
+# is ever obtained without the other, and the strap is ALIASed onto the
+# weapon so it has no rarity of its own -- but the sheet is a promo and two
+# panes fill the grid evenly where seven left a gap. The pair reads as what
+# it is because the panes sit next to each other.
 #
-# Layers draw in the order given, which is their z-order minus the torso that
-# normally sits between them. The same applies to the other six composite
-# pairs in LAYER-MANIFEST.json if a future delivery includes one.
+# A card takes LAYERS rather than a slug so a composite CAN be drawn as one
+# piece when that is wanted; the other six pairs in LAYER-MANIFEST.json would
+# use it. Layers draw in the order given, which is their z-order minus the
+# torso that normally sits between them.
 #
 # (layers, display name, category label, tier)
 TRAITS = [
@@ -43,8 +43,8 @@ TRAITS = [
     ([('torso', 'red-black-skulliance-tee')],    'Red Black Skulliance Tee',    'torso',     'LEGENDARY'),
     ([('torso', 'yellow-black-skulliance-tee')], 'Yellow Black Skulliance Tee', 'torso',     'LEGENDARY'),
     ([('headgear', 'mycelium-messiah')],         'Mycelium Messiah',            'headgear',  'MYTHIC'),
-    ([('weapon', 'soul-harvester'),
-      ('weapon', 'soul-harvester-strap')],       'Soul Harvester + Strap',      'weapon',    'MYTHIC'),
+    ([('weapon', 'soul-harvester')],             'Soul Harvester',              'weapon',    'MYTHIC'),
+    ([('weapon', 'soul-harvester-strap')],       'Soul Harvester Strap',        'weapon',    'MYTHIC'),
     ([('companion', 'tardigrade-tank')],         'Tardigrade Tank',             'companion', 'MYTHIC'),
 ]
 TITLE    = 'SEVEN NEW TRAITS'
