@@ -131,6 +131,19 @@ $dhca_og_image  = 'https://www.skulliance.io/staking/images/og.jpg';
  * that fails to render.
  */
 $dhca_share_battle = isset($_GET['battle']) ? (int)$_GET['battle'] : 0;
+/*
+ * ?vs=<user id> -- ARRIVE WITH THE RIVAL ALREADY CHOSEN.
+ *
+ * The tournament page knows who you are drawn against, and sending you here
+ * to hunt the same name out of the rival list is a step that exists only
+ * because the two pages did not talk. It does NOT skip the Crew or the
+ * invite: a live match needs three Fighters picked and the other player to
+ * accept, and neither is ours to assume. It removes one click, and more
+ * usefully it makes the connection between a bracket match and an ordinary
+ * Arena fight visible -- they are the same thing, and nothing on either page
+ * said so.
+ */
+$dhca_vs = isset($_GET['vs']) ? (int)$_GET['vs'] : 0;
 if ($dhca_share_battle > 0) {
 	$dhca_og_image = 'https://www.skulliance.io/staking/dhc-arena-card.php?battle='
 	               . $dhca_share_battle;
@@ -5416,6 +5429,23 @@ document.querySelectorAll('.a-foe:not(.a-self)').forEach(function(r){
     paintPicker();
   });
 });
+
+/* Arrived from the tournament with a rival named: click their row rather
+   than setting `rival` directly, so there is one selection path and this
+   cannot drift from it. A rival who is not in the list is not an error --
+   say so and leave the page usable. */
+(function () {
+  var vs = <?php echo (int)$dhca_vs; ?>;
+  if (!vs) return;
+  var row = document.querySelector('.a-foe:not(.a-self)[data-uid="' + vs + '"]');
+  if (!row) {
+    if ($('aMsg')) $('aMsg').textContent =
+      'Your tournament opponent is not in the rival list right now. They may need to build a Crew.';
+    return;
+  }
+  row.click();
+  if (row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+})();
 var wrap = document.querySelector('.arena-wrap');
 /* --------------------------------------------------------- Fighter card ----
    What the board cannot say. Three traits decide a Fighter and five do not,

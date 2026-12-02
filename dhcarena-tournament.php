@@ -463,6 +463,14 @@ include 'header.php';
 				         Chicago was hours wrong about the only thing here that
 				         forfeits. */
 					$dlTs = dhcas_ct_to_ts($mine['deadline']); ?>
+				<?php /* THE PAGE NEVER SAID HOW TO PLAY IT. A bracket match is an
+				         ordinary live Arena fight between the two of you --
+				         dhcal_finish() hands the result to the bracket on its own --
+				         but nothing here said so, so the buttons read as a flow that
+				         must exist somewhere and does not. */ ?>
+				<br>Play them in the Arena the normal way and the result is recorded
+				here automatically. There is no separate tournament mode, and the
+				first match the two of you finish is the one that counts.
 				<br>Deadline <?php echo $dlTs
 					? dhcas_time_html($dlTs, (string)$mine['deadline'] . ' CT')
 					: htmlspecialchars((string)$mine['deadline'] . ' CT'); ?>. Missing the
@@ -475,7 +483,13 @@ include 'header.php';
 					<button class="tn-btn ghost" type="submit">I'll be there</button></form>
 				<?php endif; ?>
 				<button class="tn-btn ghost" type="button" id="tn-ready">I'm here now</button>
-				<a class="tn-btn" href="dhcarena.php" style="text-decoration:none;display:inline-block">Go to the Arena</a>
+				<?php /* Straight to the Arena with them already selected. It does not
+				         skip the Crew or their acceptance -- a live match needs both --
+				         but it removes hunting the same name out of the rival list,
+				         and it makes the two pages visibly one flow. */ ?>
+				<a class="tn-btn" href="dhcarena.php?vs=<?php echo (int)$opp; ?>"
+				   style="text-decoration:none;display:inline-block">Challenge
+				   <?php echo $oppP ? htmlspecialchars($oppP['username']) : 'them'; ?></a>
 			</div>
 			<?php /* THE READY CLOCK, SHOWN. It decides the match if the
 			         deadline passes, so the player watches it climb
@@ -484,8 +498,9 @@ include 'header.php';
 				<div><span class="tn-k" style="margin:0">Waiting</span>
 					<strong id="tn-you">0m</strong> &middot; them <strong id="tn-them">0m</strong></div>
 				<div id="tn-here" class="tn-here" hidden>They are here now. Go and play.</div>
-				<p class="tn-note" style="margin-top:6px">Only this decides the match if the
-				   deadline passes. Leave the page and it stops counting.</p>
+				<p class="tn-note" style="margin-top:6px">This does not start anything &mdash;
+				   it is only what decides the match if the deadline passes with it unplayed.
+				   Leave the page and it stops counting.</p>
 			</div>
 			<script>
 			(function () {
