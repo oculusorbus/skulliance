@@ -13,6 +13,8 @@
  * Set $tnp_state before including:
  *
  *     $tnp_state = 'out' | 'in' | 'paused';
+ *     $tnp_needs = bool;   // in the pool, owes a confirmation
+ *     $tnp_match = array|null;   // dhcat_my_match(), if they have one
  *     include 'dhcarena-tournament-promo.php';
  *
  * 'out' is the marketing panel; the other two are the quiet
@@ -31,6 +33,7 @@ if (!isset($tnp_state)) $tnp_state = 'out';
    the admin page includes this several times in one request and a flag
    left over from an earlier include would show the wrong panel. */
 if (!isset($tnp_needs)) $tnp_needs = false;
+if (!isset($tnp_match)) $tnp_match = null;
 if (!defined('TNP_CSS_DONE')):
 	define('TNP_CSS_DONE', 1);
 ?>
@@ -146,10 +149,46 @@ a.a-tn-go{display:inline-block;width:auto;background:var(--ochre,#00c8a0);
       <a class="a-tn-go" href="dhcarena-tournament.php">Confirm now</a>
     </div>
   </div>
+<?php elseif (!empty($tnp_match)):
+	/* A DRAWN MATCH IS NOT "IN THE POOL". Somebody with an opponent, a
+	   suggested hour and a running deadline was getting the blandest
+	   line in the set, on the one page they would go to play it. The
+	   hour is labelled CT and localised for the same reason it is on
+	   the bracket page: an unlabelled hour is read wrong by everybody
+	   outside Chicago. */
+	require_once __DIR__ . '/dhcarena-schedule-lib.php';
+	$tnpOpp  = (string)($tnp_match['opponent'] ?? 'your opponent');
+	$tnpHour = isset($tnp_match['slot_hour']) && $tnp_match['slot_hour'] !== null
+		? (int)$tnp_match['slot_hour'] : null;
+	$tnpDl   = dhcas_ct_to_ts($tnp_match['deadline'] ?? ''); ?>
+  <div class="a-tn">
+    <p class="a-tn-k">Arena tournament</p>
+    <h2>You have a match against <?php echo htmlspecialchars($tnpOpp); ?>.</h2>
+    <p>
+      <?php if ($tnpHour !== null): ?>
+        Suggested time <strong><?php echo dhcas_time_html(dhcas_next_hour_ts($tnpHour),
+          dhcas_hour_label($tnpHour) . ' CT'); ?></strong>.
+      <?php else: ?>
+        Your hours do not line up on one slot, so play whenever you are both on.
+      <?php endif; ?>
+      <?php if (!empty($tnp_match['opp_ack'])): ?>
+        <strong>They have said they will be there.</strong>
+      <?php endif; ?>
+      <?php if ($tnpDl): ?>
+        Deadline <?php echo dhcas_time_html($tnpDl,
+          htmlspecialchars((string)$tnp_match['deadline']) . ' CT'); ?>.
+      <?php endif; ?>
+      Missing the suggested hour is never a forfeit; only the deadline is.
+    </p>
+    <div class="a-tn-row">
+      <a class="a-tn-go" href="dhcarena-tournament.php">See your match</a>
+    </div>
+  </div>
+  <?php echo dhcas_local_script(); ?>
 <?php elseif ($tnp_state !== ''): ?>
   <div class="a-tn quiet">
     <p class="a-tn-k">Arena tournament</p>
     <p>You are in the pool. <a href="dhcarena-tournament.php">See where it stands</a>.</p>
   </div>
 <?php endif; ?>
-<?php unset($tnp_state, $tnp_needs); ?>
+<?php unset($tnp_state, $tnp_needs, $tnp_match); ?>

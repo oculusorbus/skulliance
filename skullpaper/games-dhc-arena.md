@@ -261,6 +261,20 @@ match page counts up only while you have it open, and 2 minutes is enough to
 count as having turned up. You can watch it climb, which is the point. A
 forfeit should never be news.
 
+**Every time is Central, and the page restates it in yours.** The platform
+keeps one clock, which is what lets the suggested hour mean anything without
+ever asking for your timezone — it comes from when you are actually active, so
+a player in Tokyo simply shows up busy at the Central hours that are their
+evening. But a time printed without saying which clock it is gets read wrong by
+everybody who is not in Chicago. So suggested hours and deadlines are labelled
+**CT** and your browser rewrites them into your own local time, with how long
+you have left. Without JavaScript you still get the labelled Central time,
+which is correct on its own.
+
+**The Arena page tells you when you have a match**, not just that you are in
+the pool. Once you are drawn it names your opponent, the suggested hour and the
+deadline, on the page you would go to in order to play it.
+
 **Discord tells you four things and then stops**: that you have been paired,
 that your opponent is online now, that the deadline is close, and the result.
 Each one is sent once per match. A bot that will not shut up gets muted, and a

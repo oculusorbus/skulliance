@@ -433,6 +433,7 @@ include 'header.php';
 	<?php endif; ?>
 	</div><?php /* .tn-grid */ ?>
 
+	<?php echo dhcas_local_script(); ?>
 	<?php if ($mine):
 		$opp = ((int)$mine['a_id'] === $user_id) ? (int)$mine['b_id'] : (int)$mine['a_id'];
 		$oppP = isset($people[$opp]) ? $people[$opp] : null;
@@ -442,8 +443,14 @@ include 'header.php';
 			<div class="tn-k">Your match</div>
 			<div class="tn-big">vs <?php echo $oppP ? htmlspecialchars($oppP['username']) : 'TBD'; ?></div>
 			<p class="tn-note">
-				<?php if ($mine['slot_hour'] !== null): ?>
-					You two are both usually around <strong><?php echo dhcas_hour_label((int)$mine['slot_hour']); ?></strong>,
+				<?php if ($mine['slot_hour'] !== null):
+					/* Labelled CT and anchored to its next occurrence, so the
+					   browser can restate it locally. Without the label a
+					   reader outside Chicago silently reads the wrong hour. */
+					$slotTs = dhcas_next_hour_ts((int)$mine['slot_hour']); ?>
+					You two are both usually around
+					<strong><?php echo dhcas_time_html($slotTs,
+						dhcas_hour_label((int)$mine['slot_hour']) . ' CT'); ?></strong>,
 					so that is the suggestion. Miss it and it simply rolls to the same time tomorrow.
 				<?php else: ?>
 					Your hours do not line up on one clear slot, so there is no suggested
@@ -451,7 +458,14 @@ include 'header.php';
 				<?php endif; ?>
 				<?php if ($oppAck): ?><br><strong>They have said they will be there.</strong>
 				<?php else: ?><br>They have not confirmed a time yet, so treat it as tentative.<?php endif; ?>
-				<br>Deadline <?php echo htmlspecialchars((string)$mine['deadline']); ?>. Missing the
+				<?php /* THE ONE THAT ACTUALLY COSTS A MATCH. Precise to the
+				         second and previously unlabelled, so a reader outside
+				         Chicago was hours wrong about the only thing here that
+				         forfeits. */
+					$dlTs = dhcas_ct_to_ts($mine['deadline']); ?>
+				<br>Deadline <?php echo $dlTs
+					? dhcas_time_html($dlTs, (string)$mine['deadline'] . ' CT')
+					: htmlspecialchars((string)$mine['deadline'] . ' CT'); ?>. Missing the
 				suggested hour is never a forfeit; only the deadline is.
 			</p>
 			<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">

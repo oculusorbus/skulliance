@@ -484,15 +484,34 @@ echo "\nbeing in the pool is not being in a tournament\n";
 	/* Defaulted and consumed, like the roster partial's inputs. */
 	ok(strpos($PR, 'if (!isset($tnp_needs)) $tnp_needs = false;') !== false,
 	   'the flag is not defaulted, so an undefined one decides which panel shows');
-	ok(strpos($PR, 'unset($tnp_state, $tnp_needs);') !== false,
-	   'the flag is not consumed, so the admin page\'s second include inherits the first');
+	ok(strpos($PR, 'unset($tnp_state, $tnp_needs, $tnp_match);') !== false,
+	   'the flags are not consumed, so the admin page\'s second include inherits the first');
+	ok(strpos($PR, 'if (!isset($tnp_match)) $tnp_match = null;') !== false,
+	   'the match is not defaulted, so an undefined one decides which panel shows');
 
 	/* Behaviourally: three states, three different panels. */
-	$show = function ($state, $needs) {
-		$tnp_state = $state; $tnp_needs = $needs;
+	$show = function ($state, $needs, $match = null) {
+		$tnp_state = $state; $tnp_needs = $needs; $tnp_match = $match;
 		ob_start(); include __DIR__ . '/dhcarena-tournament-promo.php';
 		return preg_replace('#<style>.*?</style>#s', '', (string) ob_get_clean());
 	};
+
+	/* A DRAWN MATCH IS NOT "IN THE POOL". Before this, somebody with an
+	   opponent and a running deadline got the blandest line in the set. */
+	$tnpM = array('opponent' => 'g_fx_', 'slot_hour' => 1, 'opp_ack' => 1,
+	              'deadline' => date('Y-m-d H:i:s', time() + 3600));
+	ok(strpos($show('in', false, $tnpM), 'You have a match against g_fx_') !== false,
+	   'a player with a drawn match is not told about their match');
+	ok(strpos($show('in', false, $tnpM), 'You are in the pool. <a') === false,
+	   'a player with a drawn match still gets the generic in-pool line');
+	ok(strpos($show('in', false, $tnpM), ' CT') !== false,
+	   'the suggested hour is unlabelled, so everybody outside Chicago reads it wrong');
+	ok(strpos($show('in', false, $tnpM), 'data-dhcas-local') !== false,
+	   'the time is not marked for the browser to restate locally');
+	/* An outstanding confirmation still outranks it: you cannot be drawn
+	   into a bracket you have not confirmed for. */
+	ok(strpos($show('in', true, $tnpM), 'not in this tournament') !== false,
+	   'a drawn match hides an outstanding confirmation, which comes first');
 	ok(strpos($show('in', true),  'not in this tournament') !== false,
 	   'a player with a confirmation owed gets the quiet in-pool panel');
 	ok(strpos($show('in', false), 'not in this tournament') === false,

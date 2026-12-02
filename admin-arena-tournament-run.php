@@ -225,6 +225,7 @@ admin_chrome('arenatourney');
 			<?php foreach (array(
 				'out'    => 'Not in the pool (the invitation)',
 				'needs'  => 'In the pool, has not confirmed for the tournament forming',
+				'match'  => 'Drawn against somebody, match not yet played',
 				'in'     => 'Already in the pool',
 				'paused' => 'Paused',
 			) as $tnp_k => $tnp_label): ?>
@@ -234,8 +235,17 @@ admin_chrome('arenatourney');
 				/* 'needs' is not an enrolment state -- it is being in the pool
 				   with a confirmation outstanding, which is the state the
 				   fourth player was stuck in without knowing. */
-				$tnp_state = ($tnp_k === 'needs') ? 'in' : $tnp_k;
+				$tnp_state = in_array($tnp_k, array('needs', 'match'), true) ? 'in' : $tnp_k;
 				$tnp_needs = ($tnp_k === 'needs');
+				/* A stand-in match, so the owner can read the wording without
+				   a real bracket running. Same reason the partial is shared
+				   at all: review the thing players actually get. */
+				$tnp_match = ($tnp_k === 'match') ? array(
+					'opponent'  => 'g_fx_',
+					'slot_hour' => 1,
+					'opp_ack'   => 1,
+					'deadline'  => date('Y-m-d H:i:s', time() + DHCAT_ROUND_HOURS * 3600),
+				) : null;
 				include __DIR__ . '/dhcarena-tournament-promo.php';
 				?>
 			<?php endforeach; ?>

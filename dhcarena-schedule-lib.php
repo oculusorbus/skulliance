@@ -116,3 +116,109 @@ function dhcas_hour_label($h) {
 	if ($h === 12) return 'noon';
 	return ($h % 12 === 0 ? 12 : $h % 12) . ($h < 12 ? 'am' : 'pm');
 }
+
+/*
+ * ── SHOWING A TIME TO SOMEBODY WHO IS NOT IN CHICAGO ──────────────────
+ *
+ * The note at the top of this file is about how an hour is DERIVED, and
+ * it still holds: one clock, no timezone field, the histogram carries a
+ * player's real rhythm. But deriving and displaying are different jobs,
+ * and the display had inherited the assumption.
+ *
+ * Every time on the tournament page was printed bare -- "usually around
+ * 1am", "Deadline 2026-12-04 20:21:06" -- with nothing saying which
+ * clock. A player in Tokyo reads 1am and sets an alarm sixteen hours
+ * wrong. The suggested hour mostly survives that, because it comes from
+ * when they are ACTUALLY active and they will likely be around anyway.
+ * The deadline does not: it is precise, it is the only thing that
+ * forfeits a match, and being wrong about it loses the match.
+ *
+ * So: label the server clock, and let the browser restate it in the
+ * reader's own. Server-rendered text is the fallback and is correct on
+ * its own, so this degrades to a labelled CT time with no JavaScript.
+ *
+ * Still pure -- no database, and the clock is injectable -- so these
+ * belong in this file rather than the page.
+ */
+
+/** The platform clock, named once. */
+function dhcas_tz() { return new DateTimeZone('America/Chicago'); }
+
+/**
+ * The next time it will be $hour o'clock in Chicago, as a Unix time.
+ *
+ * A suggested hour is a recurring slot, not a date, so there is nothing
+ * to convert until it is anchored to the next occurrence. $now is
+ * injectable for the harness.
+ */
+function dhcas_next_hour_ts($hour, $now = null) {
+	$hour = ((int)$hour % 24 + 24) % 24;
+	$now  = ($now === null) ? time() : (int)$now;
+	$d = new DateTime('@' . $now);
+	$d->setTimezone(dhcas_tz());
+	$d->setTime($hour, 0, 0);
+	if ($d->getTimestamp() <= $now) $d->modify('+1 day');
+	return $d->getTimestamp();
+}
+
+/**
+ * A timestamp as <time>, carrying UTC for the browser to localise.
+ *
+ * $text is what a reader without JavaScript sees, so it must already
+ * read correctly on its own -- callers pass CT-labelled text.
+ */
+function dhcas_time_html($ts, $text) {
+	return '<time datetime="' . gmdate('Y-m-d\TH:i:s\Z', (int)$ts) . '"'
+	     . ' data-dhcas-local>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</time>';
+}
+
+/** A Chicago-clock timestamp string ("2026-12-04 20:21:06") as Unix time. */
+function dhcas_ct_to_ts($s) {
+	$d = DateTime::createFromFormat('Y-m-d H:i:s', trim((string)$s), dhcas_tz());
+	return $d ? $d->getTimestamp() : null;
+}
+
+/**
+ * The script that restates every <time data-dhcas-local> in the
+ * reader's own clock. Emitted once per request; two pages draw these.
+ */
+function dhcas_local_script() {
+	if (defined('DHCAS_LOCAL_JS_DONE')) return '';
+	define('DHCAS_LOCAL_JS_DONE', 1);
+	return <<<'HTML'
+<script>
+/* Restate server times in the reader's clock. The server text is already
+   correct and labelled CT, so this only ever improves it -- if anything
+   here throws, the page keeps the fallback. */
+(function () {
+  var els = document.querySelectorAll('time[data-dhcas-local]');
+  if (!els.length) return;
+  var rtf = null;
+  try { rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }); } catch (e) {}
+  els.forEach(function (el) {
+    try {
+      var d = new Date(el.getAttribute('datetime'));
+      if (isNaN(d)) return;
+      var tz = '';
+      try { tz = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+                   .formatToParts(d).filter(function (p) { return p.type === 'timeZoneName'; })[0].value; } catch (e) {}
+      var exact = d.toLocaleString(undefined, {
+        weekday: 'short', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit'
+      });
+      var rel = '';
+      if (rtf) {
+        var mins = Math.round((d - Date.now()) / 60000);
+        var abs  = Math.abs(mins);
+        rel = abs < 60   ? rtf.format(mins, 'minute')
+            : abs < 1440 ? rtf.format(Math.round(mins / 60), 'hour')
+            :              rtf.format(Math.round(mins / 1440), 'day');
+      }
+      el.textContent = exact + (tz ? ' ' + tz : '') + (rel ? ' (' + rel + ')' : '');
+      el.title = 'Server time: ' + (el.getAttribute('data-ct') || '') + ' Central';
+    } catch (e) { /* keep the server-rendered fallback */ }
+  });
+})();
+</script>
+HTML;
+}

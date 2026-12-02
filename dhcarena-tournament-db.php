@@ -813,6 +813,44 @@ function dhcat_dm($conn, $user_id, $text) {
 function &dhcat_unreachbuf() { static $u = array(); return $u; }
 function dhcat_unreachable() { $u =& dhcat_unreachbuf(); return array_keys($u); }
 
+/**
+ * The player's unresolved match in the running tournament, or null.
+ *
+ * WHY THIS EXISTS. The Arena promo panel knew three things about a
+ * player -- out, paused, in the pool -- and nothing about whether they
+ * were mid-match. So somebody with a drawn opponent, a suggested hour
+ * and a ticking deadline got "You are in the pool. See where it
+ * stands.", the blandest line in the set, on the very page they would
+ * go to play it. The information existed; only the bracket page asked
+ * for it.
+ *
+ * Returns the raw match row plus the fields the panel needs resolved
+ * from this player's side, so callers do not repeat the a/b dance:
+ *   opponent_id, opponent, mine_ack, opp_ack.
+ */
+function dhcat_my_match($conn, $user_id) {
+	$user_id = (int)$user_id;
+	if (!$user_id) return null;
+	$t = dhcat_current($conn);
+	if (!$t) return null;
+
+	foreach (dhcat_matches($conn, (int)$t['id']) as $m) {
+		if ($m['winner_id'] !== null) continue;          /* already decided */
+		if ((int)$m['status'] === 3)  continue;          /* a bye is not a match */
+		$a = (int)$m['a_id']; $b = (int)$m['b_id'];
+		if ($a !== $user_id && $b !== $user_id) continue;
+		if (!$a || !$b) continue;                        /* not drawn yet */
+
+		$isA = ($a === $user_id);
+		$m['opponent_id'] = $isA ? $b : $a;
+		$m['opponent']    = dhcat_name($conn, $m['opponent_id']);
+		$m['mine_ack']    = (int)($isA ? $m['a_ack'] : $m['b_ack']);
+		$m['opp_ack']     = (int)($isA ? $m['b_ack'] : $m['a_ack']);
+		return $m;
+	}
+	return null;
+}
+
 function dhcat_name($conn, $user_id) {
 	$r = @$conn->query("SELECT username FROM users WHERE id=" . (int)$user_id . " LIMIT 1");
 	return ($r && $r->num_rows) ? (string)$r->fetch_assoc()['username'] : 'your opponent';

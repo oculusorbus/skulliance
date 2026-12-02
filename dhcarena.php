@@ -2125,6 +2125,9 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
 		   the board changes because it is a different feature in a different
 		   file and had nothing to do with what broke. */
 		$tnp_needs = dhcat_needs_confirm($conn, $user_id);
+		/* Being in the pool and being mid-match are different states and
+		   the panel could only say the first. */
+		$tnp_match = dhcat_my_match($conn, $user_id);
 		include __DIR__ . '/dhcarena-tournament-promo.php';
 	}
 }
