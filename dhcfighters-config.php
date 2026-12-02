@@ -546,6 +546,20 @@ define('DHCF_TETHERED', array(
 	'bone-blaster-3x'       => 'bone-blaster-3x-strap',
 	'bone-blaster-3x-strap' => 'bone-blaster-3x',
 	/*
+	 * SOUL HARVESTER, 2026-12-01. Same shape again, and the delivery's own
+	 * labels are the trap: '(Front)' is the STRAP, because it crosses in
+	 * front of the body, and '(back)' is the scythe, because it hangs behind
+	 * it. Named the other way round at first, which would have drawn the
+	 * blades over the torso and buried the strap behind it. Which half is
+	 * which is decided by $dhc_weapon_front in dhc-assembler.php, not by the
+	 * file name -- the '-strap' slug is the FRONT half, as with the two above.
+	 *
+	 * Nobody holds this one yet, so unlike the Bio Weapon there is no
+	 * shortfall to migrate.
+	 */
+	'soul-harvester'        => 'soul-harvester-strap',
+	'soul-harvester-strap'  => 'soul-harvester',
+	/*
 	 * THE THREE MAXINGO DELIVERED PRE-SPLIT, and which were never tethered
 	 * because nobody separated them by hand and so nobody thought to.
 	 *

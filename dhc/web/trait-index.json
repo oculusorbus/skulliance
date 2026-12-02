@@ -968,12 +968,12 @@
   "soul-harvester": {
    "name": "Soul Harvester",
    "file": "soul-harvester.png",
-   "source": "Soul Harvester (Front).png"
+   "source": "Soul Harvester (back).png"
   },
   "soul-harvester-strap": {
    "name": "Soul Harvester Strap",
    "file": "soul-harvester-strap.png",
-   "source": "Soul Harvester (back).png"
+   "source": "Soul Harvester (Front).png"
   }
  },
  "companion": {

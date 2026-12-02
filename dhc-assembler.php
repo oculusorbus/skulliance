@@ -124,6 +124,7 @@ $dhc_weapon_front = array(
 	'dh-raider-equipment', 'dh-spike-blaster-1',
 	'lil-fren', 'mega-taser-cannon-1', 'plastic-blaster',
 	'scythe-sash', 'skull-and-chains', 'skull-krusher-sash',
+	'soul-harvester-strap',
 );
 
 // THE COMIC COVERS ARE EFFECTS 2 ONLY.
