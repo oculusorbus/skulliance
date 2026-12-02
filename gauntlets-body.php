@@ -15,6 +15,31 @@
  */
 if (!defined('GAUNTLET_BODY_OK')) { http_response_code(404); exit; }
 ?>
+<?php
+/*
+ * THE SWEEP'S TRAIT RIDES WITH THE BODY.
+		 *
+ * The claim used to be a <script> in the shell, and the shell is
+ * loaded once now -- a round resolves by swapping this fragment,
+ * so that script never ran again. Three sweeps in a row set the
+ * session counter three times and it was claimed on the next full
+ * page load, once. Reported as three successful runs paying one
+ * trait, with the indicator agreeing because only one was ever
+ * awarded.
+		 *
+ * Same shape as the chest payload below: the body leaves it, the
+ * shell reads it and drops the id so a later swap cannot replay
+ * it. Read and cleared HERE, so whichever path renders the body
+ * consumes it exactly once.
+ */
+$g_wins_due = (int)($_SESSION['dhcf_gauntlet_win'] ?? 0);
+if ($g_wins_due > 0) {
+	unset($_SESSION['dhcf_gauntlet_win']);
+	echo '<div id="g-trait-payload" hidden data-wins="'
+	   . (int)$g_wins_due . '"></div>';
+}
+?>
+
 
 	<?php /* Over a live fight on a phone the masthead and the how-to-play
 	         line pushed the arena most of a screen down, and neither

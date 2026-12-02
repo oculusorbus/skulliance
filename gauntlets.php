@@ -379,9 +379,48 @@ function fireChestReveal() {
 	var p;
 	try { p = JSON.parse(n.getAttribute('data-reveal') || 'null'); } catch (e) { return; }
 	n.removeAttribute('id');
-	if (p && p.items && p.items.length) SK_REVEAL_SHOW(p);
+	if (p && p.items && p.items.length) { SK_REVEAL_SHOW(p); return true; }
+	return false;
 }
-fireChestReveal();
+var g_chestShown = fireChestReveal();
+/*
+ * THE SWEEP'S TRAIT, fired from the payload the body leaves behind.
+ *
+ * This used to be a <script> in this file guarded on the session flag,
+ * and this file is loaded ONCE -- a round resolves by swapping #g-area,
+ * so after the refactor it never ran again. Three sweeps in a row paid
+ * one trait, on whatever later full page load happened to come along.
+ *
+ * ONE CLAIM PER SWEEP. The flag was also a boolean, so even when it did
+ * fire it could only ever pay one; it is a count now and this asks for
+ * that many.
+ *
+ * AFTER THE CHEST, because the chest is what the player is looking at:
+ * the reveal modal has no completion callback and this is not the
+ * morning to add one to the shared daily-rewards modal, so it is a
+ * delay long enough to clear it rather than a chain. With no chest on
+ * this render it goes almost at once.
+ */
+function fireTraitDrop(chestShown) {
+  var n = document.getElementById('g-trait-payload');
+  if (!n) return;
+  var wins = parseInt(n.getAttribute('data-wins') || '0', 10);
+  n.removeAttribute('id');            /* a later swap cannot replay it */
+  if (!(wins > 0) || !window.DHC_DROP) return;
+  /* Told, not looked up: fireChestReveal() drops the payload's id as it
+     reads it, so by the time this runs the evidence that a chest opened
+     is already gone. Looking for #g-chest-payload here always found
+     nothing and the trait landed on top of the chest. */
+  var base = chestShown ? 2600 : 400;
+  for (var k = 0; k < wins; k++) {
+    (function (i) {
+      setTimeout(function () {
+        DHC_DROP({ game: 'gauntlets', value: 1, delay: 0 });
+      }, base + i * 1400);
+    })(k);
+  }
+}
+fireTraitDrop(g_chestShown);
 function dismissResult() {
 	var rr = document.getElementById('result-reveal');
 	if (!rr || rr.classList.contains('hiding')) return;
@@ -451,7 +490,7 @@ function pickCard(nftId) {
 			/* Both of these were bound once at load, which was fine when
 			   a round was a page load. */
 			armResultReveal();
-			fireChestReveal();
+			fireTraitDrop(fireChestReveal());
 			window.scrollTo(0, 0);
 		}).catch(function () { form.submit(); });
 		return true;
@@ -503,12 +542,5 @@ function submitFF(encId, newNftId) {
 </script>
 
 <?php include 'dhc-dropmodal.php'; ?>
-<?php if (!empty($_SESSION['dhcf_gauntlet_win'])): unset($_SESSION['dhcf_gauntlet_win']); ?>
-<script>
-/* Gauntlets pays Effects for SWEEPING a gauntlet -- all three encounters, no
-   loss. Claimed once: the flag is cleared as it is read, so refreshing the
-   victory page cannot farm it. The server enforces the daily cap regardless. */
-if (window.DHC_DROP) DHC_DROP({ game: 'gauntlets', value: 1, delay: 900 });
-</script>
-<?php endif; ?>
+
 </html>

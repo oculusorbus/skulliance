@@ -275,6 +275,78 @@ ok('the loader does not unlock under the result reveal',
 
 restore_error_handler();
 echo "\n-------------------------------------------\n";
+/* ------------------------------------------------------------------ *
+ * SWEEPING A GAUNTLET PAYS A TRAIT, ONCE PER SWEEP
+ *
+ * REPORTED: "I just played 3 successful rounds in a row but only
+ * received 1 trait. And the indicator is showing 2 traits left."
+ *
+ * Two faults, both from the AJAX refactor that stopped a round being a
+ * page load:
+ *
+ *   The claim was a <script> in gauntlets.php, and the shell is loaded
+ *   ONCE -- a round resolves by swapping #g-area, so it never ran
+ *   again. The session flag sat there until some later full page load.
+ *
+ *   And the flag was `= 1`, a boolean, so even when it did fire it
+ *   could only ever pay one however many sweeps were waiting.
+ * ------------------------------------------------------------------ */
+{
+	$acts  = (string) file_get_contents(__DIR__ . '/gauntlets-actions.php');
+	$body  = (string) file_get_contents(__DIR__ . '/gauntlets-body.php');
+	$shell = (string) file_get_contents(__DIR__ . '/gauntlets.php');
+	$strip = function ($x) { return preg_replace('#/\*.*?\*/#s', '', $x); };
+	$actsC = $strip($acts); $bodyC = $strip($body); $shellC = $strip($shell);
+
+	ok('a sweep increments a count, not a flag',
+	   strpos($actsC, "\$_SESSION['dhcf_gauntlet_win'] =\n\t\t\t\t\t\t(int)(\$_SESSION['dhcf_gauntlet_win'] ?? 0) + 1;") !== false,
+	   'two sweeps before the claim runs collapse into one trait');
+	ok('the flag is never assigned a bare 1',
+	   preg_match("/dhcf_gauntlet_win'\]\s*=\s*1\s*;/", $actsC) !== 1,
+	   'it is a boolean again, so only one sweep can ever pay');
+
+	/* The body carries it, which is the only part both paths render. */
+	ok('the pending count rides with the body',
+	   strpos($bodyC, 'id="g-trait-payload"') !== false
+	   && strpos($bodyC, 'data-wins="') !== false,
+	   'the claim cannot reach the AJAX path at all');
+	ok('and is consumed exactly once, as it is emitted',
+	   strpos($bodyC, "unset(\$_SESSION['dhcf_gauntlet_win']);") !== false,
+	   'the same sweep pays twice, or never clears');
+	/* NOT inside the chest branch: a trait must not depend on opening one. */
+	$payAt   = strpos($bodyC, 'id="g-trait-payload"');
+	$chestAt = strpos($bodyC, 'id="g-chest-payload"');
+	ok('the payload is not nested in the chest branch',
+	   $payAt !== false && $chestAt !== false && $payAt < $chestAt,
+	   'a sweep pays nothing unless the chest is also claimed');
+
+	/* The shell claims once per sweep, after every swap. */
+	ok('the shell no longer guards the claim on the session',
+	   strpos($shellC, "if (!empty(\$_SESSION['dhcf_gauntlet_win']))") === false,
+	   'the claim is still in a block that only a full page load renders');
+	ok('the claim runs again after each body swap',
+	   strpos($shellC, 'fireTraitDrop(fireChestReveal());') !== false,
+	   'a round resolved by AJAX never claims');
+	ok('one DHC_DROP per sweep',
+	   strpos($shellC, 'for (var k = 0; k < wins; k++)') !== false,
+	   'several pending sweeps still pay one trait');
+	/* Scoped to fireTraitDrop: fireChestReveal has its own
+	   removeAttribute, so an unscoped needle passed with the trait
+	   guard deleted. */
+	$ftd = substr($shellC, (int)strpos($shellC, 'function fireTraitDrop('), 700);
+	ok('and it cannot replay on a later swap',
+	   strpos($ftd, "n.removeAttribute('id');") !== false,
+	   'the same sweep is claimed again every time the body changes');
+
+	/* Ordering: the chest is what the player is looking at. */
+	ok('the trait waits for the chest it came with',
+	   strpos($shellC, 'var base = chestShown ? 2600 : 400;') !== false,
+	   'the trait reveal lands on top of the chest modal');
+	ok('fireChestReveal reports whether it fired',
+	   strpos($shellC, 'SK_REVEAL_SHOW(p); return true;') !== false,
+	   'the trait cannot tell whether a chest opened, because the id is already gone');
+}
+
 echo "pass: $pass   fail: $fail\n";
 if ($notices) { echo "NOTICES:\n"; foreach (array_unique($notices) as $n) echo "  $n\n"; }
 if ($fails) { echo "failed:\n"; foreach ($fails as $f) echo "  - $f\n"; }

@@ -1057,7 +1057,10 @@ ok(strpos($gau, "include __DIR__ . '/missions-claim-modal.php';") !== false,
    'Gauntlets does not include the reveal partial, so it has nowhere to put its chest');
 ok(strpos($gau, '$sk_reveal_only = true;') !== false,
    'Gauntlets does not opt in, so the partial returns early and SK_REVEAL_SHOW never exists');
-ok(strpos($gau, 'if (p && p.items && p.items.length) SK_REVEAL_SHOW(p);') !== false,
+/* It returns true now, so the sweep's trait can be delayed past the
+   chest -- the call is what matters, not the statement around it. */
+ok(strpos($gau, 'SK_REVEAL_SHOW(p);') !== false
+   && strpos($gau, 'p.items && p.items.length') !== false,
    'Gauntlets does not drive the shared reveal');
 /*
  * AS DATA, NOT AS A SCRIPT. The Gauntlet body is swapped in with
@@ -1080,7 +1083,10 @@ ok(strpos($gshell, "n.removeAttribute('id');") !== false,
    'the payload is not consumed, so a later swap replays the same haul');
 /* And it has to be fired AFTER the swap, not only on a fresh load --
    the claim itself is a swap, so that is the only path that matters. */
-ok(strpos($gshell, "armResultReveal();\n\t\t\tfireChestReveal();") !== false,
+/* fireChestReveal() is now the argument to fireTraitDrop(), which is
+   how the trait learns whether a chest opened. Still called on every
+   swap, which is the property. */
+ok(preg_match('/armResultReveal\(\);\s*\n\s*fireTraitDrop\(fireChestReveal\(\)\);/', $gshell) === 1,
    'the chest is never fired after a body swap, which is the only way it is ever claimed');
 ok(strpos($modalCode, 'window.SK_REVEAL_SHOW = reveal;') !== false,
    'the reveal engine is not exported, so nothing outside the partial can drive it');

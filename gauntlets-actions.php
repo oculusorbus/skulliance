@@ -140,7 +140,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 					 * Flagged rather than fired: this page is post-redirect-get,
 					 * so a drop claimed here would be lost in the redirect.
 					 */
-					$_SESSION['dhcf_gauntlet_win'] = 1;
+					/*
+					 * A COUNT, NOT A FLAG. It was `= 1`, so two sweeps before
+					 * the claim ran collapsed into one trait and the rest were
+					 * lost. Three runs back to back paid one.
+					 */
+					$_SESSION['dhcf_gauntlet_win'] =
+						(int)($_SESSION['dhcf_gauntlet_win'] ?? 0) + 1;
 				} else {
 					gauntletFlash('Win! Pick your next card.', 'win');
 				}
