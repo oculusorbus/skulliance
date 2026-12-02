@@ -275,6 +275,14 @@ which is correct on its own.
 the pool. Once you are drawn it names your opponent, the suggested hour and the
 deadline, on the page you would go to in order to play it.
 
+**Deadlines enforce themselves.** When a round's 72 hours run out on a match
+nobody played, it is settled on the ready clocks without anyone intervening,
+and the bracket moves to the next round on its own. One absent player cannot
+stall everybody else indefinitely. What is *not* automatic is the start: a
+tournament opens, invites and draws when the Web Team decides there are enough
+people, which is why a bracket sometimes waits rather than drawing with the
+bare minimum of four.
+
 **Discord tells you four things and then stops**: that you have been paired,
 that your opponent is online now, that the deadline is close, and the result.
 Each one is sent once per match. A bot that will not shut up gets muted, and a

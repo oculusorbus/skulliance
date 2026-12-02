@@ -597,14 +597,85 @@ function dhcat_advance_round($conn, $tid) {
 	ksort($next);
 	$next = array_values($next);
 
+	/*
+	 * THE ROUND NUMBER IS THE LOCK, now that this runs unattended.
+	 *
+	 * Pressed by one admin this was safe by being one caller. Ticked from a
+	 * page load it is not: two players refreshing at the same moment both
+	 * read "round still open" as false, both bumped the round, and both
+	 * called dhcat_make_round() -- building round N+1 twice. The UPDATE is
+	 * now conditional on the round we read, and only whoever actually moved
+	 * it goes on to draw. Same idiom as dhcal_finish()'s affected_rows guard
+	 * around the announce.
+	 */
 	if (count($next) === 1) {
 		@$conn->query("UPDATE dhc_tournaments SET status=2, winner_id=" . (int)$next[0] .
-		              ", ended_at=NOW() WHERE id=$tid");
-		return '';
+		              ", ended_at=NOW() WHERE id=$tid AND status=1");
+		return $conn->affected_rows ? '' : 'already ended';
 	}
-	@$conn->query("UPDATE dhc_tournaments SET round=" . ($round + 1) . " WHERE id=$tid");
+	@$conn->query("UPDATE dhc_tournaments SET round=" . ($round + 1) .
+	              " WHERE id=$tid AND round=$round");
+	if (!$conn->affected_rows) return 'already advanced';
 	dhcat_make_round($conn, $tid, $round + 1, $next);
 	return '';
+}
+
+/**
+ * Move the tournament along without anybody pressing anything.
+ *
+ * WHAT THIS DOES AND DELIBERATELY DOES NOT. It sweeps deadlines and
+ * advances completed rounds -- the clockwork. It does NOT open enrolment,
+ * invite the pool or draw a bracket: those are judgement calls about
+ * whether there are enough people yet, and holding out for more than four
+ * is a decision the owner makes, not a timer.
+ *
+ * WHY LAZY AND NOT CRON. There is no scheduler here, and a tournament that
+ * only moves when an admin visits is a tournament that stalls on one absent
+ * player while the other three wait -- which is the complaint, and a worse
+ * one than anything this risks. Players load these pages constantly; that
+ * is the clock.
+ *
+ * THROTTLED, because this writes. dhcarena.php runs it for every signed-in
+ * player with a Crew, and three queries per page view to discover there is
+ * nothing to do is three too many. One tick per DHCAT_TICK_S across the
+ * whole site is ample when a round lasts 72 hours.
+ *
+ * SAFE TO CALL ANYWHERE. Returns silently when tournaments are off, when
+ * none is running, or when the tables do not exist. Callers wrap it in
+ * catch (\Throwable) for the same reason dhcal_finish() wraps the hand-off:
+ * a bug in here must never take down the page it was called from.
+ */
+if (!defined('DHCAT_TICK_S')) define('DHCAT_TICK_S', 30);
+
+function dhcat_tick($conn) {
+	if (dhcat_off($conn)) return 0;
+
+	/* The throttle is itself the lock. A conditional UPDATE means exactly
+	   one of several simultaneous page loads gets to do the work, so the
+	   sweep does not run in parallel with itself. */
+	$now  = time();
+	$cut  = $now - DHCAT_TICK_S;
+	@$conn->query("INSERT INTO dhc_tournament_flags (k, v) VALUES ('tick_at', '0')
+	                ON DUPLICATE KEY UPDATE k = k");
+	@$conn->query("UPDATE dhc_tournament_flags SET v = '$now'
+	                WHERE k = 'tick_at' AND CAST(v AS UNSIGNED) <= $cut");
+	if (!$conn->affected_rows) return 0;
+
+	$t = dhcat_current($conn);
+	if (!$t || (int)$t['status'] !== 1) return 0;
+	$tid = (int)$t['id'];
+
+	$did = dhcat_sweep_deadlines($conn, $tid);
+
+	/* A sweep can complete a round, and a round of byes can complete the
+	   next one immediately, so advance until it stops moving. Capped
+	   because a bug that always reports progress should slow a page down,
+	   not hang it. */
+	for ($i = 0; $i < 8; $i++) {
+		if (dhcat_advance_round($conn, $tid) !== '') break;
+		$did++;
+	}
+	return $did;
 }
 
 /**
@@ -625,9 +696,12 @@ function dhcat_sweep_deadlines($conn, $tid) {
 		/* Neither tried: the better seed goes through rather than the
 		   bracket stalling forever on two absent players. */
 		if ($win === null) $win = ($seedA <= $seedB) ? (int)$m['a_id'] : (int)$m['b_id'];
+		/* AND winner_id IS NULL, for the same reason as above: between the
+		   read and this write the pair may have actually played, and a
+		   forfeit must never overwrite a real result. */
 		@$conn->query("UPDATE dhc_tournament_matches SET winner_id=$win, status=2
-		                WHERE id=" . (int)$m['id']);
-		$n++;
+		                WHERE id=" . (int)$m['id'] . " AND winner_id IS NULL");
+		if ($conn->affected_rows) $n++;
 	}
 	return $n;
 }

@@ -2133,6 +2133,10 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
 	require_once __DIR__ . '/dhcarena-tournament-db.php';
 	if (!dhcat_schema_missing($conn) && !dhcat_off($conn)) {
+		/* The busier of the two entry points, and the reason the tick is
+		   throttled: most loads find nothing to do and should cost nothing
+		   to discover it. */
+		try { dhcat_tick($conn); } catch (\Throwable $e) {}
 		$tnp_state = dhcat_enrolled($conn, $user_id);
 		/* Tournament plumbing, not board code -- kept through the revert of
 		   the board changes because it is a different feature in a different

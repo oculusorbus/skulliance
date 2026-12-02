@@ -901,5 +901,43 @@ foreach (array('admin-arena-tournament-run.php', 'dhcarena-tournament.php',
 ok(strpos($HDR, 'foreach ($tabs as $t)') === false,
    'header.php still binds the nav loop to $t, so it clobbers that variable in every page that includes it');
 
+echo "\nthe tournament moves itself, but only the clockwork\n";
+$DB  = file_get_contents(__DIR__ . '/dhcarena-tournament-db.php');
+$TPG = file_get_contents(__DIR__ . '/dhcarena-tournament.php');
+$ARN = file_get_contents(__DIR__ . '/dhcarena.php');
+
+ok(strpos($DB, 'function dhcat_tick') !== false,
+   'there is no dhcat_tick, so nothing moves without an admin pressing a button');
+ok(strpos($TPG, 'dhcat_tick($conn)') !== false,
+   'the bracket page does not tick, so it shows the bracket as it was last swept');
+ok(strpos($ARN, 'dhcat_tick($conn)') !== false,
+   'the Arena page does not tick, and it is the busier of the two entry points');
+
+/* THE OWNER'S CALL, ENCODED. Sweeping and advancing are clockwork and run
+   themselves; opening enrolment, inviting and drawing are judgement about
+   whether there are enough players yet -- holding out for more than four is
+   a decision, not a timer. A tick that started tournaments would take that
+   away silently, and the next person to read this file should find out from
+   a failing check rather than from a bracket that drew itself. */
+$tick = substr($DB, strpos($DB, 'function dhcat_tick'));
+$tick = substr($tick, 0, strpos($tick, "\n}"));
+foreach (array('dhcat_open', 'dhcat_start', 'dhcat_invite') as $fn) {
+	ok(strpos($tick, $fn . '(') === false,
+	   "dhcat_tick calls $fn(), which takes bracket creation out of the owner's hands");
+}
+foreach (array('dhcat_sweep_deadlines', 'dhcat_advance_round') as $fn) {
+	ok(strpos($tick, $fn . '(') !== false,
+	   "dhcat_tick does not call $fn(), so that half still needs an admin");
+}
+ok(strpos($tick, 'dhcat_off($conn)') !== false,
+   'the tick ignores the kill switch, so turning tournaments off does not stop it');
+
+/* UNATTENDED MEANS CONCURRENT. Both writes were safe only by having a single
+   caller; the tick runs them from whichever page loads first. */
+ok(strpos($DB, 'WHERE id=$tid AND round=$round') !== false,
+   'advancing is not conditional on the round it read, so two page loads can build the same round twice');
+ok(strpos($DB, 'AND winner_id IS NULL') !== false,
+   'a forfeit can overwrite a result recorded between the read and the write');
+
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);

@@ -98,6 +98,12 @@ if (!$missing && !$tour) {
 }
 
 /* The bracket, if one is running. */
+/* Sweep deadlines and advance finished rounds before reading anything, so
+   this page shows the bracket as it stands rather than as it stood when an
+   admin last pressed a button. Throttled and guarded inside; wrapped here
+   because a tournament bug must not take the page down with it. */
+try { dhcat_tick($conn); } catch (\Throwable $e) {}
+
 $rounds = array(); $size = 0; $mine = null; $people = array(); $confirmed = array();
 if ($tour) {
 	$size = (int)($tour['size'] ?? 0);
