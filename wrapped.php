@@ -22,6 +22,20 @@ require_once __DIR__ . '/lib/wrapped-lib.php';
 require_once __DIR__ . '/lib/share-x.php';
 require_once __DIR__ . '/avatar-lib.php';
 require_once __DIR__ . '/dhcfighters-config.php';
+/*
+ * THE ARENA LIBRARY, AND WITHOUT IT HALF THE DECK IS SILENT.
+ *
+ * Three Fighter axes and all four Arena opponents come from
+ * dhca_performance() and dhca_standouts(). The collectors guard those
+ * with function_exists() so a missing library cannot fatal -- which
+ * meant that leaving it out here did not break anything, it just
+ * quietly dropped every one of those features. The Fighters card
+ * showed Rarest alone and the Arena card showed three numbers.
+ */
+require_once __DIR__ . '/dhcarena-lib.php';
+/* And the Bosses library, for dhcb_boss() and dhcb_art() -- without it
+   the kill list printed raw boss_keys and drew no art. */
+if (is_file(__DIR__ . '/dhcbosses-lib.php')) require_once __DIR__ . '/dhcbosses-lib.php';
 
 $user_id = intval($_SESSION['userData']['user_id'] ?? 0);
 if ($user_id <= 0) { header('Location: index.php'); exit; }
@@ -249,6 +263,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:center;width:100%;min-width:0}
 .wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0}
+/* SMALLER INSIDE A TWO-COLUMN CARD. At clamp(64px,19vw,190px) a
+   six-figure number is wider than its own column and ran straight
+   under the list beside it -- reported on the Bosses card. A single
+   long number cannot wrap, so the size has to come down rather than
+   the box being told to contain it. */
+.wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}
 @media (max-width:860px){
   .wr-lay{flex-direction:column;align-items:flex-start;gap:18px}
   .wr-say{flex:0 0 auto;width:100%}
@@ -299,22 +319,35 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-foe .their i{font-style:normal;color:var(--dim)}
 /* Bosses taken down. */
 .wr-bosses{flex:1 1 auto;min-width:0;align-self:center}
-.wr-boss{display:flex;align-items:baseline;justify-content:space-between;gap:14px;
-  border-bottom:1px solid var(--line);padding:9px 0;max-width:460px}
-.wr-boss b{font-size:clamp(14px,2vw,20px)}
+.wr-boss{display:flex;align-items:center;justify-content:flex-start;gap:12px;
+  border-bottom:1px solid var(--line);padding:9px 0;max-width:520px}
+.wr-boss img{width:clamp(42px,5vw,64px);height:clamp(42px,5vw,64px);object-fit:contain;
+  flex:0 0 auto;filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
+.wr-boss b{font-size:clamp(14px,2vw,20px);flex:1 1 auto;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wr-boss .x{font-size:clamp(16px,2.4vw,26px);color:var(--ochre);
   font-variant-numeric:tabular-nums}
 /* Portal, split by rarity. */
-.wr-tiers{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:12px;
-  max-height:64vh;overflow:hidden}
-.wr-tier .hd{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--dim)}
-.wr-tier .hd span{color:var(--bone)}
+/* THE ART IS THE POINT, SO IT IS DRAWN AT SIZE. These were 62px at
+   most, in a column with several hundred pixels going spare --
+   "why so small on portal when you have more real estate?". The
+   label sits on the same line as its row so the vertical space pays
+   for pictures rather than for headings. */
+.wr-tiers{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
+  gap:clamp(10px,1.6vh,20px);max-height:68vh;overflow:hidden}
+.wr-tier{display:flex;align-items:center;gap:14px;min-width:0}
+.wr-tier .hd{margin:0;flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--dim);line-height:1.4}
+.wr-tier .hd span{display:block;color:var(--bone);font-size:15px;letter-spacing:0}
 .wr-tier.t-mythic .hd{color:#ff6bd6}
 .wr-tier.t-legendary .hd{color:var(--gold)}
-.wr-tier .row{display:flex;flex-wrap:wrap;gap:6px}
-.wr-tier .row img{width:clamp(38px,5vw,62px);height:clamp(38px,5vw,62px);object-fit:contain;
-  filter:drop-shadow(0 3px 7px rgba(0,0,0,.6))}
+.wr-tier .row{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
+.wr-tier .row img{width:clamp(52px,6.4vw,104px);height:clamp(52px,6.4vw,104px);
+  object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65))}
+@media (max-width:860px){
+  .wr-tier{flex-direction:column;align-items:flex-start;gap:6px}
+  .wr-tier .hd{flex:0 0 auto}
+}
 /* Gauntlet opponents: the NFT and whose it is. */
 .wr-nfts{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
   max-height:64vh;overflow:hidden}
@@ -634,6 +667,12 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-k" style="margin:0 0 10px">Taken down</p>
 			<?php foreach ($b['bosses'] as $bo): ?>
 			<div class="wr-boss">
+				<?php if ($bo['art'] !== ''): ?>
+				<?php /* An image that does not resolve takes its own slot with
+				         it, rather than leaving a bordered blank. */ ?>
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($bo['art']); ?>"
+				     onerror="this.remove()">
+				<?php endif; ?>
 				<b><?php echo htmlspecialchars($bo['name']); ?></b>
 				<span class="x">&times;<?php echo (int)$bo['n']; ?></span>
 			</div>
@@ -661,10 +700,12 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-k" style="flex:1 1 100%;margin:0 0 4px">Who you kept meeting</p>
 			<?php foreach ($gn['foes'] as $fo): ?>
 			<figure class="wr-nft">
-				<?php if ($fo['img'] !== ''): ?>
+				<?php /* DROP THE WHOLE FIGURE, not just the image. Removing the
+				         img alone left a bordered empty box among the cards,
+				         which reads as a missing opponent rather than as a
+				         missing picture. */ ?>
 				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($fo['img']); ?>"
-				     onerror="this.remove()">
-				<?php endif; ?>
+				     onerror="this.closest('figure').remove()">
 				<figcaption>
 					<b><?php echo htmlspecialchars($fo['nft_name'] !== ''
 						? $fo['nft_name'] : ('#' . $fo['nft_id'])); ?></b>

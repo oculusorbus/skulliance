@@ -277,6 +277,43 @@ echo "\nthe showcase is the rare ones\n";
 	ok($tiers === array('mythic', 'legendary'),
 	   'the showcase is not the rare ones, rarest first: ' . implode(', ', $tiers));
 	ok((int)$t['total'] === 55, 'the total counts the showcase rather than everything earned');
+
+	/*
+	 * ONE ENTRY PER TRAIT, WITH A QUANTITY.
+	 *
+	 * The query groups by source too, because "where they came from"
+	 * needs it -- so the same trait earned from two games came back as
+	 * two rows and the showcase drew the same picture twice, side by
+	 * side, each saying one. Reported with a screenshot.
+	 */
+	$c4 = wfresh();
+	$c4->answers = array('FROM dhc_trait_drops' => array(
+		array('slug'=>'mythic-flames','category'=>'effects','source'=>'arena', 'n'=>1),
+		array('slug'=>'mythic-flames','category'=>'effects','source'=>'bosses','n'=>1),
+		array('slug'=>'mythic-voodoo','category'=>'head',   'source'=>'portal','n'=>2),
+	));
+	$t4 = wrapped_card_traits($c4, 7, 2026);
+	$slugs = array_map(function ($x) { return $x['slug']; }, $t4['showcase']);
+	ok(count($slugs) === count(array_unique($slugs)),
+	   'the showcase repeats a trait: ' . implode(', ', $slugs));
+	$qty = array();
+	foreach ($t4['showcase'] as $x) $qty[$x['slug']] = (int)$x['n'];
+	ok(($qty['mythic-flames'] ?? 0) === 2,
+	   'the same trait from two sources is not summed into one quantity');
+	ok((int)$t4['total'] === 4, 'merging the rows lost some of the count');
+	/* And the source split still has both halves. */
+	ok((int)($t4['by_source']['arena'] ?? 0) === 1
+	   && (int)($t4['by_source']['bosses'] ?? 0) === 1,
+	   'deduping the showcase flattened the where-they-came-from tally too');
+	/* Two traits that merely look alike are not duplicates. */
+	$c5 = wfresh();
+	$c5->answers = array('FROM dhc_trait_drops' => array(
+		array('slug'=>'mythic-voodoo',  'category'=>'head','source'=>'portal','n'=>1),
+		array('slug'=>'mythic-voodoo-1','category'=>'head','source'=>'portal','n'=>1),
+	));
+	$t5 = wrapped_card_traits($c5, 7, 2026);
+	ok(count($t5['showcase']) === 2,
+	   'two different traits with similar names were merged into one');
 	ok((int)($t['by_tier']['common'] ?? 0) === 40, 'the tier tally is wrong');
 
 	/* Nothing rare all year still shows the best of what there was,

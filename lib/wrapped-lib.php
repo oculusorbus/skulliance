@@ -236,7 +236,21 @@ function wrapped_card_traits($conn, $uid, $year) {
 	                           GROUP BY slug, category, source
 	                           ORDER BY n DESC, slug ASC LIMIT 600");
 	if (!$rows) return null;
-	$total = 0; $bySource = array(); $byTier = array(); $best = array();
+	/*
+	 * ONE ENTRY PER TRAIT, WITH A QUANTITY.
+	 *
+	 * The query groups by source as well as slug, because "where they
+	 * came from" needs that -- but the showcase does not: the same
+	 * trait earned from the Arena and again from the bosses came back
+	 * as two rows and drew the same picture twice, side by side, each
+	 * saying one. Reported exactly that way. The tallies are summed
+	 * per source, the showcase is keyed on the trait itself.
+	 *
+	 * Note that "Cyber Voodoo" and "Cyber Voodoo 1" are DIFFERENT
+	 * traits that happen to look alike -- those are not duplicates and
+	 * must both still show.
+	 */
+	$total = 0; $bySource = array(); $byTier = array(); $byTrait = array();
 	foreach ($rows as $r) {
 		$n = (int)$r['n']; $total += $n;
 		$src = (string)$r['source']; if ($src === '') $src = 'other';
@@ -244,10 +258,13 @@ function wrapped_card_traits($conn, $uid, $year) {
 		$tier = wrapped_tier_of($r['category'], $r['slug']);
 		if ($tier === '') $tier = 'common';
 		$byTier[$tier] = (isset($byTier[$tier]) ? $byTier[$tier] : 0) + $n;
-		$best[] = array('slug' => $r['slug'], 'category' => $r['category'],
-		                'tier' => $tier, 'n' => $n,
-		                'name' => wrapped_trait_name($r['category'], $r['slug']));
+		$k = $r['category'] . '|' . $r['slug'];
+		if (isset($byTrait[$k])) { $byTrait[$k]['n'] += $n; continue; }
+		$byTrait[$k] = array('slug' => $r['slug'], 'category' => $r['category'],
+		                     'tier' => $tier, 'n' => $n,
+		                     'name' => wrapped_trait_name($r['category'], $r['slug']));
 	}
+	$best = array_values($byTrait);
 	arsort($bySource);
 	/*
 	 * THE SHOWCASE IS THE RARE ONES.
@@ -315,12 +332,22 @@ function wrapped_card_fighters($conn, $uid, $year) {
 	$w = wrapped_in_year($col, $year);
 	$live = wrapped_has($conn, 'dhc_fighters', 'disassembled_at')
 	      ? ' AND disassembled_at IS NULL' : '';
-	$mine = wrapped_rows($conn, "SELECT id, serial, name, traits, rarity_score
-	                               FROM dhc_fighters
-	                              WHERE user_id = " . (int)$uid . " AND $w$live");
 	$built = (int)wrapped_num($conn, "SELECT COUNT(*) FROM dhc_fighters
 	                                   WHERE user_id = " . (int)$uid . " AND $w");
 	if ($built <= 0) return null;
+	/*
+	 * RAREST IS OF THE ONES BUILT THIS YEAR; THE RECORD IS OF ALL OF
+	 * THEM. A Fighter assembled last December that spent this year
+	 * winning is this year's deadliest, and scoping the axes to
+	 * created_at would leave it out -- the card would then name the
+	 * best of a dozen new builds rather than the best thing they own.
+	 */
+	$newest = wrapped_rows($conn, "SELECT id, serial, name, traits, rarity_score
+	                                 FROM dhc_fighters
+	                                WHERE user_id = " . (int)$uid . " AND $w$live");
+	$mine = wrapped_rows($conn, "SELECT id, serial, name, traits, rarity_score
+	                               FROM dhc_fighters
+	                              WHERE user_id = " . (int)$uid . $live);
 
 	$byId = array(); $ids = array();
 	foreach ($mine as $r) { $byId[(int)$r['id']] = $r; $ids[] = (int)$r['id']; }
@@ -341,7 +368,7 @@ function wrapped_card_fighters($conn, $uid, $year) {
 	 */
 	$axes = array();
 	$rar = null;
-	foreach ($mine as $r)
+	foreach ($newest as $r)
 		if (!$rar || (int)$r['rarity_score'] > (int)$rar['rarity_score']) $rar = $r;
 	if ($rar) $axes[] = array('key' => 'rarest', 'label' => 'Rarest',
 		'fighter' => $rar, 'value' => (int)$rar['rarity_score'], 'unit' => 'rarity',
@@ -461,6 +488,9 @@ function wrapped_card_bosses($conn, $uid, $year) {
 			$kills[] = array('key' => (string)$k['boss_key'], 'n' => (int)$k['n'],
 			                 'name' => ($bk && !empty($bk['name'])) ? $bk['name']
 			                           : (string)$k['boss_key'],
+			                 /* dhcb_art() is the same path the Bosses page draws. */
+			                 'art'  => function_exists('dhcb_art')
+			                           ? (string)dhcb_art((string)$k['boss_key']) : '',
 			                 'rank' => $bk && isset($bk['rank']) ? (int)$bk['rank'] : 0);
 		}
 	}
