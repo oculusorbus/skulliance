@@ -75,11 +75,25 @@ function wrapped_when($conn, $table, $prefer = array()) {
 	return '';
 }
 
-/** `col BETWEEN the year`, or '' when there is no clock to filter on. */
+/**
+ * `col BETWEEN the year`, or '' when there is no clock to filter on.
+ *
+ * EACH PART OF A QUALIFIED NAME IS QUOTED SEPARATELY. This wrapped the
+ * whole string in one pair of backticks, so a caller passing
+ * "b.started_at" -- which three of the collectors do, because their
+ * queries join -- produced `b.started_at`, a single identifier naming a
+ * column with a dot in it. MySQL answered "Unknown column
+ * 'b.started_at' in 'where clause'" and those cards silently vanished:
+ * the Arena lost its most-fought opponent, and Gauntlets and Earned
+ * disappeared entirely.
+ */
 function wrapped_in_year($col, $year) {
 	$y = (int)$year;
 	if ($col === '') return '';
-	return "`$col` >= '$y-01-01 00:00:00' AND `$col` <= '$y-12-31 23:59:59'";
+	$q = implode('.', array_map(function ($part) {
+		return '`' . str_replace('`', '', $part) . '`';
+	}, explode('.', $col)));
+	return "$q >= '$y-01-01 00:00:00' AND $q <= '$y-12-31 23:59:59'";
 }
 
 /** Which years this player has anything at all in. Newest first. */

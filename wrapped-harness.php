@@ -136,6 +136,24 @@ echo "\nthe year is a real window, both ends\n";
 	ok(wrapped_in_year('awarded_at', 2026) === "`awarded_at` >= '2026-01-01 00:00:00' AND `awarded_at` <= '2026-12-31 23:59:59'",
 	   'the year filter is not a closed window: ' . wrapped_in_year('awarded_at', 2026));
 	ok(wrapped_in_year('', 2026) === '', 'a table with no clock was given a filter anyway');
+	/*
+	 * A QUALIFIED NAME IS QUOTED PART BY PART. Three collectors join,
+	 * so they pass "b.started_at" and the like. Wrapping the whole
+	 * string in one pair of backticks made `b.started_at` -- a single
+	 * identifier naming a column with a dot in it -- and MySQL said
+	 * "Unknown column 'b.started_at'". The Arena lost its most-fought
+	 * opponent and Gauntlets and Earned vanished completely, which is
+	 * exactly what the owner's diagnostics reported.
+	 */
+	ok(strpos(wrapped_in_year('b.started_at', 2026), '`b`.`started_at`') === 0,
+	   'a table-qualified column is quoted as one identifier: '
+	   . wrapped_in_year('b.started_at', 2026));
+	ok(strpos(wrapped_in_year('b.started_at', 2026), '`b.started_at`') === false,
+	   'the dot is still inside the backticks, so the column cannot be found');
+	/* Backticks in the caller's string cannot break out of the quoting. */
+	ok(strpos(wrapped_in_year('a`b', 2026), '``') === false
+	   && strpos(wrapped_in_year('a`b', 2026), '`ab`') === 0,
+	   'a backtick in the column name escapes the quoting');
 	/* Injection: the year is cast, so nothing of the caller survives. */
 	ok(strpos(wrapped_in_year('awarded_at', "2026' OR 1=1 -- "), 'OR 1=1') === false,
 	   'the year is interpolated without being cast to an integer');
