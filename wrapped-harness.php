@@ -250,8 +250,21 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 */
 	ok(strpos($code, 'html.wr-on, html.wr-on body{height:100%;overflow:hidden}') !== false,
 	   'the page can still scroll, so the swipe has two things to move and picks the wrong one');
-	ok(strpos($code, 'html.wr-on .wr-deck{position:fixed;inset:0') !== false,
+	ok(strpos($code, 'html.wr-on .wr-deck{position:fixed;z-index:3;') !== false,
 	   'the deck is not pinned to the viewport, so a card cannot be exactly one screen');
+	/*
+	 * position:fixed is laid out against the VIEWPORT, so it escapes
+	 * the padding-top: env(safe-area-inset-top) that flexbox.css puts
+	 * on body. In the installed PWA there is no browser chrome above
+	 * it and the first card ran under the status bar.
+	 */
+	ok(strpos($code, 'top:env(safe-area-inset-top, 0px);bottom:env(safe-area-inset-bottom, 0px)') !== false,
+	   'the fixed deck does not pay the safe-area insets, so it renders under the notch '
+	 . 'in the installed PWA');
+	ok(strpos($code, 'left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px)') !== false,
+	   'the deck ignores the side insets, so a landscape notch clips it');
+	ok(strpos($code, 'inset:0;z-index:3') === false,
+	   'the deck is back to inset:0, which covers the status bar');
 	ok(strpos($code, 'scroll-snap-type:y mandatory') !== false,
 	   'the snap is not mandatory, so a swipe can leave a card part exposed');
 	ok(strpos($code, 'scroll-snap-stop:always') !== false,

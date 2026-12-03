@@ -102,7 +102,24 @@ html.wr-on, html.wr-on body{height:100%;overflow:hidden}
 .wr *{box-sizing:border-box;max-width:100%}
 /* mandatory + scroll-snap-stop:always is the "one swipe, one slide"
    rule: the browser may not skip a card however hard the flick. */
-html.wr-on .wr-deck{position:fixed;inset:0;z-index:3;
+/*
+ * THE DECK PAYS THE SAFE-AREA INSETS ITSELF.
+ *
+ * flexbox.css puts padding-top: env(safe-area-inset-top) on BODY --
+ * but position:fixed is laid out against the viewport, not against
+ * body's padding box, so this escaped it completely and the first
+ * card ran under the status bar. In the installed PWA there is no
+ * browser chrome above it, so that is the whole notch. Reported as
+ * "top still hidden", in the PWA.
+ *
+ * Insets on the deck rather than padding on the cards, because the
+ * card must stay exactly as tall as the scroller -- that equality is
+ * what makes one swipe move exactly one slide. Same answer
+ * #burger-icon reaches for the same reason.
+ */
+html.wr-on .wr-deck{position:fixed;z-index:3;
+  top:env(safe-area-inset-top, 0px);bottom:env(safe-area-inset-bottom, 0px);
+  left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px);
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
   scrollbar-width:none;background:var(--ink)}
