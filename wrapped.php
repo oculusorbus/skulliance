@@ -651,7 +651,9 @@ html.wr-on{scroll-behavior:smooth}
 		      $topKey = array_key_first($top);
 		      $g = function_exists('dhcf_game') ? dhcf_game((string)$topKey) : null; ?>
 		<h2 class="wr-h"><?php echo htmlspecialchars($g && !empty($g['label'])
-			? $g['label'] : ucfirst((string)$topKey)); ?> paid you most.</h2>
+			? $g['label'] : ucfirst((string)$topKey)); ?> paid you the most traits.</h2>
+		<?php /* "Paid you most" read as points or currency -- the platform
+		         pays both, and this card counts neither. Say which. */ ?>
 		<div class="wr-rows">
 		<?php foreach ($top as $src => $n):
 		        $gg = function_exists('dhcf_game') ? dhcf_game((string)$src) : null;
@@ -1058,8 +1060,8 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="wr-say">
 			<p class="wr-k"><?php echo htmlspecialchars($d['label']); ?></p>
 			<div class="wr-big gold" data-count="<?php echo (int)$d['total']; ?>">0</div>
-			<p class="wr-p">traits<?php echo $d['trigger'] !== ''
-				? ', for ' . htmlspecialchars($d['trigger']) : ''; ?>.</p>
+			<p class="wr-p">traits earned.<?php echo $d['trigger'] !== ''
+				? ' Paid for: <b>' . htmlspecialchars($d['trigger']) . '</b>.' : ''; ?></p>
 		</div>
 		<div class="wr-show">
 		<?php $cap = 0; foreach ($d['pieces'] as $pc):

@@ -410,6 +410,15 @@ echo "\nthe cards show things, not just figures\n";
 	ok(strpos($code, 'racing/images/front-cartridge.png') !== false,
 	   'the Skull Racer card carries no cartridge art');
 	ok(strpos($code, 'Fastest race') !== false, 'the fastest race is never shown');
+	/*
+	 * "Paid you most" reads as points or currency -- the platform pays
+	 * both and this card counts neither. Every figure on the deck says
+	 * what it is counting.
+	 */
+	ok(strpos($code, 'paid you the most traits') !== false,
+	   'the source card says "paid you most" without saying paid you most WHAT');
+	ok(strpos($code, 'paid you most.</h2>') === false,
+	   'the ambiguous wording is still there');
 }
 
 echo "\nthe page draws a Fighter the way the rest of the platform does\n";
