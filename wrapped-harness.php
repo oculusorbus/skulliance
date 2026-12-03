@@ -1,0 +1,231 @@
+<?php
+/* wrapped-harness.php — CLI only. No database.
+ *
+ *     php wrapped-harness.php
+ *
+ * The year in review reads across twenty-odd tables written by a
+ * decade of different features, and it cannot be tested against a real
+ * one from here. So the properties that matter are the defensive ones:
+ * a card whose table is missing is SKIPPED rather than fatal, a query
+ * that errors does not take the other eight with it, and the date
+ * column is asked for rather than assumed.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once __DIR__ . '/lib/wrapped-lib.php';
+
+$fail = 0;
+function ok($c, $w) { global $fail; if (!$c) { $fail++; echo "  FAIL  $w\n"; } }
+
+class WRes {
+	public $num_rows; private $rows; private $i = 0;
+	public function __construct($rows) { $this->rows = $rows; $this->num_rows = count($rows); }
+	public function fetch_assoc() { return $this->i < count($this->rows) ? $this->rows[$this->i++] : null; }
+}
+/* A database that can be told which tables exist, which columns they
+   have, and which queries blow up. */
+class WConn {
+	public $error = '', $log = array();
+	public $schema = array();     /* table => array(col, ...) */
+	public $answers = array();    /* needle => rows */
+	public $explode = '';         /* a query containing this returns false */
+	public $throwOn = '';         /* ...and this one throws an Error outright */
+	public function query($sql) {
+		$this->log[] = preg_replace('/\s+/', ' ', trim($sql));
+		if ($this->throwOn !== '' && strpos($sql, $this->throwOn) !== false)
+			throw new TypeError('fake engine fault');
+		if ($this->explode !== '' && strpos($sql, $this->explode) !== false) {
+			$this->error = 'fake sql error'; return false;
+		}
+		if (preg_match('/SHOW COLUMNS FROM `([^`]+)`/', $sql, $m)) {
+			if (!isset($this->schema[$m[1]])) return false;      /* no such table */
+			$out = array();
+			foreach ($this->schema[$m[1]] as $c) $out[] = array('Field' => $c);
+			return new WRes($out);
+		}
+		foreach ($this->answers as $needle => $rows)
+			if (strpos($sql, $needle) !== false) return new WRes($rows);
+		return new WRes(array());
+	}
+}
+function wfresh() {
+	$c = new WConn();
+	$c->schema = array(
+		'transactions'        => array('id','user_id','type','amount','project_id','date_created'),
+		'dhc_trait_drops'     => array('id','user_id','slug','category','source','awarded_at'),
+		'dhc_fighters'        => array('id','user_id','serial','name','traits','rarity_score',
+		                               'created_at','disassembled_at'),
+		'dhc_arena_battles'   => array('id','attacker_id','defender_id','outcome','best_chain','started_at'),
+		'dhc_boss_runs'       => array('id','user_id','dealt','rounds','wave','killed','started_at'),
+		'gauntlets_encounters'=> array('id','run_id','outcome','resolved_date'),
+		'gauntlets'           => array('id','user_id'),
+		'users'               => array('id','username','discord_id','avatar'),
+		'projects'            => array('id','currency'),
+	);
+	return $c;
+}
+
+echo "the date column is asked for, not assumed\n";
+{
+	$c = wfresh();
+	ok(wrapped_when($c, 'transactions') === 'date_created',
+	   'transactions resolved to ' . var_export(wrapped_when($c, 'transactions'), true));
+	ok(wrapped_when($c, 'dhc_trait_drops') === 'awarded_at', 'trait drops resolved to the wrong clock');
+	ok(wrapped_when($c, 'dhc_arena_battles') === 'started_at', 'arena battles resolved to the wrong clock');
+	/* A table nobody has: no clock, and no guess. */
+	ok(wrapped_when($c, 'table_that_is_not_there') === '',
+	   'a missing table reported a date column it cannot have');
+	/* A table with no usable clock is the same answer. */
+	$c->schema['odd'] = array('id', 'thing');
+	ok(wrapped_when($c, 'odd') === '', 'a table with no clock at all still produced one');
+}
+
+echo "\na missing table skips its card, it does not throw\n";
+{
+	$c = wfresh();
+	unset($c->schema['dhc_boss_runs'], $c->schema['dhc_arena_battles']);
+	$deck = wrapped_build($c, 7, 2026);
+	$names = array_map(function ($x) { return $x['card']; }, $deck);
+	ok(!in_array('bosses', $names, true), 'a card was built on a table that does not exist');
+	ok(!in_array('arena', $names, true), 'a card was built on a table that does not exist');
+}
+
+echo "\na query that errors loses its card and nothing else\n";
+{
+	$c = wfresh();
+	$c->answers = array(
+		'FROM users'           => array(array('username'=>'oculusorbus','discord_id'=>'1','avatar'=>'a')),
+		'FROM dhc_trait_drops' => array(array('slug'=>'axe','category'=>'weapon','source'=>'arena','n'=>3)),
+	);
+	$c->explode = 'FROM dhc_trait_drops';
+	$deck = wrapped_build($c, 7, 2026);
+	$names = array_map(function ($x) { return $x['card']; }, $deck);
+	ok(in_array('opening', $names, true),
+	   'one failing collector took the others with it');
+	ok(!in_array('traits', $names, true), 'a card was built from a query that errored');
+	ok(count(wrapped_errors()) > 0, 'the failure was swallowed with nothing recorded');
+}
+
+echo "\nan Error in one collector is not an Error in all of them\n";
+{
+	/*
+	 * \Throwable, NOT Exception. A TypeError or a call to something
+	 * undefined is an Error, and `catch (Exception)` does not catch
+	 * one -- it would take the other eight cards down with it and the
+	 * player would get a blank page instead of a year.
+	 */
+	$c = wfresh();
+	$c->answers = array('FROM users' => array(array('username'=>'x','discord_id'=>'','avatar'=>'')));
+	$c->throwOn = 'FROM dhc_arena_battles';
+	/* Caught here too, so a build that does NOT contain it reports as a
+	   failed check rather than as a crashed harness. */
+	$deck = array(); $blew = '';
+	try { $deck = wrapped_build($c, 7, 2026); }
+	catch (\Throwable $e) { $blew = get_class($e); }
+	$names = array_map(function ($x) { return $x['card']; }, $deck);
+	ok($blew === '', "wrapped_build() let a $blew escape; one bad collector takes the page down");
+	ok(in_array('opening', $names, true),
+	   'a collector that threw an Error took the whole deck with it');
+	ok(!in_array('arena', $names, true), 'the card that threw was rendered anyway');
+	$saw = false;
+	foreach (wrapped_errors() as $e) if (strpos($e, 'TypeError') !== false) $saw = true;
+	ok($saw, 'the Error was swallowed without being recorded');
+}
+
+echo "\nthe year is a real window, both ends\n";
+{
+	ok(wrapped_in_year('awarded_at', 2026) === "`awarded_at` >= '2026-01-01 00:00:00' AND `awarded_at` <= '2026-12-31 23:59:59'",
+	   'the year filter is not a closed window: ' . wrapped_in_year('awarded_at', 2026));
+	ok(wrapped_in_year('', 2026) === '', 'a table with no clock was given a filter anyway');
+	/* Injection: the year is cast, so nothing of the caller survives. */
+	ok(strpos(wrapped_in_year('awarded_at', "2026' OR 1=1 -- "), 'OR 1=1') === false,
+	   'the year is interpolated without being cast to an integer');
+}
+
+echo "\nthe deck only carries what the player actually did\n";
+{
+	$c = wfresh();
+	$c->answers = array('FROM users' => array(array('username'=>'nobody','discord_id'=>'','avatar'=>'')));
+	$deck = wrapped_build($c, 9, 2026);
+	$names = array_map(function ($x) { return $x['card']; }, $deck);
+	ok($names === array('opening'),
+	   'a player who did nothing got cards reading zero: ' . implode(', ', $names));
+}
+
+echo "\nthe share text says something true or says nothing\n";
+{
+	$deck = array(
+		array('card' => 'traits',    'total' => 214),
+		array('card' => 'fighters',  'built' => 12),
+		array('card' => 'arena',     'wins' => 31, 'sent' => 60, 'held' => 4, 'chain' => 9, 'foe' => null),
+		array('card' => 'bosses',    'dealt' => 104329, 'runs' => 22, 'wave' => 7, 'kills' => 2),
+		array('card' => 'gauntlets', 'wins' => 8, 'fights' => 20),
+	);
+	$t = wrapped_share_text($deck, 2026, 'oculusorbus');
+	ok(strpos($t, 'My 2026 on Skulliance') === 0, 'the post does not say whose year it is');
+	ok(strpos($t, '214 traits earned') !== false, 'the post drops the headline number');
+	ok(strpos($t, '104,329') !== false, 'big figures are posted unformatted');
+	ok(substr_count($t, "\n- ") === 4, 'the post is not capped at four lines: ' . substr_count($t, "\n- "));
+	/* A boss card with no damage has nothing to boast about. */
+	$q = wrapped_share_text(array(array('card' => 'bosses', 'dealt' => 0, 'runs' => 1,
+	                                    'wave' => 1, 'kills' => 0)), 2026);
+	ok(strpos($q, 'damage') === false, 'the post brags about zero damage');
+	ok(wrapped_share_text(array(), 2026) === 'My 2026 on Skulliance.',
+	   'an empty year produces a post with dangling punctuation');
+}
+
+echo "\nnothing in here writes\n";
+{
+	$c = wfresh();
+	$c->answers = array('FROM users' => array(array('username'=>'x','discord_id'=>'','avatar'=>'')));
+	wrapped_build($c, 7, 2026);
+	$bad = 0;
+	foreach ($c->log as $q)
+		if (preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|DROP|ALTER)\b/i', $q)) $bad++;
+	ok($bad === 0, "$bad write(s) issued by a page that only reports what already happened");
+}
+
+echo "\nthe page draws a Fighter the way the rest of the platform does\n";
+{
+	$pg = (string) file_get_contents(__DIR__ . '/wrapped.php');
+	$code = preg_replace('#/\*.*?\*/#s', '', $pg);
+	/*
+	 * dhcf_layer_order() returns SLOT NAMES, not rows, and the slot is
+	 * not always the folder. The first version of this card treated each
+	 * layer as an array with its own category and slug and would have
+	 * rendered an empty box.
+	 */
+	ok(strpos($code, 'dhcf_slot_category($k)') !== false,
+	   'the hero Fighter maps slots to folders by hand, and two of them differ');
+	ok(strpos($code, "\$L['slug']") === false,
+	   'the layer loop still treats dhcf_layer_order() as returning rows');
+	ok(strpos($code, 'if (empty($tr[$k])) continue;') !== false,
+	   'an unused slot is drawn as a missing image');
+
+	/* Audio: asked for, not autoplayed, and unlocked on the gesture. */
+	ok(strpos($code, 'autoplay') === false, 'the deck plays music at whoever opens it');
+	ok(strpos($code, 'SkAudio.unlock()') !== false,
+	   'the audio context is never unlocked, so nothing plays on iOS');
+	ok(strpos($code, "audio/tracks/Crypt Crawl Triumph.mp3") !== false,
+	   'the triumphant track is not the one wired up');
+	ok(strpos($code, "track.loop = true") !== false, 'the track stops partway through the deck');
+
+	/* Reduced motion is honoured by the counter and the pile. */
+	ok(strpos($code, "prefers-reduced-motion: reduce") !== false
+	   && strpos($code, '@media (prefers-reduced-motion:reduce)') !== false,
+	   'the counting numbers and the tilted pile ignore reduced-motion');
+
+	/* Every card is optional; none of them is rendered unconditionally. */
+	foreach (array('traits','fighters','arena','bosses','gauntlets','portal','earned','clock') as $c)
+		ok(preg_match('/if \(\$[a-z0-9]+ = wr_card\(\$deck, \x27' . $c . '\x27\)\)/', $code) === 1,
+		   "the $c card renders even when the collector returned nothing");
+
+	/* Escaping: usernames and trait slugs reach the markup. */
+	ok(strpos($code, 'htmlspecialchars($me)') !== false, 'the username is printed unescaped');
+	ok(strpos($code, 'rawurlencode($slug)') !== false, 'a trait slug is pasted into a URL raw');
+	/* And it is a read-only page behind the login. */
+	ok(strpos($code, "header('Location: index.php')") !== false,
+	   'a signed-out visitor reaches somebody else\'s year');
+}
+
+echo "\n" . ($fail ? "$fail wrapped check(s) FAILED\n" : "all wrapped checks passed\n");
+exit($fail ? 1 : 0);

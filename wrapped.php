@@ -1,0 +1,523 @@
+<?php
+/**
+ * wrapped.php -- a player's year on Skulliance.
+ *
+ * A deck of full-bleed cards you move through, built from whatever
+ * that player actually did. lib/wrapped-lib.php decides what there is
+ * to say; this file is only how it looks and sounds.
+ *
+ * REVISITABLE AND NOT A ONE-OFF. ?year= picks any year the player has
+ * a record in, so this is a page they can come back to rather than a
+ * thing that happened in December.
+ *
+ * NOT EVERY CARD FOR EVERY PLAYER. A collector that finds nothing
+ * returns null and its card never renders -- somebody who only plays
+ * Crypt Crawl should not scroll past four zeroes to reach it.
+ */
+include_once 'db.php';
+include 'message.php';
+include 'verify.php';
+include 'skulliance.php';
+require_once __DIR__ . '/lib/wrapped-lib.php';
+require_once __DIR__ . '/lib/share-x.php';
+require_once __DIR__ . '/avatar-lib.php';
+require_once __DIR__ . '/dhcfighters-config.php';
+
+$user_id = intval($_SESSION['userData']['user_id'] ?? 0);
+if ($user_id <= 0) { header('Location: index.php'); exit; }
+
+$years = wrapped_years($conn, $user_id);
+$year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)$years[0];
+if (!in_array($year, $years, true)) $year = (int)$years[0];
+
+$deck = wrapped_build($conn, $user_id, $year);
+
+/* Art root, resolved the way the assembler resolves it. */
+$ART = '';
+foreach (array('dhc/web','web','dhc','traits') as $c) {
+	if (is_dir(__DIR__ . '/' . $c . '/1000')) { $ART = $c; break; }
+}
+/** One trait's art, or '' when the category has no folder. */
+function wr_art($ART, $cat, $slug, $size = 250) {
+	if ($ART === '' || $cat === '' || $slug === '') return '';
+	return $ART . '/' . (int)$size . '/' . rawurlencode($cat) . '/' . rawurlencode($slug) . '.png';
+}
+function wr_card($deck, $name) {
+	foreach ($deck as $c) if ($c['card'] === $name) return $c;
+	return null;
+}
+$open = wr_card($deck, 'opening');
+$me   = $open ? $open['username'] : 'You';
+
+$shareBody = wrapped_share_text($deck, $year, $me);
+
+include 'header.php';
+?>
+<style>
+/*
+ * ITS OWN WORLD. Every other page on the platform is a dense dark
+ * dashboard; this one is a deck you move through, so it takes the
+ * whole viewport per card and scroll-snaps between them. The palette
+ * is the platform's, pushed to its loud end -- it is the one page
+ * allowed to shout.
+ */
+.wr{--ink:#05090f;--panel:#0a1929;--line:#1b3346;--bone:#e8eaed;--dim:#7a9eb0;
+  --ochre:#00c8a0;--hot:#e0466b;--gold:#e0b500;
+  position:relative;margin:0 -14px;background:var(--ink);color:var(--bone);
+  text-align:left;overflow-x:clip}
+.wr *{box-sizing:border-box}
+.wr-deck{height:min(88vh,860px);overflow-y:auto;overflow-x:hidden;
+  scroll-snap-type:y mandatory;scroll-behavior:smooth;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.wr-deck::-webkit-scrollbar{display:none}
+.wr-s{min-height:min(88vh,860px);scroll-snap-align:start;scroll-snap-stop:always;
+  position:relative;display:flex;flex-direction:column;justify-content:center;
+  padding:40px 28px;overflow:hidden;isolation:isolate}
+/* Each card keeps its own wash so moving through the deck changes
+   colour as well as content. */
+.wr-s::before{content:'';position:absolute;inset:0;z-index:-2;
+  background:radial-gradient(120% 90% at 20% 0%,var(--wash,rgba(0,200,160,.22)),transparent 62%),
+             var(--ink)}
+.wr-k{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ochre);
+  margin:0 0 14px}
+.wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
+  font-size:clamp(28px,6vw,58px);line-height:1.02;margin:0 0 14px;color:var(--bone);
+  border-bottom:0;padding-bottom:0;letter-spacing:-.01em;text-wrap:balance}
+.wr-p{font-size:clamp(13px,1.6vw,16px);line-height:1.6;color:var(--dim);margin:0;max-width:none}
+.wr-p b{color:var(--bone)}
+/* The one enormous number a card is about. tabular so it does not
+   jitter while it counts up. */
+.wr-big{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;
+  font-size:clamp(64px,19vw,190px);line-height:.86;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;color:var(--ochre);margin:6px 0 10px;
+  text-shadow:0 0 44px rgba(0,200,160,.35)}
+.wr-big.hot{color:var(--hot);text-shadow:0 0 44px rgba(224,70,107,.35)}
+.wr-big.gold{color:var(--gold);text-shadow:0 0 44px rgba(224,181,0,.3)}
+.wr-sub{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:18px}
+.wr-sub div{min-width:0}
+.wr-sub b{display:block;font-size:clamp(20px,3.4vw,30px);font-variant-numeric:tabular-nums;
+  line-height:1.1}
+.wr-sub span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+/*
+ * THE PILE. The request was "a big pile of every trait", and a pile is
+ * the point: overlapped, rotated a little, spilling past the edges, so
+ * two hundred reads as a heap rather than as a grid of two hundred.
+ */
+.wr-pile{display:flex;flex-wrap:wrap;gap:0;margin:16px -10px 0;max-height:46vh;overflow:hidden}
+.wr-pile img{width:clamp(44px,7vw,78px);height:clamp(44px,7vw,78px);object-fit:contain;
+  margin:-6px -10px;filter:drop-shadow(0 3px 7px rgba(0,0,0,.65))}
+.wr-pile img:nth-child(3n){transform:rotate(-7deg)}
+.wr-pile img:nth-child(3n+1){transform:rotate(5deg)}
+.wr-pile img:nth-child(5n){transform:rotate(-13deg) scale(1.08)}
+/* Bars: the day's clock and the source split, same component. */
+.wr-bars{display:flex;align-items:flex-end;gap:3px;height:clamp(90px,16vh,160px);margin-top:20px}
+.wr-bars i{flex:1 1 0;min-width:0;background:linear-gradient(180deg,var(--ochre),rgba(0,200,160,.18));
+  border-radius:2px 2px 0 0;min-height:2px}
+.wr-bars i.on{background:linear-gradient(180deg,#fff,var(--ochre))}
+.wr-rows{margin-top:18px;display:flex;flex-direction:column;gap:9px}
+.wr-row{display:flex;align-items:center;gap:12px}
+.wr-row .nm{flex:0 0 auto;font-size:12px;width:clamp(96px,16vw,170px);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
+.wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
+.wr-row .vl{flex:0 0 auto;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;
+  min-width:58px;text-align:right}
+.wr-hero{display:flex;flex-wrap:wrap;gap:22px;align-items:center;margin-top:12px}
+.wr-hero .shot{position:relative;width:clamp(140px,24vw,250px);aspect-ratio:1;flex:0 0 auto}
+.wr-hero .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.wr-av{width:52px;height:52px;border-radius:50%;border:2px solid var(--ochre);display:block}
+/* Chrome: the rail of dots, the audio toggle, the share. */
+.wr-dots{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:4;
+  display:flex;flex-direction:column;gap:7px}
+.wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
+  display:block;cursor:pointer;border:0;padding:0}
+.wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
+.wr-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  padding:12px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.wr-bar .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+a.wr-btn,button.wr-btn{display:inline-flex;align-items:center;gap:7px;width:auto;
+  background:var(--ochre);color:#07111d;border:0;border-radius:3px;padding:10px 18px;
+  font-size:12.5px;font-weight:700;letter-spacing:.03em;text-decoration:none;cursor:pointer;
+  font-family:inherit;text-align:center}
+button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--bone);
+  border:1px solid var(--line)}
+@media (hover:hover){a.wr-btn:hover,button.wr-btn:hover{background:#2de0bd;color:#07111d}
+  button.wr-btn.ghost:hover,a.wr-btn.ghost:hover{background:rgba(255,255,255,.16);color:var(--bone)}}
+.wr-yr{background:rgba(255,255,255,.06);color:var(--bone);border:1px solid var(--line);
+  border-radius:3px;padding:9px 12px;font:inherit;font-size:12.5px}
+.wr-hint{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+@media (max-width:520px){
+  .wr-s{padding:30px 18px}
+  .wr-bar .grp{width:100%}
+  a.wr-btn,button.wr-btn{flex:1 1 auto;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){
+  .wr-deck{scroll-behavior:auto}
+  .wr-pile img{transform:none!important}
+}
+</style>
+
+<div class="wr">
+<div class="wr-deck" id="wr-deck">
+
+	<?php /* ---------------------------------------------------- open */ ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.26)">
+		<?php if ($open): ?>
+			<?php $av = ($open['discord_id'] && $open['avatar'])
+				? avatar_url($open['discord_id'], $open['avatar']) : 'icons/skull.png'; ?>
+			<img class="wr-av" src="<?php echo htmlspecialchars($av); ?>" alt=""
+			     onerror="this.remove()">
+		<?php endif; ?>
+		<p class="wr-k" style="margin-top:14px"><?php echo (int)$year; ?> on Skulliance</p>
+		<h2 class="wr-h"><?php echo htmlspecialchars($me); ?>,<br>here is your year.</h2>
+		<?php if ($open && $open['days'] > 0): ?>
+			<p class="wr-p">You turned up on <b><?php echo number_format($open['days']); ?></b>
+			   separate days.</p>
+		<?php endif; ?>
+		<p class="wr-hint" style="margin-top:28px">Scroll &darr;</p>
+	</section>
+
+	<?php /* -------------------------------------------------- traits */ ?>
+	<?php if ($t = wr_card($deck, 'traits')): ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.2)">
+		<p class="wr-k">Traits earned</p>
+		<div class="wr-big gold" data-count="<?php echo (int)$t['total']; ?>">0</div>
+		<p class="wr-p">Every one of them, in a heap.</p>
+		<div class="wr-pile">
+		<?php $drawn = 0;
+		      foreach ($t['pieces'] as $p):
+		        $src = wr_art($ART, (string)$p['category'], (string)$p['slug']);
+		        if ($src === '') continue;
+		        for ($i = 0; $i < min((int)$p['n'], 6) && $drawn < 120; $i++, $drawn++): ?>
+			<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
+			     onerror="this.remove()">
+		<?php endfor; endforeach; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* --------------------------------------------- where from */ ?>
+	<?php if ($t && !empty($t['by_source'])): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
+		<p class="wr-k">Where they came from</p>
+		<?php $top = array_slice($t['by_source'], 0, 7, true);
+		      $max = max($top) ?: 1;
+		      $topKey = array_key_first($top);
+		      $g = function_exists('dhcf_game') ? dhcf_game((string)$topKey) : null; ?>
+		<h2 class="wr-h"><?php echo htmlspecialchars($g && !empty($g['label'])
+			? $g['label'] : ucfirst((string)$topKey)); ?> paid you most.</h2>
+		<div class="wr-rows">
+		<?php foreach ($top as $src => $n):
+		        $gg = function_exists('dhcf_game') ? dhcf_game((string)$src) : null;
+		        $lbl = $gg && !empty($gg['label']) ? $gg['label'] : ucfirst((string)$src); ?>
+			<div class="wr-row">
+				<span class="nm"><?php echo htmlspecialchars($lbl); ?></span>
+				<span class="tr"><i style="width:<?php echo round($n / $max * 100, 1); ?>%"></i></span>
+				<span class="vl"><?php echo number_format($n); ?></span>
+			</div>
+		<?php endforeach; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* ------------------------------------------------ fighters */ ?>
+	<?php if ($f = wr_card($deck, 'fighters')): ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.22)">
+		<p class="wr-k">DHC Fighters</p>
+		<div class="wr-big" data-count="<?php echo (int)$f['built']; ?>">0</div>
+		<p class="wr-p">assembled this year.</p>
+		<?php if (!empty($f['best'])):
+		        $tr = json_decode((string)$f['best']['traits'], true);
+		        /* dhcf_layer_order() returns SLOT NAMES, and the slot is not
+		           always the folder -- dhcf_slot_category() is the map, and
+		           for two of them they differ. Same loop the Arena and the
+		           Collection draw a Fighter with; a hand-written version of
+		           it has been wrong before. */
+		        $layers = (is_array($tr) && function_exists('dhcf_layer_order'))
+		                ? dhcf_layer_order($tr) : array(); ?>
+		<div class="wr-hero">
+			<?php if ($layers): ?>
+			<div class="shot">
+			<?php foreach ($layers as $k):
+			        if (empty($tr[$k])) continue;
+			        $u = wr_art($ART, (string)dhcf_slot_category($k), (string)$tr[$k], 1000);
+			        if ($u === '') continue; ?>
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($u); ?>"
+				     onerror="this.remove()">
+			<?php endforeach; ?>
+			</div>
+			<?php endif; ?>
+			<div>
+				<p class="wr-k" style="margin-bottom:6px">Your best</p>
+				<h2 class="wr-h" style="font-size:clamp(22px,3.6vw,34px)"><?php
+					echo htmlspecialchars(($f['best']['name'] !== null && $f['best']['name'] !== '')
+						? $f['best']['name'] : ('DHC' . $f['best']['serial'])); ?></h2>
+				<p class="wr-p">Rarity <b><?php echo number_format((int)$f['best']['rarity_score']); ?></b></p>
+			</div>
+		</div>
+		<?php endif; ?>
+	</section>
+	<?php endif; ?>
+
+	<?php /* --------------------------------------------------- arena */ ?>
+	<?php if ($a = wr_card($deck, 'arena')): ?>
+	<section class="wr-s" style="--wash:rgba(224,70,107,.22)">
+		<p class="wr-k">DHC Arena</p>
+		<div class="wr-big hot" data-count="<?php echo (int)$a['wins']; ?>">0</div>
+		<p class="wr-p">wins, from <b><?php echo number_format($a['sent']); ?></b> Crews sent.</p>
+		<div class="wr-sub">
+			<div><b><?php echo number_format($a['held']); ?></b><span>Defences held</span></div>
+			<?php if ($a['chain'] > 0): ?>
+			<div><b>&times;<?php echo (int)$a['chain']; ?></b><span>Best chain</span></div>
+			<?php endif; ?>
+			<?php if (!empty($a['foe'])): ?>
+			<div><b><?php echo htmlspecialchars($a['foe']['username']); ?></b>
+			    <span>Fought <?php echo number_format((int)$a['foe']['n']); ?> times</span></div>
+			<?php endif; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* -------------------------------------------------- bosses */ ?>
+	<?php if ($b = wr_card($deck, 'bosses')): ?>
+	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
+		<p class="wr-k">DHC Bosses</p>
+		<div class="wr-big" data-count="<?php echo (int)$b['dealt']; ?>">0</div>
+		<p class="wr-p">damage dealt, over <b><?php echo number_format($b['runs']); ?></b> Crews.</p>
+		<div class="wr-sub">
+			<?php if ($b['kills'] > 0): ?>
+			<div><b><?php echo number_format($b['kills']); ?></b><span>Bosses you took down</span></div>
+			<?php endif; ?>
+			<?php if ($b['wave'] > 0): ?>
+			<div><b><?php echo number_format($b['wave']); ?></b><span>Furthest wave</span></div>
+			<?php endif; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* ----------------------------------------------- gauntlets */ ?>
+	<?php if ($gn = wr_card($deck, 'gauntlets')): ?>
+	<section class="wr-s" style="--wash:rgba(224,123,31,.2)">
+		<p class="wr-k">Gauntlets</p>
+		<div class="wr-big gold" data-count="<?php echo (int)$gn['wins']; ?>">0</div>
+		<p class="wr-p">fights won, out of <b><?php echo number_format($gn['fights']); ?></b>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php /* -------------------------------------------------- portal */ ?>
+	<?php if ($pt = wr_card($deck, 'portal')): ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.24)">
+		<p class="wr-k">The Portal</p>
+		<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
+		<p class="wr-p">traits it handed back.</p>
+		<div class="wr-pile">
+		<?php $d2 = 0; foreach ($pt['pieces'] as $p):
+		        $src = wr_art($ART, (string)$p['category'], (string)$p['slug']);
+		        if ($src === '') continue;
+		        for ($i = 0; $i < min((int)$p['n'], 4) && $d2 < 60; $i++, $d2++): ?>
+			<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
+			     onerror="this.remove()">
+		<?php endfor; endforeach; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* -------------------------------------------------- earned */ ?>
+	<?php if ($e = wr_card($deck, 'earned')): ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
+		<p class="wr-k">Earned</p>
+		<?php $c0 = $e['currencies'][0]; ?>
+		<div class="wr-big gold" data-count="<?php echo (int)$c0['total']; ?>">0</div>
+		<p class="wr-p"><b><?php echo htmlspecialchars((string)$c0['currency']); ?></b>,
+		   across <?php echo number_format((int)$c0['n']); ?> payouts.</p>
+		<?php if (count($e['currencies']) > 1):
+		        $mx = (float)$c0['total'] ?: 1; ?>
+		<div class="wr-rows">
+		<?php foreach (array_slice($e['currencies'], 1, 5) as $cu): ?>
+			<div class="wr-row">
+				<span class="nm"><?php echo htmlspecialchars((string)$cu['currency']); ?></span>
+				<span class="tr"><i style="width:<?php
+					echo round((float)$cu['total'] / $mx * 100, 1); ?>%"></i></span>
+				<span class="vl"><?php echo number_format((float)$cu['total']); ?></span>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		<?php if (!empty($e['best_day'])): ?>
+		<p class="wr-p" style="margin-top:16px">Your best single day was
+		   <b><?php echo htmlspecialchars(date('j M', strtotime((string)$e['best_day']['d']))); ?></b>.</p>
+		<?php endif; ?>
+	</section>
+	<?php endif; ?>
+
+	<?php /* --------------------------------------------------- clock */ ?>
+	<?php if ($ck = wr_card($deck, 'clock')): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.2)">
+		<p class="wr-k">When you play</p>
+		<?php $h = (int)$ck['peak_hour'];
+		      $lbl = date('ga', mktime($h, 0, 0, 1, 1, 2000)); ?>
+		<h2 class="wr-h">You are a <?php echo htmlspecialchars($lbl); ?> player.</h2>
+		<p class="wr-p">Every hour you were on the platform this year.</p>
+		<div class="wr-bars">
+		<?php $mx = max($ck['bars']) ?: 1;
+		      foreach ($ck['bars'] as $i => $n): ?>
+			<i class="<?php echo $i === $h ? 'on' : ''; ?>"
+			   style="height:<?php echo max(2, round($n / $mx * 100)); ?>%"></i>
+		<?php endforeach; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* --------------------------------------------------- close */ ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.3)">
+		<p class="wr-k">That was <?php echo (int)$year; ?></p>
+		<h2 class="wr-h">See you in <?php echo (int)$year + 1; ?>.</h2>
+		<div class="wr-sub">
+		<?php foreach (array_slice(wrapped_share_lines($deck, $year), 0, 4) as $l): ?>
+			<div><b><?php echo htmlspecialchars(strtok($l, ' ')); ?></b>
+			    <span><?php echo htmlspecialchars(trim(substr($l, strlen(strtok($l, ' '))))); ?></span></div>
+		<?php endforeach; ?>
+		</div>
+		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
+			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '&#120143; Share your year'); ?>
+		</div>
+	</section>
+
+	<div class="wr-dots" id="wr-dots"></div>
+</div>
+
+<div class="wr-bar">
+	<div class="grp">
+		<button type="button" class="wr-btn ghost" id="wr-sound" aria-pressed="false">
+			<span id="wr-sound-l">&#9654; Sound</span></button>
+		<?php if (count($years) > 1): ?>
+		<select class="wr-yr" id="wr-year" aria-label="Year">
+		<?php foreach ($years as $y): ?>
+			<option value="<?php echo (int)$y; ?>"<?php echo $y === $year ? ' selected' : ''; ?>>
+				<?php echo (int)$y; ?></option>
+		<?php endforeach; ?>
+		</select>
+		<?php endif; ?>
+	</div>
+	<div class="grp">
+		<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '&#120143; Share'); ?>
+	</div>
+</div>
+</div>
+
+<?php include 'sk-audio.php'; ?>
+<script>
+(function () {
+	var deck = document.getElementById('wr-deck');
+	if (!deck) return;
+	var cards = Array.prototype.slice.call(deck.querySelectorAll('.wr-s'));
+
+	/* ---- the dot rail ------------------------------------------- */
+	var rail = document.getElementById('wr-dots');
+	cards.forEach(function (c, i) {
+		var b = document.createElement('b');
+		b.setAttribute('role', 'button'); b.setAttribute('tabindex', '0');
+		b.setAttribute('aria-label', 'Card ' + (i + 1));
+		b.addEventListener('click', function () {
+			c.scrollIntoView({ behavior: 'smooth' }); ping('card');
+		});
+		rail.appendChild(b);
+	});
+	function markDot(i) {
+		var ds = rail.children;
+		for (var k = 0; k < ds.length; k++) ds[k].className = (k === i ? 'on' : '');
+	}
+
+	/* ---- sound --------------------------------------------------
+	 * OFF UNTIL ASKED. A page that starts playing music on load is a
+	 * page people close. The button is the gesture that unlocks audio
+	 * on iOS as well, so one tap does both.
+	 */
+	var track = null, on = false;
+	var SFX = {};
+	function ping(name) {
+		if (!on) return;
+		var a = SFX[name];
+		if (!a) { a = SFX[name] = new Audio('audio/sounds/' + name + '.mp3'); a.preload = 'auto'; }
+		try { a.currentTime = 0; var p = a.play(); if (p && p.catch) p.catch(function(){}); }
+		catch (e) {}
+		if (window.SkAudio && SkAudio.ready) SkAudio.ready(a);
+	}
+	var btn = document.getElementById('wr-sound'), lab = document.getElementById('wr-sound-l');
+	btn.addEventListener('click', function () {
+		/* The gesture that unlocks the audio context, which iOS requires
+		   before anything will play. Documented as cheap and safe to call
+		   on any gesture, so it goes here rather than being guessed at. */
+		if (window.SkAudio && SkAudio.unlock) SkAudio.unlock();
+		on = !on;
+		btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		lab.innerHTML = on ? '&#10073;&#10073; Sound' : '&#9654; Sound';
+		if (!track) {
+			track = new Audio('audio/tracks/Crypt Crawl Triumph.mp3');
+			track.loop = true; track.preload = 'auto';
+			if (window.SkAudio && SkAudio.ready) SkAudio.ready(track);
+		}
+		if (on) { var p = track.play(); if (p && p.catch) p.catch(function(){}); ping('victory'); }
+		else track.pause();
+	});
+
+	/* ---- counting up, once, when a card arrives ------------------
+	 * The number is the card. It counts from zero the first time you
+	 * reach it and then stays put -- re-running it on every scroll
+	 * back makes the deck feel like it is reloading.
+	 */
+	function countUp(el) {
+		if (el.dataset.done) return;
+		el.dataset.done = '1';
+		var to = parseInt(el.getAttribute('data-count') || '0', 10) || 0;
+		if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			el.textContent = to.toLocaleString(); return;
+		}
+		var t0 = null, dur = Math.min(1500, 450 + to.toString().length * 180);
+		function step(ts) {
+			if (t0 === null) t0 = ts;
+			var k = Math.min(1, (ts - t0) / dur);
+			var e = 1 - Math.pow(1 - k, 3);
+			el.textContent = Math.round(to * e).toLocaleString();
+			if (k < 1) requestAnimationFrame(step);
+		}
+		requestAnimationFrame(step);
+	}
+
+	var seen = -1;
+	if ('IntersectionObserver' in window) {
+		var io = new IntersectionObserver(function (es) {
+			es.forEach(function (en) {
+				if (!en.isIntersecting) return;
+				var i = cards.indexOf(en.target);
+				markDot(i);
+				if (i !== seen) { seen = i; ping('equip'); }
+				var n = en.target.querySelector('[data-count]');
+				if (n) countUp(n);
+			});
+		}, { threshold: 0.55 });
+		cards.forEach(function (c) { io.observe(c); });
+	} else {
+		cards.forEach(function (c) {
+			var n = c.querySelector('[data-count]'); if (n) countUp(n);
+		});
+		markDot(0);
+	}
+
+	/* ---- keyboard ------------------------------------------------ */
+	deck.setAttribute('tabindex', '0');
+	deck.addEventListener('keydown', function (ev) {
+		var d = ev.key === 'ArrowDown' || ev.key === 'PageDown' ? 1
+		      : ev.key === 'ArrowUp' || ev.key === 'PageUp' ? -1 : 0;
+		if (!d) return;
+		var i = Math.max(0, Math.min(cards.length - 1, (seen < 0 ? 0 : seen) + d));
+		cards[i].scrollIntoView({ behavior: 'smooth' });
+		ev.preventDefault();
+	});
+
+	var yr = document.getElementById('wr-year');
+	if (yr) yr.addEventListener('change', function () {
+		location.search = '?year=' + encodeURIComponent(yr.value);
+	});
+})();
+</script>
