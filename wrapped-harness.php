@@ -222,6 +222,33 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* Escaping: usernames and trait slugs reach the markup. */
 	ok(strpos($code, 'htmlspecialchars($me)') !== false, 'the username is printed unescaped');
 	ok(strpos($code, 'rawurlencode($slug)') !== false, 'a trait slug is pasted into a URL raw');
+	/*
+	 * REPORTED on a phone: "Nothing happens, even scrolling. Also it
+	 * horizontal scrolls because it is wider than the mobile viewport."
+	 *
+	 * Two faults. The deck was an inner overflow-y:auto box 88vh tall,
+	 * so the touch gesture scrolled the PAGE and the deck never moved.
+	 * And `margin: 0 -14px` -- meant to break out of a gutter -- made
+	 * the whole thing 28px wider than the screen.
+	 */
+	ok(strpos($code, 'overflow-y:auto') === false,
+	   'the deck is still a nested scroller, so a touch gesture moves the page instead');
+	ok(preg_match('/\.wr\{[^}]*margin:0 -|\.wr\{[^}]*margin: 0 -/', $code) !== 1,
+	   'the wrapper still uses a negative margin, which is wider than the viewport');
+	ok(strpos($code, 'margin:16px -10px 0') === false,
+	   'the pile still hangs outside its own box on both sides');
+	ok(strpos($code, 'html.wr-on{scroll-snap-type:y proximity') !== false,
+	   'the snap is not on the thing that scrolls');
+	ok(strpos($code, "classList.add('wr-on')") !== false,
+	   'the snap is applied without JS, so a no-JS page is trapped between cards');
+	ok(strpos($code, 'min-height:100svh') !== false,
+	   'card height is in vh, so a phone address bar moves the snap points mid-scroll');
+	/* Nothing may be wider than the screen. */
+	ok(strpos($code, '.wr *{box-sizing:border-box;max-width:100%}') !== false,
+	   'a child can still exceed the viewport width');
+	ok(strpos($code, 'position:sticky;bottom:0') !== false,
+	   'the share and sound controls sit at the bottom of a very long page');
+
 	/* The owner can see what did not draw; a player cannot. */
 	ok(strpos($code, "!empty(\$wr_rights['ok'])") !== false,
 	   'the failure diagnostics render for every player, not just the owner');

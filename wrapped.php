@@ -61,18 +61,29 @@ include 'header.php';
  * is the platform's, pushed to its loud end -- it is the one page
  * allowed to shout.
  */
+/*
+ * NO NESTED SCROLLER. This was an inner overflow-y:auto box 88vh tall,
+ * and on a phone the touch gesture scrolls whichever container is
+ * under the finger -- which was the PAGE, not the deck. Reported as
+ * "nothing happens, even scrolling". The document scrolls now and the
+ * cards snap against it, so there is only one thing that can move.
+ *
+ * AND NO NEGATIVE MARGINS. `margin: 0 -14px` was meant to break out of
+ * a 14px gutter and instead made the page 28px wider than the phone,
+ * which is the horizontal scroll that came with it. Full bleed is done
+ * with width, inside a wrapper that clips.
+ */
 .wr{--ink:#05090f;--panel:#0a1929;--line:#1b3346;--bone:#e8eaed;--dim:#7a9eb0;
   --ochre:#00c8a0;--hot:#e0466b;--gold:#e0b500;
-  position:relative;margin:0 -14px;background:var(--ink);color:var(--bone);
+  position:relative;width:100%;max-width:100%;background:var(--ink);color:var(--bone);
   text-align:left;overflow-x:clip}
-.wr *{box-sizing:border-box}
-.wr-deck{height:min(88vh,860px);overflow-y:auto;overflow-x:hidden;
-  scroll-snap-type:y mandatory;scroll-behavior:smooth;
-  scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.wr-deck::-webkit-scrollbar{display:none}
-.wr-s{min-height:min(88vh,860px);scroll-snap-align:start;scroll-snap-stop:always;
+.wr *{box-sizing:border-box;max-width:100%}
+.wr-deck{width:100%;max-width:100%}
+/* svh, not vh: a phone's address bar changes vh mid-scroll and the
+   snap points move under the finger. */
+.wr-s{min-height:100svh;min-height:100vh;scroll-snap-align:start;
   position:relative;display:flex;flex-direction:column;justify-content:center;
-  padding:40px 28px;overflow:hidden;isolation:isolate}
+  padding:40px 24px;overflow:hidden;isolation:isolate;width:100%}
 /* Each card keeps its own wash so moving through the deck changes
    colour as well as content. */
 .wr-s::before{content:'';position:absolute;inset:0;z-index:-2;
@@ -103,9 +114,12 @@ include 'header.php';
  * the point: overlapped, rotated a little, spilling past the edges, so
  * two hundred reads as a heap rather than as a grid of two hundred.
  */
-.wr-pile{display:flex;flex-wrap:wrap;gap:0;margin:16px -10px 0;max-height:46vh;overflow:hidden}
-.wr-pile img{width:clamp(44px,7vw,78px);height:clamp(44px,7vw,78px);object-fit:contain;
-  margin:-6px -10px;filter:drop-shadow(0 3px 7px rgba(0,0,0,.65))}
+/* The overlap is inside the pile, never outside it: outer negative
+   margins here were part of the sideways scroll. */
+.wr-pile{display:flex;flex-wrap:wrap;gap:0;margin:16px 0 0;max-height:46vh;
+  overflow:hidden;width:100%;padding-left:10px}
+.wr-pile img{width:clamp(40px,7vw,78px);height:clamp(40px,7vw,78px);object-fit:contain;
+  margin:-6px 0 -6px -10px;filter:drop-shadow(0 3px 7px rgba(0,0,0,.65))}
 .wr-pile img:nth-child(3n){transform:rotate(-7deg)}
 .wr-pile img:nth-child(3n+1){transform:rotate(5deg)}
 .wr-pile img:nth-child(5n){transform:rotate(-13deg) scale(1.08)}
@@ -127,13 +141,16 @@ include 'header.php';
 .wr-hero .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-av{width:52px;height:52px;border-radius:50%;border:2px solid var(--ochre);display:block}
 /* Chrome: the rail of dots, the audio toggle, the share. */
-.wr-dots{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:4;
-  display:flex;flex-direction:column;gap:7px}
+.wr-dots{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:4;
+  display:flex;flex-direction:column;gap:7px;pointer-events:auto}
+@media (max-width:520px){ .wr-dots{right:5px;gap:5px} }
 .wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
   display:block;cursor:pointer;border:0;padding:0}
 .wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
-.wr-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
-  padding:12px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.wr-bar{position:sticky;bottom:0;z-index:5;
+  display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  padding:12px 14px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top:1px solid var(--line);background:var(--panel);width:100%}
 .wr-bar .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 a.wr-btn,button.wr-btn{display:inline-flex;align-items:center;gap:7px;width:auto;
   background:var(--ochre);color:#07111d;border:0;border-radius:3px;padding:10px 18px;
@@ -151,8 +168,16 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
   .wr-bar .grp{width:100%}
   a.wr-btn,button.wr-btn{flex:1 1 auto;justify-content:center}
 }
+/*
+ * THE SNAP IS ON THE ROOT, because the root is what scrolls now.
+ * `proximity`, not `mandatory`: mandatory on the document fights a
+ * player who just wants to read a card at their own pace, and on iOS
+ * it can trap a short scroll between two snap points.
+ */
+html.wr-on{scroll-snap-type:y proximity;scroll-behavior:smooth}
+html.wr-on body{overflow-x:clip}
 @media (prefers-reduced-motion:reduce){
-  .wr-deck{scroll-behavior:auto}
+  html.wr-on{scroll-behavior:auto;scroll-snap-type:none}
   .wr-pile img{transform:none!important}
 }
 </style>
@@ -443,6 +468,9 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 (function () {
 	var deck = document.getElementById('wr-deck');
 	if (!deck) return;
+	/* Opted in from script: with no JS the cards are just tall sections
+	   that scroll normally, which is the better failure. */
+	document.documentElement.classList.add('wr-on');
 	var cards = Array.prototype.slice.call(deck.querySelectorAll('.wr-s'));
 
 	/* ---- the dot rail ------------------------------------------- */
@@ -538,8 +566,11 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	}
 
 	/* ---- keyboard ------------------------------------------------ */
-	deck.setAttribute('tabindex', '0');
-	deck.addEventListener('keydown', function (ev) {
+	/* On the document, since that is what moves. Bound to the deck it
+	   only fired when the deck itself had focus, which it never did. */
+	document.addEventListener('keydown', function (ev) {
+		var t = ev.target;
+		if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
 		var d = ev.key === 'ArrowDown' || ev.key === 'PageDown' ? 1
 		      : ev.key === 'ArrowUp' || ev.key === 'PageUp' ? -1 : 0;
 		if (!d) return;
