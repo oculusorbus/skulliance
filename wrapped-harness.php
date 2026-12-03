@@ -222,6 +222,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* Escaping: usernames and trait slugs reach the markup. */
 	ok(strpos($code, 'htmlspecialchars($me)') !== false, 'the username is printed unescaped');
 	ok(strpos($code, 'rawurlencode($slug)') !== false, 'a trait slug is pasted into a URL raw');
+	/* The owner can see what did not draw; a player cannot. */
+	ok(strpos($code, "!empty(\$wr_rights['ok'])") !== false,
+	   'the failure diagnostics render for every player, not just the owner');
+	ok(strpos($code, 'wrapped_errors()') !== false && strpos($code, 'wrapped_collectors()') !== false,
+	   'a card that silently did not render leaves no way to find out why');
+
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
 	   'a signed-out visitor reaches somebody else\'s year');

@@ -405,6 +405,39 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
 </div>
 </div>
 
+<?php
+/*
+ * WHAT DID NOT RENDER, AND WHY -- for the owner only.
+ *
+ * Every collector fails soft, which is right for a player and useless
+ * for working out what is wrong: a card that guessed a column wrong
+ * just is not there. This page reads across twenty-odd tables written
+ * by a decade of different features and was built without a database
+ * to try it against, so the first few loads need to say what broke
+ * rather than leaving it to be described second-hand.
+ *
+ * On the page and not in a log, because the owner is usually holding
+ * a phone.
+ */
+require_once __DIR__ . '/admin-lib.php';
+$wr_rights = function_exists('adminRights') ? adminRights() : array('ok' => false);
+$wr_errs   = wrapped_errors();
+$wr_missing = array_diff(wrapped_collectors(),
+                         array_map(function ($c) { return $c['card']; }, $deck));
+if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
+<div class="wr" style="padding:14px 18px;border-top:1px solid var(--line,#1b3346)">
+	<p class="wr-k" style="color:#ffc46b">Admin only &mdash; what this year could not draw</p>
+	<?php if ($wr_missing): ?>
+		<p class="wr-p" style="font-size:12px">No card: <b><?php
+			echo htmlspecialchars(implode(', ', $wr_missing)); ?></b>. Either that is a
+			thing you did not do this year, or its query failed below.</p>
+	<?php endif; ?>
+	<?php foreach ($wr_errs as $e): ?>
+		<p class="wr-p" style="font-size:11px;font-family:monospace;color:#9fd8ff;margin-top:6px"><?php
+			echo htmlspecialchars($e); ?></p>
+	<?php endforeach; ?>
+</div>
+<?php endif; ?>
 <?php include 'sk-audio.php'; ?>
 <script>
 (function () {
