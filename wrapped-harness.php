@@ -368,11 +368,36 @@ echo "\nthe cards show things, not just figures\n";
 	               'wr-nfts' => 'the Gauntlet opponent NFTs') as $cls => $what)
 		ok(strpos($code, 'class="' . $cls . '"') !== false, "the page does not draw $what");
 	/* Proven, not trait-derived, where it was asked for. */
-	ok(strpos($src = (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php'),
-	          "wrapped_best_proven(\$conn, \$ids, \$ax[0])") !== false,
-	   'the Fighter axes are ranked on trait maths rather than on what they did');
-	ok(strpos($src, "wrapped_best_proven(\$conn, \$tids, 'real')") !== false,
-	   "an opponent's deadliest Fighter is picked from its trait sheet, not its record");
+	/*
+	 * TRAIT-DERIVED, AND THAT IS A REVERSAL. These were ranked on
+	 * dhca_performance() -- what the Fighter actually did, which was
+	 * asked for -- and it skewed: with DHCA_PROFILE_MIN battles a
+	 * Fighter reads "100% survived", and one took both deadliest and
+	 * hardest hitting off a handful of fights. "I think these are
+	 * skewed from too few uses of the fighter."
+	 */
+	/*
+	 * COMMENT-STRIPPED, like $pg above, and that is not fussiness. Three
+	 * assertions in this file have now passed or failed on their own
+	 * explanatory comment rather than on the code -- most recently
+	 * `wrapped_best_proven(`, which a comment saying the helper was
+	 * REMOVED kept matching. An assertion about code reads code.
+	 */
+	$src = preg_replace('#/\*.*?\*/#s', '',
+	                    (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php'));
+	ok(substr_count($src, 'dhcf_rank_values(') >= 2,
+	   'the axes and the opponents are not ranked the way the Collection ranks them');
+	ok(strpos($src, 'wrapped_best_proven(') === false,
+	   'the proven-performance ranking is still wired in somewhere, so a Fighter with a '
+	 . 'handful of battles can still take an axis');
+	/* Every opponent is one card, however many chips they hold. */
+	ok(strpos($src, "\$by[\$oid]['tags'][] = \$label; continue;") !== false,
+	   'an opponent holding two chips is drawn twice, printing the same face and Fighter '
+	 . 'side by side');
+	/* And an NFT with no resolvable art is not drawn as an empty frame. */
+	ok(strpos($src, "if (\$img === '') continue;") !== false,
+	   'a Gauntlet opponent with no usable image still renders as a bordered blank, because '
+	 . 'an empty src does not reliably fire onerror');
 	/* Opponents carry a face and the owner of a Gauntlet NFT is named. */
 	ok(strpos($code, 'wr_av($fo[') !== false, 'an opponent is listed without an avatar');
 	ok(strpos($code, 'class="own"') !== false, 'a Gauntlet NFT does not say whose it is');
@@ -633,6 +658,107 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the failure diagnostics render for every player, not just the owner');
 	ok(strpos($code, 'wrapped_errors()') !== false && strpos($code, 'wrapped_collectors()') !== false,
 	   'a card that silently did not render leaves no way to find out why');
+
+	/*
+	 * RAIDS WERE COUNTED AGAINST THE WRONG IDS. offense_id and
+	 * defense_id name REALMS; the collector compared them to a user id,
+	 * which matched whatever raids a realm sharing that number was in.
+	 * Every raid query in db.php joins realms to reach a user.
+	 */
+	ok(strpos($src, 'INNER JOIN realms my ON my.id = ra.$mine') !== false
+	   && strpos($src, 'WHERE my.user_id = $uid') !== false,
+	   'raids are still counted by comparing a realm id to a user id, so the totals belong '
+	 . 'to whichever realm happens to carry that number');
+	/* Whom, where, and how it went -- all three were in the table. */
+	ok(strpos($src, 'ra.outcome = 1') !== false && strpos($src, 'ra.outcome = 2') !== false,
+	   'the raids card counts raids without saying how many were won or repelled');
+	ok(strpos($src, "rx.faction = 'defense'") !== false,
+	   'the raids card never says which ground was fought over');
+	ok(strpos($code, 'class="wr-foes"') !== false && strpos($code, 'wr_av($fo[') !== false,
+	   'the raids card never names an opponent');
+
+	/*
+	 * TWO GAMES IN ONE TABLE. Monstrocity rows are project_id 36 and
+	 * Skull Swap rows are project_id 0, and an unfiltered query
+	 * reported one as the other.
+	 */
+	ok(strpos($src, 'AND project_id = 36') !== false,
+	   'the Monstrocity card counts Skull Swap rows too, because both games write to `scores`');
+	/* And a row is a reward cycle, not a run; `attempts` is the run. */
+	ok(strpos($src, 'SUM(attempts)') !== false,
+	   'the Monstrocity card reports reward cycles as if they were runs');
+
+	/*
+	 * THE MONSTROCITY BOSSES, which are not the DHC bosses. `encounters`
+	 * logs the damage a player put into each one -- the same rows
+	 * distributeBounties() pays against.
+	 */
+	ok(strpos($src, "wrapped_has(\$conn, 'encounters', 'damage_dealt')") !== false
+	   && strpos($src, 'SUM(e.damage_dealt)') !== false,
+	   'the Monstrocity boss slide does not read the damage that is actually recorded');
+	ok(strpos($src, "'images/monstrocity/bosses/'") !== false,
+	   'the Monstrocity boss slide draws no boss art');
+	ok(strpos($code, 'class="wr-bosses"') !== false
+	   && strpos($code, "wr_card(\$deck, 'mboss')") !== false,
+	   'the Monstrocity boss slide is collected and never drawn');
+
+	/*
+	 * THE DAILY REWARD, as points rather than as the traits it drops.
+	 * A claim is a credit with bonus = 1; a finished week is one whose
+	 * amount is a tier-7 payout, and dailyStreakAmountSql() owns that
+	 * list so the count survives the next ladder change.
+	 */
+	ok(strpos($src, 't.bonus = 1') !== false,
+	   'the daily reward card does not identify a claim the way the platform marks one');
+	ok(strpos($src, "dailyStreakAmountSql('t.amount')") !== false,
+	   'the daily card hardcodes a tier-7 amount, so it stops counting when the ladder moves');
+	ok(strpos($code, 'class="wr-chest"') !== false
+	   && strpos($code, 'images/chest/open.webp') !== false,
+	   'the daily reward slide does not showcase the opened chest');
+	ok(strpos($code, 'class="wr-pt') !== false,
+	   'the daily reward slide never says which points they got the most of');
+
+	/*
+	 * A CURRENCY DRAWS AS ITS ICON. Three cards printed the word next
+	 * to the figure while every other payout on the platform draws
+	 * icons/<currency>.png.
+	 */
+	ok(strpos($code, 'function wr_cur(') !== false
+	   && substr_count($code, "wr_cur('CARBON'") >= 2,
+	   'a card still spells out the currency instead of drawing its icon');
+
+	/*
+	 * THE THEME ART WAS INVISIBLE, not missing. A negative z-index
+	 * inside a parent that opens no stacking context paints behind that
+	 * parent's own opaque background.
+	 */
+	ok(strpos($code, '.wr-bgart{') !== false && strpos($code, 'z-index:-1') === false,
+	   'the realm theme art is still painted behind the card background, where nobody '
+	 . 'can see it');
+	/* And a location is drawn, not just named. */
+	ok(strpos($src, "'icons/locations/'") !== false,
+	   'a realm location is listed without the icon realms.php already has for it');
+
+	/*
+	 * THE SHOWCASE IS SORTED BY RARITY. The SQL cannot do it -- rarity
+	 * arrives per slug after the rows are back -- so the sort is in PHP.
+	 */
+	ok(strpos($src, 'usort($pieces, function ($a, $b) use ($rank)') !== false
+	   && strpos($src, '$rank = array_flip(wrapped_tiers());') !== false,
+	   'the trait showcase is ordered by how many dropped, so a lone Mythic sits below '
+	 . 'a pile of Commons');
+
+	/* Every collector the diagnostic reports on names a table. */
+	foreach (wrapped_collectors() as $cn) {
+		if (in_array($cn, array('opening', 'earned', 'clock'), true)) continue;
+		$tbl = wrapped_card_tables();
+		ok(isset($tbl[$cn]),
+		   "the diagnostic says \"no table mapped\" for $cn, which answers nothing");
+	}
+
+	/* Missions proper, not just the traits they paid. */
+	ok(strpos($code, "wr_card(\$deck, 'missions')") !== false,
+	   'the Missions collector runs and its slide is never drawn');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
