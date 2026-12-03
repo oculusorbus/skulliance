@@ -76,19 +76,30 @@ include 'header.php';
 .wr{--ink:#05090f;--panel:#0a1929;--line:#1b3346;--bone:#e8eaed;--dim:#7a9eb0;
   --ochre:#00c8a0;--hot:#e0466b;--gold:#e0b500;
   position:relative;width:100%;max-width:100%;background:var(--ink);color:var(--bone);
-  text-align:left;overflow-x:clip}
+  text-align:left;overflow:clip}
 .wr *{box-sizing:border-box;max-width:100%}
 .wr-deck{width:100%;max-width:100%}
 /* svh, not vh: a phone's address bar changes vh mid-scroll and the
    snap points move under the finger. */
-.wr-s{min-height:100svh;min-height:100vh;scroll-snap-align:start;
-  position:relative;display:flex;flex-direction:column;justify-content:center;
-  padding:40px 24px;overflow:hidden;isolation:isolate;width:100%}
-/* Each card keeps its own wash so moving through the deck changes
-   colour as well as content. */
-.wr-s::before{content:'';position:absolute;inset:0;z-index:-2;
-  background:radial-gradient(120% 90% at 20% 0%,var(--wash,rgba(0,200,160,.22)),transparent 62%),
-             var(--ink)}
+/* THE FALLBACK FIRST, then the modern unit. These were the other way
+   round, so 100vh won and a phone's address bar moved the snap points
+   mid-scroll -- the opposite of what svh is for. */
+/* TOP-ALIGNED, NOT CENTRED. A card is a full viewport tall and the
+   site header sits above the first one, so centring put the opening
+   headline about a screen below the fold -- reported as "nothing on
+   the initial slide, all black". Reading from near the top also suits
+   the tall cards, where a centred heap pushed its own heading off. */
+.wr-s{min-height:100vh;min-height:100svh;scroll-snap-align:start;
+  position:relative;display:flex;flex-direction:column;justify-content:flex-start;
+  padding:clamp(26px,9vh,74px) 24px 40px;overflow:hidden;width:100%;
+  /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
+     pinned over the whole card at z-index:-2 and filled with an opaque
+     --ink; anything that stops that negative index resolving leaves an
+     opaque black rectangle on top of the content, which is exactly how
+     this was reported -- "all black except for the scroll nav". A
+     background cannot paint over the element it belongs to. */
+  background:radial-gradient(120% 90% at 20% 0%,
+             var(--wash,rgba(0,200,160,.22)),transparent 62%),var(--ink)}
 .wr-k{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ochre);
   margin:0 0 14px}
 .wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
@@ -175,7 +186,10 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
  * it can trap a short scroll between two snap points.
  */
 html.wr-on{scroll-snap-type:y proximity;scroll-behavior:smooth}
-html.wr-on body{overflow-x:clip}
+/* NOT `body{overflow-x:clip}`. overflow on one axis computes the other
+   to auto, so that rule made body a scroll container and took the
+   document snap with it -- the same trap that was just removed from
+   .wr. The .wr wrapper clips on both axes and contains everything. */
 @media (prefers-reduced-motion:reduce){
   html.wr-on{scroll-behavior:auto;scroll-snap-type:none}
   .wr-pile img{transform:none!important}

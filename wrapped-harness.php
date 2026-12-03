@@ -241,8 +241,32 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the snap is not on the thing that scrolls');
 	ok(strpos($code, "classList.add('wr-on')") !== false,
 	   'the snap is applied without JS, so a no-JS page is trapped between cards');
-	ok(strpos($code, 'min-height:100svh') !== false,
-	   'card height is in vh, so a phone address bar moves the snap points mid-scroll');
+	ok(strpos($code, 'min-height:100vh;min-height:100svh') !== false,
+	   'the svh fallback is the wrong way round, so plain vh wins and a phone address bar '
+	 . 'moves the snap points mid-scroll');
+	/*
+	 * REPORTED: "There is nothing on the initial slide either. All
+	 * black except for scroll nav on the right."
+	 *
+	 * Two causes. The wash was a ::before pinned over the whole card at
+	 * z-index:-2 filled with an opaque --ink -- anything that stops
+	 * that negative index resolving leaves a black rectangle on top of
+	 * the content. And the content was centred in a card a full
+	 * viewport tall with the site header above it, which put the
+	 * opening headline about a screen below the fold.
+	 */
+	ok(strpos($code, '.wr-s::before') === false,
+	   'the card still paints an opaque layer over its own content');
+	ok(strpos($code, 'isolation:isolate') === false,
+	   'the card still depends on a stacking context to not hide itself');
+	ok(strpos($code, 'justify-content:flex-start') !== false,
+	   'card content is centred in a full-viewport card, so the first one opens below the fold');
+	/*
+	 * overflow-x on its own computes overflow-y to auto, which makes a
+	 * scroll container -- the very thing that was just removed.
+	 */
+	ok(strpos($code, 'overflow-x:clip}') === false && strpos($code, 'text-align:left;overflow:clip}') !== false,
+	   'overflow-x alone silently turns the wrapper back into a scroll container');
 	/* Nothing may be wider than the screen. */
 	ok(strpos($code, '.wr *{box-sizing:border-box;max-width:100%}') !== false,
 	   'a child can still exceed the viewport width');
