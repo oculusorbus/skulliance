@@ -42,6 +42,34 @@ function wr_art($ART, $cat, $slug, $size = 250) {
 	if ($ART === '' || $cat === '' || $slug === '') return '';
 	return $ART . '/' . (int)$size . '/' . rawurlencode($cat) . '/' . rawurlencode($slug) . '.png';
 }
+/**
+ * One Fighter, drawn in layers, the way every other DHC surface draws
+ * one. dhcf_layer_order() returns SLOT names and the slot is not
+ * always the folder, which is what dhcf_slot_category() is for.
+ */
+function wr_fighter($ART, $row, $size = 1000) {
+	if (!$row || empty($row['traits'])) return '';
+	$tr = json_decode((string)$row['traits'], true);
+	if (!is_array($tr) || !function_exists('dhcf_layer_order')) return '';
+	$out = '';
+	foreach (dhcf_layer_order($tr) as $k) {
+		if (empty($tr[$k])) continue;
+		$u = wr_art($ART, (string)dhcf_slot_category($k), (string)$tr[$k], $size);
+		if ($u === '') continue;
+		$out .= '<img loading="lazy" alt="" src="' . htmlspecialchars($u)
+		      . '" onerror="this.remove()">';
+	}
+	return $out === '' ? '' : '<div class="shot">' . $out . '</div>';
+}
+/** A player's Discord avatar, or the skull. */
+function wr_av($discord_id, $avatar) {
+	return ($discord_id && $avatar) ? avatar_url($discord_id, $avatar) : 'icons/skull.png';
+}
+function wr_fname($row) {
+	if (!$row) return '';
+	return ($row['name'] !== null && $row['name'] !== '')
+		? (string)$row['name'] : ('DHC' . (string)$row['serial']);
+}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -211,6 +239,94 @@ html.wr-on .wr-s{height:100%;min-height:0;
   line-height:1.1}
 .wr-sub span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 /*
+ * TWO COLUMNS WHERE THERE IS SOMETHING TO PUT IN THE SECOND.
+ *
+ * "Everything being in the left corner feels diminished where there is
+ * not a lot of content to fill the rest of the space." The figure and
+ * its sentence sit left; the art -- traits, Fighters, opponents, NFTs
+ * -- fills the rest. Stacks on a phone, where there is only one
+ * column anyway.
+ */
+.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:center;width:100%;min-width:0}
+.wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0}
+@media (max-width:860px){
+  .wr-lay{flex-direction:column;align-items:flex-start;gap:18px}
+  .wr-say{flex:0 0 auto;width:100%}
+}
+/* Rare traits, at size and named. */
+.wr-show{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;
+  align-content:center;max-height:62vh;overflow:hidden}
+.wr-tr{margin:0;width:clamp(92px,13vw,150px);text-align:center}
+.wr-tr img{width:100%;aspect-ratio:1;object-fit:contain;
+  filter:drop-shadow(0 5px 14px rgba(0,0,0,.7))}
+.wr-tr figcaption b{display:block;font-size:11px;color:var(--bone);line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-tr figcaption span{display:block;font-size:9px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--dim)}
+.wr-tr.t-mythic figcaption span{color:#ff6bd6}
+.wr-tr.t-legendary figcaption span{color:var(--gold)}
+/* The four Fighter axes. */
+.wr-axes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:14px;
+  align-content:center;max-height:62vh;overflow:hidden}
+.wr-ax{margin:0;width:clamp(108px,15vw,180px);text-align:center}
+.wr-ax .shot{position:relative;width:100%;aspect-ratio:1}
+.wr-ax .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.wr-ax figcaption .ax{display:block;font-size:9px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ochre)}
+.wr-ax figcaption b{display:block;font-size:12px;color:var(--bone);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-ax figcaption span{display:block;font-size:9.5px;color:var(--dim)}
+/* Arena opponents. */
+.wr-foes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:10px;align-content:center;
+  max-height:64vh;overflow:hidden}
+.wr-foe{flex:1 1 220px;min-width:0;display:flex;gap:10px;align-items:center;
+  border:1px solid var(--line);border-radius:3px;padding:9px 11px;background:var(--panel2)}
+.wr-foe.f-tormentor{border-color:rgba(196,35,72,.55)}
+.wr-foe.f-nemesis{border-color:rgba(122,62,216,.55)}
+.wr-foe.f-duck{border-color:rgba(224,181,0,.45)}
+.wr-foe.f-instigator{border-color:rgba(224,123,31,.5)}
+.wr-foe .who{display:flex;gap:9px;align-items:center;min-width:0;flex:1 1 auto}
+.wr-foe .av{width:38px;height:38px;border-radius:50%;flex:0 0 auto}
+.wr-foe .tag{display:block;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--dim)}
+.wr-foe b{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;max-width:14ch}
+.wr-foe .rec{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+.wr-foe .their{display:flex;gap:7px;align-items:center;flex:0 0 auto}
+.wr-foe .their .shot{position:relative;width:46px;height:46px;flex:0 0 auto}
+.wr-foe .their .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.wr-foe .their span{font-size:9px;color:var(--bone);line-height:1.35}
+.wr-foe .their i{font-style:normal;color:var(--dim)}
+/* Bosses taken down. */
+.wr-bosses{flex:1 1 auto;min-width:0;align-self:center}
+.wr-boss{display:flex;align-items:baseline;justify-content:space-between;gap:14px;
+  border-bottom:1px solid var(--line);padding:9px 0;max-width:460px}
+.wr-boss b{font-size:clamp(14px,2vw,20px)}
+.wr-boss .x{font-size:clamp(16px,2.4vw,26px);color:var(--ochre);
+  font-variant-numeric:tabular-nums}
+/* Portal, split by rarity. */
+.wr-tiers{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:12px;
+  max-height:64vh;overflow:hidden}
+.wr-tier .hd{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim)}
+.wr-tier .hd span{color:var(--bone)}
+.wr-tier.t-mythic .hd{color:#ff6bd6}
+.wr-tier.t-legendary .hd{color:var(--gold)}
+.wr-tier .row{display:flex;flex-wrap:wrap;gap:6px}
+.wr-tier .row img{width:clamp(38px,5vw,62px);height:clamp(38px,5vw,62px);object-fit:contain;
+  filter:drop-shadow(0 3px 7px rgba(0,0,0,.6))}
+/* Gauntlet opponents: the NFT and whose it is. */
+.wr-nfts{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
+  max-height:64vh;overflow:hidden}
+.wr-nft{margin:0;width:clamp(96px,13vw,150px)}
+.wr-nft img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:3px;
+  border:1px solid var(--line)}
+.wr-nft figcaption b{display:block;font-size:11px;margin-top:5px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.wr-nft figcaption span{display:block;font-size:9.5px;color:var(--dim)}
+.wr-nft .own{display:flex;align-items:center;gap:5px}
+.wr-nft .own img{width:16px;height:16px;border-radius:50%;aspect-ratio:auto;border:0}
+/*
  * THE PILE. The request was "a big pile of every trait", and a pile is
  * the point: overlapped, rotated a little, spilling past the edges, so
  * two hundred reads as a heap rather than as a grid of two hundred.
@@ -369,18 +485,34 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* -------------------------------------------------- traits */ ?>
 	<?php if ($t = wr_card($deck, 'traits')): ?>
 	<section class="wr-s" style="--wash:rgba(224,181,0,.2)">
-		<p class="wr-k">Traits earned</p>
-		<div class="wr-big gold" data-count="<?php echo (int)$t['total']; ?>">0</div>
-		<p class="wr-p">Every one of them, in a heap.</p>
-		<div class="wr-pile">
-		<?php $drawn = 0;
-		      foreach ($t['pieces'] as $p):
-		        $src = wr_art($ART, (string)$p['category'], (string)$p['slug']);
-		        if ($src === '') continue;
-		        for ($i = 0; $i < min((int)$p['n'], 6) && $drawn < 120; $i++, $drawn++): ?>
-			<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
-			     onerror="this.remove()">
-		<?php endfor; endforeach; ?>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Traits earned</p>
+			<div class="wr-big gold" data-count="<?php echo (int)$t['total']; ?>">0</div>
+			<?php $rare = 0;
+			      foreach (array('mythic','legendary') as $tk)
+			        $rare += (int)($t['by_tier'][$tk] ?? 0); ?>
+			<p class="wr-p"><?php echo $rare > 0
+				? 'Of those, <b>' . number_format($rare) . '</b> were legendary or better.'
+				: 'Every one of them earned by playing.'; ?></p>
+		</div>
+		<?php /* The rare ones at size, named -- a heap of commons says you
+		         played a lot, the mythics say what you got for it. */ ?>
+		<div class="wr-show">
+		<?php foreach ($t['showcase'] as $pc):
+		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+		        if ($src === '') continue; ?>
+			<figure class="wr-tr t-<?php echo htmlspecialchars($pc['tier']); ?>">
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
+				     onerror="this.closest('figure').remove()">
+				<figcaption>
+					<b><?php echo htmlspecialchars($pc['name']); ?></b>
+					<span><?php echo htmlspecialchars($pc['tier']); ?><?php
+						echo (int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : ''; ?></span>
+				</figcaption>
+			</figure>
+		<?php endforeach; ?>
+		</div>
 		</div>
 	</section>
 	<?php endif; ?>
@@ -412,57 +544,76 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* ------------------------------------------------ fighters */ ?>
 	<?php if ($f = wr_card($deck, 'fighters')): ?>
 	<section class="wr-s" style="--wash:rgba(122,62,216,.22)">
-		<p class="wr-k">DHC Fighters</p>
-		<div class="wr-big" data-count="<?php echo (int)$f['built']; ?>">0</div>
-		<p class="wr-p">assembled this year.</p>
-		<?php if (!empty($f['best'])):
-		        $tr = json_decode((string)$f['best']['traits'], true);
-		        /* dhcf_layer_order() returns SLOT NAMES, and the slot is not
-		           always the folder -- dhcf_slot_category() is the map, and
-		           for two of them they differ. Same loop the Arena and the
-		           Collection draw a Fighter with; a hand-written version of
-		           it has been wrong before. */
-		        $layers = (is_array($tr) && function_exists('dhcf_layer_order'))
-		                ? dhcf_layer_order($tr) : array(); ?>
-		<div class="wr-hero">
-			<?php if ($layers): ?>
-			<div class="shot">
-			<?php foreach ($layers as $k):
-			        if (empty($tr[$k])) continue;
-			        $u = wr_art($ART, (string)dhcf_slot_category($k), (string)$tr[$k], 1000);
-			        if ($u === '') continue; ?>
-				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($u); ?>"
-				     onerror="this.remove()">
-			<?php endforeach; ?>
-			</div>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">DHC Fighters</p>
+			<div class="wr-big" data-count="<?php echo (int)$f['built']; ?>">0</div>
+			<p class="wr-p">assembled this year.</p>
+			<?php $anyProven = false;
+			      foreach ($f['axes'] as $ax) if (!empty($ax['proven'])) $anyProven = true; ?>
+			<?php if ($anyProven): ?>
+			<p class="wr-p" style="margin-top:10px">Deadliest, toughest and hardest hitting
+			   are from what they actually did, not what their traits promise.</p>
 			<?php endif; ?>
-			<div>
-				<p class="wr-k" style="margin-bottom:6px">Your best</p>
-				<h2 class="wr-h" style="font-size:clamp(22px,3.6vw,34px)"><?php
-					echo htmlspecialchars(($f['best']['name'] !== null && $f['best']['name'] !== '')
-						? $f['best']['name'] : ('DHC' . $f['best']['serial'])); ?></h2>
-				<p class="wr-p">Rarity <b><?php echo number_format((int)$f['best']['rarity_score']); ?></b></p>
-			</div>
 		</div>
-		<?php endif; ?>
+		<div class="wr-axes">
+		<?php foreach ($f['axes'] as $ax): ?>
+			<figure class="wr-ax">
+				<?php echo wr_fighter($ART, $ax['fighter']); ?>
+				<figcaption>
+					<span class="ax"><?php echo htmlspecialchars($ax['label']); ?></span>
+					<b><?php echo htmlspecialchars(wr_fname($ax['fighter'])); ?></b>
+					<span><?php echo number_format($ax['value']); ?>
+						<?php echo htmlspecialchars($ax['unit']); ?></span>
+				</figcaption>
+			</figure>
+		<?php endforeach; ?>
+		</div>
+		</div>
 	</section>
 	<?php endif; ?>
 
 	<?php /* --------------------------------------------------- arena */ ?>
 	<?php if ($a = wr_card($deck, 'arena')): ?>
 	<section class="wr-s" style="--wash:rgba(224,70,107,.22)">
-		<p class="wr-k">DHC Arena</p>
-		<div class="wr-big hot" data-count="<?php echo (int)$a['wins']; ?>">0</div>
-		<p class="wr-p">wins, from <b><?php echo number_format($a['sent']); ?></b> Crews sent.</p>
-		<div class="wr-sub">
-			<div><b><?php echo number_format($a['held']); ?></b><span>Defences held</span></div>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">DHC Arena</p>
+			<div class="wr-big hot" data-count="<?php echo (int)$a['wins']; ?>">0</div>
+			<p class="wr-p">wins, from <b><?php echo number_format($a['sent']); ?></b>
+			   Crews sent, and <b><?php echo number_format($a['held']); ?></b> defences held.</p>
 			<?php if ($a['chain'] > 0): ?>
-			<div><b>&times;<?php echo (int)$a['chain']; ?></b><span>Best chain</span></div>
+			<p class="wr-p">Best chain <b>&times;<?php echo (int)$a['chain']; ?></b>.</p>
 			<?php endif; ?>
-			<?php if (!empty($a['foe'])): ?>
-			<div><b><?php echo htmlspecialchars($a['foe']['username']); ?></b>
-			    <span>Fought <?php echo number_format((int)$a['foe']['n']); ?> times</span></div>
-			<?php endif; ?>
+		</div>
+		<?php if (!empty($a['foes'])): ?>
+		<?php /* The people, with their deadliest by record -- which is the
+		         Fighter you would actually meet, not their prettiest. */ ?>
+		<div class="wr-foes">
+		<?php foreach ($a['foes'] as $fo): ?>
+			<div class="wr-foe f-<?php echo htmlspecialchars($fo['key']); ?>">
+				<div class="who">
+					<img class="av" loading="lazy" alt=""
+					     src="<?php echo htmlspecialchars(wr_av($fo['discord_id'], $fo['avatar'])); ?>"
+					     onerror="this.remove()">
+					<div>
+						<span class="tag"><?php echo htmlspecialchars($fo['label']); ?></span>
+						<b><?php echo htmlspecialchars($fo['username']); ?></b>
+						<span class="rec"><?php echo (int)$fo['my_wins']; ?>&ndash;<?php
+							echo (int)$fo['their_wins']; ?></span>
+					</div>
+				</div>
+				<?php if (!empty($fo['fighter'])): ?>
+				<div class="their">
+					<?php echo wr_fighter($ART, $fo['fighter'], 250); ?>
+					<span><?php echo htmlspecialchars(wr_fname($fo['fighter'])); ?><br>
+						<i><?php echo number_format($fo['fighter_value']); ?> dmg/battle held</i></span>
+				</div>
+				<?php endif; ?>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
 		</div>
 	</section>
 	<?php endif; ?>
@@ -470,16 +621,25 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* -------------------------------------------------- bosses */ ?>
 	<?php if ($b = wr_card($deck, 'bosses')): ?>
 	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
-		<p class="wr-k">DHC Bosses</p>
-		<div class="wr-big" data-count="<?php echo (int)$b['dealt']; ?>">0</div>
-		<p class="wr-p">damage dealt, over <b><?php echo number_format($b['runs']); ?></b> Crews.</p>
-		<div class="wr-sub">
-			<?php if ($b['kills'] > 0): ?>
-			<div><b><?php echo number_format($b['kills']); ?></b><span>Bosses you took down</span></div>
-			<?php endif; ?>
-			<?php if ($b['wave'] > 0): ?>
-			<div><b><?php echo number_format($b['wave']); ?></b><span>Furthest wave</span></div>
-			<?php endif; ?>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">DHC Bosses</p>
+			<div class="wr-big" data-count="<?php echo (int)$b['dealt']; ?>">0</div>
+			<p class="wr-p">damage dealt, over <b><?php echo number_format($b['runs']); ?></b>
+			   Crews<?php echo $b['wave'] > 0
+				? ', reaching wave <b>' . number_format($b['wave']) . '</b>' : ''; ?>.</p>
+		</div>
+		<?php if (!empty($b['bosses'])): ?>
+		<div class="wr-bosses">
+			<p class="wr-k" style="margin:0 0 10px">Taken down</p>
+			<?php foreach ($b['bosses'] as $bo): ?>
+			<div class="wr-boss">
+				<b><?php echo htmlspecialchars($bo['name']); ?></b>
+				<span class="x">&times;<?php echo (int)$bo['n']; ?></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
 		</div>
 	</section>
 	<?php endif; ?>
@@ -487,26 +647,70 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* ----------------------------------------------- gauntlets */ ?>
 	<?php if ($gn = wr_card($deck, 'gauntlets')): ?>
 	<section class="wr-s" style="--wash:rgba(224,123,31,.2)">
-		<p class="wr-k">Gauntlets</p>
-		<div class="wr-big gold" data-count="<?php echo (int)$gn['wins']; ?>">0</div>
-		<p class="wr-p">fights won, out of <b><?php echo number_format($gn['fights']); ?></b>.</p>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Gauntlets</p>
+			<div class="wr-big gold" data-count="<?php echo (int)$gn['wins']; ?>">0</div>
+			<p class="wr-p">fights won, out of
+			   <b><?php echo number_format($gn['fights']); ?></b>.</p>
+		</div>
+		<?php if (!empty($gn['foes'])): ?>
+		<?php /* The actual cards you fought, and whose they are -- a
+		         Gauntlet opponent is somebody else's NFT standing in. */ ?>
+		<div class="wr-nfts">
+			<p class="wr-k" style="flex:1 1 100%;margin:0 0 4px">Who you kept meeting</p>
+			<?php foreach ($gn['foes'] as $fo): ?>
+			<figure class="wr-nft">
+				<?php if ($fo['img'] !== ''): ?>
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($fo['img']); ?>"
+				     onerror="this.remove()">
+				<?php endif; ?>
+				<figcaption>
+					<b><?php echo htmlspecialchars($fo['nft_name'] !== ''
+						? $fo['nft_name'] : ('#' . $fo['nft_id'])); ?></b>
+					<?php if ($fo['username'] !== ''): ?>
+					<span class="own">
+						<img loading="lazy" alt=""
+						     src="<?php echo htmlspecialchars(wr_av($fo['discord_id'], $fo['avatar'])); ?>"
+						     onerror="this.remove()">
+						<?php echo htmlspecialchars($fo['username']); ?></span>
+					<?php endif; ?>
+					<span>&times;<?php echo (int)$fo['n']; ?></span>
+				</figcaption>
+			</figure>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
 	</section>
 	<?php endif; ?>
 
 	<?php /* -------------------------------------------------- portal */ ?>
 	<?php if ($pt = wr_card($deck, 'portal')): ?>
 	<section class="wr-s" style="--wash:rgba(122,62,216,.24)">
-		<p class="wr-k">The Portal</p>
-		<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
-		<p class="wr-p">traits it handed back.</p>
-		<div class="wr-pile">
-		<?php $d2 = 0; foreach ($pt['pieces'] as $p):
-		        $src = wr_art($ART, (string)$p['category'], (string)$p['slug']);
-		        if ($src === '') continue;
-		        for ($i = 0; $i < min((int)$p['n'], 4) && $d2 < 60; $i++, $d2++): ?>
-			<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
-			     onerror="this.remove()">
-		<?php endfor; endforeach; ?>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">The Portal</p>
+			<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
+			<p class="wr-p">traits it handed back, rarest first.</p>
+		</div>
+		<div class="wr-tiers">
+		<?php foreach ($pt['tiers'] as $tier => $grp): ?>
+			<div class="wr-tier t-<?php echo htmlspecialchars($tier); ?>">
+				<p class="hd"><?php echo htmlspecialchars(ucfirst($tier)); ?>
+					<span>&times;<?php echo (int)$grp['n']; ?></span></p>
+				<div class="row">
+				<?php $cap = 0; foreach ($grp['pieces'] as $pc):
+				        if ($cap++ >= 10) break;
+				        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+				        if ($src === '') continue; ?>
+					<img loading="lazy" alt="" title="<?php echo htmlspecialchars($pc['name']); ?>"
+					     src="<?php echo htmlspecialchars($src); ?>" onerror="this.remove()">
+				<?php endforeach; ?>
+				</div>
+			</div>
+		<?php endforeach; ?>
+		</div>
 		</div>
 	</section>
 	<?php endif; ?>
@@ -536,6 +740,104 @@ html.wr-on{scroll-behavior:smooth}
 		<p class="wr-p" style="margin-top:16px">Your best single day was
 		   <b><?php echo htmlspecialchars(date('j M', strtotime((string)$e['best_day']['d']))); ?></b>.</p>
 		<?php endif; ?>
+	</section>
+	<?php endif; ?>
+
+	<?php /* ------------------------------------------- the other games */ ?>
+	<?php /* One card each, and only when the player actually played it.
+	         Somebody who never opened Obscura should not scroll past a
+	         zero to reach the rest of their year. */ ?>
+
+	<?php if ($mo = wr_card($deck, 'monstrocity')): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.2)">
+		<p class="wr-k">Monstrocity</p>
+		<div class="wr-big" data-count="<?php echo (int)$mo['best']; ?>">0</div>
+		<p class="wr-p">your best score, over
+		   <b><?php echo number_format($mo['runs']); ?></b> runs<?php
+			echo $mo['level'] > 0 ? ', reaching level <b>' . (int)$mo['level'] . '</b>' : ''; ?>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php foreach (array('cryptcrawl', 'cryptconquest') as $ck):
+	        $cc = null;
+	        foreach ($deck as $d)
+	          if ($d['card'] === 'crypt' && $d['game'] === $ck . 's') { $cc = $d; break; }
+	        if (!$cc) continue; ?>
+	<section class="wr-s" style="--wash:rgba(224,70,107,.18)">
+		<p class="wr-k"><?php echo htmlspecialchars($cc['label']); ?></p>
+		<div class="wr-big hot" data-count="<?php echo (int)$cc['runs']; ?>">0</div>
+		<p class="wr-p">runs<?php echo $cc['wins'] > 0
+			? ', <b>' . number_format($cc['wins']) . '</b> of them cleared' : ''; ?><?php
+			echo $cc['carbon'] > 0
+			? ', for <b>' . number_format($cc['carbon']) . '</b> CARBON' : ''; ?>.</p>
+	</section>
+	<?php endforeach; ?>
+
+	<?php if ($rc = wr_card($deck, 'racer')): ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
+		<p class="wr-k">Skull Racer</p>
+		<div class="wr-big gold"><?php echo $rc['best_lap'] > 0
+			? number_format($rc['best_lap'], 2) . 's' : number_format($rc['runs']); ?></div>
+		<p class="wr-p"><?php echo $rc['best_lap'] > 0
+			? 'your fastest lap, over <b>' . number_format($rc['runs']) . '</b> races'
+			: 'races run'; ?><?php echo $rc['laps'] > 0
+			? ' and <b>' . number_format($rc['laps']) . '</b> laps' : ''; ?>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($ob = wr_card($deck, 'obscura')): ?>
+	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
+		<p class="wr-k">Obscura</p>
+		<div class="wr-big" data-count="<?php echo (int)$ob['solves']; ?>">0</div>
+		<p class="wr-p">NFTs recognised<?php echo $ob['streak'] > 0
+			? ', on a best streak of <b>' . number_format($ob['streak']) . '</b>' : ''; ?>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($gu = wr_card($deck, 'guardians')): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.22)">
+		<p class="wr-k">Realm Guardians</p>
+		<div class="wr-big" data-count="<?php echo (int)$gu['wave']; ?>">0</div>
+		<p class="wr-p">the furthest wave you held, over
+		   <b><?php echo number_format($gu['runs']); ?></b> defences.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($rd = wr_card($deck, 'raids')): ?>
+	<section class="wr-s" style="--wash:rgba(224,70,107,.2)">
+		<p class="wr-k">Raids</p>
+		<div class="wr-big hot" data-count="<?php echo (int)$rd['sent']; ?>">0</div>
+		<p class="wr-p">raids sent<?php echo $rd['taken'] > 0
+			? ', and <b>' . number_format($rd['taken']) . '</b> taken on the chin' : ''; ?>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($rl = wr_card($deck, 'realms')): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
+		<p class="wr-k">Realms</p>
+		<h2 class="wr-h"><?php echo htmlspecialchars((string)$rl['realms'][0]['name']); ?></h2>
+		<p class="wr-p"><?php echo count($rl['realms']) > 1
+			? 'One of <b>' . count($rl['realms']) . '</b> realms you hold' : 'Your realm'; ?><?php
+			echo $rl['locations'] > 0
+			? ', with <b>' . number_format($rl['locations']) . '</b> locations on the map' : ''; ?>.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($so = wr_card($deck, 'sources')): ?>
+	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
+		<p class="wr-k">And everywhere else</p>
+		<h2 class="wr-h">The rest of the platform paid too.</h2>
+		<?php $mx = 0; foreach ($so['rows'] as $rw) $mx = max($mx, (int)$rw['n']); ?>
+		<div class="wr-rows">
+		<?php foreach ($so['rows'] as $rw): ?>
+			<div class="wr-row">
+				<span class="nm"><?php echo htmlspecialchars($rw['label']); ?></span>
+				<span class="tr"><i style="width:<?php
+					echo round((int)$rw['n'] / max(1, $mx) * 100, 1); ?>%"></i></span>
+				<span class="vl"><?php echo number_format((int)$rw['n']); ?></span>
+			</div>
+		<?php endforeach; ?>
+		</div>
 	</section>
 	<?php endif; ?>
 

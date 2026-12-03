@@ -11,6 +11,23 @@
  * column is asked for rather than assumed.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+/*
+ * THE TIER LOOKUP, STUBBED. wrapped_tier_of() asks dhcf_trait_info(),
+ * which lives in the assembler's config and drags the whole trait
+ * table with it. Defining it here lets the rarity showcase be tested
+ * for what it is -- an ordering -- without loading any of that. The
+ * slug carries its own tier, so a fixture reads as what it means.
+ */
+if (!function_exists('dhcf_trait_info')) {
+	function dhcf_trait_info($cat, $slug) {
+		foreach (array('mythic','legendary','epic','uncommon','common') as $t)
+			if (strpos((string)$slug, $t) === 0) return array($t, 1, 1.0);
+		return array('common', 1, 1.0);
+	}
+}
+if (!function_exists('dhcf_trait_name')) {
+	function dhcf_trait_name($cat, $slug) { return 'Trait ' . $slug; }
+}
 require_once __DIR__ . '/lib/wrapped-lib.php';
 
 $fail = 0;
@@ -200,6 +217,115 @@ echo "\nnothing in here writes\n";
 	foreach ($c->log as $q)
 		if (preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|DROP|ALTER)\b/i', $q)) $bad++;
 	ok($bad === 0, "$bad write(s) issued by a page that only reports what already happened");
+}
+
+echo "\nevery game is collected, and only when it was played\n";
+{
+	/*
+	 * "Overall the year end review is missing important platform
+	 * elements... If any of these are relevant to the player, they
+	 * should be included."
+	 */
+	foreach (array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
+	               'guardians','raids','realms','sources') as $g)
+		ok(function_exists('wrapped_card_' . $g), "there is no collector for $g");
+	$cols = wrapped_collectors();
+	foreach (array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
+	               'guardians','raids','realms','sources') as $g)
+		ok(in_array($g, $cols, true), "$g has a collector that the deck never runs");
+
+	/* A player who played none of them gets none of the cards. */
+	$c = wfresh();
+	$c->schema['cryptcrawls'] = array('id','user_id','status','carbon_earned','created_at');
+	$c->schema['obscura_scores'] = array('id','user_id','streak','solves','created_at');
+	$c->schema['skull_racer_runs'] = array('id','user_id','fastest_lap','laps','created_at');
+	$c->schema['guardians_runs'] = array('id','user_id','wave','started_at');
+	$c->answers = array('FROM users' => array(array('username'=>'x','discord_id'=>'','avatar'=>'')));
+	$deck = wrapped_build($c, 7, 2026);
+	$names = array_map(function ($x) { return $x['card']; }, $deck);
+	ok($names === array('opening'),
+	   'a player who played nothing still got cards: ' . implode(', ', $names));
+
+	/* Skull Swap, Drop Ship and Infiltration come off the trait ledger
+	   rather than tables of their own. */
+	$src = (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php');
+	foreach (array('skullswap', 'dropship', 'infiltration') as $g)
+		ok(strpos($src, "'" . $g . "'") !== false,
+		   "$g is not counted anywhere, and it has no table of its own to be read from");
+}
+
+echo "\nthe showcase is the rare ones\n";
+{
+	/*
+	 * "Just showcase some of the rarest traits earned. Legendary and
+	 * Mythic maybe." A pile of commons says you played a lot; the
+	 * mythics say what you got for it.
+	 */
+	$c = wfresh();
+	$c->answers = array(
+		'FROM users' => array(array('username'=>'x','discord_id'=>'','avatar'=>'')),
+		'FROM dhc_trait_drops' => array(
+			array('slug'=>'common-a',    'category'=>'arms',   'source'=>'arena', 'n'=>40),
+			array('slug'=>'uncommon-b',  'category'=>'arms',   'source'=>'arena', 'n'=>12),
+			array('slug'=>'legendary-c', 'category'=>'weapon', 'source'=>'bosses','n'=>2),
+			array('slug'=>'mythic-d',    'category'=>'head',   'source'=>'portal','n'=>1),
+		),
+	);
+	$t = wrapped_card_traits($c, 7, 2026);
+	ok($t !== null, 'the traits card did not build at all');
+	$tiers = array_map(function ($x) { return $x['tier']; }, $t['showcase']);
+	ok($tiers === array('mythic', 'legendary'),
+	   'the showcase is not the rare ones, rarest first: ' . implode(', ', $tiers));
+	ok((int)$t['total'] === 55, 'the total counts the showcase rather than everything earned');
+	ok((int)($t['by_tier']['common'] ?? 0) === 40, 'the tier tally is wrong');
+
+	/* Nothing rare all year still shows the best of what there was,
+	   rather than an empty card. */
+	$c2 = wfresh();
+	$c2->answers = array(
+		'FROM users' => array(array('username'=>'x','discord_id'=>'','avatar'=>'')),
+		'FROM dhc_trait_drops' => array(
+			array('slug'=>'common-a','category'=>'arms','source'=>'arena','n'=>9),
+		),
+	);
+	$t2 = wrapped_card_traits($c2, 7, 2026);
+	ok($t2 && count($t2['showcase']) === 1,
+	   'a year with nothing legendary produced an empty showcase');
+
+	/* And the Portal splits the same way, rarest group first. */
+	$c3 = wfresh();
+	$c3->answers = array('FROM dhc_trait_drops' => array(
+		array('slug'=>'common-x','category'=>'arms','n'=>7),
+		array('slug'=>'mythic-y','category'=>'head','n'=>1),
+	));
+	$pt = wrapped_card_portal($c3, 7, 2026);
+	ok($pt && array_keys($pt['tiers']) === array('mythic', 'common'),
+	   'the Portal is not ordered rarest first: '
+	   . ($pt ? implode(', ', array_keys($pt['tiers'])) : 'no card'));
+}
+
+echo "\nthe cards show things, not just figures\n";
+{
+	$pg = (string) file_get_contents(__DIR__ . '/wrapped.php');
+	$code = preg_replace('#/\*.*?\*/#s', '', $pg);
+	/* Two columns, so the art fills the space beside the figure. */
+	ok(strpos($code, 'class="wr-lay"') !== false && strpos($code, '.wr-lay{display:flex') !== false,
+	   'the cards are a single column again, so a figure sits alone in the corner');
+	/* Each redesigned card draws its own thing. */
+	foreach (array('wr-show' => 'the rarest traits', 'wr-axes' => 'the four Fighter axes',
+	               'wr-foes' => 'the Arena opponents', 'wr-bosses' => 'the bosses taken down',
+	               'wr-tiers' => 'the Portal split by rarity',
+	               'wr-nfts' => 'the Gauntlet opponent NFTs') as $cls => $what)
+		ok(strpos($code, 'class="' . $cls . '"') !== false, "the page does not draw $what");
+	/* Proven, not trait-derived, where it was asked for. */
+	ok(strpos($src = (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php'),
+	          "wrapped_best_proven(\$conn, \$ids, \$ax[0])") !== false,
+	   'the Fighter axes are ranked on trait maths rather than on what they did');
+	ok(strpos($src, "wrapped_best_proven(\$conn, \$tids, 'real')") !== false,
+	   "an opponent's deadliest Fighter is picked from its trait sheet, not its record");
+	/* Opponents carry a face and the owner of a Gauntlet NFT is named. */
+	ok(strpos($code, 'wr_av($fo[') !== false, 'an opponent is listed without an avatar');
+	ok(strpos($code, 'class="own"') !== false, 'a Gauntlet NFT does not say whose it is');
 }
 
 echo "\nthe page draws a Fighter the way the rest of the platform does\n";

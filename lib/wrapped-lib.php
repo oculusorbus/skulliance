@@ -234,19 +234,45 @@ function wrapped_card_traits($conn, $uid, $year) {
 	                               FROM dhc_trait_drops
 	                              WHERE user_id = " . (int)$uid . " AND $w
 	                           GROUP BY slug, category, source
-	                           ORDER BY n DESC, slug ASC LIMIT 400");
+	                           ORDER BY n DESC, slug ASC LIMIT 600");
 	if (!$rows) return null;
-	$total = 0; $bySource = array(); $byCat = array();
+	$total = 0; $bySource = array(); $byTier = array(); $best = array();
 	foreach ($rows as $r) {
 		$n = (int)$r['n']; $total += $n;
-		$s = (string)$r['source']; if ($s === '') $s = 'other';
-		$bySource[$s] = (isset($bySource[$s]) ? $bySource[$s] : 0) + $n;
-		$c = (string)$r['category'];
-		$byCat[$c] = (isset($byCat[$c]) ? $byCat[$c] : 0) + $n;
+		$src = (string)$r['source']; if ($src === '') $src = 'other';
+		$bySource[$src] = (isset($bySource[$src]) ? $bySource[$src] : 0) + $n;
+		$tier = wrapped_tier_of($r['category'], $r['slug']);
+		if ($tier === '') $tier = 'common';
+		$byTier[$tier] = (isset($byTier[$tier]) ? $byTier[$tier] : 0) + $n;
+		$best[] = array('slug' => $r['slug'], 'category' => $r['category'],
+		                'tier' => $tier, 'n' => $n,
+		                'name' => wrapped_trait_name($r['category'], $r['slug']));
 	}
-	arsort($bySource); arsort($byCat);
-	return array('card' => 'traits', 'total' => $total, 'pieces' => $rows,
-	             'by_source' => $bySource, 'by_category' => $byCat);
+	arsort($bySource);
+	/*
+	 * THE SHOWCASE IS THE RARE ONES.
+	 *
+	 * "Just showcase some of the rarest traits earned. Legendary and
+	 * Mythic maybe." A heap of two hundred commons says you played a
+	 * lot; the four mythics say what you got for it. Ordered by tier
+	 * and drawn large, with a count of everything else beside them.
+	 */
+	$order = array_flip(wrapped_tiers());
+	usort($best, function ($x, $y) use ($order) {
+		$a = isset($order[$x['tier']]) ? $order[$x['tier']] : 99;
+		$b = isset($order[$y['tier']]) ? $order[$y['tier']] : 99;
+		if ($a !== $b) return $a - $b;
+		return $y['n'] - $x['n'];
+	});
+	$showcase = array();
+	foreach ($best as $t)
+		if (in_array($t['tier'], array('mythic', 'legendary'), true)) $showcase[] = $t;
+	/* Nothing legendary all year is itself a result; show the best of
+	   what there was rather than an empty card. */
+	if (!$showcase) $showcase = array_slice($best, 0, 8);
+	return array('card' => 'traits', 'total' => $total,
+	             'showcase' => array_slice($showcase, 0, 12),
+	             'by_source' => $bySource, 'by_tier' => $byTier);
 }
 
 /** What the Portal handed back. The burn itself is not recorded. */
@@ -258,10 +284,27 @@ function wrapped_card_portal($conn, $uid, $year) {
 	$rows = wrapped_rows($conn, "SELECT slug, category, COUNT(*) AS n FROM dhc_trait_drops
 	                              WHERE user_id = " . (int)$uid . "
 	                                AND source IN ('portal','portalgift') AND $w
-	                           GROUP BY slug, category ORDER BY n DESC LIMIT 120");
+	                           GROUP BY slug, category ORDER BY n DESC LIMIT 300");
 	if (!$rows) return null;
-	$n = 0; foreach ($rows as $r) $n += (int)$r['n'];
-	return array('card' => 'portal', 'total' => $n, 'pieces' => $rows);
+	/*
+	 * SPLIT BY RARITY, MYTHIC FIRST. What the Portal is for is the
+	 * chance of something good, so the card is ordered by how good --
+	 * one mythic at the top reads as the whole point, where the same
+	 * trait buried in a flat pile reads as nothing.
+	 */
+	$n = 0; $tiers = array();
+	foreach ($rows as $r) {
+		$n += (int)$r['n'];
+		$t = wrapped_tier_of($r['category'], $r['slug']); if ($t === '') $t = 'common';
+		if (!isset($tiers[$t])) $tiers[$t] = array('n' => 0, 'pieces' => array());
+		$tiers[$t]['n'] += (int)$r['n'];
+		$tiers[$t]['pieces'][] = array('slug' => $r['slug'], 'category' => $r['category'],
+		                               'n' => (int)$r['n'],
+		                               'name' => wrapped_trait_name($r['category'], $r['slug']));
+	}
+	$ordered = array();
+	foreach (wrapped_tiers() as $t) if (isset($tiers[$t])) $ordered[$t] = $tiers[$t];
+	return array('card' => 'portal', 'total' => $n, 'tiers' => $ordered);
 }
 
 /** The Fighters they assembled, and the best of them. */
@@ -272,14 +315,51 @@ function wrapped_card_fighters($conn, $uid, $year) {
 	$w = wrapped_in_year($col, $year);
 	$live = wrapped_has($conn, 'dhc_fighters', 'disassembled_at')
 	      ? ' AND disassembled_at IS NULL' : '';
-	$n = (int)wrapped_num($conn, "SELECT COUNT(*) FROM dhc_fighters
-	                               WHERE user_id = " . (int)$uid . " AND $w");
-	if ($n <= 0) return null;
-	$best = wrapped_one($conn, "SELECT id, serial, name, traits, rarity_score
-	                              FROM dhc_fighters
-	                             WHERE user_id = " . (int)$uid . " AND $w$live
-	                          ORDER BY rarity_score DESC LIMIT 1");
-	return array('card' => 'fighters', 'built' => $n, 'best' => $best);
+	$mine = wrapped_rows($conn, "SELECT id, serial, name, traits, rarity_score
+	                               FROM dhc_fighters
+	                              WHERE user_id = " . (int)$uid . " AND $w$live");
+	$built = (int)wrapped_num($conn, "SELECT COUNT(*) FROM dhc_fighters
+	                                   WHERE user_id = " . (int)$uid . " AND $w");
+	if ($built <= 0) return null;
+
+	$byId = array(); $ids = array();
+	foreach ($mine as $r) { $byId[(int)$r['id']] = $r; $ids[] = (int)$r['id']; }
+
+	/*
+	 * FOUR AXES, AND THREE OF THEM ARE EARNED.
+	 *
+	 * "Show rarest, deadliest, toughest, and hardest hitting. And for
+	 * the latter, display it by actual performance not just trait
+	 * derived."
+	 *
+	 * Rarest is a property of the build, so it comes off rarity_score.
+	 * The other three come from dhca_performance() -- what the Fighter
+	 * actually did: `real` is damage it is still around to deal,
+	 * `live` the share of battles it walked away from, `dmg` damage per
+	 * battle. A Fighter under DHCA_PROFILE_MIN battles has no record to
+	 * rank and is left out rather than flattered by its trait sheet.
+	 */
+	$axes = array();
+	$rar = null;
+	foreach ($mine as $r)
+		if (!$rar || (int)$r['rarity_score'] > (int)$rar['rarity_score']) $rar = $r;
+	if ($rar) $axes[] = array('key' => 'rarest', 'label' => 'Rarest',
+		'fighter' => $rar, 'value' => (int)$rar['rarity_score'], 'unit' => 'rarity',
+		'proven' => false);
+
+	foreach (array(
+		array('real', 'Deadliest',       'dmg/battle held'),
+		array('live', 'Toughest',        '% survived'),
+		array('dmg',  'Hardest hitting', 'dmg/battle'),
+	) as $ax) {
+		$hit = wrapped_best_proven($conn, $ids, $ax[0]);
+		if (!$hit || !isset($byId[$hit['fighter_id']])) continue;
+		$axes[] = array('key' => $ax[0], 'label' => $ax[1],
+			'fighter' => $byId[$hit['fighter_id']],
+			'value' => (int)round($hit['value']), 'unit' => $ax[2], 'proven' => true);
+	}
+	return array('card' => 'fighters', 'built' => $built, 'axes' => $axes,
+	             'best' => $rar);
 }
 
 /** The Arena: how often, how well, and the one they could not shake. */
@@ -298,16 +378,55 @@ function wrapped_card_arena($conn, $uid, $year) {
 	$chain = wrapped_has($conn, 'dhc_arena_battles', 'best_chain')
 	       ? (int)wrapped_num($conn, "SELECT MAX(best_chain) FROM dhc_arena_battles
 	                                   WHERE attacker_id = " . (int)$uid . " AND $w") : 0;
-	$foe = wrapped_one($conn, "SELECT u.username, COUNT(*) AS n
-	                             FROM dhc_arena_battles b
-	                       INNER JOIN users u ON u.id = b.defender_id
-	                            WHERE b.attacker_id = " . (int)$uid . "
-	                              AND b.defender_id <> " . (int)$uid . " AND b.$col IS NOT NULL
-	                              AND " . wrapped_in_year('b.' . $col, $year) . "
-	                         GROUP BY u.username ORDER BY n DESC LIMIT 1");
+
+	/*
+	 * THE PEOPLE, NOT THE TALLY.
+	 *
+	 * "Show your opponents... like arch nemesis, tormentor, instigator,
+	 * sitting duck and feature their avatar and their deadliest fighter
+	 * by actual performance."
+	 *
+	 * dhca_standouts() is the same call the rival picker makes, so the
+	 * four chips here are the four chips there -- a year in review that
+	 * named a different nemesis from the Arena would be its own bug.
+	 * ALL TIME, not this year: a grudge does not reset in January, and
+	 * the function has no year argument because the Arena does not
+	 * think in them.
+	 */
+	$foes = array();
+	if (function_exists('dhca_standouts')) {
+		$labels = array('nemesis' => 'Arch nemesis', 'tormentor' => 'Tormentor',
+		                'duck' => 'Sitting duck', 'instigator' => 'Instigator');
+		try { $st = dhca_standouts($conn, $uid); } catch (\Throwable $e) {
+			$b =& wrapped_errbuf(); $b[] = 'dhca_standouts: ' . $e->getMessage(); $st = array();
+		}
+		foreach ($labels as $k => $label) {
+			if (empty($st[$k])) continue;
+			$o = $st[$k];
+			$oid = (int)$o['user_id'];
+			/* Their deadliest by record, out of the Fighters they hold. */
+			$theirs = wrapped_rows($conn, "SELECT id FROM dhc_fighters WHERE user_id = $oid"
+				. (wrapped_has($conn, 'dhc_fighters', 'disassembled_at')
+				   ? ' AND disassembled_at IS NULL' : ''));
+			$tids = array(); foreach ($theirs as $t) $tids[] = (int)$t['id'];
+			$hit  = wrapped_best_proven($conn, $tids, 'real');
+			$rows = $hit ? wrapped_fighter_rows($conn, array($hit['fighter_id'])) : array();
+			$foes[] = array(
+				'key' => $k, 'label' => $label,
+				'username' => $o['username'], 'discord_id' => $o['discord_id'],
+				'avatar' => $o['avatar'],
+				'my_wins' => (int)($o['my_wins'] ?? 0),
+				'their_wins' => (int)($o['their_wins'] ?? 0),
+				'battles' => (int)($o['battles'] ?? 0),
+				'fighter' => $hit && isset($rows[$hit['fighter_id']])
+				             ? $rows[$hit['fighter_id']] : null,
+				'fighter_value' => $hit ? (int)round($hit['value']) : 0,
+			);
+		}
+	}
 	return array('card' => 'arena', 'sent' => $sent,
 	             'wins' => $r ? (int)$r['wins'] : 0, 'held' => $held,
-	             'chain' => $chain, 'foe' => $foe);
+	             'chain' => $chain, 'foes' => $foes);
 }
 
 /** The bosses: damage is the number people remember. */
@@ -320,11 +439,35 @@ function wrapped_card_bosses($conn, $uid, $year) {
 	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $dealt AS dealt, MAX(wave) AS wave
 	                           FROM dhc_boss_runs WHERE user_id = " . (int)$uid . " AND $w");
 	if (!$r || (int)$r['runs'] <= 0) return null;
-	$kills = wrapped_has($conn, 'dhc_boss_runs', 'killed')
-	       ? (int)wrapped_num($conn, "SELECT COUNT(*) FROM dhc_boss_runs
-	                                   WHERE user_id = " . (int)$uid . " AND killed > 0 AND $w") : 0;
+
+	/*
+	 * WHICH BOSSES, AND HOW MANY TIMES EACH.
+	 *
+	 * "For bosses taken down, show each boss and how many times the
+	 * player took them down." The kill is recorded on dhc_boss_day --
+	 * boss_key, killed_by, killed_at -- not on the run, because a boss
+	 * is killed once by whoever lands the blow. dhcb_boss() turns the
+	 * key into the name and art the Bosses page already draws.
+	 */
+	$kills = array();
+	if (wrapped_has($conn, 'dhc_boss_day', 'killed_by')) {
+		$kcol = wrapped_when($conn, 'dhc_boss_day', array('killed_at', 'day'));
+		$kw   = $kcol === '' ? '1=1' : wrapped_in_year($kcol, $year);
+		foreach (wrapped_rows($conn, "SELECT boss_key, COUNT(*) AS n FROM dhc_boss_day
+		                               WHERE killed_by = " . (int)$uid . "
+		                                 AND killed_at IS NOT NULL AND $kw
+		                            GROUP BY boss_key ORDER BY n DESC") as $k) {
+			$bk = function_exists('dhcb_boss') ? dhcb_boss((string)$k['boss_key']) : null;
+			$kills[] = array('key' => (string)$k['boss_key'], 'n' => (int)$k['n'],
+			                 'name' => ($bk && !empty($bk['name'])) ? $bk['name']
+			                           : (string)$k['boss_key'],
+			                 'rank' => $bk && isset($bk['rank']) ? (int)$bk['rank'] : 0);
+		}
+	}
+	$total = 0; foreach ($kills as $k) $total += $k['n'];
 	return array('card' => 'bosses', 'runs' => (int)$r['runs'],
-	             'dealt' => (int)$r['dealt'], 'wave' => (int)$r['wave'], 'kills' => $kills);
+	             'dealt' => (int)$r['dealt'], 'wave' => (int)$r['wave'],
+	             'kills' => $total, 'bosses' => $kills);
 }
 
 /** Everything earned, by project currency. */
@@ -375,7 +518,200 @@ function wrapped_card_gauntlets($conn, $uid, $year) {
 	                     INNER JOIN gauntlets g ON g.id = e.run_id
 	                          WHERE g.user_id = " . (int)$uid . " AND $w");
 	if (!$r || (int)$r['fights'] <= 0) return null;
-	return array('card' => 'gauntlets', 'fights' => (int)$r['fights'], 'wins' => (int)$r['wins']);
+
+	/*
+	 * WHO YOU KEPT RUNNING INTO.
+	 *
+	 * "Show NFTs of the opponents you battled most, including the
+	 * avatar of the owner." The encounter stores opponent_nft_id, so
+	 * the card can draw the actual card you fought and say whose it
+	 * is -- a Gauntlet is somebody else's NFT standing in for them.
+	 * getIPFS() is the same image the rest of the platform draws.
+	 */
+	$foes = array();
+	if (wrapped_has($conn, 'gauntlets_encounters', 'opponent_nft_id')) {
+		foreach (wrapped_rows($conn,
+			"SELECT e.opponent_nft_id AS nft_id, COUNT(*) AS n,
+			        n.name AS nft_name, n.ipfs, n.collection_id, c.project_id,
+			        u.id AS owner_id, u.username, u.discord_id, u.avatar
+			   FROM gauntlets_encounters e
+			   INNER JOIN gauntlets g      ON g.id = e.run_id
+			   INNER JOIN nfts n           ON n.id = e.opponent_nft_id
+			    LEFT JOIN collections c    ON c.id = n.collection_id
+			    LEFT JOIN users u          ON u.id = n.user_id
+			  WHERE g.user_id = " . (int)$uid . " AND $w
+			  GROUP BY e.opponent_nft_id, n.name, n.ipfs, n.collection_id, c.project_id,
+			           u.id, u.username, u.discord_id, u.avatar
+			  ORDER BY n DESC LIMIT 8") as $f) {
+			$img = '';
+			if (function_exists('getIPFS') && !empty($f['ipfs'])) {
+				try { $img = (string)getIPFS($f['ipfs'], $f['collection_id'], $f['project_id']); }
+				catch (\Throwable $e) { $img = ''; }
+			}
+			$foes[] = array('nft_id' => (int)$f['nft_id'], 'n' => (int)$f['n'],
+			                'nft_name' => (string)$f['nft_name'], 'img' => $img,
+			                'username' => (string)($f['username'] ?? ''),
+			                'discord_id' => (string)($f['discord_id'] ?? ''),
+			                'avatar' => (string)($f['avatar'] ?? ''));
+		}
+	}
+	return array('card' => 'gauntlets', 'fights' => (int)$r['fights'],
+	             'wins' => (int)$r['wins'], 'foes' => $foes);
+}
+
+/* --------------------------------------------- the rest of the platform */
+
+/*
+ * EVERY OTHER GAME, EACH ONLY IF IT WAS PLAYED.
+ *
+ * "Overall the year end review is missing important platform
+ * elements... If any of these are relevant to the player, they should
+ * be included."
+ *
+ * One collector apiece rather than a generic one, because none of
+ * these tables agree about anything: the column that records a result
+ * is status, outcome, score, streak, wave or a time, and what is worth
+ * saying about a run differs with the game. What they share is the
+ * shape -- read, return null if there is nothing, never throw.
+ */
+
+/** Crypt Crawl and Crypt Conquest: same table shape, different game. */
+function wrapped_card_crypt($conn, $uid, $year, $table, $label, $url) {
+	if (!wrapped_has($conn, $table, 'user_id')) return null;
+	$col = wrapped_when($conn, $table);
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$won = wrapped_has($conn, $table, 'status') ? "SUM(status = 2)" : '0';
+	$carb = wrapped_has($conn, $table, 'carbon_earned') ? 'SUM(carbon_earned)' : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $won AS wins, $carb AS carbon
+	                           FROM `$table` WHERE user_id = " . (int)$uid . " AND $w");
+	if (!$r || (int)$r['runs'] <= 0) return null;
+	return array('card' => 'crypt', 'game' => $table, 'label' => $label, 'url' => $url,
+	             'runs' => (int)$r['runs'], 'wins' => (int)$r['wins'],
+	             'carbon' => (int)$r['carbon']);
+}
+function wrapped_card_cryptcrawl($conn, $uid, $year) {
+	return wrapped_card_crypt($conn, $uid, $year, 'cryptcrawls', 'Crypt Crawl', 'cryptcrawl.php');
+}
+function wrapped_card_cryptconquest($conn, $uid, $year) {
+	return wrapped_card_crypt($conn, $uid, $year, 'cryptconquests', 'Crypt Conquest',
+	                          'cryptconquest.php');
+}
+
+/** Obscura: a streak is the whole game, so the streak is the number. */
+function wrapped_card_obscura($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'obscura_scores', 'user_id')) return null;
+	$col = wrapped_when($conn, 'obscura_scores');
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$sol = wrapped_has($conn, 'obscura_scores', 'solves') ? 'SUM(solves)' : '0';
+	$str = wrapped_has($conn, 'obscura_scores', 'streak') ? 'MAX(streak)' : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $sol AS solves, $str AS streak
+	                           FROM obscura_scores WHERE user_id = " . (int)$uid . " AND $w");
+	if (!$r || ((int)$r['runs'] <= 0 && (int)$r['solves'] <= 0)) return null;
+	return array('card' => 'obscura', 'runs' => (int)$r['runs'],
+	             'solves' => (int)$r['solves'], 'streak' => (int)$r['streak']);
+}
+
+/** Skull Racer: the fastest lap is what a racer remembers. */
+function wrapped_card_racer($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'skull_racer_runs', 'user_id')) return null;
+	$col = wrapped_when($conn, 'skull_racer_runs', array('created_at'));
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$lap = wrapped_has($conn, 'skull_racer_runs', 'fastest_lap') ? 'MIN(fastest_lap)' : '0';
+	$laps = wrapped_has($conn, 'skull_racer_runs', 'laps') ? 'SUM(laps)' : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $lap AS best, $laps AS laps
+	                           FROM skull_racer_runs WHERE user_id = " . (int)$uid . " AND $w");
+	if (!$r || (int)$r['runs'] <= 0) return null;
+	return array('card' => 'racer', 'runs' => (int)$r['runs'],
+	             'best_lap' => (float)$r['best'], 'laps' => (int)$r['laps']);
+}
+
+/** Monstrocity: a level-based run, scored. */
+function wrapped_card_monstrocity($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'scores', 'user_id')) return null;
+	$col = wrapped_when($conn, 'scores', array('date_created'));
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$lvl = wrapped_has($conn, 'scores', 'level') ? 'MAX(level)' : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, MAX(score) AS best, $lvl AS level,
+	                                SUM(score) AS total
+	                           FROM scores WHERE user_id = " . (int)$uid . " AND $w");
+	if (!$r || (int)$r['runs'] <= 0) return null;
+	return array('card' => 'monstrocity', 'runs' => (int)$r['runs'],
+	             'best' => (int)$r['best'], 'level' => (int)$r['level'],
+	             'total' => (int)$r['total']);
+}
+
+/** Realm Guardians: waves held is the score. */
+function wrapped_card_guardians($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'guardians_runs', 'user_id')) return null;
+	$col = wrapped_when($conn, 'guardians_runs', array('started_at'));
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, MAX(wave) AS best
+	                           FROM guardians_runs WHERE user_id = " . (int)$uid . " AND $w");
+	if (!$r || (int)$r['runs'] <= 0) return null;
+	return array('card' => 'guardians', 'runs' => (int)$r['runs'], 'wave' => (int)$r['best']);
+}
+
+/** Raids: fought from both sides, so both are counted. */
+function wrapped_card_raids($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'raids', 'offense_id')) return null;
+	$col = wrapped_when($conn, 'raids');
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$sent = (int)wrapped_num($conn, "SELECT COUNT(*) FROM raids
+	                                  WHERE offense_id = " . (int)$uid . " AND $w");
+	$took = (int)wrapped_num($conn, "SELECT COUNT(*) FROM raids
+	                                  WHERE defense_id = " . (int)$uid . " AND $w");
+	if ($sent <= 0 && $took <= 0) return null;
+	return array('card' => 'raids', 'sent' => $sent, 'taken' => $took);
+}
+
+/**
+ * Realms: not a run, a place -- so it reports what was built, and the
+ * realm's own theme art is what makes the card worth looking at.
+ */
+function wrapped_card_realms($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'realms', 'user_id')) return null;
+	$rows = wrapped_rows($conn, "SELECT id, name FROM realms
+	                              WHERE user_id = " . (int)$uid . " LIMIT 6");
+	if (!$rows) return null;
+	$locs = 0;
+	if (wrapped_has($conn, 'realms_locations', 'realm_id')) {
+		$ids = array(); foreach ($rows as $r) $ids[] = (int)$r['id'];
+		$locs = (int)wrapped_num($conn, "SELECT COUNT(*) FROM realms_locations
+		                                  WHERE realm_id IN (" . implode(',', $ids) . ")");
+	}
+	return array('card' => 'realms', 'realms' => $rows, 'locations' => $locs);
+}
+
+/** Skull Swap, Drop Ship and Infiltration leave their mark in the
+ *  trait ledger rather than a table of their own, so that is where
+ *  they are counted from. */
+function wrapped_card_sources($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'dhc_trait_drops', 'source')) return null;
+	$col = wrapped_when($conn, 'dhc_trait_drops', array('awarded_at'));
+	if ($col === '') return null;
+	$w = wrapped_in_year($col, $year);
+	$want = array('skullswap', 'dropship', 'infiltration', 'referral', 'dailystreak');
+	$in = "'" . implode("','", $want) . "'";
+	$rows = wrapped_rows($conn, "SELECT source, COUNT(*) AS n FROM dhc_trait_drops
+	                              WHERE user_id = " . (int)$uid . "
+	                                AND source IN ($in) AND $w
+	                           GROUP BY source ORDER BY n DESC");
+	if (!$rows) return null;
+	$out = array();
+	foreach ($rows as $r) {
+		$g = function_exists('dhcf_game') ? dhcf_game((string)$r['source']) : null;
+		$out[] = array('source' => (string)$r['source'], 'n' => (int)$r['n'],
+		               'label' => ($g && !empty($g['label'])) ? $g['label']
+		                          : ucfirst((string)$r['source']),
+		               'trigger' => ($g && !empty($g['trigger'])) ? $g['trigger'] : '');
+	}
+	return array('card' => 'sources', 'rows' => $out);
 }
 
 /**
@@ -386,7 +722,9 @@ function wrapped_card_gauntlets($conn, $uid, $year) {
  */
 function wrapped_collectors() {
 	return array('opening', 'traits', 'fighters', 'arena', 'bosses',
-	             'gauntlets', 'portal', 'earned', 'clock');
+	             'gauntlets', 'portal', 'monstrocity', 'cryptcrawl', 'cryptconquest',
+	             'racer', 'obscura', 'guardians', 'raids', 'realms', 'sources',
+	             'earned', 'clock');
 }
 function wrapped_build($conn, $user_id, $year) {
 	$uid = (int)$user_id; $year = (int)$year;
