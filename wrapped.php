@@ -89,7 +89,23 @@ include 'header.php';
    headline about a screen below the fold -- reported as "nothing on
    the initial slide, all black". Reading from near the top also suits
    the tall cards, where a centred heap pushed its own heading off. */
-.wr-s{min-height:100vh;min-height:100svh;scroll-snap-align:start;
+/*
+ * OPACITY 1, EXPLICITLY, AND THIS IS THE WHOLE BUG.
+ *
+ * flexbox.css:1850 is `section { opacity: 0; transition: .9s }` -- a
+ * reveal-on-scroll that waits for a script to add `.active` as the
+ * element passes #revealPoint. Every card here is a <section>, so all
+ * nine inherited it, the script never fired for them, and the deck
+ * rendered perfectly at zero opacity: a black page with a working dot
+ * rail, which is exactly how it was reported. Scrolling worked the
+ * whole time and there was simply nothing to see.
+ *
+ * Set here rather than renaming the element, because <section> is the
+ * right tag and the next person to use one on a bespoke page needs
+ * this written down where they will hit it.
+ */
+.wr-s{opacity:1;transition:none;
+  min-height:100vh;min-height:100svh;scroll-snap-align:start;
   position:relative;display:flex;flex-direction:column;justify-content:flex-start;
   padding:clamp(26px,9vh,74px) 24px 40px;overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before

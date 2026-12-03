@@ -255,6 +255,15 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * viewport tall with the site header above it, which put the
 	 * opening headline about a screen below the fold.
 	 */
+	/*
+	 * flexbox.css:1850 is `section { opacity: 0 }`, a reveal-on-scroll
+	 * that needs a script to add .active. Nine <section> cards
+	 * inherited it and the whole deck rendered invisible -- a black
+	 * page with a working dot rail. Scrolling had worked all along.
+	 */
+	ok(preg_match('/\.wr-s\{opacity:1;/', $code) === 1,
+	   'the cards do not override the platform reveal-on-scroll, so every one of them '
+	 . 'renders at opacity 0');
 	ok(strpos($code, '.wr-s::before') === false,
 	   'the card still paints an opaque layer over its own content');
 	ok(strpos($code, 'isolation:isolate') === false,
