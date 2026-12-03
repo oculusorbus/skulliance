@@ -276,9 +276,18 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * on body. In the installed PWA there is no browser chrome above
 	 * it and the first card ran under the status bar.
 	 */
-	ok(strpos($code, 'top:env(safe-area-inset-top, 0px);bottom:env(safe-area-inset-bottom, 0px)') !== false,
-	   'the fixed deck does not pay the safe-area insets, so it renders under the notch '
+	ok(strpos($code, 'top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px))') !== false,
+	   'the fixed deck does not pay the safe-area inset, so it renders under the notch '
 	 . 'in the installed PWA');
+	/* .navbar is relative at z-index 200, so a deck at top:0 renders
+	   behind it; --wr-top is measured from it rather than hardcoded
+	   because it is a bar on a desktop and a burger on a phone. */
+	ok(strpos($code, "getElementById('navbar')") !== false
+	   && strpos($code, "setProperty('--wr-top'") !== false,
+	   'the deck does not measure the navbar, so it sits behind the header');
+	/* A fixed element spans the window; .container caps at 2000px. */
+	ok(strpos($code, 'max-width:2000px;margin-inline:auto') !== false,
+	   'the deck is wider than the header on a monitor over 2000px');
 	ok(strpos($code, 'left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px)') !== false,
 	   'the deck ignores the side insets, so a landscape notch clips it');
 	ok(strpos($code, 'inset:0;z-index:3') === false,
@@ -336,8 +345,15 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the card still paints an opaque layer over its own content');
 	ok(strpos($code, 'isolation:isolate') === false,
 	   'the card still depends on a stacking context to not hide itself');
-	ok(strpos($code, 'justify-content:flex-start') !== false,
-	   'card content is centred in a full-viewport card, so the first one opens below the fold');
+	/* CENTRED is right now that the deck starts below the header. It was
+	   top-aligned to escape the header pushing card one below the fold,
+	   and with that gone the corner just read as empty: "everything
+	   being in the left corner feels diminished". */
+	/* Scoped to .wr-s: .wr-ic centres its glyph too, so the bare needle
+	   matched the icon rule and survived the mutation. */
+	$wrs = substr($code, (int)strpos($code, '.wr-s{opacity:1'), 320);
+	ok(strpos($wrs, 'justify-content:center') !== false,
+	   'card content is pinned to the top corner of an otherwise empty card');
 	/*
 	 * overflow-x on its own computes overflow-y to auto, which makes a
 	 * scroll container -- the very thing that was just removed.
@@ -347,8 +363,23 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* Nothing may be wider than the screen. */
 	ok(strpos($code, '.wr *{box-sizing:border-box;max-width:100%}') !== false,
 	   'a child can still exceed the viewport width');
-	ok(strpos($code, 'position:sticky;bottom:0') !== false,
-	   'the share and sound controls sit at the bottom of a very long page');
+	/* The controls are three icons in the corner, not a bar across every
+	   card: they are touched once and were costing a strip of all of
+	   them. */
+	/* 'wr-bar' is a substring of 'wr-bars', the 24-hour clock -- the
+	   loose needle matched the wrong thing. */
+	ok(strpos($code, 'class="wr-top"') !== false && strpos($code, 'class="wr-bar"') === false,
+	   'the controls are still a full-width bar rather than icons in the corner');
+	ok(strpos($code, 'class="wr-ic" id="wr-sound"') !== false,
+	   'the sound control is not an icon');
+	/*
+	 * AUTOPLAY IS ATTEMPTED AND THE ICON TELLS THE TRUTH. Every browser
+	 * refuses audio no gesture started, so the promise is caught and
+	 * the glyph stays on play when it is blocked.
+	 */
+	ok(strpos($code, 'autostart()') !== false, 'the track never tries to start by itself');
+	ok(preg_match('/\.then\(function \(\) \{ on = true; paintSound\(\); \}\)\s*\.catch/', $code) === 1,
+	   'a blocked autoplay leaves the icon claiming the track is playing');
 
 	/* The owner can see what did not draw; a player cannot. */
 	ok(strpos($code, "!empty(\$wr_rights['ok'])") !== false,

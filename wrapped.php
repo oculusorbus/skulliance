@@ -118,8 +118,18 @@ html.wr-on, html.wr-on body{height:100%;overflow:hidden}
  * #burger-icon reaches for the same reason.
  */
 html.wr-on .wr-deck{position:fixed;z-index:3;
-  top:env(safe-area-inset-top, 0px);bottom:env(safe-area-inset-bottom, 0px);
+  /* BELOW THE NAVBAR AND NO WIDER THAN THE CONTAINER.
+     .navbar is position:relative at z-index:200, so a deck at z-index 3
+     starting at top:0 renders behind it -- and .container caps at
+     2000px while a fixed element spans the whole window, so on a
+     monitor wider than that the deck was wider than the header too.
+     --wr-top is measured from #navbar by the script below, because the
+     navbar is a bar on a desktop and a burger on a phone and its
+     height is not a number worth hardcoding. */
+  top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px));
+  bottom:env(safe-area-inset-bottom, 0px);
   left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px);
+  max-width:2000px;margin-inline:auto;
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
   scrollbar-width:none;background:var(--ink)}
@@ -159,9 +169,15 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
  * card and for the sticky bar on all of them, and still gives each
  * card almost the whole screen.
  */
+/* CENTRED, NOT IN THE CORNER. "Everything being in the left corner
+   feels diminished where there is not a lot of content to fill the
+   rest of the space." It was top-aligned to escape the header pushing
+   the first card below the fold; the deck starts below the header now,
+   so the card owns its whole area and the content can sit in it. */
 .wr-s{opacity:1;transition:none;min-height:100vh;min-height:100svh;
-  position:relative;display:flex;flex-direction:column;justify-content:flex-start;
-  padding:clamp(26px,8vh,70px) 24px 118px;overflow:hidden;width:100%;
+  position:relative;display:flex;flex-direction:column;justify-content:center;
+  padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px) clamp(34px,6vh,64px);
+  overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
      pinned over the whole card at z-index:-2 and filled with an opaque
      --ink; anything that stops that negative index resolving leaves an
@@ -232,12 +248,30 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
   display:block;cursor:pointer;border:0;padding:0}
 .wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
-html.wr-on .wr-bar{position:fixed;left:0;right:0;bottom:0;width:100%}
-.wr-bar{position:sticky;bottom:0;z-index:6;
-  display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
-  padding:12px 14px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top:1px solid var(--line);background:var(--panel);width:100%}
-.wr-bar .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/*
+ * THE CONTROLS ARE ICONS, TOP RIGHT.
+ *
+ * They were a full-width bar pinned to the bottom, which spent a strip
+ * of every card on three things you touch once. Sound, share and the
+ * year sit in the corner now and the card gets its whole area back.
+ */
+.wr-top{position:fixed;z-index:8;
+  top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
+  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  display:flex;gap:6px;align-items:center}
+.wr-ic{display:inline-flex;align-items:center;justify-content:center;
+  width:36px;height:36px;padding:0;border-radius:50%;cursor:pointer;
+  border:1px solid var(--line);background:rgba(5,9,15,.62);color:var(--bone);
+  font:inherit;font-size:14px;line-height:1;text-decoration:none;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.wr-ic.on{border-color:var(--ochre);color:var(--ochre)}
+@media (hover:hover){.wr-ic:hover{border-color:var(--ochre);color:var(--ochre)}}
+/* The year is a select dressed as one of the icons: a native control,
+   because a custom one here would be a menu nobody can reach by
+   keyboard for the sake of matching three circles. */
+.wr-yr{height:36px;border-radius:18px;padding:0 10px;cursor:pointer;
+  border:1px solid var(--line);background:rgba(5,9,15,.62);color:var(--bone);
+  font:inherit;font-size:12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 a.wr-btn,button.wr-btn{display:inline-flex;align-items:center;gap:7px;width:auto;
   background:var(--ochre);color:#07111d;border:0;border-radius:3px;padding:10px 18px;
   font-size:12.5px;font-weight:700;letter-spacing:.03em;text-decoration:none;cursor:pointer;
@@ -250,9 +284,8 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
   border-radius:3px;padding:9px 12px;font:inherit;font-size:12.5px}
 .wr-hint{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 @media (max-width:520px){
-  .wr-s{padding:30px 18px}
-  .wr-bar .grp{width:100%}
-  a.wr-btn,button.wr-btn{flex:1 1 auto;justify-content:center}
+  .wr-top{top:8px;right:8px;gap:5px}
+  .wr-ic{width:34px;height:34px}
 }
 /*
  * NO SCROLL SNAP.
@@ -279,6 +312,21 @@ html.wr-on{scroll-behavior:smooth}
 </style>
 
 <div class="wr">
+<?php /* Over the deck, not inside a card: one set of controls for all
+         of them, and nothing scrolls away. */ ?>
+<div class="wr-top">
+	<button type="button" class="wr-ic" id="wr-sound" aria-pressed="false"
+	        aria-label="Sound" title="Sound">&#9654;</button>
+	<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-ic', '', '𝕏'); ?>
+	<?php if (count($years) > 1): ?>
+	<select class="wr-yr" id="wr-year" aria-label="Year">
+	<?php foreach ($years as $y): ?>
+		<option value="<?php echo (int)$y; ?>"<?php
+			echo $y === $year ? ' selected' : ''; ?>><?php echo (int)$y; ?></option>
+	<?php endforeach; ?>
+	</select>
+	<?php endif; ?>
+</div>
 <div class="wr-deck" id="wr-deck">
 
 	<?php /* ---------------------------------------------------- open */ ?>
@@ -541,23 +589,6 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	<div class="wr-dots" id="wr-dots"></div>
 </div>
 
-<div class="wr-bar">
-	<div class="grp">
-		<button type="button" class="wr-btn ghost" id="wr-sound" aria-pressed="false">
-			<span id="wr-sound-l">&#9654; Sound</span></button>
-		<?php if (count($years) > 1): ?>
-		<select class="wr-yr" id="wr-year" aria-label="Year">
-		<?php foreach ($years as $y): ?>
-			<option value="<?php echo (int)$y; ?>"<?php echo $y === $year ? ' selected' : ''; ?>>
-				<?php echo (int)$y; ?></option>
-		<?php endforeach; ?>
-		</select>
-		<?php endif; ?>
-	</div>
-	<div class="grp">
-		<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share'); ?>
-	</div>
-</div>
 </div>
 
 <?php include 'sk-audio.php'; ?>
@@ -568,6 +599,31 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	/* Opted in from script: with no JS the cards are just tall sections
 	   that scroll normally, which is the better failure. */
 	document.documentElement.classList.add('wr-on');
+	/*
+	 * HOW FAR DOWN THE DECK STARTS, measured rather than hardcoded.
+	 * .navbar is a bar on a desktop and collapses to a burger on a
+	 * phone, so its height is 51px, or 0, or something else after the
+	 * next change to the header. Re-measured on resize and on
+	 * orientation change.
+	 */
+	(function navTop() {
+		var nav = document.getElementById('navbar');
+		function set() {
+			var h = 0;
+			if (nav) {
+				var r = nav.getBoundingClientRect();
+				/* Only what is actually above the deck: once the page is
+				   pinned the navbar cannot scroll away, so its height is
+				   its offset. A burger that floats over the page has no
+				   height here and correctly contributes nothing. */
+				h = Math.max(0, Math.round(r.height));
+			}
+			document.documentElement.style.setProperty('--wr-top', h + 'px');
+		}
+		set();
+		addEventListener('resize', set);
+		addEventListener('orientationchange', set);
+	})();
 	var cards = Array.prototype.slice.call(deck.querySelectorAll('.wr-s'));
 
 	/* ---- the dot rail ------------------------------------------- */
@@ -601,22 +657,46 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		catch (e) {}
 		if (window.SkAudio && SkAudio.ready) SkAudio.ready(a);
 	}
-	var btn = document.getElementById('wr-sound'), lab = document.getElementById('wr-sound-l');
+	var btn = document.getElementById('wr-sound');
+	function mkTrack() {
+		if (track) return track;
+		track = new Audio('audio/tracks/Crypt Crawl Triumph.mp3');
+		track.loop = true; track.preload = 'auto';
+		if (window.SkAudio && SkAudio.ready) SkAudio.ready(track);
+		return track;
+	}
+	function paintSound() {
+		btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		btn.innerHTML = on ? '&#10073;&#10073;' : '&#9654;';
+		btn.classList.toggle('on', on);
+		btn.title = on ? 'Mute' : 'Sound';
+	}
+	/*
+	 * TRIED ON LOAD, AND THE ICON TELLS THE TRUTH EITHER WAY.
+	 *
+	 * Autoplay was asked for, and every browser blocks audio that no
+	 * gesture started -- the promise from play() simply rejects. So it
+	 * is attempted, and if it is refused the icon stays on the play
+	 * glyph and the first tap starts it. Pretending it is playing when
+	 * it is not would be worse than not trying.
+	 */
+	(function autostart() {
+		var t = mkTrack();
+		var p = t.play();
+		if (p && p.then) p.then(function () { on = true; paintSound(); })
+		                  .catch(function () { on = false; paintSound(); });
+		else { on = !t.paused; paintSound(); }
+	})();
 	btn.addEventListener('click', function () {
 		/* The gesture that unlocks the audio context, which iOS requires
 		   before anything will play. Documented as cheap and safe to call
 		   on any gesture, so it goes here rather than being guessed at. */
 		if (window.SkAudio && SkAudio.unlock) SkAudio.unlock();
 		on = !on;
-		btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-		lab.innerHTML = on ? '&#10073;&#10073; Sound' : '&#9654; Sound';
-		if (!track) {
-			track = new Audio('audio/tracks/Crypt Crawl Triumph.mp3');
-			track.loop = true; track.preload = 'auto';
-			if (window.SkAudio && SkAudio.ready) SkAudio.ready(track);
-		}
-		if (on) { var p = track.play(); if (p && p.catch) p.catch(function(){}); ping('victory'); }
-		else track.pause();
+		paintSound();
+		var t = mkTrack();
+		if (on) { var p = t.play(); if (p && p.catch) p.catch(function(){}); ping('victory'); }
+		else t.pause();
 	});
 
 	/* ---- counting up, once, when a card arrives ------------------
