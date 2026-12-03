@@ -388,6 +388,42 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-cur .big{width:clamp(56px,8vw,112px);height:clamp(56px,8vw,112px);object-fit:contain;
   flex:0 0 auto;filter:drop-shadow(0 5px 16px rgba(0,0,0,.6))}
 .wr-cur > div{min-width:0}
+/* Twelve months, one skull per day played. */
+.wr-cal{display:grid;gap:clamp(10px,1.6vw,20px);width:100%;margin-top:14px;
+  grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
+.wr-mon{min-width:0}
+.wr-mon .mh{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ochre)}
+.wr-mon .mg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.wr-mon .dw{font-size:7.5px;text-align:center;color:var(--dim);opacity:.6;line-height:1.6}
+.wr-mon .dy{aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.05);
+  display:flex;align-items:center;justify-content:center}
+.wr-mon .dy.pad{background:none}
+.wr-mon .dy.on{background:rgba(0,200,160,.14)}
+.wr-mon .dy img{width:86%;height:86%;object-fit:contain;display:block}
+@media (max-width:520px){
+  .wr-cal{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .wr-mon .dw{display:none}
+}
+.wr-hand{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:10px;align-content:center;
+  max-height:64vh;overflow:hidden}
+.wr-hand .wr-nft{width:clamp(84px,11vw,140px)}
+/* Theme art behind a card, dimmed so the type still reads over it. */
+.wr-bgart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;
+  opacity:.3}
+.wr-fac{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;
+  color:var(--bone)}
+.wr-fac img{width:26px;height:26px;object-fit:contain}
+.wr-locs{flex:1 1 auto;min-width:0;align-self:center;max-height:62vh;overflow:hidden}
+.wr-loc{display:flex;align-items:baseline;gap:10px;padding:8px 0;max-width:520px;
+  border-bottom:1px solid var(--line)}
+.wr-loc b{flex:1 1 auto;min-width:0;font-size:clamp(13px,1.7vw,17px);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.wr-loc .ty{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.wr-loc .lv{font-size:12px;color:var(--ochre);font-variant-numeric:tabular-nums}
+.wr-cart{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
+.wr-cart img{max-width:min(100%,420px);max-height:58vh;object-fit:contain;
+  filter:drop-shadow(0 14px 38px rgba(0,0,0,.7))}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
 .wr-row .vl{flex:0 0 auto;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;
@@ -520,6 +556,56 @@ html.wr-on{scroll-behavior:smooth}
 		<?php endif; ?>
 		<p class="wr-hint" style="margin-top:28px">Scroll &darr;</p>
 	</section>
+
+	<?php /* --------------------------------------------- the calendar */ ?>
+	<?php if ($open && !empty($open['seen'])): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.2)">
+		<p class="wr-k">Every day you turned up</p>
+		<h2 class="wr-h" style="font-size:clamp(20px,3vw,32px)"><?php
+			echo number_format($open['days']); ?> days of <?php
+			echo (int)date('L', mktime(0,0,0,1,1,$year)) ? 366 : 365; ?>.</h2>
+		<?php
+		/*
+		 * TWELVE GRIDS, ONE SKULL PER DAY PLAYED.
+		 *
+		 * Built from the date list rather than from a count, so the card
+		 * shows the SHAPE of the year -- the weeks somebody was away read
+		 * as plainly as the ones they were not.
+		 *
+		 * Each month starts on its real weekday: a grid that ignored that
+		 * would put the skulls on the wrong days, which is the one thing
+		 * a calendar has to get right.
+		 */
+		$skull = '/staking/pwa/skulliance-logo-icon.png';
+		?>
+		<div class="wr-cal">
+		<?php for ($m = 1; $m <= 12; $m++):
+			$first1 = mktime(0, 0, 0, $m, 1, $year);
+			$dim    = (int)date('t', $first1);
+			/* 0 = Monday, to match the Mon-first header below. */
+			$lead   = ((int)date('N', $first1)) - 1; ?>
+			<div class="wr-mon">
+				<p class="mh"><?php echo date('M', $first1); ?></p>
+				<div class="mg">
+					<?php foreach (array('M','T','W','T','F','S','S') as $dow): ?>
+						<span class="dw"><?php echo $dow; ?></span>
+					<?php endforeach; ?>
+					<?php for ($i = 0; $i < $lead; $i++): ?><span class="dy pad"></span><?php endfor; ?>
+					<?php for ($d = 1; $d <= $dim; $d++):
+						$key = sprintf('%04d-%02d-%02d', $year, $m, $d);
+						$on  = isset($open['seen'][$key]); ?>
+						<span class="dy<?php echo $on ? ' on' : ''; ?>"
+						      title="<?php echo htmlspecialchars(date('j M', mktime(0,0,0,$m,$d,$year))); ?>">
+							<?php if ($on): ?><img loading="lazy" alt="" src="<?php
+								echo htmlspecialchars($skull); ?>" onerror="this.remove()"><?php endif; ?>
+						</span>
+					<?php endfor; ?>
+				</div>
+			</div>
+		<?php endfor; ?>
+		</div>
+	</section>
+	<?php endif; ?>
 
 	<?php /* -------------------------------------------------- traits */ ?>
 	<?php if ($t = wr_card($deck, 'traits')): ?>
@@ -836,22 +922,63 @@ html.wr-on{scroll-behavior:smooth}
 
 	<?php if ($rc = wr_card($deck, 'racer')): ?>
 	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
-		<p class="wr-k">Skull Racer</p>
-		<div class="wr-big gold"><?php echo $rc['best_lap'] > 0
-			? number_format($rc['best_lap'], 2) . 's' : number_format($rc['runs']); ?></div>
-		<p class="wr-p"><?php echo $rc['best_lap'] > 0
-			? 'your fastest lap, over <b>' . number_format($rc['runs']) . '</b> races'
-			: 'races run'; ?><?php echo $rc['laps'] > 0
-			? ' and <b>' . number_format($rc['laps']) . '</b> laps' : ''; ?>.</p>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Skull Racer</p>
+			<div class="wr-big gold"><?php echo $rc['best_lap'] > 0
+				? number_format($rc['best_lap'], 2) . 's' : number_format($rc['runs']); ?></div>
+			<p class="wr-p"><?php echo $rc['best_lap'] > 0
+				? 'your fastest lap' : 'races run'; ?>, over
+			   <b><?php echo number_format($rc['runs']); ?></b> races<?php
+				echo $rc['laps'] > 0
+				? ' and <b>' . number_format($rc['laps']) . '</b> laps' : ''; ?>.</p>
+			<div class="wr-sub">
+				<?php if ($rc['best_race'] > 0): ?>
+				<div><b><?php echo number_format($rc['best_race'], 2); ?>s</b>
+				    <span>Fastest race</span></div>
+				<?php endif; ?>
+				<?php if ($rc['carbon'] > 0): ?>
+				<div><b><?php echo number_format($rc['carbon']); ?></b><span>CARBON</span></div>
+				<?php endif; ?>
+			</div>
+		</div>
+		<?php /* The racer's own cartridge art -- the game ships with it and
+		         skullracergame.php already shows it off, so the card carries
+		         the thing rather than a number alone. */ ?>
+		<div class="wr-cart">
+			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+			     src="/staking/racing/images/front-cartridge.png">
+		</div>
+		</div>
 	</section>
 	<?php endif; ?>
 
 	<?php if ($ob = wr_card($deck, 'obscura')): ?>
 	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
-		<p class="wr-k">Obscura</p>
-		<div class="wr-big" data-count="<?php echo (int)$ob['solves']; ?>">0</div>
-		<p class="wr-p">NFTs recognised<?php echo $ob['streak'] > 0
-			? ', on a best streak of <b>' . number_format($ob['streak']) . '</b>' : ''; ?>.</p>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Obscura</p>
+			<div class="wr-big" data-count="<?php echo (int)$ob['solves']; ?>">0</div>
+			<p class="wr-p">NFTs recognised<?php echo $ob['streak'] > 0
+				? ', on a best streak of <b>' . number_format($ob['streak']) . '</b>' : ''; ?>.</p>
+		</div>
+		<?php if (!empty($ob['nfts'])): ?>
+		<?php /* A hand of their own NFTs -- Obscura is a test of knowing
+		         this art, and these are the ones they would know. Which
+		         NFT actually stumped them is not recorded: obscura_runs
+		         holds the current puzzle, not a history of guesses. */ ?>
+		<div class="wr-hand">
+		<?php foreach ($ob['nfts'] as $nf): ?>
+			<figure class="wr-nft">
+				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
+				     src="<?php echo htmlspecialchars($nf['img']); ?>">
+				<figcaption><b><?php echo htmlspecialchars($nf['name'] !== ''
+					? $nf['name'] : ('#' . $nf['id'])); ?></b></figcaption>
+			</figure>
+		<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
 	</section>
 	<?php endif; ?>
 
@@ -874,33 +1001,83 @@ html.wr-on{scroll-behavior:smooth}
 	<?php endif; ?>
 
 	<?php if ($rl = wr_card($deck, 'realms')): ?>
+	<?php foreach ($rl['realms'] as $rm): ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
-		<p class="wr-k">Realms</p>
-		<h2 class="wr-h"><?php echo htmlspecialchars((string)$rl['realms'][0]['name']); ?></h2>
-		<p class="wr-p"><?php echo count($rl['realms']) > 1
-			? 'One of <b>' . count($rl['realms']) . '</b> realms you hold' : 'Your realm'; ?><?php
-			echo $rl['locations'] > 0
-			? ', with <b>' . number_format($rl['locations']) . '</b> locations on the map' : ''; ?>.</p>
-	</section>
-	<?php endif; ?>
-
-	<?php if ($so = wr_card($deck, 'sources')): ?>
-	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
-		<p class="wr-k">And everywhere else</p>
-		<h2 class="wr-h">The rest of the platform paid too.</h2>
-		<?php $mx = 0; foreach ($so['rows'] as $rw) $mx = max($mx, (int)$rw['n']); ?>
-		<div class="wr-rows">
-		<?php foreach ($so['rows'] as $rw): ?>
-			<div class="wr-row">
-				<span class="nm"><?php echo htmlspecialchars($rw['label']); ?></span>
-				<span class="tr"><i style="width:<?php
-					echo round((int)$rw['n'] / max(1, $mx) * 100, 1); ?>%"></i></span>
-				<span class="vl"><?php echo number_format((int)$rw['n']); ?></span>
+		<?php /* The theme art IS the realm -- images/themes/<id>.jpg is the
+		         path realms.php builds for its own preview -- so it goes
+		         behind the card rather than beside it. */ ?>
+		<?php if ($rm['theme_img'] !== ''): ?>
+		<img class="wr-bgart" loading="lazy" alt="" onerror="this.remove()"
+		     src="<?php echo htmlspecialchars($rm['theme_img']); ?>">
+		<?php endif; ?>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Realms</p>
+			<h2 class="wr-h"><?php echo htmlspecialchars((string)$rm['name']); ?></h2>
+			<?php if (!empty($rm['faction'])): ?>
+			<p class="wr-fac">
+				<?php if ($rm['icon'] !== ''): ?>
+				<img loading="lazy" alt="" onerror="this.remove()"
+				     src="<?php echo htmlspecialchars($rm['icon']); ?>">
+				<?php endif; ?>
+				<?php echo htmlspecialchars((string)$rm['faction']); ?></p>
+			<?php endif; ?>
+			<div class="wr-sub">
+				<div><b><?php echo number_format(count($rm['locations'])); ?></b>
+				    <span>Locations</span></div>
+				<?php if ($rm['defense'] > 0): ?>
+				<div><b><?php echo number_format($rm['defense']); ?></b><span>Defense</span></div>
+				<?php endif; ?>
+				<?php if ($rm['offense'] > 0): ?>
+				<div><b><?php echo number_format($rm['offense']); ?></b><span>Offense</span></div>
+				<?php endif; ?>
 			</div>
-		<?php endforeach; ?>
+		</div>
+		<?php if (!empty($rm['locations'])): ?>
+		<div class="wr-locs">
+			<p class="wr-k" style="margin:0 0 8px">Strongest ground</p>
+			<?php foreach (array_slice($rm['locations'], 0, 6) as $lo): ?>
+			<div class="wr-loc">
+				<b><?php echo htmlspecialchars((string)$lo['name']); ?></b>
+				<span class="ty"><?php echo htmlspecialchars((string)$lo['type']); ?></span>
+				<span class="lv">Lv <?php echo (int)$lo['level']; ?></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
 		</div>
 	</section>
+	<?php endforeach; ?>
 	<?php endif; ?>
+
+	<?php /* Skull Swap, Drop Ship, Infiltration and the daily streak, one
+	         card each with the traits they actually paid. */ ?>
+	<?php foreach ($deck as $d): if ($d['card'] !== 'source') continue; ?>
+	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k"><?php echo htmlspecialchars($d['label']); ?></p>
+			<div class="wr-big gold" data-count="<?php echo (int)$d['total']; ?>">0</div>
+			<p class="wr-p">traits<?php echo $d['trigger'] !== ''
+				? ', for ' . htmlspecialchars($d['trigger']) : ''; ?>.</p>
+		</div>
+		<div class="wr-show">
+		<?php $cap = 0; foreach ($d['pieces'] as $pc):
+		        if ($cap++ >= 10) break;
+		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+		        if ($src === '') continue; ?>
+			<figure class="wr-tr t-<?php echo htmlspecialchars((string)$pc['tier']); ?>">
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
+				     onerror="this.closest('figure').remove()">
+				<figcaption><b><?php echo htmlspecialchars($pc['name']); ?></b>
+					<span><?php echo htmlspecialchars((string)$pc['tier']);
+						echo (int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : ''; ?></span></figcaption>
+			</figure>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endforeach; ?>
 
 	<?php /* --------------------------------------------------- clock */ ?>
 	<?php if ($ck = wr_card($deck, 'clock')): ?>
@@ -923,7 +1100,10 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* --------------------------------------------------- close */ ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.3)">
 		<p class="wr-k">That was <?php echo (int)$year; ?></p>
-		<h2 class="wr-h">See you in <?php echo (int)$year + 1; ?>.</h2>
+		<h2 class="wr-h">Thank you for playing.</h2>
+		<p class="wr-p" style="margin-bottom:6px">Every number in here is something you
+		   actually did. See you in <?php echo (int)$year + 1; ?>.<br>
+		   <b>&mdash; Skulliance</b></p>
 		<div class="wr-sub">
 		<?php foreach (array_slice(wrapped_share_lines($deck, $year), 0, 4) as $l): ?>
 			<div><b><?php echo htmlspecialchars(strtok($l, ' ')); ?></b>
@@ -932,6 +1112,9 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
 			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share your year'); ?>
+			<?php /* Back to the top, because the deck is a fixed scroller and
+			         there is no page scrollbar to drag back with. */ ?>
+			<button type="button" class="wr-btn ghost" id="wr-restart">&#8593; Start over</button>
 		</div>
 	</section>
 
@@ -958,9 +1141,14 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 <section class="wr-s" style="--wash:rgba(224,123,31,.18)">
 	<p class="wr-k" style="color:#ffc46b">Admin only &mdash; what this year could not draw</p>
 	<?php if ($wr_missing): ?>
-		<p class="wr-p" style="font-size:12px">No card: <b><?php
-			echo htmlspecialchars(implode(', ', $wr_missing)); ?></b>. Either that is a
-			thing you did not do this year, or its query failed below.</p>
+		<?php /* It used to say only WHICH cards were missing, which left
+		         three indistinguishable causes and several rounds of
+		         guessing. It now says which one it is. */ ?>
+		<?php foreach (wrapped_diagnose($conn, $user_id, $year, $wr_missing) as $wc => $wy): ?>
+			<p class="wr-p" style="font-size:11.5px;margin-top:5px">
+				<b><?php echo htmlspecialchars($wc); ?></b> &mdash;
+				<?php echo htmlspecialchars($wy); ?></p>
+		<?php endforeach; ?>
 	<?php endif; ?>
 	<?php foreach ($wr_errs as $e): ?>
 		<p class="wr-p" style="font-size:11px;font-family:monospace;color:#9fd8ff;margin-top:6px"><?php
@@ -1170,6 +1358,11 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		var i = Math.max(0, Math.min(cards.length - 1, (seen < 0 ? 0 : seen) + d));
 		cards[i].scrollIntoView({ behavior: 'smooth' });
 		ev.preventDefault();
+	});
+
+	var again = document.getElementById('wr-restart');
+	if (again) again.addEventListener('click', function () {
+		cards[0].scrollIntoView({ behavior: 'smooth' });
 	});
 
 	var yr = document.getElementById('wr-year');

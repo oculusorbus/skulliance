@@ -226,13 +226,26 @@ echo "\nevery game is collected, and only when it was played\n";
 	 * elements... If any of these are relevant to the player, they
 	 * should be included."
 	 */
-	foreach (array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
-	               'guardians','raids','realms','sources') as $g)
+	/* 'sources' was one bar chart for four games -- a cop out, and
+	   split into a card each. */
+	$games = array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
+	               'guardians','raids','realms','skullswap','dropship',
+	               'infiltration','dailystreak');
+	foreach ($games as $g)
 		ok(function_exists('wrapped_card_' . $g), "there is no collector for $g");
 	$cols = wrapped_collectors();
-	foreach (array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
-	               'guardians','raids','realms','sources') as $g)
+	foreach ($games as $g)
 		ok(in_array($g, $cols, true), "$g has a collector that the deck never runs");
+	ok(!in_array('sources', $cols, true),
+	   'the four games are still lumped into one "everywhere else" card');
+	/* Every card in the registry has a table mapped, or the owner's
+	   diagnostic cannot say why it did not draw. */
+	$map = wrapped_card_tables();
+	foreach ($cols as $c)
+		if ($c !== 'opening' && strpos($c, 'skullswap') === false
+		    && strpos($c, 'dropship') === false && strpos($c, 'infiltration') === false
+		    && strpos($c, 'dailystreak') === false)
+			ok(isset($map[$c]), "$c has no table mapped, so the diagnostic cannot explain it");
 
 	/* A player who played none of them gets none of the cards. */
 	$c = wfresh();
@@ -390,6 +403,13 @@ echo "\nthe cards show things, not just figures\n";
 	/* The headline figure must not run under the column beside it. */
 	ok(strpos($code, '.wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}') !== false,
 	   'the figure is full size inside a two-column card, where it overlaps the second column');
+	/* Skull Racer: the race as well as the lap, and the game's own art. */
+	ok(strpos($src, "'best_race'") !== false
+	   && strpos($src, 'MIN(NULLIF(total_time, 0))') !== false,
+	   'only the fastest lap is collected, and a zero-time run could win it');
+	ok(strpos($code, 'racing/images/front-cartridge.png') !== false,
+	   'the Skull Racer card carries no cartridge art');
+	ok(strpos($code, 'Fastest race') !== false, 'the fastest race is never shown');
 }
 
 echo "\nthe page draws a Fighter the way the rest of the platform does\n";

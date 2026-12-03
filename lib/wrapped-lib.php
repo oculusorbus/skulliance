@@ -68,9 +68,12 @@ function wrapped_has($conn, $table, $col) {
  * collector reads as "skip this card" rather than as a reason to guess.
  */
 function wrapped_when($conn, $table, $prefer = array()) {
-	$cands = array_merge($prefer, array('date_created', 'awarded_at', 'started_at',
-		'created_at', 'resolved_date', 'finished_at', 'ended_at', 'completed_at',
-		'played_at', 'date', 'day', 'timestamp'));
+	/* created_date is NOT a typo for date_created -- raids uses one and
+	   transactions the other, and leaving it out of this list is why
+	   the Raids card silently never appeared. */
+	$cands = array_merge($prefer, array('date_created', 'created_date', 'awarded_at',
+		'started_at', 'created_at', 'resolved_date', 'finished_at', 'ended_at',
+		'completed_at', 'played_at', 'date', 'day', 'timestamp'));
 	foreach ($cands as $c) if (wrapped_has($conn, $table, $c)) return $c;
 	return '';
 }
@@ -198,6 +201,39 @@ function wrapped_fighter_rows($conn, $ids) {
 	return $out;
 }
 
+/**
+ * A player's own NFTs, drawn.
+ *
+ * "This whole experience needs to get creative on how to incorporate
+ * the wealth of images we have available." The nfts table is the
+ * largest pile of art on the platform and the deck was using none of
+ * it. getIPFS() is the same resolver every other page uses.
+ *
+ * Rarest-looking first is not a thing the table knows, so it is
+ * ordered by collection and id -- stable, which matters because the
+ * opening card should not reshuffle on every reload.
+ */
+function wrapped_nfts($conn, $uid, $limit = 24) {
+	if (!wrapped_has($conn, 'nfts', 'user_id') || !function_exists('getIPFS')) return array();
+	$rows = wrapped_rows($conn, "SELECT n.id, n.name, n.ipfs, n.collection_id,
+	                                    c.project_id, c.name AS collection
+	                               FROM nfts n
+	                          LEFT JOIN collections c ON c.id = n.collection_id
+	                              WHERE n.user_id = " . (int)$uid . "
+	                           ORDER BY n.collection_id ASC, n.id ASC
+	                              LIMIT " . (int)$limit);
+	$out = array();
+	foreach ($rows as $r) {
+		if (empty($r['ipfs'])) continue;
+		try { $img = (string)getIPFS($r['ipfs'], $r['collection_id'], $r['project_id']); }
+		catch (\Throwable $e) { continue; }
+		if ($img === '') continue;
+		$out[] = array('id' => (int)$r['id'], 'name' => (string)$r['name'],
+		               'img' => $img, 'collection' => (string)($r['collection'] ?? ''));
+	}
+	return $out;
+}
+
 /* ------------------------------------------------------------- cards */
 
 /** Who they are, and how much of the year they showed up for. */
@@ -213,9 +249,25 @@ function wrapped_card_opening($conn, $uid, $year) {
 		                           FROM transactions WHERE user_id = " . (int)$uid . " AND $w");
 		if ($r) { $days = (int)$r['d']; $first = (string)$r['f']; $last = (string)$r['l']; }
 	}
+	/*
+	 * EVERY DAY THEY TURNED UP, as dates.
+	 *
+	 * "Show 12 months of calendar grids and skull icons on every day
+	 * that I showed up." The count on its own is a number; the calendar
+	 * is the year. One row per active day, which for a heavy player is
+	 * about 350 strings -- cheap, and the card needs the shape of it
+	 * rather than the total.
+	 */
+	$seen = array();
+	if ($col !== '') {
+		foreach (wrapped_rows($conn, "SELECT DISTINCT DATE(`$col`) AS d FROM transactions
+		                               WHERE user_id = " . (int)$uid . " AND $w") as $d)
+			$seen[(string)$d['d']] = true;
+	}
 	return array('card' => 'opening', 'username' => $u['username'],
 	             'discord_id' => $u['discord_id'], 'avatar' => $u['avatar'],
-	             'days' => $days, 'first' => $first, 'last' => $last);
+	             'days' => $days, 'first' => $first, 'last' => $last,
+	             'seen' => $seen, 'nfts' => wrapped_nfts($conn, $uid, 24));
 }
 
 /**
@@ -639,8 +691,21 @@ function wrapped_card_obscura($conn, $uid, $year) {
 	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $sol AS solves, $str AS streak
 	                           FROM obscura_scores WHERE user_id = " . (int)$uid . " AND $w");
 	if (!$r || ((int)$r['runs'] <= 0 && (int)$r['solves'] <= 0)) return null;
+	/*
+	 * WHICH COLLECTIONS YOU WERE TESTED ON.
+	 *
+	 * "No NFTs featured? Like one you were most stumped on?" -- not
+	 * recoverable: obscura_runs carries the CURRENT puzzle, not a
+	 * history of every guess, so there is no record of which NFT beat
+	 * you. Logging that is a schema change, not a query.
+	 *
+	 * What does exist is the art itself, so the card shows a hand of
+	 * the player's own NFTs: Obscura is a test of recognising this
+	 * collection, and these are the ones they would know.
+	 */
 	return array('card' => 'obscura', 'runs' => (int)$r['runs'],
-	             'solves' => (int)$r['solves'], 'streak' => (int)$r['streak']);
+	             'solves' => (int)$r['solves'], 'streak' => (int)$r['streak'],
+	             'nfts' => wrapped_nfts($conn, $uid, 10));
 }
 
 /** Skull Racer: the fastest lap is what a racer remembers. */
@@ -649,13 +714,21 @@ function wrapped_card_racer($conn, $uid, $year) {
 	$col = wrapped_when($conn, 'skull_racer_runs', array('created_at'));
 	if ($col === '') return null;
 	$w = wrapped_in_year($col, $year);
-	$lap = wrapped_has($conn, 'skull_racer_runs', 'fastest_lap') ? 'MIN(fastest_lap)' : '0';
+	$lap  = wrapped_has($conn, 'skull_racer_runs', 'fastest_lap') ? 'MIN(fastest_lap)' : '0';
 	$laps = wrapped_has($conn, 'skull_racer_runs', 'laps') ? 'SUM(laps)' : '0';
-	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $lap AS best, $laps AS laps
+	/* THE RACE AS WELL AS THE LAP. total_time is the whole race; a
+	   fastest lap on its own does not say how a race went. NULLIF so a
+	   zero-time row -- a run that never finished -- cannot win. */
+	$race = wrapped_has($conn, 'skull_racer_runs', 'total_time')
+	      ? 'MIN(NULLIF(total_time, 0))' : '0';
+	$carb = wrapped_has($conn, 'skull_racer_runs', 'carbon_earned') ? 'SUM(carbon_earned)' : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $lap AS best, $laps AS laps,
+	                                $race AS race, $carb AS carbon
 	                           FROM skull_racer_runs WHERE user_id = " . (int)$uid . " AND $w");
 	if (!$r || (int)$r['runs'] <= 0) return null;
 	return array('card' => 'racer', 'runs' => (int)$r['runs'],
-	             'best_lap' => (float)$r['best'], 'laps' => (int)$r['laps']);
+	             'best_lap' => (float)$r['best'], 'best_race' => (float)$r['race'],
+	             'laps' => (int)$r['laps'], 'carbon' => (int)$r['carbon']);
 }
 
 /** Monstrocity: a level-based run, scored. */
@@ -689,7 +762,7 @@ function wrapped_card_guardians($conn, $uid, $year) {
 /** Raids: fought from both sides, so both are counted. */
 function wrapped_card_raids($conn, $uid, $year) {
 	if (!wrapped_has($conn, 'raids', 'offense_id')) return null;
-	$col = wrapped_when($conn, 'raids');
+	$col = wrapped_when($conn, 'raids', array('created_date'));
 	if ($col === '') return null;
 	$w = wrapped_in_year($col, $year);
 	$sent = (int)wrapped_num($conn, "SELECT COUNT(*) FROM raids
@@ -706,42 +779,163 @@ function wrapped_card_raids($conn, $uid, $year) {
  */
 function wrapped_card_realms($conn, $uid, $year) {
 	if (!wrapped_has($conn, 'realms', 'user_id')) return null;
-	$rows = wrapped_rows($conn, "SELECT id, name FROM realms
-	                              WHERE user_id = " . (int)$uid . " LIMIT 6");
+	$rows = wrapped_rows($conn, "SELECT r.id, r.name, r.theme_id, r.project_id,
+	                                    p.name AS faction, p.currency
+	                               FROM realms r
+	                          LEFT JOIN projects p ON p.id = r.project_id
+	                              WHERE r.user_id = " . (int)$uid . " LIMIT 6");
 	if (!$rows) return null;
-	$locs = 0;
-	if (wrapped_has($conn, 'realms_locations', 'realm_id')) {
-		$ids = array(); foreach ($rows as $r) $ids[] = (int)$r['id'];
-		$locs = (int)wrapped_num($conn, "SELECT COUNT(*) FROM realms_locations
-		                                  WHERE realm_id IN (" . implode(',', $ids) . ")");
+	/*
+	 * A REALM IS A PLACE, SO THE CARD SHOWS THE PLACE.
+	 *
+	 * "No realm theme image? Faction? Faction icon? Most powerful
+	 * location? ... So much is going on inside a realm to feature."
+	 *
+	 * The theme art is images/themes/<theme_id>.jpg, the path
+	 * realms.php builds for its own preview. The faction is the
+	 * realm's project -- getRealmFaction() returns exactly project_id
+	 * -- and its icon is the currency icon, which is the convention
+	 * every other payout on the platform uses.
+	 */
+	foreach ($rows as $i => $r) {
+		$rid = (int)$r['id'];
+		$rows[$i]['theme_img'] = ((int)$r['theme_id'] > 0)
+			? 'images/themes/' . (int)$r['theme_id'] . '.jpg' : '';
+		$rows[$i]['icon'] = !empty($r['currency'])
+			? 'icons/' . strtolower((string)$r['currency']) . '.png' : '';
+		$rows[$i]['locations'] = array();
+		$rows[$i]['defense'] = 0; $rows[$i]['offense'] = 0;
+		if (!wrapped_has($conn, 'realms_locations', 'realm_id')) continue;
+		$def = wrapped_has($conn, 'realms_locations', 'defense') ? 'rl.defense' : '0';
+		$off = wrapped_has($conn, 'realms_locations', 'offense') ? 'rl.offense' : '0';
+		$locs = wrapped_rows($conn,
+			"SELECT l.name, l.type, rl.level, $def AS defense, $off AS offense
+			   FROM realms_locations rl
+			   INNER JOIN locations l ON l.id = rl.location_id
+			  WHERE rl.realm_id = $rid
+			  ORDER BY rl.level DESC, l.name ASC LIMIT 12");
+		$rows[$i]['locations'] = $locs;
+		foreach ($locs as $l) {
+			$rows[$i]['defense'] += (int)$l['defense'];
+			$rows[$i]['offense'] += (int)$l['offense'];
+		}
 	}
-	return array('card' => 'realms', 'realms' => $rows, 'locations' => $locs);
+	return array('card' => 'realms', 'realms' => $rows);
 }
 
 /** Skull Swap, Drop Ship and Infiltration leave their mark in the
  *  trait ledger rather than a table of their own, so that is where
  *  they are counted from. */
-function wrapped_card_sources($conn, $uid, $year) {
+/**
+ * ONE CARD EACH, NOT ONE BAR CHART FOR FOUR GAMES.
+ *
+ * These were lumped into a single "and everywhere else" card with a
+ * row apiece, which the owner called a cop out and was right to:
+ * Skull Swap, Drop Ship and Infiltration are separate games and a bar
+ * saying 59 is exactly the stat-in-the-corner this deck was meant to
+ * stop doing. Each gets its own card, its own figure and the thing it
+ * actually pays for, from dhcf_game().
+ *
+ * They are counted off dhc_trait_drops.source because none of them
+ * has a results table of its own -- the trait ledger is where they
+ * leave their mark.
+ */
+function wrapped_card_source($conn, $uid, $year, $source) {
 	if (!wrapped_has($conn, 'dhc_trait_drops', 'source')) return null;
 	$col = wrapped_when($conn, 'dhc_trait_drops', array('awarded_at'));
 	if ($col === '') return null;
 	$w = wrapped_in_year($col, $year);
-	$want = array('skullswap', 'dropship', 'infiltration', 'referral', 'dailystreak');
-	$in = "'" . implode("','", $want) . "'";
-	$rows = wrapped_rows($conn, "SELECT source, COUNT(*) AS n FROM dhc_trait_drops
+	$esc = preg_replace('/[^a-z0-9_]/', '', strtolower($source));
+	$rows = wrapped_rows($conn, "SELECT slug, category, COUNT(*) AS n FROM dhc_trait_drops
 	                              WHERE user_id = " . (int)$uid . "
-	                                AND source IN ($in) AND $w
-	                           GROUP BY source ORDER BY n DESC");
+	                                AND source = '$esc' AND $w
+	                           GROUP BY slug, category ORDER BY n DESC LIMIT 60");
 	if (!$rows) return null;
-	$out = array();
+	$n = 0; $pieces = array();
 	foreach ($rows as $r) {
-		$g = function_exists('dhcf_game') ? dhcf_game((string)$r['source']) : null;
-		$out[] = array('source' => (string)$r['source'], 'n' => (int)$r['n'],
-		               'label' => ($g && !empty($g['label'])) ? $g['label']
-		                          : ucfirst((string)$r['source']),
-		               'trigger' => ($g && !empty($g['trigger'])) ? $g['trigger'] : '');
+		$n += (int)$r['n'];
+		$pieces[] = array('slug' => $r['slug'], 'category' => $r['category'],
+		                  'n' => (int)$r['n'],
+		                  'tier' => wrapped_tier_of($r['category'], $r['slug']),
+		                  'name' => wrapped_trait_name($r['category'], $r['slug']));
 	}
-	return array('card' => 'sources', 'rows' => $out);
+	$g = function_exists('dhcf_game') ? dhcf_game($esc) : null;
+	return array('card' => 'source', 'source' => $esc, 'total' => $n, 'pieces' => $pieces,
+	             'label' => ($g && !empty($g['label'])) ? $g['label'] : ucfirst($esc),
+	             'trigger' => ($g && !empty($g['trigger'])) ? $g['trigger'] : '',
+	             'url' => ($g && !empty($g['url'])) ? $g['url'] : '');
+}
+function wrapped_card_skullswap($conn, $uid, $year) {
+	return wrapped_card_source($conn, $uid, $year, 'skullswap');
+}
+function wrapped_card_dropship($conn, $uid, $year) {
+	return wrapped_card_source($conn, $uid, $year, 'dropship');
+}
+function wrapped_card_infiltration($conn, $uid, $year) {
+	return wrapped_card_source($conn, $uid, $year, 'infiltration');
+}
+function wrapped_card_dailystreak($conn, $uid, $year) {
+	return wrapped_card_source($conn, $uid, $year, 'dailystreak');
+}
+
+/**
+ * WHY A CARD DID NOT DRAW -- for the owner, and nobody else.
+ *
+ * "No card: cryptcrawl, cryptconquest, guardians, raids" with no query
+ * errors beneath it, which left three possibilities and no way to
+ * tell them apart: the table is not there, it has no column this can
+ * use as a clock, or the player simply did not play it. That is three
+ * round trips of guessing per card, and we have now done several.
+ *
+ * So it answers the question directly, per card: the table, whether it
+ * exists, which clock was detected, and how many rows that player has
+ * in the year. A card with rows and no clock is a bug; a card with a
+ * clock and no rows is a thing they did not do.
+ */
+function wrapped_card_tables() {
+	return array(
+		'traits' => array('dhc_trait_drops', 'user_id'),
+		'fighters' => array('dhc_fighters', 'user_id'),
+		'arena' => array('dhc_arena_battles', 'attacker_id'),
+		'bosses' => array('dhc_boss_runs', 'user_id'),
+		'gauntlets' => array('gauntlets_encounters', ''),
+		'portal' => array('dhc_trait_drops', 'user_id'),
+		'monstrocity' => array('scores', 'user_id'),
+		'cryptcrawl' => array('cryptcrawls', 'user_id'),
+		'cryptconquest' => array('cryptconquests', 'user_id'),
+		'racer' => array('skull_racer_runs', 'user_id'),
+		'obscura' => array('obscura_scores', 'user_id'),
+		'guardians' => array('guardians_runs', 'user_id'),
+		'raids' => array('raids', 'offense_id'),
+		'realms' => array('realms', 'user_id'),
+		'earned' => array('transactions', 'user_id'),
+		'clock' => array('transactions', 'user_id'),
+	);
+}
+function wrapped_diagnose($conn, $uid, $year, $missing) {
+	$map = wrapped_card_tables();
+	$out = array();
+	foreach ($missing as $card) {
+		if (!isset($map[$card])) { $out[$card] = 'no table mapped -- see the collector'; continue; }
+		list($table, $ucol) = $map[$card];
+		$cols = wrapped_cols($conn, $table);
+		if (!$cols) { $out[$card] = "table `$table` does not exist"; continue; }
+		$clock = wrapped_when($conn, $table);
+		if ($clock === '') {
+			$out[$card] = "`$table` exists (" . count($cols) . ' columns) but has no column this '
+			            . 'can use as a clock: ' . implode(', ', array_slice(array_keys($cols), 0, 14));
+			continue;
+		}
+		$n = 'n/a';
+		if ($ucol !== '' && isset($cols[strtolower($ucol)])) {
+			$n = (int)wrapped_num($conn, "SELECT COUNT(*) FROM `$table`
+			                               WHERE `$ucol` = " . (int)$uid . "
+			                                 AND " . wrapped_in_year($clock, $year));
+		}
+		$out[$card] = "`$table` ok, clock `$clock`, rows this year: $n"
+		            . ($n === 0 ? ' -- nothing played' : '');
+	}
+	return $out;
 }
 
 /**
@@ -753,7 +947,8 @@ function wrapped_card_sources($conn, $uid, $year) {
 function wrapped_collectors() {
 	return array('opening', 'traits', 'fighters', 'arena', 'bosses',
 	             'gauntlets', 'portal', 'monstrocity', 'cryptcrawl', 'cryptconquest',
-	             'racer', 'obscura', 'guardians', 'raids', 'realms', 'sources',
+	             'racer', 'obscura', 'guardians', 'raids', 'realms',
+	             'skullswap', 'dropship', 'infiltration', 'dailystreak',
 	             'earned', 'clock');
 }
 function wrapped_build($conn, $user_id, $year) {
