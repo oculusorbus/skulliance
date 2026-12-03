@@ -363,6 +363,33 @@ echo "\nthe cards show things, not just figures\n";
 	/* Opponents carry a face and the owner of a Gauntlet NFT is named. */
 	ok(strpos($code, 'wr_av($fo[') !== false, 'an opponent is listed without an avatar');
 	ok(strpos($code, 'class="own"') !== false, 'a Gauntlet NFT does not say whose it is');
+	/* The currency icons, by the platform's own convention. */
+	ok(substr_count($code, 'src="icons/<?php echo htmlspecialchars(strtolower(') === 2,
+	   'the Earned card names currencies without drawing their icons');
+	/* Nothing leaves a frame around a picture that did not load. */
+	/* Scoped to each figure that carries a border: there are two such
+	   handlers and requiring only one to exist passed with the other
+	   gutted. */
+	foreach (array('wr-nft' => 'a Gauntlet opponent', 'wr-tr' => 'a showcased trait') as $cls => $what) {
+		$blk = substr($code, (int)strpos($code, 'class="' . $cls), 900);
+		ok(strpos($blk, "this.closest('figure').remove()") !== false,
+		   "$what whose image fails keeps its frame and reads as missing data");
+	}
+	/* Boss art, from the same helper the Bosses page uses. */
+	ok(strpos($code, "dhcbosses-lib.php") !== false,
+	   'the Bosses library is not loaded, so the kill list shows raw boss keys');
+	/* The src must USE it: $bo['art'] also appears in the guard above,
+	   so the bare needle matched even with the image gutted. */
+	ok(preg_match('/<img[^>]*src="<\?php echo htmlspecialchars\(\$bo\[\x27art\x27\]\)/', $code) === 1,
+	   'the bosses are listed without their art');
+	/* And the Arena library, without which three axes and four
+	   opponents silently vanish. */
+	ok(strpos($code, "require_once __DIR__ . '/dhcarena-lib.php'") !== false,
+	   'dhcarena-lib.php is not loaded, so dhca_performance() and dhca_standouts() do not '
+	 . 'exist and every feature built on them is quietly dropped');
+	/* The headline figure must not run under the column beside it. */
+	ok(strpos($code, '.wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}') !== false,
+	   'the figure is full size inside a two-column card, where it overlaps the second column');
 }
 
 echo "\nthe page draws a Fighter the way the rest of the platform does\n";

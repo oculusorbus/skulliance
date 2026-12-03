@@ -380,8 +380,14 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-bars i.on{background:linear-gradient(180deg,#fff,var(--ochre))}
 .wr-rows{margin-top:18px;display:flex;flex-direction:column;gap:9px}
 .wr-row{display:flex;align-items:center;gap:12px}
-.wr-row .nm{flex:0 0 auto;font-size:12px;width:clamp(96px,16vw,170px);overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap}
+.wr-row .nm{flex:0 0 auto;font-size:12px;width:clamp(96px,16vw,190px);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:7px}
+.wr-row .nm img{width:20px;height:20px;object-fit:contain;flex:0 0 auto}
+/* The headline currency, with its icon at size beside the figure. */
+.wr-cur{display:flex;align-items:center;gap:clamp(12px,2vw,26px);min-width:0}
+.wr-cur .big{width:clamp(56px,8vw,112px);height:clamp(56px,8vw,112px);object-fit:contain;
+  flex:0 0 auto;filter:drop-shadow(0 5px 16px rgba(0,0,0,.6))}
+.wr-cur > div{min-width:0}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
 .wr-row .vl{flex:0 0 auto;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;
@@ -761,15 +767,29 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
 		<p class="wr-k">Earned</p>
 		<?php $c0 = $e['currencies'][0]; ?>
-		<div class="wr-big gold" data-count="<?php echo (int)$c0['total']; ?>">0</div>
-		<p class="wr-p"><b><?php echo htmlspecialchars((string)$c0['currency']); ?></b>,
-		   across <?php echo number_format((int)$c0['n']); ?> payouts.</p>
+		<?php /* THE CURRENCY'S OWN ICON. icons/<currency>.png is the
+		         platform's convention -- the claim modal, the feed and Drop
+		         Ship all resolve it the same way -- so a payout here looks
+		         like the same payout everywhere else. An icon that does not
+		         resolve removes itself and the name still reads. */ ?>
+		<div class="wr-cur">
+			<img class="big" loading="lazy" alt="" onerror="this.remove()"
+			     src="icons/<?php echo htmlspecialchars(strtolower((string)$c0['currency'])); ?>.png">
+			<div>
+				<div class="wr-big gold" data-count="<?php echo (int)$c0['total']; ?>">0</div>
+				<p class="wr-p"><b><?php echo htmlspecialchars((string)$c0['currency']); ?></b>,
+				   across <?php echo number_format((int)$c0['n']); ?> payouts.</p>
+			</div>
+		</div>
 		<?php if (count($e['currencies']) > 1):
 		        $mx = (float)$c0['total'] ?: 1; ?>
 		<div class="wr-rows">
-		<?php foreach (array_slice($e['currencies'], 1, 5) as $cu): ?>
+		<?php foreach (array_slice($e['currencies'], 1, 6) as $cu): ?>
 			<div class="wr-row">
-				<span class="nm"><?php echo htmlspecialchars((string)$cu['currency']); ?></span>
+				<span class="nm">
+					<img loading="lazy" alt="" onerror="this.remove()"
+					     src="icons/<?php echo htmlspecialchars(strtolower((string)$cu['currency'])); ?>.png">
+					<?php echo htmlspecialchars((string)$cu['currency']); ?></span>
 				<span class="tr"><i style="width:<?php
 					echo round((float)$cu['total'] / $mx * 100, 1); ?>%"></i></span>
 				<span class="vl"><?php echo number_format((float)$cu['total']); ?></span>
