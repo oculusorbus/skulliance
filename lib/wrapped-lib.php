@@ -112,6 +112,92 @@ function wrapped_years($conn, $user_id) {
 	return $out;
 }
 
+/* ----------------------------------------------------- shared lookups */
+
+/** Tier order, rarest first, for grouping a pile by rarity. */
+function wrapped_tiers() {
+	return array('mythic', 'legendary', 'epic', 'uncommon', 'common');
+}
+
+/**
+ * A trait's tier, from the same table the assembler reads.
+ *
+ * dhc_trait_drops stores the slug, not the rarity -- rarity is a
+ * property of the trait, not of the drop -- so showcasing "the
+ * rarest things you earned" means asking dhcf_trait_info() per slug.
+ * Memoised: a pile repeats slugs.
+ */
+function wrapped_tier_of($cat, $slug) {
+	static $memo = array();
+	$k = $cat . '|' . $slug;
+	if (isset($memo[$k])) return $memo[$k];
+	$t = '';
+	if (function_exists('dhcf_trait_info')) {
+		$i = dhcf_trait_info((string)$cat, (string)$slug);
+		if (is_array($i) && isset($i[0])) $t = strtolower((string)$i[0]);
+	}
+	return $memo[$k] = $t;
+}
+function wrapped_trait_name($cat, $slug) {
+	return function_exists('dhcf_trait_name')
+		? (string)dhcf_trait_name((string)$cat, (string)$slug) : (string)$slug;
+}
+
+/**
+ * PROVEN PERFORMANCE, not what the traits promise.
+ *
+ * "Display it by actual performance not just trait derived."
+ * dhca_performance() tallies every Fighter's real record and
+ * dhca_performance_score() derives the three axes the Arena itself
+ * ranks on: `real` (damage it is still around to deal), `live` (% of
+ * battles survived) and `dmg` (damage per battle). A Fighter under
+ * DHCA_PROFILE_MIN battles has no record worth ranking and is skipped
+ * rather than flattered by its trait sheet.
+ *
+ * Loaded once per request however many cards ask.
+ */
+function wrapped_perf($conn) {
+	static $perf = null;
+	if ($perf !== null) return $perf;
+	$perf = array();
+	if (function_exists('dhca_performance')) {
+		try { $perf = dhca_performance($conn); } catch (\Throwable $e) {
+			$b =& wrapped_errbuf(); $b[] = 'dhca_performance: ' . $e->getMessage();
+			$perf = array();
+		}
+	}
+	return is_array($perf) ? $perf : array();
+}
+
+/** The best of $fighter_ids on one proven axis, or null when none is proven. */
+function wrapped_best_proven($conn, $ids, $axis = 'real') {
+	$perf = wrapped_perf($conn);
+	if (!$perf || !$ids) return null;
+	$bestId = 0; $bestV = -1;
+	foreach ($ids as $fid) {
+		$fid = (int)$fid;
+		if (!isset($perf[$fid]['all'])) continue;
+		$a = $perf[$fid]['all'];
+		if (empty($a['proven'])) continue;
+		$v = isset($a[$axis]) ? (float)$a[$axis] : 0;
+		if ($v > $bestV) { $bestV = $v; $bestId = $fid; }
+	}
+	return $bestId ? array('fighter_id' => $bestId, 'value' => $bestV) : null;
+}
+
+/** id, serial, name and traits for a set of Fighters, for drawing them. */
+function wrapped_fighter_rows($conn, $ids) {
+	$clean = array();
+	foreach ((array)$ids as $i) { $i = (int)$i; if ($i > 0) $clean[$i] = true; }
+	if (!$clean) return array();
+	$rows = wrapped_rows($conn, "SELECT id, serial, name, traits, rarity_score, user_id
+	                               FROM dhc_fighters
+	                              WHERE id IN (" . implode(',', array_keys($clean)) . ")");
+	$out = array();
+	foreach ($rows as $r) $out[(int)$r['id']] = $r;
+	return $out;
+}
+
 /* ------------------------------------------------------------- cards */
 
 /** Who they are, and how much of the year they showed up for. */

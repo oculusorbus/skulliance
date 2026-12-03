@@ -242,9 +242,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-hero .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-av{width:52px;height:52px;border-radius:50%;border:2px solid var(--ochre);display:block}
 /* Chrome: the rail of dots, the audio toggle, the share. */
-.wr-dots{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:7;
+.wr-dots{position:fixed;top:50%;transform:translateY(-50%);z-index:7;
+  right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 8px);
   display:flex;flex-direction:column;gap:7px;pointer-events:auto}
-@media (max-width:520px){ .wr-dots{right:5px;gap:5px} }
+@media (max-width:520px){
+  .wr-dots{right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 5px);gap:5px}
+}
 .wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
   display:block;cursor:pointer;border:0;padding:0}
 .wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
@@ -255,9 +258,26 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * of every card on three things you touch once. Sound, share and the
  * year sit in the corner now and the card gets its whole area back.
  */
+/*
+ * PINNED TO THE CONTAINER'S EDGE, NOT THE WINDOW'S.
+ *
+ * These are position:fixed, so they are laid out against the viewport
+ * -- and .container caps at 2000px and centres. On a monitor wider
+ * than that the icons sat out in the margin beyond the header, which
+ * is the same mistake the deck itself made.
+ *
+ * --wr-gut is the distance from the window edge to the container
+ * edge: zero while the window is narrower than the cap, and half the
+ * overflow once it is wider. No wrapper element needed.
+ */
+.wr{--wr-gut:calc(50% - min(1000px, 50vw))}
 .wr-top{position:fixed;z-index:8;
   top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
-  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  /* --wr-burger clears the mobile menu button, which is position:fixed
+     in the same corner. Measured by the script, because it is 0 on a
+     desktop where the nav is a bar and something else again after the
+     next change to the header. */
+  right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px + var(--wr-burger, 0px));
   display:flex;gap:6px;align-items:center}
 .wr-ic{display:inline-flex;align-items:center;justify-content:center;
   width:36px;height:36px;padding:0;border-radius:50%;cursor:pointer;
@@ -619,6 +639,12 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 				h = Math.max(0, Math.round(r.height));
 			}
 			document.documentElement.style.setProperty('--wr-top', h + 'px');
+			/* Only when it actually floats over the page -- on a desktop
+			   it sits inside the navbar and takes no corner. */
+			var b = document.getElementById('burger-icon'), bw = 0;
+			if (b && getComputedStyle(b).position === 'fixed')
+				bw = Math.round(b.getBoundingClientRect().width) + 10;
+			document.documentElement.style.setProperty('--wr-burger', bw + 'px');
 		}
 		set();
 		addEventListener('resize', set);
@@ -682,10 +708,34 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	 */
 	(function autostart() {
 		var t = mkTrack();
+		function started() { on = true; paintSound(); }
+		function blocked() {
+			on = false; paintSound();
+			/*
+			 * AND THEN ON THE FIRST GESTURE, whatever it is.
+			 *
+			 * Autoplay was asked for twice. Every browser refuses audio
+			 * that no gesture started, and nothing in this file can
+			 * change that -- but the FIRST touch, key or scroll counts as
+			 * one, so the track starts then rather than waiting for
+			 * somebody to find the sound button. Capture phase and
+			 * once:true, so it cannot swallow a click or fire twice.
+			 */
+			var kick = function () {
+				if (on) return;
+				if (window.SkAudio && SkAudio.unlock) SkAudio.unlock();
+				var q = t.play();
+				if (q && q.then) q.then(started).catch(function () {});
+				else started();
+			};
+			['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(function (ev) {
+				addEventListener(ev, kick, { capture: true, once: true, passive: true });
+			});
+			if (deck) deck.addEventListener('scroll', kick, { once: true, passive: true });
+		}
 		var p = t.play();
-		if (p && p.then) p.then(function () { on = true; paintSound(); })
-		                  .catch(function () { on = false; paintSound(); });
-		else { on = !t.paused; paintSound(); }
+		if (p && p.then) p.then(started).catch(blocked);
+		else if (t.paused) blocked(); else started();
 	})();
 	btn.addEventListener('click', function () {
 		/* The gesture that unlocks the audio context, which iOS requires
@@ -729,7 +779,10 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 				if (!en.isIntersecting) return;
 				var i = cards.indexOf(en.target);
 				markDot(i);
-				if (i !== seen) { seen = i; ping('equip'); }
+				/* NO SOUND ON A SLIDE CHANGE. It fired on every card and
+				   the owner asked for it gone: a noise you did not ask
+				   for, once per scroll, is not atmosphere. */
+				if (i !== seen) seen = i;
 				var n = en.target.querySelector('[data-count]');
 				if (n) countUp(n);
 			});

@@ -288,6 +288,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* A fixed element spans the window; .container caps at 2000px. */
 	ok(strpos($code, 'max-width:2000px;margin-inline:auto') !== false,
 	   'the deck is wider than the header on a monitor over 2000px');
+	/* The fixed controls and dot rail are laid out against the WINDOW,
+	   so on a monitor wider than the 2000px container cap they sat out
+	   in the margin beyond the header. */
+	ok(strpos($code, '--wr-gut:calc(50% - min(1000px, 50vw))') !== false,
+	   'there is no gutter measure, so the fixed controls cannot find the container edge');
+	foreach (array('.wr-top{', '.wr-dots{') as $sel) {
+		$blk = substr($code, (int)strpos($code, $sel), 260);
+		ok(strpos($blk, 'var(--wr-gut)') !== false,
+		   "$sel is pinned to the window edge, so it falls outside the header on a wide screen");
+	}
 	ok(strpos($code, 'left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px)') !== false,
 	   'the deck ignores the side insets, so a landscape notch clips it');
 	ok(strpos($code, 'inset:0;z-index:3') === false,
@@ -378,7 +388,25 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * the glyph stays on play when it is blocked.
 	 */
 	ok(strpos($code, 'autostart()') !== false, 'the track never tries to start by itself');
-	ok(preg_match('/\.then\(function \(\) \{ on = true; paintSound\(\); \}\)\s*\.catch/', $code) === 1,
+	/* A refused autoplay is picked up by the first gesture of any kind,
+	   rather than waiting for somebody to find the sound button. */
+	ok(strpos($code, "['pointerdown', 'touchstart', 'keydown', 'wheel']") !== false
+	   && strpos($code, 'once: true') !== false,
+	   'a blocked autoplay never retries, so the track only ever starts from the button');
+	/* And nothing plays a sound just because a card scrolled past. */
+	ok(strpos($code, "ping('equip')") === false,
+	   'a sound effect still fires on every slide change');
+	/* The controls clear the mobile menu button, measured not assumed. */
+	ok(strpos($code, "getElementById('burger-icon')") !== false
+	   && strpos($code, "setProperty('--wr-burger'") !== false,
+	   'the controls do not clear the burger, which floats in the same corner on a phone');
+	ok(strpos($code, 'var(--wr-burger, 0px))') !== false,
+	   'the measured burger width is never applied to the control row');
+	/* The handlers are named now; the property is the same -- a refused
+	   play() must leave the icon on the play glyph. */
+	ok(strpos($code, 'p.then(started).catch(blocked)') !== false
+	   && strpos($code, 'function blocked() {') !== false
+	   && preg_match('/function blocked\(\) \{\s*on = false; paintSound\(\);/', $code) === 1,
 	   'a blocked autoplay leaves the icon claiming the track is playing');
 
 	/* The owner can see what did not draw; a player cannot. */
