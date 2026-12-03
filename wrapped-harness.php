@@ -231,19 +231,56 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * And `margin: 0 -14px` -- meant to break out of a gutter -- made
 	 * the whole thing 28px wider than the screen.
 	 */
-	ok(strpos($code, 'overflow-y:auto') === false,
-	   'the deck is still a nested scroller, so a touch gesture moves the page instead');
+	/* EXACTLY ONE SCROLLER, which is the deck. This used to assert that
+	   nothing scrolled but the document; the rule is the same shape and
+	   the other way round now, and is covered below. */
+	ok(substr_count($code, 'overflow-y:auto') === 1,
+	   'there is more than one scrolling box, so a swipe has a choice about what to move');
 	ok(preg_match('/\.wr\{[^}]*margin:0 -|\.wr\{[^}]*margin: 0 -/', $code) !== 1,
 	   'the wrapper still uses a negative margin, which is wider than the viewport');
 	ok(strpos($code, 'margin:16px -10px 0') === false,
 	   'the pile still hangs outside its own box on both sides');
-	ok(strpos($code, 'html.wr-on{scroll-snap-type:y proximity') !== false,
-	   'the snap is not on the thing that scrolls');
+	/*
+	 * ONE SWIPE, ONE SLIDE. Asked for directly, and it only works if
+	 * there is exactly ONE scroller and a card is exactly as tall as
+	 * it. Every earlier attempt had two -- the document scrolled and
+	 * the deck sat inside it under a header -- so a card was never
+	 * quite a screen (part exposed) and its snap point was never quite
+	 * the top (the fight on the way up).
+	 */
+	ok(strpos($code, 'html.wr-on, html.wr-on body{height:100%;overflow:hidden}') !== false,
+	   'the page can still scroll, so the swipe has two things to move and picks the wrong one');
+	ok(strpos($code, 'html.wr-on .wr-deck{position:fixed;inset:0') !== false,
+	   'the deck is not pinned to the viewport, so a card cannot be exactly one screen');
+	ok(strpos($code, 'scroll-snap-type:y mandatory') !== false,
+	   'the snap is not mandatory, so a swipe can leave a card part exposed');
+	ok(strpos($code, 'scroll-snap-stop:always') !== false,
+	   'a hard flick skips cards instead of advancing one');
+	ok(strpos($code, 'html.wr-on .wr-s{height:100%;min-height:0;') !== false,
+	   'a card is not exactly the scroller height, so a snap shows a sliver of the next one');
+	/* The observer watches the deck, not the document that no longer moves. */
+	ok(strpos($code, '{ root: deck, threshold:') !== false,
+	   'the dot rail and the counters watch the document, which no longer scrolls');
+	/* And the owner diagnostics have to be reachable with the page pinned. */
+	/* Matched on the rendered heading, not the explanatory comment --
+	   $code has the comments stripped and the first version of this
+	   looked for a phrase that only exists in one. */
+	$diagAt = strpos($code, 'what this year could not draw');
+	$dotsAt = strpos($code, 'id="wr-dots"');
+	ok($diagAt !== false && $dotsAt !== false && $diagAt < $dotsAt,
+	   'the admin diagnostics sit outside the deck, which cannot be reached once the page is pinned');
+	/* The share label is escaped by the helper, so it must be a glyph. */
+	ok(strpos($code, '&#120143;') === false,
+	   'the share button still passes an HTML entity to a helper that escapes it');
 	ok(strpos($code, "classList.add('wr-on')") !== false,
 	   'the snap is applied without JS, so a no-JS page is trapped between cards');
-	ok(strpos($code, 'min-height:100vh;min-height:100svh') !== false,
+	/* The ORDER is the rule, not the number: plain vh first as the
+	   fallback, then svh for browsers that have it. Written the other
+	   way round, vh wins and a phone's address bar resizes the cards
+	   mid-scroll. */
+	ok(preg_match('/min-height:(\d+)vh;min-height:\1svh/', $code) === 1,
 	   'the svh fallback is the wrong way round, so plain vh wins and a phone address bar '
-	 . 'moves the snap points mid-scroll');
+	 . 'resizes the cards mid-scroll');
 	/*
 	 * REPORTED: "There is nothing on the initial slide either. All
 	 * black except for scroll nav on the right."

@@ -57,7 +57,7 @@ include 'header.php';
 /*
  * ITS OWN WORLD. Every other page on the platform is a dense dark
  * dashboard; this one is a deck you move through, so it takes the
- * whole viewport per card and scroll-snaps between them. The palette
+ * most of the viewport per card. The palette
  * is the platform's, pushed to its loud end -- it is the one page
  * allowed to shout.
  */
@@ -73,11 +73,40 @@ include 'header.php';
  * which is the horizontal scroll that came with it. Full bleed is done
  * with width, inside a wrapper that clips.
  */
+/*
+ * THE DECK IS THE VIEWPORT, AND THE PAGE DOES NOT SCROLL.
+ *
+ * "1 swipe should take you to the next slide, not fight you or show
+ * part exposed." That only works if there is exactly ONE scroller and
+ * a card is exactly as tall as it. Everything before this had two:
+ * the document scrolled, the deck sat inside it under a header, so a
+ * card was never quite a screen and the snap point was never quite
+ * the top -- which is both the part-exposed card and the fight on the
+ * way up.
+ *
+ * So the deck is fixed to the viewport, it is the only thing that
+ * scrolls, and html/body are pinned. A nested scroller was tried
+ * before and failed for the opposite reason: it was 88vh inside a
+ * page that ALSO scrolled, so the touch went to the page. With the
+ * page unable to scroll there is nothing else for it to go to.
+ *
+ * The site header is covered. That is deliberate for a deck you move
+ * through a card at a time, and the burger is position:fixed so the
+ * nav is still there.
+ */
+html.wr-on, html.wr-on body{height:100%;overflow:hidden}
 .wr{--ink:#05090f;--panel:#0a1929;--line:#1b3346;--bone:#e8eaed;--dim:#7a9eb0;
   --ochre:#00c8a0;--hot:#e0466b;--gold:#e0b500;
   position:relative;width:100%;max-width:100%;background:var(--ink);color:var(--bone);
   text-align:left;overflow:clip}
 .wr *{box-sizing:border-box;max-width:100%}
+/* mandatory + scroll-snap-stop:always is the "one swipe, one slide"
+   rule: the browser may not skip a card however hard the flick. */
+html.wr-on .wr-deck{position:fixed;inset:0;z-index:3;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;background:var(--ink)}
+html.wr-on .wr-deck::-webkit-scrollbar{display:none}
 .wr-deck{width:100%;max-width:100%}
 /* svh, not vh: a phone's address bar changes vh mid-scroll and the
    snap points move under the finger. */
@@ -104,10 +133,18 @@ include 'header.php';
  * right tag and the next person to use one on a bespoke page needs
  * this written down where they will hit it.
  */
-.wr-s{opacity:1;transition:none;
-  min-height:100vh;min-height:100svh;scroll-snap-align:start;
+/*
+ * A CARD FITS THE SCREEN WITH THE HEADER ABOVE IT.
+ *
+ * At a full 100svh the first card ran past the fold -- the header
+ * takes its own slice and the card took the rest plus the header's
+ * worth again. 86svh leaves room for the site header on the first
+ * card and for the sticky bar on all of them, and still gives each
+ * card almost the whole screen.
+ */
+.wr-s{opacity:1;transition:none;min-height:100vh;min-height:100svh;
   position:relative;display:flex;flex-direction:column;justify-content:flex-start;
-  padding:clamp(26px,9vh,74px) 24px 40px;overflow:hidden;width:100%;
+  padding:clamp(26px,8vh,70px) 24px 118px;overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
      pinned over the whole card at z-index:-2 and filled with an opaque
      --ink; anything that stops that negative index resolving leaves an
@@ -116,6 +153,10 @@ include 'header.php';
      background cannot paint over the element it belongs to. */
   background:radial-gradient(120% 90% at 20% 0%,
              var(--wash,rgba(0,200,160,.22)),transparent 62%),var(--ink)}
+/* Exactly the scroller's height, so a snap lands on a whole card and
+   never a sliver of the next one. */
+html.wr-on .wr-s{height:100%;min-height:0;
+  scroll-snap-align:start;scroll-snap-stop:always}
 .wr-k{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ochre);
   margin:0 0 14px}
 .wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
@@ -168,13 +209,14 @@ include 'header.php';
 .wr-hero .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-av{width:52px;height:52px;border-radius:50%;border:2px solid var(--ochre);display:block}
 /* Chrome: the rail of dots, the audio toggle, the share. */
-.wr-dots{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:4;
+.wr-dots{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:7;
   display:flex;flex-direction:column;gap:7px;pointer-events:auto}
 @media (max-width:520px){ .wr-dots{right:5px;gap:5px} }
 .wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
   display:block;cursor:pointer;border:0;padding:0}
 .wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
-.wr-bar{position:sticky;bottom:0;z-index:5;
+html.wr-on .wr-bar{position:fixed;left:0;right:0;bottom:0;width:100%}
+.wr-bar{position:sticky;bottom:0;z-index:6;
   display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
   padding:12px 14px;padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px));
   border-top:1px solid var(--line);background:var(--panel);width:100%}
@@ -196,18 +238,25 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
   a.wr-btn,button.wr-btn{flex:1 1 auto;justify-content:center}
 }
 /*
- * THE SNAP IS ON THE ROOT, because the root is what scrolls now.
- * `proximity`, not `mandatory`: mandatory on the document fights a
- * player who just wants to read a card at their own pace, and on iOS
- * it can trap a short scroll between two snap points.
+ * NO SCROLL SNAP.
+ *
+ * It was on the root, at `proximity`, and the first card's snap point
+ * sits below the site header -- so scrolling up to see the header put
+ * the nearest snap point behind you and the page pulled you straight
+ * back down. Reported as "scrolling up to see pops you back down
+ * automatically", which is snap working exactly as specified and
+ * being wrong for this page.
+ *
+ * The deck reads fine as tall full-bleed sections. Smooth scrolling
+ * stays, because the dot rail and the arrow keys use it.
  */
-html.wr-on{scroll-snap-type:y proximity;scroll-behavior:smooth}
+html.wr-on{scroll-behavior:smooth}
 /* NOT `body{overflow-x:clip}`. overflow on one axis computes the other
    to auto, so that rule made body a scroll container and took the
    document snap with it -- the same trap that was just removed from
    .wr. The .wr wrapper clips on both axes and contains everything. */
 @media (prefers-reduced-motion:reduce){
-  html.wr-on{scroll-behavior:auto;scroll-snap-type:none}
+  html.wr-on{scroll-behavior:auto}
   .wr-pile img{transform:none!important}
 }
 </style>
@@ -434,31 +483,9 @@ html.wr-on{scroll-snap-type:y proximity;scroll-behavior:smooth}
 		<?php endforeach; ?>
 		</div>
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
-			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '&#120143; Share your year'); ?>
+			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share your year'); ?>
 		</div>
 	</section>
-
-	<div class="wr-dots" id="wr-dots"></div>
-</div>
-
-<div class="wr-bar">
-	<div class="grp">
-		<button type="button" class="wr-btn ghost" id="wr-sound" aria-pressed="false">
-			<span id="wr-sound-l">&#9654; Sound</span></button>
-		<?php if (count($years) > 1): ?>
-		<select class="wr-yr" id="wr-year" aria-label="Year">
-		<?php foreach ($years as $y): ?>
-			<option value="<?php echo (int)$y; ?>"<?php echo $y === $year ? ' selected' : ''; ?>>
-				<?php echo (int)$y; ?></option>
-		<?php endforeach; ?>
-		</select>
-		<?php endif; ?>
-	</div>
-	<div class="grp">
-		<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '&#120143; Share'); ?>
-	</div>
-</div>
-</div>
 
 <?php
 /*
@@ -480,7 +507,7 @@ $wr_errs   = wrapped_errors();
 $wr_missing = array_diff(wrapped_collectors(),
                          array_map(function ($c) { return $c['card']; }, $deck));
 if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
-<div class="wr" style="padding:14px 18px;border-top:1px solid var(--line,#1b3346)">
+<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
 	<p class="wr-k" style="color:#ffc46b">Admin only &mdash; what this year could not draw</p>
 	<?php if ($wr_missing): ?>
 		<p class="wr-p" style="font-size:12px">No card: <b><?php
@@ -491,8 +518,31 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		<p class="wr-p" style="font-size:11px;font-family:monospace;color:#9fd8ff;margin-top:6px"><?php
 			echo htmlspecialchars($e); ?></p>
 	<?php endforeach; ?>
-</div>
+</section>
 <?php endif; ?>
+
+	<div class="wr-dots" id="wr-dots"></div>
+</div>
+
+<div class="wr-bar">
+	<div class="grp">
+		<button type="button" class="wr-btn ghost" id="wr-sound" aria-pressed="false">
+			<span id="wr-sound-l">&#9654; Sound</span></button>
+		<?php if (count($years) > 1): ?>
+		<select class="wr-yr" id="wr-year" aria-label="Year">
+		<?php foreach ($years as $y): ?>
+			<option value="<?php echo (int)$y; ?>"<?php echo $y === $year ? ' selected' : ''; ?>>
+				<?php echo (int)$y; ?></option>
+		<?php endforeach; ?>
+		</select>
+		<?php endif; ?>
+	</div>
+	<div class="grp">
+		<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share'); ?>
+	</div>
+</div>
+</div>
+
 <?php include 'sk-audio.php'; ?>
 <script>
 (function () {
@@ -586,7 +636,7 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 				var n = en.target.querySelector('[data-count]');
 				if (n) countUp(n);
 			});
-		}, { threshold: 0.55 });
+		}, { root: deck, threshold: 0.55 });
 		cards.forEach(function (c) { io.observe(c); });
 	} else {
 		cards.forEach(function (c) {
