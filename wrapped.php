@@ -233,6 +233,22 @@ function wr_ico($name) {
  * so one trophy is not drawn the height of the card and forty are
  * still big enough to see.
  */
+/**
+ * The style attribute a .wr-fit grid needs: columns, and the row
+ * count that follows from them.
+ *
+ * THE ROWS MATTER AS MUCH AS THE COLUMNS. Rows used to be 1fr, which
+ * is right only when the cell is the thing that must scale -- with
+ * two rows in a tall card each took half of it and the tiles, which
+ * shrink-wrap, floated a couple of hundred pixels apart. Three rows
+ * happened to look fine, which is why it read as "only when there
+ * are two rows". Rows are content-height now and the block is
+ * centred, so the art bounds itself against 100cqh / rows instead.
+ */
+function wr_grid($n, $min = 2, $max = 7) {
+	$c = wr_cols($n, $min, $max);
+	return '--c:' . $c . ';--r:' . max(1, (int)ceil(max(1, (int)$n) / $c));
+}
 function wr_cols($n, $min = 2, $max = 7) {
 	$n = max(1, (int)$n);
 	/* Rows first, then columns to match: picking columns directly left
@@ -878,8 +894,8 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * whatever height the card has left.
  */
 .wr-ship{flex:1 1 auto;min-width:0;min-height:0;display:grid;overflow:hidden;
-  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),minmax(0,1fr));
-  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:stretch}
+  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),auto);
+  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:center}
 .wr-ship .row{min-width:0;padding:4px 0}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
@@ -945,8 +961,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-fit{display:grid;gap:clamp(6px,1vw,14px);min-width:0;min-height:0;
   grid-template-columns:repeat(var(--c,4),minmax(0,1fr));
-  grid-auto-rows:minmax(0,1fr);align-content:stretch;
-  flex:1 1 auto;height:100%;max-height:100%;overflow:hidden}
+  /* AUTO ROWS, CENTRED BLOCK. 1fr rows divide the whole card between
+     them, so two rows of shrink-wrapped tiles sat at the top and
+     bottom with a chasm in the middle -- and a heading above them
+     was left stranded at the very top. Content-height rows sit
+     together and the group centres as one. */
+  grid-auto-rows:auto;align-content:center;justify-items:stretch;
+  flex:1 1 auto;height:100%;max-height:100%;overflow:hidden;
+  /* So the art below can measure itself against the grid's own
+     height rather than the viewport's. */
+  container-type:size}
 /* CENTRED IN ITS CELL, and the picture capped.
    Rows are 1fr of the whole card, so with only three or four tiles a
    cell is enormous: left to fill it the art blew up and the caption
@@ -991,8 +1015,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end;
   margin:0;justify-self:start}
 .wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:0 1 auto;width:100%}
-.wr-fit img{width:100%;height:auto;aspect-ratio:1;max-height:min(100%, 290px);
-  object-fit:contain;min-height:0}
+/* Bounded by its share of the grid: 100cqh is the grid's height, --r
+   the number of rows it has to fit, and the rest is the caption and
+   the gaps. Without this an auto row is as tall as the picture wants
+   to be and four rows run off the card. */
+.wr-fit img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;min-height:0;
+  max-height:min(290px, calc(100cqh / var(--r,3) - 2.4rem))}
 /* A caption never takes height from the picture it belongs to. */
 .wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
   text-align:center;max-width:100%}
@@ -1244,7 +1272,7 @@ html.wr-on{scroll-behavior:smooth}
   .wr-sub{gap:10px 26px;margin-top:18px}
   .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
   .wr-gi{height:clamp(56px,7vw,96px)}
-  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),minmax(0,1fr))}
+  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),auto)}
   /* The Portal's tiers and the calendar get the room they have. */
   .wr-tier{gap:14px}
   .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
@@ -1427,7 +1455,7 @@ html.wr-on{scroll-behavior:smooth}
 			<?php endif; ?>
 		</div>
 		<?php if (!empty($co['faces'])): ?>
-		<div class="wr-hand wr-fit" style="--c:<?php echo wr_cols(count($co['faces']), 2, 5); ?>">
+		<div class="wr-hand wr-fit" style="<?php echo wr_grid(count($co['faces']), 2, 5); ?>">
 		<?php foreach ($co['faces'] as $fc): ?>
 			<figure class="wr-nft">
 				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
@@ -1458,7 +1486,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php /* The rare ones at size, named -- a heap of commons says you
 		         played a lot, the mythics say what you got for it. */ ?>
-		<div class="wr-show wr-fit" style="--c:<?php echo wr_cols(count($t['showcase']), 2, 5); ?>">
+		<div class="wr-show wr-fit" style="<?php echo wr_grid(count($t['showcase']), 2, 5); ?>">
 		<?php foreach ($t['showcase'] as $pc):
 		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
 		        if ($src === '') continue; ?>
@@ -1518,7 +1546,7 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-p" style="margin-top:10px">Ranked the way the Collection ranks
 			   them, from what their traits are worth.</p>
 		</div>
-		<div class="wr-axes wr-fit" style="--c:<?php echo wr_cols(count($f['axes']), 2, 4); ?>">
+		<div class="wr-axes wr-fit" style="<?php echo wr_grid(count($f['axes']), 2, 4); ?>">
 		<?php foreach ($f['axes'] as $ax): ?>
 			<figure class="wr-ax">
 				<?php echo wr_fighter($ART, $ax['fighter']); ?>
@@ -1594,7 +1622,7 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-p">traits the games paid you, across
 			   <b><?php echo count($dr['games']); ?></b> of them. Biggest payer first.</p>
 		</div>
-		<div class="wr-games" style="--c:<?php echo wr_cols(count($dr['games']), 2, 5); ?>">
+		<div class="wr-games" style="<?php echo wr_grid(count($dr['games']), 2, 5); ?>">
 		<?php foreach ($dr['games'] as $dp): ?>
 			<div class="g">
 				<p class="hd"><b><?php echo htmlspecialchars((string)$dp['label']); ?></b>
@@ -1632,7 +1660,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php if (!empty($a['foes'])): ?>
 		<?php /* The people, with their deadliest by record -- which is the
 		         Fighter you would actually meet, not their prettiest. */ ?>
-		<div class="wr-foes wr-fit" style="--c:<?php echo wr_cols(count($a['foes']), 2, 4); ?>">
+		<div class="wr-foes wr-fit" style="<?php echo wr_grid(count($a['foes']), 2, 4); ?>">
 		<?php foreach ($a['foes'] as $fo): ?>
 			<div class="wr-foe f-<?php echo htmlspecialchars($fo['key']); ?>">
 				<div class="who">
@@ -1678,7 +1706,7 @@ html.wr-on{scroll-behavior:smooth}
 				? ', reaching wave <b>' . number_format($b['wave']) . '</b>' : ''; ?>.</p>
 		</div>
 		<?php if (!empty($b['bosses'])): ?>
-		<div class="wr-bosses wr-fit" style="--c:<?php echo wr_cols(count($b['bosses'])); ?>">
+		<div class="wr-bosses wr-fit" style="<?php echo wr_grid(count($b['bosses'])); ?>">
 			<p class="wr-k">Taken down</p>
 			<?php foreach ($b['bosses'] as $bo):
 			        /* No art, no card -- a bordered blank says nothing. */
@@ -1711,7 +1739,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php if (!empty($gn['foes'])): ?>
 		<?php /* The actual cards you fought, and whose they are -- a
 		         Gauntlet opponent is somebody else's NFT standing in. */ ?>
-		<div class="wr-nfts wr-fit" style="--c:<?php echo wr_cols(count($gn['foes']), 2, 5); ?>">
+		<div class="wr-nfts wr-fit" style="<?php echo wr_grid(count($gn['foes']), 2, 5); ?>">
 			<p class="wr-k" style="flex:1 1 100%;margin:0 0 4px">Who you kept meeting</p>
 			<?php foreach ($gn['foes'] as $fo): ?>
 			<figure class="wr-nft">
@@ -1766,7 +1794,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* The ladder is fixed: level N is always the Nth entry in
 		         the roster both the game and the asset endpoint read, and
 		         a cycle that reached level N beat everything under it. */ ?>
-		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($mo['ladder'])); ?>">
+		<div class="wr-lad wr-fit" style="<?php echo wr_grid(count($mo['ladder'])); ?>">
 			<p class="wr-k">Everyone you went through</p>
 			<?php foreach ($mo['ladder'] as $rg): ?>
 			<div class="wr-rung obj">
@@ -1810,7 +1838,7 @@ html.wr-on{scroll-behavior:smooth}
 				<?php endif; ?>
 			</div>
 		</div>
-		<div class="wr-bosses wr-fit" style="--c:<?php echo wr_cols(count($mb['bosses'])); ?>">
+		<div class="wr-bosses wr-fit" style="<?php echo wr_grid(count($mb['bosses'])); ?>">
 		<?php foreach ($mb['bosses'] as $bs):
 		        if ($bs['art'] === '') continue; ?>
 			<div class="wr-boss">
@@ -1876,7 +1904,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* Each depth draws the backdrop the game itself paints behind
 		         it -- cryptcrawlRoomThemeFile() and
 		         cryptconquestKingdomThemeFile(), both under images/themes. */ ?>
-		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($cc['levels'])); ?>">
+		<div class="wr-lad wr-fit" style="<?php echo wr_grid(count($cc['levels'])); ?>">
 			<p class="wr-k">How deep you got, and how often</p>
 			<?php foreach ($cc['levels'] as $lv): ?>
 			<?php /* A band, because consecutive depths share a backdrop. */
@@ -1964,7 +1992,7 @@ html.wr-on{scroll-behavior:smooth}
 		         player actually named correctly is not recorded --
 		         obscura_runs holds the current puzzle and clears
 		         seen_collections when a run ends. */ ?>
-		<div class="wr-hand wr-fit" style="--c:<?php echo wr_cols(count($ob['collections']), 2, 5); ?>">
+		<div class="wr-hand wr-fit" style="<?php echo wr_grid(count($ob['collections']), 2, 5); ?>">
 		<p class="wr-k" style="margin:0">Collections in the deck</p>
 		<?php foreach ($ob['collections'] as $cl): ?>
 			<figure class="wr-nft">
@@ -2102,7 +2130,7 @@ html.wr-on{scroll-behavior:smooth}
 			<?php endif; ?>
 		</div>
 		<?php if (!empty($rd['foes'])): ?>
-		<div class="wr-foes wr-fit" style="--c:<?php echo wr_cols(count($rd['foes']), 2, 3); ?>">
+		<div class="wr-foes wr-fit" style="<?php echo wr_grid(count($rd['foes']), 2, 3); ?>">
 		<?php foreach ($rd['foes'] as $fo): ?>
 			<div class="wr-foe">
 				<div class="who">
@@ -2168,7 +2196,7 @@ html.wr-on{scroll-behavior:smooth}
 		         title list beside the eight NFTs sent out most -- which
 		         on an established account is the same handful of skulls
 		         on everything. The quests are what varied. */ ?>
-		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($ms['quests'])); ?>">
+		<div class="wr-lad wr-fit" style="<?php echo wr_grid(count($ms['quests'])); ?>">
 			<p class="wr-k">The ones you ran</p>
 			<?php foreach ($ms['quests'] as $q): ?>
 			<div class="wr-rung">

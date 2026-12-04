@@ -1282,11 +1282,23 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, 'grid-auto-rows:minmax(0,1fr)') !== false
 	   && strpos($code, 'function wr_cols(') !== false,
 	   'the art grids still clip what does not fit instead of drawing it smaller');
-	ok(substr_count($code, 'wr-fit" style="--c:') >= 8,
+	ok(substr_count($code, 'wr-fit" style="<?php echo wr_grid(') >= 10,
 	   'most art grids are still fixed-minimum flex rows that overflow their card');
-	ok(strpos($code, '.wr-fit img{width:100%;height:auto;aspect-ratio:1;max-height:min(100%, 290px)') !== false,
-	   'a picture in a fit grid either overflows its cell or, with only three tiles in '
-	 . 'a card-tall row, grows to fill it and orphans its own caption');
+	/* Both axes, because the row count is what bounds the art. */
+	ok(strpos($code, 'function wr_grid(') !== false && strpos($code, "'--c:' . \$c . ';--r:'") !== false,
+	   'a grid is told how many columns it has but not how many rows, so its pictures '
+	 . 'have nothing to size themselves against');
+	/* Bounded by its SHARE of the grid -- 100cqh over the row count --
+	   rather than by a percentage of a row that is itself sized by the
+	   picture. Auto rows plus a centred block is what closes the gap
+	   that opened between two rows of shrink-wrapped tiles. */
+	ok(strpos($code, 'max-height:min(290px, calc(100cqh / var(--r,3) - 2.4rem))') !== false
+	   && strpos($code, 'container-type:size') !== false,
+	   'a picture in a fit grid has no bound of its own, so an auto row grows to fit it '
+	 . 'and four rows run off the card');
+	ok(strpos($code, 'grid-auto-rows:auto;align-content:center') !== false,
+	   'grid rows divide the whole card between them, so two rows of tiles sit at the '
+	 . 'top and the bottom with a chasm in the middle');
 	/* STRETCH across, not centre: several tiles hold a box that is
 	   width:100% of its parent, and width:100% of a shrink-wrapped
 	   parent resolves to zero -- measured at 0x0 on the Raids card. */
