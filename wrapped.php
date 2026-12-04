@@ -2353,7 +2353,7 @@ html.wr-on{scroll-behavior:smooth}
 	<?php /* --------------------------------------------------- the total */ ?>
 	<?php if ($e = wr_card($deck, 'earned')): ?>
 	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
-		<p class="wr-k">Earned</p>
+		<p class="wr-k"><?php echo wr_ico('Points'); ?>Earned</p>
 		<?php $c0 = $e['currencies'][0]; ?>
 		<?php /* THE CURRENCY'S OWN ICON. icons/<currency>.png is the
 		         platform's convention -- the claim modal, the feed and Drop
