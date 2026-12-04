@@ -196,7 +196,10 @@ echo "\nthe share text says something true or says nothing\n";
 		array('card' => 'gauntlets', 'wins' => 8, 'fights' => 20),
 	);
 	$t = wrapped_share_text($deck, 2026, 'oculusorbus');
-	ok(strpos($t, 'My 2026 on Skulliance') === 0, 'the post does not say whose year it is');
+	/* "See my 2026", not "My 2026": the link is now a page anyone can
+	   open without an account, so the post asks them to. */
+	ok(strpos($t, 'See my 2026 on Skulliance') === 0,
+	   'the post does not invite anyone to look at it');
 	ok(strpos($t, '214 traits earned') !== false, 'the post drops the headline number');
 	ok(strpos($t, '104,329') !== false, 'big figures are posted unformatted');
 	ok(substr_count($t, "\n- ") === 4, 'the post is not capped at four lines: ' . substr_count($t, "\n- "));
@@ -204,8 +207,10 @@ echo "\nthe share text says something true or says nothing\n";
 	$q = wrapped_share_text(array(array('card' => 'bosses', 'dealt' => 0, 'runs' => 1,
 	                                    'wave' => 1, 'kills' => 0)), 2026);
 	ok(strpos($q, 'damage') === false, 'the post brags about zero damage');
-	ok(wrapped_share_text(array(), 2026) === 'My 2026 on Skulliance.',
+	ok(wrapped_share_text(array(), 2026) === 'See my 2026 on Skulliance.',
 	   'an empty year produces a post with dangling punctuation');
+	ok(substr($t, -24) === "\n\nWhat did yours look like?" || strpos($t, 'What did yours') !== false,
+	   'the post ends on the player and asks the reader nothing');
 }
 
 echo "\nnothing in here writes\n";
@@ -1031,6 +1036,52 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 		   'a class is defined twice outside any media query, so one rule is silently '
 		 . 'restyling the other: ' . implode(', ', $dupes));
 	}
+
+	/*
+	 * THE LINK IS SHAREABLE, AND LANDS ON WHOSE YEAR IT IS.
+	 *
+	 * Without ?u= the post sent every reader to their own recap, or,
+	 * logged out, to the front page. Public the way profile.php is
+	 * public -- see wrapped_public() for the two things that never
+	 * leave the owner's own view.
+	 */
+	ok(strpos($code, "\$_GET['u']") !== false && strpos($code, "wrapped_public(\$deck,") !== false,
+	   'the recap cannot be opened for another player, so a shared link goes nowhere useful');
+	ok(strpos($code, "\$wr_link = 'wrapped.php?u='") !== false
+	   && strpos($code, "shareOnXButton(\$shareBody, \$wr_link,") !== false,
+	   'the share button still points at the bare page');
+	ok(strpos($src, 'function wrapped_public(') !== false
+	   && strpos($src, "if (\$c['card'] === 'infil') continue;") !== false,
+	   'Infiltration survives into a view anyone can open');
+	/* The owner's diagnostics are not printed over somebody else's year. */
+	ok(strpos($code, '$wr_rights = ($wr_is_me && function_exists') !== false,
+	   'the failure diagnostics render on a shared recap');
+	/* And changing the year keeps whose recap it is. */
+	ok(strpos($code, "q.set('year', yr.value)") !== false,
+	   'changing the year on a shared recap bounces the reader onto their own');
+
+	/*
+	 * THE UNFURL. og:image is this player's own card, not the one
+	 * stock picture every shared recap used to carry, and the numbers
+	 * are in the text because the image carries none -- there is no
+	 * TTF in this repo.
+	 */
+	foreach (array('og:image', 'twitter:card', 'og:title', 'og:description',
+	               'twitter:image', 'og:image:width') as $m)
+		ok(strpos($code, $m) !== false, "the unfurl has no $m");
+	ok(strpos($code, 'wrapped-card.php?u=') !== false,
+	   'the share card is the same stock image for every player');
+	ok(strpos($code, 'summary_large_image') !== false,
+	   'X renders the card as a thumbnail rather than full width');
+	/* The card endpoint is text-free and cached, like the Arena's. */
+	$cd = (string) file_get_contents(__DIR__ . '/wrapped-card.php');
+	ok(strpos($cd, 'imagettftext') === false && strpos($cd, 'imagestring') === false,
+	   'the share card draws text, and there is no TTF here to draw it with');
+	ok(strpos($cd, "if (is_file(\$cache) && filesize(\$cache) > 0) wrc_send(\$cache);") !== false,
+	   'every unfurl rebuilds a twenty-collector deck');
+	ok(strpos($cd, 'ob_start();') === 0 || strpos($cd, "ob_start();") !== false,
+	   'a notice can print in front of the JPEG header, which is a corrupt image the '
+	 . 'crawler then caches');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

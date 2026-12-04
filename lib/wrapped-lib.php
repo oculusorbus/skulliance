@@ -1767,6 +1767,46 @@ function wrapped_collectors() {
 	             'realms', 'guardians', 'raids',
 	             'missions', 'daily', 'earned', 'clock');
 }
+/**
+ * WHAT A VISITOR MAY SEE OF SOMEBODY ELSE'S YEAR.
+ *
+ * wrapped.php?u=<username> is public, which follows profile.php: game
+ * records and leaderboard standings are already public there, and
+ * only the NFT collection is gated, on visibility == 2. This page is
+ * the same class of data, so it takes the same two rules rather than
+ * inventing a third.
+ *
+ * TWO THINGS NEVER LEAVE THE OWNER'S OWN VIEW:
+ *
+ *   Infiltration. It is not a public feature and never goes on a page
+ *   anybody can open -- the card is dropped outright, not emptied,
+ *   so a visitor cannot tell it exists.
+ *
+ *   Their NFTs, unless visibility == 2. The same gate profile.php and
+ *   gallery.php require before showing anyone's holdings. The counts
+ *   stay; the pictures go.
+ *
+ * Everything else -- what they scored, who they raided, what the
+ * games paid them -- is already on the leaderboards.
+ */
+function wrapped_public($deck, $show_nfts) {
+	$out = array();
+	foreach ($deck as $c) {
+		if ($c['card'] === 'infil') continue;
+		if (!$show_nfts) {
+			/* Every key that holds somebody's own NFT art. The pieces
+			   are dropped and the card is kept, so "1,220 recognised"
+			   still reads without publishing a wallet. */
+			foreach (array('faces', 'nfts', 'foes') as $k) {
+				if ($c['card'] === 'arena' || $c['card'] === 'raids') continue;
+				if (isset($c[$k])) $c[$k] = array();
+			}
+		}
+		$out[] = $c;
+	}
+	return $out;
+}
+
 function wrapped_build($conn, $user_id, $year) {
 	$uid = (int)$user_id; $year = (int)$year;
 	$deck = array();
@@ -1805,7 +1845,30 @@ function wrapped_share_lines($deck, $year) {
 }
 function wrapped_share_text($deck, $year, $username = '') {
 	$lines = array_slice(wrapped_share_lines($deck, $year), 0, 4);
-	$head  = 'My ' . (int)$year . ' on Skulliance';
+	/*
+	 * IT ASKS SOMEBODY TO LOOK. "My 2026 on Skulliance:" is a filing
+	 * label -- it says what the post is and gives nobody a reason to
+	 * open it. The link now goes to the player's own recap, which
+	 * anyone can read without an account, so the text says so.
+	 */
+	$head = 'See my ' . (int)$year . ' on Skulliance';
 	if (!$lines) return $head . '.';
-	return $head . ":\n" . implode("\n", array_map(function ($l) { return '- ' . $l; }, $lines));
+	return $head . ":\n" . implode("\n", array_map(function ($l) { return '- ' . $l; }, $lines))
+	     . "\n\nWhat did yours look like?";
+}
+
+/**
+ * The one-line summary under the share card's title. Plain text.
+ *
+ * SEPARATE FROM THE POST BODY because it does a different job: the
+ * body is what the player says, this is what the unfurl says to a
+ * stranger scrolling past, and it is the only place the numbers appear
+ * at all -- the card itself carries no text, there being no TTF here.
+ */
+function wrapped_share_blurb($deck, $year, $username = '') {
+	$lines = array_slice(wrapped_share_lines($deck, $year), 0, 4);
+	$who = $username !== '' ? $username : 'A player';
+	if (!$lines) return $who . "'s year on Skulliance.";
+	return ucfirst(implode(' / ', $lines)) . '. Open ' . $who . "'s " . (int)$year
+	     . ', then go and make your own.';
 }

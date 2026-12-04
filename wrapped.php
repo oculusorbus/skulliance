@@ -53,7 +53,46 @@ if (is_file(__DIR__ . '/monstrocity-art-lib.php')) {
 if (is_file(__DIR__ . '/obscura-lib.php')) require_once __DIR__ . '/obscura-lib.php';
 if (is_file(__DIR__ . '/missions-lib.php')) require_once __DIR__ . '/missions-lib.php';
 
-$user_id = intval($_SESSION['userData']['user_id'] ?? 0);
+/*
+ * ?u=<username> MAKES SOMEBODY ELSE'S YEAR READABLE.
+ *
+ * A shared link has to land on the thing that was shared. Without
+ * this the post said "here is my year" and sent everyone to their own
+ * -- or, logged out, to the front page.
+ *
+ * PUBLIC, THE WAY profile.php IS PUBLIC. That page already serves any
+ * username to anyone, logged in or not, with game records and
+ * leaderboard standings open and only the NFT collection gated on
+ * visibility == 2. This is the same class of data, so it takes the
+ * same rule instead of a new one. wrapped_public() is where the two
+ * exceptions live.
+ *
+ * THE USERNAME, NOT THE ID, and not a token. It is the identifier
+ * profile.php already publishes, it is already in every share, and a
+ * token would be a second name for something that has one.
+ */
+/* header.php reads $name and $avatar_url straight out of scope, and a
+   logged-out reader has no session to fill them -- the same two lines
+   profile.php sets for the same reason. */
+$name = '';
+$avatar_url = '';
+if (isset($_SESSION['userData'])) {
+	$name = (string)($_SESSION['userData']['username'] ?? '');
+	$avatar_url = avatar_url($_SESSION['userData']['discord_id'] ?? '',
+	                         $_SESSION['userData']['avatar'] ?? '');
+}
+$viewer_id = intval($_SESSION['userData']['user_id'] ?? 0);
+$wr_who = isset($_GET['u']) ? trim((string)$_GET['u']) : '';
+$wr_owner = null;
+if ($wr_who !== '') {
+	$esc = $conn->real_escape_string($wr_who);
+	$r = $conn->query("SELECT id, username, visibility FROM users
+	                    WHERE username = '$esc' LIMIT 1");
+	$wr_owner = ($r && $r->num_rows) ? $r->fetch_assoc() : null;
+	if (!$wr_owner) { header('Location: index.php'); exit; }
+}
+$user_id  = $wr_owner ? (int)$wr_owner['id'] : $viewer_id;
+$wr_is_me = ($user_id > 0 && $user_id === $viewer_id);
 if ($user_id <= 0) { header('Location: index.php'); exit; }
 
 $years = wrapped_years($conn, $user_id);
@@ -61,6 +100,9 @@ $year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)$years[0];
 if (!in_array($year, $years, true)) $year = (int)$years[0];
 
 $deck = wrapped_build($conn, $user_id, $year);
+if (!$wr_is_me) {
+	$deck = wrapped_public($deck, $wr_owner && (int)$wr_owner['visibility'] === 2);
+}
 
 /* Art root, resolved the way the assembler resolves it. */
 $ART = '';
@@ -146,7 +188,56 @@ $open = wr_card($deck, 'opening');
 $me   = $open ? $open['username'] : 'You';
 
 $shareBody = wrapped_share_text($deck, $year, $me);
+/*
+ * THE SHARED LINK CARRIES WHOSE YEAR IT IS. Without ?u= the post sent
+ * every reader to their own recap, or, logged out, to the front page.
+ * ?year= goes with it so a shared 2026 does not open as 2027 in
+ * January.
+ */
+$wr_link = 'wrapped.php?u=' . rawurlencode($me) . '&year=' . (int)$year;
 
+/*
+ * THE UNFURL, which is the whole reason the link is shareable.
+ *
+ * $extra_head is header.php's hook -- the same one dhcarena.php uses
+ * for its battle cards. og:image points at wrapped-card.php, which
+ * draws THIS player's Fighter and traits rather than the one stock
+ * picture every shared recap used to carry.
+ *
+ * THE NUMBERS LIVE IN THE TEXT, not on the image: there is no TTF in
+ * this repo, so the card is art and X renders the title and
+ * description at full size next to it.
+ *
+ * CANONICAL IS THE SHARED URL, not the bare page: every recap is a
+ * different player's year, so collapsing them onto one URL -- which
+ * is right for the Arena, where the page is the same game -- would
+ * tell a crawler these are all the same document.
+ */
+$wr_base = 'https://www.skulliance.io/staking/';
+$wr_url  = $wr_base . $wr_link;
+$wr_img  = $wr_base . 'wrapped-card.php?u=' . rawurlencode($me) . '&amp;year=' . (int)$year;
+$wr_title = $me . "'s " . (int)$year . ' on Skulliance';
+$wr_desc  = wrapped_share_blurb($deck, $year, $me);
+$extra_head = '
+<meta name="description" content="' . htmlspecialchars($wr_desc) . '">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="' . htmlspecialchars($wr_url) . '">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skulliance">
+<meta property="og:url" content="' . htmlspecialchars($wr_url) . '">
+<meta property="og:title" content="' . htmlspecialchars($wr_title) . '">
+<meta property="og:description" content="' . htmlspecialchars($wr_desc) . '">
+<meta property="og:image" content="' . $wr_img . '">
+<meta property="og:image:alt" content="' . htmlspecialchars($me . "'s deadliest DHC Fighter beside the rarest traits they earned in " . (int)$year) . '">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="' . htmlspecialchars($wr_title) . '">
+<meta name="twitter:description" content="' . htmlspecialchars($wr_desc) . '">
+<meta name="twitter:image" content="' . $wr_img . '">
+';
+$page_title_override = $wr_title;
 include 'header.php';
 ?>
 <style>
@@ -792,7 +883,7 @@ html.wr-on{scroll-behavior:smooth}
 <div class="wr-top">
 	<button type="button" class="wr-ic" id="wr-sound" aria-pressed="false"
 	        aria-label="Sound" title="Sound">&#9654;</button>
-	<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-ic', '', '𝕏'); ?>
+	<?php echo shareOnXButton($shareBody, $wr_link, 'wr-ic', '', '𝕏'); ?>
 	<?php if (count($years) > 1): ?>
 	<select class="wr-yr" id="wr-year" aria-label="Year">
 	<?php foreach ($years as $y): ?>
@@ -1858,7 +1949,7 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
 			<?php /* The raw glyph, not &#120143;: shareOnXButton() escapes
 			         its label, so an entity prints as itself. */ ?>
-			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '',
+			<?php echo shareOnXButton($shareBody, $wr_link, 'wr-btn', '',
 			                          '𝕏 Share your year'); ?>
 			<?php /* Back to the top, because the deck is a fixed scroller and
 			         there is no page scrollbar to drag back with. */ ?>
@@ -1882,7 +1973,11 @@ html.wr-on{scroll-behavior:smooth}
  * a phone.
  */
 require_once __DIR__ . '/admin-lib.php';
-$wr_rights = function_exists('adminRights') ? adminRights() : array('ok' => false);
+/* Owner only, AND only on their own recap: ?u= makes this page
+   readable by anyone, and a diagnostic listing table names is not
+   something to print over somebody else's year. */
+$wr_rights = ($wr_is_me && function_exists('adminRights'))
+	? adminRights() : array('ok' => false);
 $wr_errs   = wrapped_errors();
 $wr_missing = array_diff(wrapped_collectors(),
                          array_map(function ($c) { return $c['card']; }, $deck));
@@ -2132,7 +2227,11 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 
 	var yr = document.getElementById('wr-year');
 	if (yr) yr.addEventListener('change', function () {
-		location.search = '?year=' + encodeURIComponent(yr.value);
+		/* Keep ?u=: changing the year on somebody else's recap used to
+		   bounce the reader onto their own. */
+		var q = new URLSearchParams(location.search);
+		q.set('year', yr.value);
+		location.search = '?' + q.toString();
 	});
 })();
 </script>
