@@ -1134,6 +1134,32 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, 'images/infiltration/hero.webp') !== false,
 	   'Infiltration draws none of its own art');
 
+	/*
+	 * A CARD HAS TO FIT A PHONE. A slide is exactly one viewport tall
+	 * with overflow hidden, so anything that does not fit is not
+	 * scrolled to -- it is gone. Desktop padding alone was 150px of a
+	 * tall phone's 896 before a word was drawn.
+	 */
+	ok(strpos($code, '@media (max-width:700px){') !== false,
+	   'there is no phone breakpoint at all, so a slide is drawn at desktop sizes and '
+	 . 'its overflow is simply clipped');
+	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{padding:/s', $code) === 1,
+	   'the slide keeps its desktop padding on a phone');
+	ok(preg_match('/@media \(max-width:700px\)\{.*?max-height:48vh/s', $code) === 1,
+	   'a long list on a phone grows past the card instead of giving up rows');
+
+	/*
+	 * THE CONTROLS SIT ABOVE THE BURGER. --wr-burger keeps them from
+	 * touching it, but the measurement ran once at parse time and
+	 * never again, so when it was wrong the rail went under a
+	 * z-index-99 menu button and the controls were simply missing.
+	 */
+	ok(strpos($code, ".wr-top{position:fixed;z-index:120;") !== false,
+	   'the icon rail is below the burger, so a bad measurement hides it completely');
+	ok(strpos($code, "addEventListener('load', set);") !== false
+	   && strpos($code, "new ResizeObserver(set).observe(b)") !== false,
+	   'the burger is measured once at parse time and never re-measured');
+
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
 	   'a signed-out visitor reaches somebody else\'s year');

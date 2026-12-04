@@ -343,6 +343,10 @@ html.wr-on .wr-deck{position:fixed;z-index:3;
   top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px));
   bottom:env(safe-area-inset-bottom, 0px);
   left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px);
+  /* THE CAP MATCHES .container's, and it is not decoration: without it
+     the deck ran wider than the header and sat behind it, which is how
+     it was reported. The gutter it leaves on a very wide monitor is
+     the header's gutter too. */
   max-width:2000px;margin-inline:auto;
   overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
   scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;
@@ -614,6 +618,43 @@ html.wr-on .wr-s{height:100%;min-height:0;
   .wr-cal{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .wr-mon .dw{display:none}
 }
+/*
+ * A CARD HAS TO FIT A PHONE, and a slide is exactly one viewport tall
+ * with its overflow hidden -- so anything that does not fit is not
+ * scrolled to, it is gone. The desktop padding alone was 150px of the
+ * 896 on a tall phone before a single word was drawn.
+ *
+ * Everything here is the same card, smaller: the padding comes in, the
+ * figure comes down, the art panels give up their fixed minimums, and
+ * the lists that could run long get a cap in vh rather than in rows,
+ * because what fits is a question about the screen.
+ */
+@media (max-width:700px){
+  .wr-s{padding:clamp(44px,6.5vh,64px) 16px clamp(20px,3vh,32px)}
+  .wr-big{font-size:clamp(46px,15vw,86px)}
+  .wr-lay .wr-big{font-size:min(86px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
+  .wr-h{font-size:clamp(22px,7vw,38px)}
+  .wr-lay{gap:14px}
+  .wr-sub{gap:8px 18px;margin-top:12px}
+  .wr-sub b{font-size:clamp(17px,5vw,24px)}
+  /* The art columns: no floor that is wider than the phone. */
+  .wr-foe{flex:1 1 clamp(128px,44%,170px);max-width:none}
+  .wr-boss{flex:1 1 clamp(120px,44%,160px);max-width:none}
+  .wr-ax{flex:1 1 clamp(120px,44%,160px);max-width:none}
+  .wr-nft{flex:1 1 clamp(110px,44%,150px);max-width:none}
+  .wr-hand .wr-nft{flex:1 1 clamp(92px,30%,130px);max-width:none}
+  .wr-rung{flex:1 1 clamp(84px,29%,120px);max-width:none}
+  .wr-games{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
+  .wr-games .row img{width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px)}
+  .wr-ship{columns:2 130px;column-gap:14px}
+  .wr-ship b{font-size:13px}
+  .wr-gi{height:clamp(30px,9vw,42px)}
+  /* Caps in vh, so a long list gives up rows rather than the card. */
+  .wr-foes,.wr-bosses,.wr-lad,.wr-games,.wr-hand,.wr-nfts,.wr-show,
+  .wr-axes,.wr-locs,.wr-pts,.wr-said,.wr-ship{max-height:48vh;overflow:hidden}
+  .wr-art img,.wr-realmart img,.wr-cart img,.wr-chest .box{max-height:34vh}
+  .wr-cart figure{flex:1 1 44%}
+}
 .wr-hand{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:10px;align-content:center;
   max-height:64vh;overflow:hidden}
 .wr-hand .wr-nft{flex:1 1 clamp(130px,16%,230px);max-width:260px}
@@ -867,7 +908,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * overflow once it is wider. No wrapper element needed.
  */
 .wr{--wr-gut:calc(50% - min(1000px, 50vw))}
-.wr-top{position:fixed;z-index:8;
+/* ABOVE THE BURGER (99), not below it. --wr-burger keeps the two from
+   touching, but when that measurement was wrong the rail went under
+   the menu button and the controls were reported missing. Losing an
+   argument with the burger should cost an overlap, never the only way
+   to mute the track or change the year. */
+.wr-top{position:fixed;z-index:120;
   top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
   /* --wr-burger clears the mobile menu button, which is position:fixed
      in the same corner. Measured by the script, because it is 0 on a
@@ -2089,6 +2135,7 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	 */
 	(function navTop() {
 		var nav = document.getElementById('navbar');
+		var b = document.getElementById('burger-icon');
 		function set() {
 			var h = 0;
 			if (nav) {
@@ -2102,14 +2149,27 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 			document.documentElement.style.setProperty('--wr-top', h + 'px');
 			/* Only when it actually floats over the page -- on a desktop
 			   it sits inside the navbar and takes no corner. */
-			var b = document.getElementById('burger-icon'), bw = 0;
+			var bw = 0;
 			if (b && getComputedStyle(b).position === 'fixed')
 				bw = Math.round(b.getBoundingClientRect().width) + 10;
 			document.documentElement.style.setProperty('--wr-burger', bw + 'px');
 		}
 		set();
+		/*
+		 * AND AGAIN WHEN THE PAGE IS ACTUALLY LAID OUT. set() ran once,
+		 * inline, and then only on resize -- so whatever the burger
+		 * measured at parse time was what the icon rail cleared for the
+		 * rest of the session. On a phone the burger is the element
+		 * those icons have to sit clear of, and a measurement taken
+		 * before it has its box puts them underneath it, where its
+		 * z-index of 99 against this rail's 8 means they are simply not
+		 * there.
+		 */
+		addEventListener('load', set);
 		addEventListener('resize', set);
 		addEventListener('orientationchange', set);
+		if (b && 'ResizeObserver' in window) new ResizeObserver(set).observe(b);
+		if (nav && 'ResizeObserver' in window) new ResizeObserver(set).observe(nav);
 	})();
 	var cards = Array.prototype.slice.call(deck.querySelectorAll('.wr-s'));
 
