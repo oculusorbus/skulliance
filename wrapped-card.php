@@ -76,8 +76,18 @@ if (!in_array($year, $years, true)) $year = (int)$years[0];
  * the card follows the year as it fills, without the deck being built
  * to decide whether the deck has changed.
  */
+/*
+ * THE KEY CARRIES THIS FILE'S OWN mtime.
+ *
+ * It was user + year + date, so a change to how the card is DRAWN
+ * did not invalidate anything: the veil bug was fixed, deployed, and
+ * every card kept serving the black version until the date rolled
+ * over. A render cache keyed on the inputs but not on the renderer
+ * is a cache that lies after every deploy.
+ */
 $dir   = __DIR__ . '/dhcrenders';
 $key   = substr(md5('wrapped|' . $uid . '|' . $year . '|' . date('Y-m-d')
+                    . '|' . (int)@filemtime(__FILE__)
                     . '|' . WRC_W . 'x' . WRC_H), 0, 24);
 $cache = $dir . '/wrapped-' . $key . '.jpg';
 if (is_file($cache) && filesize($cache) > 0) wrc_send($cache);
