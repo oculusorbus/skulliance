@@ -340,8 +340,17 @@ html.wr-on .wr-deck{position:fixed;z-index:3;
      --wr-top is measured from #navbar by the script below, because the
      navbar is a bar on a desktop and a burger on a phone and its
      height is not a number worth hardcoding. */
+  /* HEIGHT FROM THE VISUAL VIEWPORT, not from a bottom offset.
+     top + bottom left a dead band along the bottom of every slide in
+     the installed PWA -- iOS reports a layout viewport taller than
+     what is actually on screen, so an element pinned to both edges is
+     taller than the window and its last 200px are simply never seen.
+     --wr-vh is visualViewport.height, which is the only number on iOS
+     that means what it says. The offsets stay as the fallback for the
+     first paint and for anything without visualViewport. */
   top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px));
   bottom:env(safe-area-inset-bottom, 0px);
+  height:var(--wr-vh, auto);
   left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px);
   /* THE CAP MATCHES .container's, and it is not decoration: without it
      the deck ran wider than the header and sat behind it, which is how
@@ -630,7 +639,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * because what fits is a question about the screen.
  */
 @media (max-width:700px){
-  .wr-s{padding:clamp(44px,6.5vh,64px) 16px clamp(20px,3vh,32px)}
+  /*
+   * TOP-ALIGNED, NOT CENTRED. A card centres its content and hides its
+   * overflow, which on a phone meant a card taller than the screen was
+   * clipped at BOTH ends -- the eyebrow and the first digits of the
+   * figure went off the top, which is why the numbers read "9,067"
+   * with the top third sliced off. Aligned to the top, anything that
+   * does not fit goes off the bottom, where it costs the least.
+   */
+  .wr-s{padding:clamp(44px,6.5vh,64px) 16px clamp(20px,3vh,32px);
+    justify-content:flex-start}
   .wr-big{font-size:clamp(46px,15vw,86px)}
   .wr-lay .wr-big{font-size:min(86px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
   .wr-h{font-size:clamp(22px,7vw,38px)}
@@ -648,7 +666,6 @@ html.wr-on .wr-s{height:100%;min-height:0;
   .wr-games .row img{width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px)}
   .wr-ship{columns:2 130px;column-gap:14px}
   .wr-ship b{font-size:13px}
-  .wr-gi{height:clamp(30px,9vw,42px)}
   /* Caps in vh, so a long list gives up rows rather than the card. */
   .wr-foes,.wr-bosses,.wr-lad,.wr-games,.wr-hand,.wr-nfts,.wr-show,
   .wr-axes,.wr-locs,.wr-pts,.wr-said,.wr-ship{max-height:48vh;overflow:hidden}
@@ -798,10 +815,22 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * is the thing that matters when the file may not have been uploaded
  * yet.
  */
-.wr-gi{height:clamp(38px,4.6vw,60px);width:auto;vertical-align:middle;
-  margin-right:10px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
-.wr-k:has(.wr-gi){display:flex;align-items:center;gap:10px;line-height:1.1}
+.wr-gi{height:clamp(56px,7vw,96px);width:auto;vertical-align:middle;
+  margin-right:10px;border-radius:10px;
+  filter:drop-shadow(0 4px 14px rgba(0,0,0,.65))}
+/*
+ * ABOVE THE NAME, NOT BESIDE IT.
+ *
+ * Beside it, the icon could only be as tall as a line of 10px
+ * uppercase type would tolerate, which is how it ended up unreadable
+ * twice -- first at 19px, then at 38. Stacked, its size is bounded by
+ * the column rather than by the eyebrow, so it can be the thing you
+ * recognise the game by before you have read a word.
+ */
+.wr-k:has(.wr-gi){display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+  line-height:1.1}
 .wr-k:has(.wr-gi) .wr-gi{margin-right:0;flex:0 0 auto}
+@media (max-width:700px){.wr-gi{height:clamp(46px,13vw,72px)}}
 /* A game's own art, filling the right-hand column. */
 .wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
 .wr-art img{max-width:100%;max-height:66vh;object-fit:contain;border-radius:14px;
@@ -921,6 +950,23 @@ html.wr-on .wr-s{height:100%;min-height:0;
      next change to the header. */
   right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px + var(--wr-burger, 0px));
   display:flex;gap:6px;align-items:center}
+/*
+ * ON A PHONE THEY TAKE THE OTHER CORNER.
+ *
+ * The burger owns the top right under 700px -- position:fixed at
+ * top/right of the safe area, z-index 99 -- and this rail tried to sit
+ * beside it by measuring its width into --wr-burger. That measurement
+ * has now been wrong twice and the symptom both times was the
+ * controls being invisible, which is the worst failure available: the
+ * only way to mute the track, change the year or share is simply not
+ * there.
+ *
+ * So it stops negotiating. The burger keeps the right, these take the
+ * left, and nothing has to be measured for them to be reachable.
+ */
+@media (max-width:700px){
+  .wr-top{left:calc(env(safe-area-inset-left, 0px) + 12px);right:auto}
+}
 .wr-ic{display:inline-flex;align-items:center;justify-content:center;
   width:36px;height:36px;padding:0;border-radius:50%;cursor:pointer;
   border:1px solid var(--line);background:rgba(5,9,15,.62);color:var(--bone);
@@ -2153,6 +2199,17 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 			if (b && getComputedStyle(b).position === 'fixed')
 				bw = Math.round(b.getBoundingClientRect().width) + 10;
 			document.documentElement.style.setProperty('--wr-burger', bw + 'px');
+			/* THE HEIGHT THAT IS ACTUALLY ON SCREEN. iOS reports a layout
+			   viewport taller than the window in an installed PWA, so a
+			   deck pinned top-and-bottom hangs off the end and the last
+			   band of every slide is never seen. */
+			var vv = window.visualViewport;
+			if (vv) {
+				var top = parseFloat(getComputedStyle(document.documentElement)
+					.getPropertyValue('--wr-top')) || 0;
+				var avail = Math.max(240, Math.round(vv.height - top));
+				document.documentElement.style.setProperty('--wr-vh', avail + 'px');
+			}
 		}
 		set();
 		/*
@@ -2168,6 +2225,10 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		addEventListener('load', set);
 		addEventListener('resize', set);
 		addEventListener('orientationchange', set);
+		if (window.visualViewport) {
+			visualViewport.addEventListener('resize', set);
+			visualViewport.addEventListener('scroll', set);
+		}
 		if (b && 'ResizeObserver' in window) new ResizeObserver(set).observe(b);
 		if (nav && 'ResizeObserver' in window) new ResizeObserver(set).observe(nav);
 	})();

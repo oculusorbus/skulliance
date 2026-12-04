@@ -1118,8 +1118,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'most slides still have no icon beside their name');
 	/* IN PIXELS, NOT em: .wr-k is a 10px eyebrow, so an em-sized icon
 	   came out at 19px -- too small to tell what the picture was. */
-	ok(preg_match('/\.wr-gi\{height:clamp\(\d+px/', $code) === 1,
-	   'the slide icon is sized against a 10px eyebrow, so nobody can see it');
+	ok(preg_match('/\.wr-gi\{height:clamp\((\d+)px/', $code, $gm) === 1 && (int)$gm[1] >= 48,
+	   'the slide icon is too small to make out what the picture is');
+	/* Stacked above the name, so the eyebrow's line height stops being
+	   the thing that bounds it. */
+	ok(strpos($code, '.wr-k:has(.wr-gi){display:flex;flex-direction:column') !== false,
+	   'the icon sits beside a 10px eyebrow, which is what capped it twice');
 	/* And every name passed to it is one the Launchpad actually knows. */
 	if (preg_match_all("/wr_ico\('([^']+)'\)/", $code, $im)) {
 		require_once __DIR__ . '/lib/launchpad-catalogue.php';
@@ -1159,6 +1163,31 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, "addEventListener('load', set);") !== false
 	   && strpos($code, "new ResizeObserver(set).observe(b)") !== false,
 	   'the burger is measured once at parse time and never re-measured');
+
+	/*
+	 * A SOURCE IS NOT NECESSARILY A GAME. 'backfill' is housekeeping and
+	 * drew a row headed "Backfill" on a slide about games; DHCF_GAMES
+	 * is the list of things a player can play.
+	 */
+	ok(strpos($src, 'if ($games && !isset($games[$src])) continue;') !== false,
+	   'a housekeeping trait source is listed on the deck as though it were a game');
+
+	/*
+	 * ON A PHONE THE CONTROLS TAKE THE LEFT. The burger owns the top
+	 * right under 700px and the measurement meant to keep them clear
+	 * of it has been wrong twice, both times leaving the only way to
+	 * mute, share or change the year invisible.
+	 */
+	ok(preg_match('/@media \(max-width:700px\)\{\s*\.wr-top\{left:/', $code) === 1,
+	   'the controls still fight the burger for the top-right corner on a phone');
+	/* A card that overflows loses its bottom, never its heading. */
+	ok(preg_match('/\.wr-s\{padding:[^}]*justify-content:flex-start/', $code) === 1,
+	   'a phone card centres its overflow, so the figure is clipped at the top');
+	/* And the deck is as tall as the window actually is. */
+	ok(strpos($code, 'height:var(--wr-vh, auto);') !== false
+	   && strpos($code, 'var vv = window.visualViewport;') !== false,
+	   'the deck is pinned top and bottom, which on iOS leaves a dead band below every '
+	 . 'slide because the layout viewport is taller than the window');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

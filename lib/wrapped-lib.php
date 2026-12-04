@@ -1492,11 +1492,28 @@ function wrapped_card_drops($conn, $uid, $year) {
 			}
 		}
 	}
+	/*
+	 * A SOURCE IS NOT NECESSARILY A GAME. dhc_trait_drops records where
+	 * a trait came from, and some of those are housekeeping -- the
+	 * 'backfill' source drew a row headed "Backfill" on a slide about
+	 * games. DHCF_GAMES is the list of things a player can actually
+	 * play, so a source with no entry there is not one.
+	 *
+	 * This keeps the reason the collector reads the ledger rather than
+	 * a map: a new GAME still appears the first time it drops a trait,
+	 * because shipping a game means adding it to DHCF_GAMES. What it
+	 * stops is a source that was never a game appearing at all.
+	 */
+	$games = !empty($GLOBALS['DHCF_GAMES']) && is_array($GLOBALS['DHCF_GAMES'])
+		? $GLOBALS['DHCF_GAMES'] : array();
 	$want = array();
 	foreach ($rows as $r) {
-		$k = isset($fold[$r['source']]) ? $fold[$r['source']] : (string)$r['source'];
+		$src = (string)$r['source'];
+		if ($games && !isset($games[$src])) continue;
+		$k = isset($fold[$src]) ? $fold[$src] : $src;
 		$want[$k] = isset($want[$k]) ? $want[$k] + (int)$r['n'] : (int)$r['n'];
 	}
+	if (!$want) return null;
 	arsort($want);
 	$out = array(); $tot = 0;
 	foreach ($want as $k => $n) {
