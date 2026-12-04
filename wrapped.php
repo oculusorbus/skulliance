@@ -457,8 +457,11 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
      at 61% empty on the opening slide. `safe` centres while it fits
      and falls back to the start edge the moment it does not. */
   justify-content:safe center;
-  padding:clamp(44px,6.5vh,64px) 16px
-          calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px));
+  /* The right pad clears the dot rail, which is fixed over the card
+     at the screen edge -- content ran right up under it and the
+     whole deck read as cramped. */
+  padding:clamp(44px,6.5vh,64px) 30px clamp(20px,3vh,32px) 16px;
+  padding-bottom:calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px));
   gap:14px;overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
      pinned over the whole card at z-index:-2 and filled with an opaque
@@ -477,7 +480,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
    the closing card, all of which have no icon to anchor it. */
 .wr-k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ochre);
   margin:0 0 10px}
-@media (min-width:860px){.wr-k{font-size:14px;margin:0 0 12px}}
+
 .wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
   font-size:clamp(22px,7vw,38px);line-height:1.02;margin:0 0 12px;color:var(--bone);
   border-bottom:0;padding-bottom:0;letter-spacing:-.01em;text-wrap:balance}
@@ -539,37 +542,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
 }
 
 /* ================= 860px and up: two columns ================= */
-@media (min-width:860px){
-  .wr-s{padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
-            calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px))}
-  .wr-lay{flex-direction:row;align-items:stretch;gap:clamp(20px,4vw,56px)}
-  /* The text block stops being full width and centres itself against
-     the art beside it. */
-  .wr-say{flex:0 1 clamp(260px,32%,460px);width:auto;align-self:center}
-  .wr-big{font-size:clamp(64px,19vw,190px)}
-  .wr-lay .wr-big{--wr-bigmax:116px;font-size:clamp(44px,8.4vw,116px)}
-  .wr-h{font-size:clamp(28px,6vw,58px)}
-  .wr-sub{gap:10px 26px;margin-top:18px}
-  .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
-  .wr-gi{height:clamp(56px,7vw,96px)}
-  .wr-ship{columns:3 210px;column-gap:26px}
-  /* The Portal's tiers and the calendar get the room they have. */
-  .wr-tier{gap:14px}
-  .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
-  .wr-tier .hd span{font-size:15px}
-  /* HEIGHT-DRIVEN on a wide screen. Five tiers each own a fifth of
-     the card, and the art was taking a fixed 104px of a row three
-     times that -- "really tiny... they don't have to be". */
-  .wr-tier .row img{width:auto;height:100%;max-height:150px;max-width:150px}
-  .wr-tier .row{gap:10px}
-  .wr-cal{gap:clamp(10px,1.6vw,20px);
-    grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
-  .wr-ic{width:36px;height:36px}
-  .wr-dots{gap:7px}
-}
+
 /* The weekday letters do not fit three months across a phone. */
 .wr-mon .dw{display:none}
-@media (min-width:520px){.wr-mon .dw{display:block}}
+
 /* Rare traits, at size and named. */
 .wr-show{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;
   align-content:center}
@@ -606,6 +582,9 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* max-width, because flex-grow on a single item takes the whole row:
    one raid opponent rendered as a thousand-pixel realm backdrop with
    its name pushed off the bottom of the card. */
+/* SQUARE CORNERS. The platform does not use rounded rectangles; the
+   only radii left in this deck are 50% on avatars and dots, which are
+   circles by intent, and the 2-3px the platform's own buttons use. */
 .wr-foe{flex:1 1 clamp(170px,19%,250px);min-width:0;max-width:300px;
   display:flex;flex-direction:column;
   gap:10px;align-items:stretch;
@@ -614,11 +593,18 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-foe.f-nemesis{border-color:rgba(122,62,216,.55)}
 .wr-foe.f-duck{border-color:rgba(224,181,0,.45)}
 .wr-foe.f-instigator{border-color:rgba(224,123,31,.5)}
-.wr-foe .who{display:flex;gap:9px;align-items:center;min-width:0;flex:1 1 auto}
+/* STACKED ON A PHONE. Side by side, a 38px avatar and a username and
+   a record in a 170px tile is three things fighting for one line, and
+   they spilled out of it. */
+.wr-foe .who{display:flex;flex-direction:column;gap:6px;align-items:center;
+  text-align:center;min-width:0;flex:0 0 auto}
+.wr-foe .who > div{min-width:0;max-width:100%}
+
 .wr-foe .av{width:38px;height:38px;border-radius:50%;flex:0 0 auto}
-.wr-foe .tag{display:block;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;
+.wr-foe .tag{display:block;font-size:8px;letter-spacing:.08em;text-transform:uppercase;
+  overflow:hidden;text-overflow:ellipsis;
   color:var(--dim)}
-.wr-foe b{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;
+.wr-foe b{display:block;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;max-width:14ch}
 .wr-foe .rec{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
 .wr-foe .their{display:flex;flex-direction:column;gap:4px;align-items:stretch;flex:1 1 auto}
@@ -627,7 +613,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-foe .their .fn{font-size:11px;color:var(--bone);line-height:1.35;text-align:center}
 /* Sits on the art, so the attribution travels with the picture. */
 .wr-foe .their .shot .cred{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 7px;
-  font-size:11px;color:var(--bone);line-height:1.3;text-align:left;border-radius:0 0 8px 8px;
+  font-size:11px;color:var(--bone);line-height:1.3;text-align:left;
   background:linear-gradient(to top,rgba(5,9,15,.92),transparent)}
 .wr-foe .their .shot .cred i{display:block;font-style:normal;font-size:8.5px;
   letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
@@ -673,12 +659,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* Matched to the boss and axis cards -- the art is why the slide is
    worth scrolling to, and these were thumbnails next to them. */
 .wr-nft{margin:0;flex:1 1 clamp(150px,20%,290px);min-width:0;max-width:330px}
-.wr-nft img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:3px;
-  border:1px solid var(--line)}
-.wr-nft figcaption b{display:block;font-size:clamp(12px,1.4vw,15px);margin-top:7px;overflow:hidden;
+/* NO FRAME. A border around every piece turned a hand of art into a
+   grid of boxes, and in a fit grid the box is taller than the art
+   inside it. The picture is the thing. */
+.wr-nft img{width:100%;aspect-ratio:1;object-fit:cover}
+.wr-nft figcaption b{display:block;font-size:clamp(10.5px,1.4vw,15px);margin-top:5px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
 .wr-nft figcaption span{display:block;font-size:clamp(10px,1.1vw,12.5px);color:var(--dim)}
-.wr-nft .own{display:flex;align-items:center;gap:5px}
+.wr-nft .own{display:flex;align-items:center;justify-content:center;gap:5px;
+  min-width:0;overflow:hidden}
+.wr-nft .own a,.wr-nft .own span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wr-nft .own img{width:20px;height:20px;border-radius:50%;aspect-ratio:auto;border:0}
 /*
  * THE SCATTERED TRAIT HEAP IS GONE. It styled an earlier version of
@@ -711,16 +701,40 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-cal{display:grid;gap:8px;width:100%;margin-top:14px;min-height:0;
   flex:1 1 auto;overflow:hidden;
   grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
-.wr-mon{min-width:0;min-height:0;overflow:hidden}
+/*
+ * A MONTH IS SIZED BY ITS CELL, NOT BY ITS WIDTH.
+ *
+ * The day squares took their size from the column -- aspect-ratio:1
+ * on a seventh of a 600px column is an 86px square, six rows of which
+ * is 516px in a row only 250px tall. So the months were enormous AND
+ * cut off at the same time, which is exactly how it looked.
+ *
+ * A DAY CELL IS SQUARE AND THE MONTH IS CAPPED, which bounds it from
+ * the other side: seven cells plus gaps at 210px is a 28px square,
+ * and six rows of those is 180px -- small enough to fit whatever row
+ * the twelve-month grid hands it, at any width. Capping the month is
+ * the only lever that works, because a square cell takes its size
+ * from the column and the column is as wide as the screen allows.
+ */
+.wr-mon{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;
+  max-width:210px}
 .wr-mon .mh{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ochre)}
-.wr-mon .mg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.wr-mon .dw{font-size:7.5px;text-align:center;color:var(--dim);opacity:.6;line-height:1.6}
-.wr-mon .dy{aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.05);
-  display:flex;align-items:center;justify-content:center}
+/* The weekday letters are grid items too, so the block is 7 wide and
+   up to SEVEN rows -- one header plus six weeks. The header sizes
+   itself and the weeks divide what is left. */
+.wr-mon .mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
+  grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);
+  flex:1 1 auto;min-height:0;max-height:100%}
+.wr-mon .dw{font-size:7.5px;text-align:center;color:var(--dim);opacity:.6;line-height:1.4;
+  flex:0 0 auto}
+.wr-mon .dy{aspect-ratio:1;min-width:0;min-height:0;border-radius:2px;
+  background:rgba(255,255,255,.05);display:flex;align-items:center;
+  justify-content:center}
 .wr-mon .dy.pad{background:none}
 .wr-mon .dy.on{background:rgba(0,200,160,.14)}
-.wr-mon .dy img{width:72%;height:72%;object-fit:contain;display:block}
+.wr-mon .dy img{width:74%;height:74%;max-width:74%;max-height:74%;
+  object-fit:contain;display:block}
 
 /*
  * WHAT USED TO BE HERE: a @media (max-width:700px) block of thirty
@@ -747,7 +761,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-realmart{flex:1 1 auto;min-width:0;display:flex;justify-content:center;
   align-items:center}
-.wr-realmart img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;
+.wr-realmart img{max-width:100%;max-height:100%;object-fit:contain;
   border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 .wr-s > .wr-lay,.wr-s > .wr-say{position:relative;z-index:1}
 .wr-fac{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;
@@ -793,7 +807,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-bosses > .wr-k{flex:1 0 100%;margin:0}
 .wr-boss{flex:1 1 clamp(170px,22%,320px);min-width:0;max-width:360px;display:flex;
   flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);
-  border-radius:14px;background:rgba(255,255,255,.03);text-align:center}
+  background:rgba(255,255,255,.03);text-align:center}
 .wr-boss .pic{width:100%;aspect-ratio:1;display:flex;align-items:center;
   justify-content:center;overflow:hidden}
 .wr-boss .pic img{width:100%;height:100%;object-fit:contain;
@@ -814,7 +828,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 }
 .wr-lad > .wr-k{flex:1 0 100%;margin:0}
 .wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
-  border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  border:1px solid var(--line);overflow:hidden;
   background:rgba(255,255,255,.03)}
 /* CONTAIN, NOT COVER. missions.php crops because it has a lot to fit
    in a list; here every other slide shows square art whole, and a
@@ -837,7 +851,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* Decoration, and it takes a third of a phone screen, so it only
    appears once there is room for it. */
 .wr-vortex{display:none;margin-top:22px;max-width:min(100%,300px);position:relative}
-@media (min-width:860px){.wr-vortex{display:block}}
+
 .wr-vortex img{display:block;width:100%;height:auto}
 /*
  * WHAT SHIPPED: a month rail and the thing, one per row.
@@ -848,11 +862,20 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * every column out of order. CSS columns flow down and then across,
  * which is how a list of months is read.
  */
-/* The rows spread down the column rather than bunching at the top of
-   it, which is what made the list look like it had been dropped in. */
-.wr-ship{flex:1 1 auto;min-width:0;min-height:0;columns:2 150px;column-gap:16px;
-  overflow:hidden;display:flex;flex-direction:column;flex-wrap:wrap;
-  align-content:space-between;justify-content:space-between}
+/*
+ * A GRID OF COLUMNS, FILLED DOWNWARDS.
+ *
+ * Multicol kept the reading order right but had no way to guarantee
+ * the list FIT -- the last months were simply cut off the bottom on a
+ * phone. grid-auto-flow:column with an explicit row count fills down
+ * then across exactly as multicol did, and because --r comes from the
+ * item count every entry has a row. Rows are 1fr, so they share
+ * whatever height the card has left.
+ */
+.wr-ship{flex:1 1 auto;min-width:0;min-height:0;display:grid;overflow:hidden;
+  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),minmax(0,1fr));
+  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:stretch}
+.wr-ship .row{min-width:0;padding:4px 0}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -876,7 +899,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * yet.
  */
 .wr-gi{height:clamp(56px,7vw,96px);width:auto;vertical-align:middle;
-  margin-right:10px;border-radius:10px;
+  margin-right:10px;
   filter:drop-shadow(0 4px 14px rgba(0,0,0,.65))}
 /*
  * ABOVE THE NAME, NOT BESIDE IT.
@@ -892,12 +915,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
    large picture. Bigger, and spaced to match. */
 .wr-k:has(.wr-gi){display:flex;flex-direction:column;align-items:flex-start;gap:8px;
   line-height:1.1;font-size:13px;letter-spacing:.18em}
-@media (min-width:860px){.wr-k:has(.wr-gi){font-size:15px;gap:10px}}
+
 .wr-k:has(.wr-gi) .wr-gi{margin-right:0;flex:0 0 auto}
 
 /* A game's own art, filling the right-hand column. */
 .wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
-.wr-art img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;
+.wr-art img{max-width:100%;max-height:100%;object-fit:contain;
   border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 /*
  * A GRID THAT SHRINKS TO FIT, because images must never be cut off.
@@ -957,6 +980,21 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* A caption never takes height from the picture it belongs to. */
 .wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
   text-align:center;max-width:100%}
+/*
+ * ON A PHONE A DENSE GRID DROPS ITS CAPTIONS.
+ *
+ * Twenty-eight Monstrocity levels across a 390px screen leaves each
+ * tile about 70px: a name is then three letters and an ellipsis,
+ * which tells the reader nothing and costs the picture a third of
+ * its height. Past twelve tiles the words go and the art gets the
+ * room -- the count is already on the tile's own badge.
+ */
+@media (max-width:699px){
+  .wr-fit[style*="--c:5"] figcaption,.wr-fit[style*="--c:6"] figcaption,
+  .wr-fit[style*="--c:7"] figcaption,
+  .wr-fit[style*="--c:5"] .cap,.wr-fit[style*="--c:6"] .cap,
+  .wr-fit[style*="--c:7"] .cap{display:none}
+}
 /* One block per game, on the Traits from games slide. */
 /* Nineteen games at a fixed 230px minimum is a column 2,200px long on
    a phone -- measured. Columns come from the count like every other
@@ -980,7 +1018,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-said{margin-top:0;display:flex;flex-direction:column;gap:10px;min-height:0;
   overflow:hidden;justify-content:center}
 .wr-said blockquote{margin:0;padding:10px 14px;border-left:2px solid var(--ochre);
-  background:rgba(255,255,255,.03);border-radius:0 8px 8px 0;
+  background:rgba(255,255,255,.03);
   font-size:clamp(12px,1.4vw,15px);line-height:1.5;color:var(--bone)}
 .wr-said cite{display:block;margin-top:5px;font-style:normal;font-size:9px;
   letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
@@ -1019,13 +1057,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-cart{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
   justify-content:center;align-items:center}
 .wr-cart figure{margin:0;flex:1 1 clamp(150px,26%,300px);min-width:0;max-width:330px;
-  display:flex;flex-direction:column;gap:8px}
+  min-height:0;display:flex;flex-direction:column;gap:8px}
+/* The cartridge is portrait where the two covers are not, so without
+   a height bound of its own it ran past the bottom of the card. */
+.wr-cart figure.cart{flex:1 1 clamp(120px,22%,240px)}
 .wr-cart figcaption{font-size:9px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--dim);text-align:center}
 /* The cartridge is a tall object, not a flat cover, so it is not
    boxed the way the two covers are. */
 .wr-cart figure.cart img{border:0;box-shadow:none;background:none}
-.wr-cart img{width:100%;max-height:100%;object-fit:contain;border-radius:8px;
+.wr-cart img{width:100%;max-height:100%;object-fit:contain;
   filter:drop-shadow(0 14px 38px rgba(0,0,0,.7))}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
@@ -1096,12 +1137,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
   top:calc(env(safe-area-inset-top, 0px) + 2px);
   right:calc(env(safe-area-inset-right, 0px) + 58px);
   display:flex;gap:5px;align-items:center}
-@media (min-width:700px){
-  /* No burger up here -- the nav is a bar -- so the rail sits in the
-     corner proper, inside the container's own gutter. */
-  .wr-top{top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
-    right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px);gap:6px}
-}
+
 /*
  * ON A PHONE THEY SIT UNDER THE BURGER, still top right.
  *
@@ -1162,6 +1198,62 @@ html.wr-on{scroll-behavior:smooth}
    .wr. The .wr wrapper clips on both axes and contains everything. */
 @media (prefers-reduced-motion:reduce){
   html.wr-on{scroll-behavior:auto}
+}
+
+
+/* ==================================================================
+ * WIDER SCREENS -- EVERY min-width BLOCK, AND THEY LIVE AT THE END.
+ *
+ * They were interleaved with the base rules, and a base rule declared
+ * AFTER an enhancement beats it: same specificity, later wins. Nine
+ * selectors were being silently reverted that way -- which is why the
+ * calendar kept its three giant phone columns on a 2000px monitor
+ * however many times the desktop rule was corrected, and why several
+ * other "the fix did not apply" reports were true.
+ *
+ * Anything that enhances a wider screen goes below this line.
+ * ================================================================== */
+@media (min-width:860px){.wr-k{font-size:14px;margin:0 0 12px}}
+@media (min-width:860px){
+  .wr-s{padding:clamp(60px,9vh,96px) clamp(40px,5vw,64px) clamp(34px,6vh,64px)
+            clamp(24px,5vw,64px);
+    padding-bottom:calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px))}
+  .wr-lay{flex-direction:row;align-items:stretch;gap:clamp(20px,4vw,56px)}
+  /* The text block stops being full width and centres itself against
+     the art beside it. */
+  .wr-say{flex:0 1 clamp(260px,32%,460px);width:auto;align-self:center}
+  .wr-big{font-size:clamp(64px,19vw,190px)}
+  .wr-lay .wr-big{--wr-bigmax:116px;font-size:clamp(44px,8.4vw,116px)}
+  .wr-h{font-size:clamp(28px,6vw,58px)}
+  .wr-sub{gap:10px 26px;margin-top:18px}
+  .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
+  .wr-gi{height:clamp(56px,7vw,96px)}
+  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),minmax(0,1fr))}
+  /* The Portal's tiers and the calendar get the room they have. */
+  .wr-tier{gap:14px}
+  .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
+  .wr-tier .hd span{font-size:15px}
+  /* HEIGHT-DRIVEN on a wide screen. Five tiers each own a fifth of
+     the card, and the art was taking a fixed 104px of a row three
+     times that -- "really tiny... they don't have to be". */
+  .wr-tier .row img{width:auto;height:100%;max-height:150px;max-width:150px}
+  .wr-tier .row{gap:10px}
+  .wr-cal{gap:clamp(10px,1.6vw,20px);
+    grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
+  .wr-ic{width:36px;height:36px}
+  .wr-dots{gap:7px}
+}
+@media (min-width:520px){.wr-mon .dw{display:block}}
+@media (min-width:860px){
+  .wr-foe .who{flex-direction:row;gap:9px;text-align:left;flex:1 1 auto}
+}
+@media (min-width:860px){.wr-vortex{display:block}}
+@media (min-width:860px){.wr-k:has(.wr-gi){font-size:15px;gap:10px}}
+@media (min-width:700px){
+  /* No burger up here -- the nav is a bar -- so the rail sits in the
+     corner proper, inside the container's own gutter. */
+  .wr-top{top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
+    right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px);gap:6px}
 }
 </style>
 
@@ -2024,7 +2116,7 @@ html.wr-on{scroll-behavior:smooth}
 				<div class="their">
 					<div class="shot"><img loading="lazy" alt=""
 					     onerror="this.closest('.their').remove()"
-					     style="object-fit:cover;border-radius:8px"
+					     style="object-fit:cover"
 					     src="<?php echo htmlspecialchars($fo['theme_img']); ?>">
 						<span class="cred"><i><?php
 							echo htmlspecialchars($fo['username']); ?>&rsquo;s realm</i>
@@ -2239,7 +2331,8 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-p">things we shipped in <?php echo (int)$year; ?>, while you
 			   were playing.</p>
 		</div>
-		<div class="wr-ship">
+		<div class="wr-ship" style="--r:<?php echo (int)ceil(count($shipped) / 2); ?>;--rw:<?php
+			echo (int)ceil(count($shipped) / 3); ?>">
 		<?php /* The month is on EVERY row. It used to be printed only when
 		         it changed, which works in one column and breaks the
 		         moment the list is split: a column starting mid-month
