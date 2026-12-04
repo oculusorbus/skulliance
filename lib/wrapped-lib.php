@@ -1339,12 +1339,12 @@ function wrapped_card_missions($conn, $uid, $year) {
 /**
  * THE TRAITS ONE SOURCE PAID -- the pile, with no card around it.
  *
- * Extracted from wrapped_card_source() because almost every game on
+ * Extracted from the old per-source card because almost every game on
  * the platform yields DHC traits and only four of them had a card
  * saying so. The other eleven already have a card of their own, so
  * what they paid belongs ON that card rather than as eleven more
  * slides. wrapped_build() attaches this to every card whose game is
- * in DHCF_GAMES; see wrapped_trait_keys().
+ * in the ledger; see wrapped_card_drops().
  */
 function wrapped_trait_pile($conn, $uid, $year, $source) {
 	if (!wrapped_has($conn, 'dhc_trait_drops', 'source')) return null;
@@ -1404,79 +1404,135 @@ function wrapped_trait_pile($conn, $uid, $year, $source) {
 	             'url' => ($g && !empty($g['url'])) ? $g['url'] : '');
 }
 
-/** A card of its own, for a game that has no other card on the deck. */
-function wrapped_card_source($conn, $uid, $year, $source) {
-	$pile = wrapped_trait_pile($conn, $uid, $year, $source);
-	if (!$pile) return null;
-	$pile['card'] = 'source';
-	return $pile;
+/**
+ * THE COLLECTION YOU HOLD THE MOST OF.
+ *
+ * NOT YEAR-SCOPED, and that is deliberate: `nfts` records what is held
+ * now, not when it was acquired, so there is no honest way to say
+ * "this year". The card says what you hold, which is the question
+ * anyway -- "the project and collection you hold the most NFTs of".
+ *
+ * Art through getIPFS(), the same resolver every other NFT on the
+ * platform draws with.
+ */
+function wrapped_card_collection($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'nfts', 'user_id')) return null;
+	$rows = wrapped_rows($conn,
+		"SELECT c.id, c.name, p.name AS project, p.currency, COUNT(*) AS n
+		   FROM nfts n
+		   INNER JOIN collections c ON c.id = n.collection_id
+		   LEFT JOIN projects p ON p.id = c.project_id
+		  WHERE n.user_id = " . (int)$uid . "
+		  GROUP BY c.id, c.name, p.name, p.currency
+		  ORDER BY n DESC LIMIT 8");
+	if (!$rows) return null;
+	$held = (int)wrapped_num($conn,
+		"SELECT COUNT(*) FROM nfts WHERE user_id = " . (int)$uid);
+	foreach ($rows as $i => $r) {
+		$rows[$i]['n'] = (int)$r['n'];
+		$rows[$i]['icon'] = !empty($r['currency'])
+			? 'icons/' . strtolower((string)$r['currency']) . '.png' : '';
+	}
+	/* A hand of the top collection's own pieces, so the card is art
+	   rather than a bar chart. */
+	$top = $rows[0];
+	$face = array();
+	if (function_exists('getIPFS')) {
+		foreach (wrapped_rows($conn,
+			"SELECT n.id, n.name, n.ipfs, n.collection_id, c.project_id
+			   FROM nfts n
+			   INNER JOIN collections c ON c.id = n.collection_id
+			  WHERE n.user_id = " . (int)$uid . " AND n.collection_id = " . (int)$top['id'] . "
+			    AND n.ipfs <> '' ORDER BY n.id ASC LIMIT 12") as $f) {
+			try { $img = (string)getIPFS($f['ipfs'], $f['collection_id'], $f['project_id']); }
+			catch (\Throwable $e) { continue; }
+			if ($img === '') continue;
+			$face[] = array('img' => $img, 'name' => (string)$f['name']);
+			if (count($face) >= 8) break;
+		}
+	}
+	return array('card' => 'collection', 'held' => $held, 'top' => $top,
+	             'rows' => $rows, 'faces' => $face);
 }
 
 /**
- * WHICH DHCF GAME KEY BELONGS TO WHICH CARD.
+ * EVERY GAME THAT PAID A TRAIT, IN ONE PLACE.
  *
- * "Skull Racer should also show heads earned... and obscura... and
- * raids... and missions... and anything that yields traits."
+ * "If you're going to lump together traits for games, then maybe we
+ * should put all the games in there instead of highlighting just
+ * some." The first cut worked off a hand-written card-to-game map, so
+ * it covered the eleven games with a card of their own and silently
+ * left out Skull Swap, the five Drop Ship themes, Infiltration and
+ * the daily streak -- the four that had their own trait slide.
  *
- * Nearly everything does -- DHCF_GAMES lists two dozen sources and the
- * deck was surfacing four. Every card named here gets its pile
- * attached in wrapped_build(), so the slide that already reports the
- * game also reports what the game paid.
+ * SO IT ASKS THE LEDGER, NOT A MAP. One GROUP BY over the year's
+ * drops names every source that actually paid, and DHCF_GAMES is used
+ * only to put a label on it. A game added later appears here the
+ * first time it drops a trait, with no edit at all.
  *
- * THE NAMES DO NOT LINE UP, which is the only reason this map exists:
- * the DHC Bosses card is 'dhcbosses' in the config, Monstrocity's boss
- * card is plain 'bosses', and Missions is filed as 'maxingo'. The four
- * cards that are nothing BUT a pile -- Skull Swap, Drop Ship,
- * Infiltration, the daily streak -- are deliberately absent: they are
- * already wrapped_card_source() slides and would double up.
+ * THE FIVE DROP SHIP THEMES FOLD INTO ONE ROW, the same way
+ * wrapped_card_dropship() folds them: they share a dashboard and pay
+ * the same drop, so five rows of the same thing is noise.
  */
-function wrapped_trait_keys($card) {
-	$map = array(
-		'racer' => 'skullracer',
-		'obscura' => 'obscura',
-		'raids' => 'raids',
-		'monstrocity' => 'monstrocity',
-		'mboss' => 'bosses',
-		'gauntlets' => 'gauntlets',
-		'guardians' => 'guardians',
-		'arena' => 'arena',
-		'bosses' => 'dhcbosses',
-		'missions' => 'maxingo',
-		'cryptcrawls' => 'cryptcrawl',
-		'cryptconquests' => 'cryptconquest',
-	);
-	return isset($map[$card]) ? $map[$card] : '';
+function wrapped_card_drops($conn, $uid, $year) {
+	if (!wrapped_has($conn, 'dhc_trait_drops', 'source')) return null;
+	$col = wrapped_when($conn, 'dhc_trait_drops', array('awarded_at'));
+	if ($col === '') return null;
+	$rows = wrapped_rows($conn, "SELECT source, COUNT(*) AS n FROM dhc_trait_drops
+	                              WHERE user_id = " . (int)$uid . "
+	                                AND " . wrapped_in_year($col, $year) . "
+	                           GROUP BY source ORDER BY n DESC");
+	if (!$rows) return null;
+	/* Which sources collapse into one row, and under whose name. */
+	$fold = array(); $dsLabel = 'Drop Ship';
+	if (!empty($GLOBALS['DHCF_GAMES']) && is_array($GLOBALS['DHCF_GAMES'])) {
+		foreach ($GLOBALS['DHCF_GAMES'] as $k => $g) {
+			if (!empty($g['url']) && strpos((string)$g['url'], 'dropship/') === 0) {
+				$fold[$k] = 'dropship';
+			}
+		}
+	}
+	$want = array();
+	foreach ($rows as $r) {
+		$k = isset($fold[$r['source']]) ? $fold[$r['source']] : (string)$r['source'];
+		$want[$k] = isset($want[$k]) ? $want[$k] + (int)$r['n'] : (int)$r['n'];
+	}
+	arsort($want);
+	$out = array(); $tot = 0;
+	foreach ($want as $k => $n) {
+		$keys = array($k);
+		foreach ($fold as $f => $to) if ($to === $k) $keys[] = $f;
+		$pile = wrapped_trait_pile($conn, $uid, $year, $keys);
+		if (!$pile || empty($pile['pieces'])) continue;
+		if ($k === 'dropship') $pile['label'] = $dsLabel;
+		$tot += (int)$pile['total'];
+		$out[] = $pile;
+	}
+	if (!$out) return null;
+	return array('card' => 'drops', 'games' => $out, 'total' => $tot);
 }
+
+
 /**
- * SKULL SWAP, WITH THE GAME'S OWN NUMBERS.
- *
- * "Some of the games showing traits are light on the actual stats of
- * the game. Like Skull Swap." It was a trait pile and nothing else,
- * because Skull Swap has no card elsewhere on the deck to carry its
- * score the way Monstrocity does.
+ * SKULL SWAP, THE GAME. Not a trait pile -- wrapped_card_drops()
+ * reports what every source paid, and this reports the game.
  *
  * It keeps its score in `scores` alongside Monstrocity, told apart by
  * project_id: 0 here, 36 there. Same upsert shape too -- one row per
  * reward cycle, `attempts` counting the plays inside it.
  */
 function wrapped_card_skullswap($conn, $uid, $year) {
-	$c = wrapped_card_source($conn, $uid, $year, 'skullswap');
-	if (!$c) return null;
-	if (!wrapped_has($conn, 'scores', 'user_id')) return $c;
+	if (!wrapped_has($conn, 'scores', 'user_id')) return null;
 	$col = wrapped_when($conn, 'scores', array('date_created'));
-	if ($col === '') return $c;
+	if ($col === '') return null;
 	$att = wrapped_has($conn, 'scores', 'attempts') ? 'SUM(attempts)' : '0';
 	$pj  = wrapped_has($conn, 'scores', 'project_id') ? ' AND project_id = 0' : '';
 	$r = wrapped_one($conn, "SELECT COUNT(*) AS cycles, $att AS plays, MAX(score) AS best
 	                           FROM scores WHERE user_id = " . (int)$uid . "$pj
 	                            AND " . wrapped_in_year($col, $year));
-	if ($r && (int)$r['cycles'] > 0) {
-		$c['stats'] = array(
-			array(number_format(max((int)$r['plays'], (int)$r['cycles'])), 'Swaps played'),
-			array(number_format((int)$r['best']), 'Best score'),
-		);
-	}
-	return $c;
+	if (!$r || (int)$r['cycles'] <= 0) return null;
+	return array('card' => 'swap', 'plays' => max((int)$r['plays'], (int)$r['cycles']),
+	             'best' => (int)$r['best']);
 }
 
 /**
@@ -1489,11 +1545,10 @@ function wrapped_card_skullswap($conn, $uid, $year) {
  * and the deck's share text never includes it.
  */
 function wrapped_card_infiltration($conn, $uid, $year) {
-	$c = wrapped_card_source($conn, $uid, $year, 'infiltration');
-	if (!$c) return null;
-	if (!wrapped_has($conn, 'infil_submissions', 'own_text')) return $c;
+	$c = array('card' => 'infil', 'said' => array(), 'replies' => 0);
+	if (!wrapped_has($conn, 'infil_submissions', 'own_text')) return null;
 	$col = wrapped_when($conn, 'infil_submissions', array('created_at'));
-	if ($col === '') return $c;
+	if ($col === '') return null;
 	$w = wrapped_in_year('s.' . $col, $year);
 	$lab = wrapped_has($conn, 'infil_targets', 'label') ? 't.label' : "''";
 	$rows = wrapped_rows($conn,
@@ -1512,41 +1567,12 @@ function wrapped_card_infiltration($conn, $uid, $year) {
 		}
 		$said[] = array('text' => $txt, 'target' => (string)$r['target']);
 	}
-	if ($said) {
-		$c['said'] = $said;
-		$c['replies'] = (int)wrapped_num($conn,
-			"SELECT COUNT(*) FROM infil_submissions s
-			  WHERE s.user_id = " . (int)$uid . " AND s.state = 'verified' AND $w");
-	}
+	$c['replies'] = (int)wrapped_num($conn,
+		"SELECT COUNT(*) FROM infil_submissions s
+		  WHERE s.user_id = " . (int)$uid . " AND s.state = 'verified' AND $w");
+	if ($c['replies'] <= 0) return null;
+	$c['said'] = $said;
 	return $c;
-}
-/**
- * EVERY FLAVOUR OF DROP SHIP, not just the listed one.
- *
- * Drop Ship is five games sharing one dashboard: Oculus Lounge,
- * Filthy Mermaid, Dread City and DHC2 Fighters are reached from
- * inside it, pay the same drop, and each write their OWN source into
- * dhc_trait_drops. Counting source = 'dropship' alone reported a
- * fraction of what the player earned there, and dhcfighters-config.php
- * says as much in a comment above the listed row: the other themes are
- * unlisted and pay the same.
- *
- * DERIVED FROM THE CONFIG, NOT LISTED HERE. Every one of them has a
- * url under dropship/, which is what makes it a Drop Ship game, so a
- * sixth theme is picked up the day it is added rather than quietly
- * going uncounted the way these four did.
- */
-function wrapped_card_dropship($conn, $uid, $year) {
-	$keys = array('dropship');
-	if (!empty($GLOBALS['DHCF_GAMES']) && is_array($GLOBALS['DHCF_GAMES'])) {
-		foreach ($GLOBALS['DHCF_GAMES'] as $k => $g) {
-			if (!empty($g['url']) && strpos((string)$g['url'], 'dropship/') === 0) $keys[] = $k;
-		}
-	}
-	return wrapped_card_source($conn, $uid, $year, array_values(array_unique($keys)));
-}
-function wrapped_card_dailystreak($conn, $uid, $year) {
-	return wrapped_card_source($conn, $uid, $year, 'dailystreak');
 }
 
 /**
@@ -1677,10 +1703,10 @@ function wrapped_card_tables() {
 		   while their cards were drawing perfectly well -- a hole in
 		   the diagnostic, not in the collectors. The daily reward
 		   card is the one that reads transactions. */
-		'skullswap' => array('dhc_trait_drops', 'user_id'),
-		'dropship' => array('dhc_trait_drops', 'user_id'),
-		'infiltration' => array('dhc_trait_drops', 'user_id'),
-		'dailystreak' => array('dhc_trait_drops', 'user_id'),
+		'collection' => array('nfts', 'user_id'),
+		'drops' => array('dhc_trait_drops', 'user_id'),
+		'skullswap' => array('scores', 'user_id'),
+		'infiltration' => array('infil_submissions', 'user_id'),
 		'daily' => array('transactions', 'user_id'),
 		'mboss' => array('encounters', 'user_id'),
 		'raids' => array('raids', 'offense_id'),
@@ -1733,8 +1759,8 @@ function wrapped_collectors() {
 	 * stops a card being collected in one place and read in another.
 	 */
 	return array('opening',
-	             'traits', 'fighters', 'portal',
-	             'skullswap', 'dropship', 'infiltration', 'dailystreak',
+	             'collection', 'traits', 'fighters', 'portal',
+	             'drops', 'skullswap', 'infiltration',
 	             'arena', 'bosses', 'gauntlets',
 	             'monstrocity', 'mboss', 'cryptcrawl', 'cryptconquest',
 	             'racer', 'obscura',
@@ -1754,19 +1780,6 @@ function wrapped_build($conn, $user_id, $year) {
 			$c = null;
 		}
 		if (!is_array($c) || !$c) continue;
-		/*
-		 * WHAT THE GAME PAID, ON THE GAME'S OWN CARD. Attached here
-		 * rather than inside twelve collectors, so a game added later
-		 * only has to appear in wrapped_trait_keys() to start showing
-		 * its drops. Keyed on `game` where a card covers more than one
-		 * table (the two crypt games share a collector).
-		 */
-		$gk = wrapped_trait_keys(isset($c['game']) ? (string)$c['game'] : (string)$c['card']);
-		if ($gk !== '' && $c['card'] !== 'source') {
-			try { $pile = wrapped_trait_pile($conn, $uid, $year, $gk); }
-			catch (\Throwable $e) { $pile = null; }
-			if ($pile && !empty($pile['pieces'])) $c['traits'] = $pile;
-		}
 		$deck[] = $c;
 	}
 	return $deck;

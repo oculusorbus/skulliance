@@ -228,9 +228,12 @@ echo "\nevery game is collected, and only when it was played\n";
 	 */
 	/* 'sources' was one bar chart for four games -- a cop out, and
 	   split into a card each. */
+	/* Drop Ship and the daily streak lost their collectors when every
+	   trait source moved into wrapped_card_drops() -- they were trait
+	   piles and nothing else, and the pile is now in one place. */
 	$games = array('monstrocity','cryptcrawl','cryptconquest','racer','obscura',
-	               'guardians','raids','realms','skullswap','dropship',
-	               'infiltration','dailystreak');
+	               'guardians','raids','realms','skullswap','infiltration',
+	               'drops','collection');
 	foreach ($games as $g)
 		ok(function_exists('wrapped_card_' . $g), "there is no collector for $g");
 	$cols = wrapped_collectors();
@@ -262,9 +265,11 @@ echo "\nevery game is collected, and only when it was played\n";
 	/* Skull Swap, Drop Ship and Infiltration come off the trait ledger
 	   rather than tables of their own. */
 	$src = (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php');
-	foreach (array('skullswap', 'dropship', 'infiltration') as $g)
-		ok(strpos($src, "'" . $g . "'") !== false,
-		   "$g is not counted anywhere, and it has no table of its own to be read from");
+	/* Every trait source is counted by wrapped_card_drops(), which
+	   reads the ledger -- there is no per-source collector to look for
+	   any more, and that is the point of it. */
+	ok(strpos($src, 'function wrapped_card_drops(') !== false,
+	   'nothing counts the trait sources that have no table of their own');
 }
 
 echo "\nthe showcase is the rare ones\n";
@@ -901,7 +906,7 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 */
 	$want = array(
 		"wr_card(\$deck, 'traits')", "wr_card(\$deck, 'fighters')",
-		"wr_card(\$deck, 'portal')", "\$d['card'] !== 'source'",
+		"wr_card(\$deck, 'portal')", "wr_card(\$deck, 'drops')",
 		"wr_card(\$deck, 'arena')", "wr_card(\$deck, 'bosses')",
 		"wr_card(\$deck, 'gauntlets')", "wr_card(\$deck, 'monstrocity')",
 		"wr_card(\$deck, 'mboss')", "array('cryptcrawl', 'cryptconquest')",
@@ -969,37 +974,32 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * to appear in wrapped_trait_keys().
 	 */
 	ok(strpos($src, 'function wrapped_trait_pile(') !== false
-	   && strpos($src, 'wrapped_trait_keys(isset($c[\'game\'])') !== false,
-	   'what a game paid in traits is only reported for the handful of games that have '
-	 . 'no card of their own');
-	foreach (array('skullracer', 'obscura', 'raids', 'maxingo', 'arena', 'dhcbosses',
-	               'gauntlets', 'guardians', 'monstrocity', 'cryptcrawl',
-	               'cryptconquest') as $gk)
-		ok(strpos($src, "=> '" . $gk . "'") !== false,
-		   "$gk pays DHC traits and no card says so");
-	/*
-	 * AND THEY ARE DRAWN TOGETHER, NOT ONE PER CARD. A strip under
-	 * every game card read as clutter beneath content about something
-	 * else -- "maybe they should be separated. Traits from games. Then
-	 * games themselves." One slide collects the piles; every slide
-	 * after it is about the game rather than about what it paid.
-	 */
-	ok(strpos($code, 'class="wr-games"') !== false
-	   && strpos($code, "empty(\$d['traits']['pieces'])") !== false,
+	   && strpos($src, "GROUP BY source ORDER BY n DESC") !== false,
+	   'the games that paid traits come from a hand-written map rather than from the '
+	 . 'ledger, so a source with no card of its own goes uncounted');
+	ok(strpos($src, 'function wrapped_trait_keys(') === false,
+	   'the card-to-game map is still in use, and it is what left four sources out');
+	ok(strpos($code, 'class="wr-games"') !== false,
 	   'the trait piles are collected and never drawn anywhere');
-	ok(strpos($code, 'wr_drop(') === false,
-	   'the per-card trait strip is still being drawn under the game cards');
-	/* And it comes before the games it is about. */
 	ok(strpos($code, 'class="wr-games"') < strpos($code, "wr_card(\$deck, 'arena')"),
 	   'Traits from games is drawn after the games themselves');
-	/* The four pile-only cards carry the game's own numbers too. */
-	ok(strpos($src, "'Swaps played'") !== false,
+	/* The two games that had a trait-only slide are real cards now. */
+	ok(strpos($code, "wr_card(\$deck, 'swap')") !== false
+	   && strpos($src, "'card' => 'swap'") !== false,
 	   'Skull Swap is a trait pile with none of the game it came from');
-	/* And Infiltration quotes the player back. */
-	ok(strpos($src, 's.own_text') !== false && strpos($code, 'class="wr-said"') !== false,
+	ok(strpos($code, "wr_card(\$deck, 'infil')") !== false
+	   && strpos($code, 'class="wr-said"') !== false,
 	   'Infiltration never shows a single thing the player actually wrote');
 	ok(strpos($src, "s.state = 'verified'") !== false,
 	   'an unverified Infiltration reply could be quoted back as if it had counted');
+	/* The collection card: what you hold, not what you earned. */
+	ok(strpos($code, "wr_card(\$deck, 'collection')") !== false
+	   && strpos($src, "'card' => 'collection'") !== false,
+	   'nothing on the deck says which collection the player actually holds');
+	/* And a race time reads as a time. */
+	ok(strpos($code, 'function wr_time(') !== false
+	   && strpos($code, "wr_time(\$rc['best_race'])") !== false,
+	   'a three-minute race is printed as 214.37s, which is arithmetic, not a time');
 
 	/*
 	 * NO CLASS IS DEFINED TWICE AT THE TOP LEVEL.

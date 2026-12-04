@@ -121,6 +121,23 @@ function wr_cur($cur, $n, $fmt = true) {
 	     . '.png" onerror="this.replaceWith(document.createTextNode(\'' . htmlspecialchars($cur)
 	     . '\'))"></span>';
 }
+/**
+ * A LAP OR RACE TIME, read the way a racer reads one.
+ *
+ * "Show minutes and seconds, not just seconds." A race is minutes
+ * long, so 214.37s is arithmetic the reader has to do; 3:34.37 is a
+ * time. Hundredths stay -- they are what separates two laps -- and a
+ * sub-minute time keeps the bare seconds rather than being padded to
+ * 0:48.21, which reads as a stopwatch nobody started.
+ */
+function wr_time($sec) {
+	$sec = (float)$sec;
+	if ($sec <= 0) return '';
+	if ($sec < 60) return number_format($sec, 2) . 's';
+	$m = (int)floor($sec / 60);
+	$r = $sec - $m * 60;
+	return $m . ':' . ($r < 10 ? '0' : '') . number_format($r, 2);
+}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -870,6 +887,59 @@ html.wr-on{scroll-behavior:smooth}
 	 * two cards that are about it.
 	 */ ?>
 	<?php /* ------------------------------------------ 1. the Collection */ ?>
+	<?php if ($co = wr_card($deck, 'collection')): ?>
+	<?php /* WHAT YOU HOLD, not what you got this year: `nfts` records
+	         the holding, never when it was acquired, so there is no
+	         honest way to scope this to a year. */ ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.2)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Your collection</p>
+			<div class="wr-big" data-count="<?php echo (int)$co['top']['n']; ?>">0</div>
+			<h2 class="wr-h" style="font-size:clamp(20px,3.4vw,38px);margin-top:10px">
+				<?php echo htmlspecialchars((string)$co['top']['name']); ?></h2>
+			<?php if (!empty($co['top']['project'])): ?>
+			<p class="wr-fac">
+				<?php if ($co['top']['icon'] !== ''): ?>
+				<img loading="lazy" alt="" onerror="this.remove()"
+				     src="<?php echo htmlspecialchars((string)$co['top']['icon']); ?>">
+				<?php endif; ?>
+				<?php echo htmlspecialchars((string)$co['top']['project']); ?></p>
+			<?php endif; ?>
+			<p class="wr-p" style="margin-top:12px">your deepest collection, out of
+			   <b><?php echo number_format((int)$co['held']); ?></b> NFTs you hold.</p>
+			<?php if (count($co['rows']) > 1): ?>
+			<div class="wr-pts">
+			<?php foreach (array_slice($co['rows'], 0, 6) as $i => $cr): ?>
+				<div class="wr-pt<?php echo $i === 0 ? ' top' : ''; ?>">
+					<?php if ($cr['icon'] !== ''): ?>
+					<img loading="lazy" alt="" onerror="this.remove()"
+					     src="<?php echo htmlspecialchars((string)$cr['icon']); ?>">
+					<?php endif; ?>
+					<b><?php echo htmlspecialchars((string)$cr['name']); ?></b>
+					<span class="amt"><?php echo number_format($cr['n']); ?></span>
+				</div>
+			<?php endforeach; ?>
+			</div>
+			<?php endif; ?>
+		</div>
+		<?php if (!empty($co['faces'])): ?>
+		<div class="wr-hand">
+		<?php foreach ($co['faces'] as $fc): ?>
+			<figure class="wr-nft">
+				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
+				     src="<?php echo htmlspecialchars($fc['img']); ?>">
+				<?php if ($fc['name'] !== ''): ?>
+				<figcaption><b><?php echo htmlspecialchars($fc['name']); ?></b></figcaption>
+				<?php endif; ?>
+			</figure>
+		<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
+	</section>
+	<?php endif; ?>
+
 	<?php if ($t = wr_card($deck, 'traits')): ?>
 	<section class="wr-s" style="--wash:rgba(224,181,0,.2)">
 		<div class="wr-lay">
@@ -999,69 +1069,42 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
-	<?php /* WHERE THE TRAITS CAME FROM. Skull Swap, Drop Ship,
-	         Infiltration and the daily streak, one card each with what
-	         they actually paid -- grouped with the trait cards above
-	         rather than stranded at the end of the deck. */ ?>
-	<?php foreach ($deck as $d): if ($d['card'] !== 'source') continue; ?>
-	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
+	<?php if ($sw = wr_card($deck, 'swap')): ?>
+	<?php /* Skull Swap, the GAME. What it paid in traits is on the
+	         Traits from games slide with every other source. */ ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
+		<p class="wr-k">Skull Swap</p>
+		<div class="wr-big gold" data-count="<?php echo (int)$sw['best']; ?>">0</div>
+		<p class="wr-p">your best score, over
+		   <b><?php echo number_format($sw['plays']); ?></b> swaps.</p>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($inf = wr_card($deck, 'infil')): ?>
+	<?php /* Infiltration quotes the player back: own_text is the reply
+	         with our prompt stripped, verified ones only. */ ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k"><?php echo htmlspecialchars($d['label']); ?></p>
-			<div class="wr-big gold" data-count="<?php echo (int)$d['total']; ?>">0</div>
-			<p class="wr-p">traits earned.<?php echo $d['trigger'] !== ''
-				? ' Paid for: <b>' . htmlspecialchars($d['trigger']) . '</b>.' : ''; ?></p>
-			<?php /* THE GAME'S OWN NUMBERS, where the game has any. These
-			         four cards are the only ones with no other slide to
-			         carry their stats, so a trait pile was all they said. */ ?>
-			<?php if (!empty($d['stats'])): ?>
-			<div class="wr-sub">
-			<?php foreach ($d['stats'] as $st): ?>
-				<div><b><?php echo htmlspecialchars($st[0]); ?></b>
-				    <span><?php echo htmlspecialchars($st[1]); ?></span></div>
+			<p class="wr-k">Infiltration</p>
+			<div class="wr-big" data-count="<?php echo (int)$inf['replies']; ?>">0</div>
+			<p class="wr-p">replies that landed.</p>
+		</div>
+		<?php if (!empty($inf['said'])): ?>
+		<div class="wr-said">
+			<p class="wr-k">Things you said</p>
+			<?php foreach ($inf['said'] as $sd): ?>
+			<blockquote><?php echo htmlspecialchars($sd['text']); ?>
+				<?php if ($sd['target'] !== ''): ?>
+				<cite><?php echo htmlspecialchars($sd['target']); ?></cite>
+				<?php endif; ?>
+			</blockquote>
 			<?php endforeach; ?>
-			</div>
-			<?php endif; ?>
-			<?php /* Infiltration's replies, in the player's own words.
-			         own_text is the reply with our prompt stripped, and
-			         only verified ones are shown. */ ?>
-			<?php if (!empty($d['said'])): ?>
-			<div class="wr-sub">
-				<div><b><?php echo number_format((int)$d['replies']); ?></b>
-				    <span>Replies that landed</span></div>
-			</div>
-			<div class="wr-said">
-				<p class="wr-k">Things you said</p>
-				<?php foreach ($d['said'] as $sd): ?>
-				<blockquote><?php echo htmlspecialchars($sd['text']); ?>
-					<?php if ($sd['target'] !== ''): ?>
-					<cite><?php echo htmlspecialchars($sd['target']); ?></cite>
-					<?php endif; ?>
-				</blockquote>
-				<?php endforeach; ?>
-			</div>
-			<?php endif; ?>
 		</div>
-		<div class="wr-show">
-		<?php /* Rarest first -- the collector sorts on tier now -- and
-		         twenty-four of them rather than ten, because "some are
-		         missing" was a cap, not a bug in the query. */ ?>
-		<?php $cap = 0; foreach ($d['pieces'] as $pc):
-		        if ($cap++ >= 24) break;
-		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
-		        if ($src === '') continue; ?>
-			<figure class="wr-tr t-<?php echo htmlspecialchars((string)$pc['tier']); ?>">
-				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
-				     onerror="this.closest('figure').remove()">
-				<figcaption><b><?php echo htmlspecialchars($pc['name']); ?></b>
-					<span><?php echo htmlspecialchars((string)$pc['tier']);
-						echo (int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : ''; ?></span></figcaption>
-			</figure>
-		<?php endforeach; ?>
-		</div>
+		<?php endif; ?>
 		</div>
 	</section>
-	<?php endforeach; ?>
+	<?php endif; ?>
 
 	<?php /* ------------------------------------------ traits from games */ ?>
 	<?php /*
@@ -1070,30 +1113,23 @@ html.wr-on{scroll-behavior:smooth}
 	 * content that was about something else: "maybe they should be
 	 * separated. Traits from games. Then games themselves."
 	 *
-	 * So the piles wrapped_build() attached are collected here, in one
-	 * place, at the end of the Collection act -- and every slide after
-	 * this one is about the game rather than about what it paid.
+	 * wrapped_card_drops() asks the LEDGER rather than a hand-written
+	 * card-to-game map, so every source that paid is here -- Skull
+	 * Swap, the Drop Ship themes, Infiltration and the daily streak
+	 * included, which the map left out. Every slide after this one is
+	 * about the game rather than about what it paid.
 	 */ ?>
-	<?php
-	$wr_drops = array();
-	foreach ($deck as $d) {
-		if (empty($d['traits']['pieces'])) continue;
-		$wr_drops[] = $d['traits'];
-	}
-	usort($wr_drops, function ($x, $y) { return $y['total'] - $x['total']; });
-	if ($wr_drops):
-		$wr_dtot = 0; foreach ($wr_drops as $dp) $wr_dtot += (int)$dp['total'];
-	?>
+	<?php if ($dr = wr_card($deck, 'drops')): ?>
 	<section class="wr-s" style="--wash:rgba(224,123,31,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
 			<p class="wr-k">Traits from games</p>
-			<div class="wr-big gold" data-count="<?php echo (int)$wr_dtot; ?>">0</div>
+			<div class="wr-big gold" data-count="<?php echo (int)$dr['total']; ?>">0</div>
 			<p class="wr-p">traits the games paid you, across
-			   <b><?php echo count($wr_drops); ?></b> of them. Biggest payer first.</p>
+			   <b><?php echo count($dr['games']); ?></b> of them. Biggest payer first.</p>
 		</div>
 		<div class="wr-games">
-		<?php foreach ($wr_drops as $dp): ?>
+		<?php foreach ($dr['games'] as $dp): ?>
 			<div class="g">
 				<p class="hd"><b><?php echo htmlspecialchars((string)$dp['label']); ?></b>
 					<span><?php echo number_format((int)$dp['total']); ?></span></p>
@@ -1380,7 +1416,7 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="wr-say">
 			<p class="wr-k">Skull Racer</p>
 			<div class="wr-big gold"><?php echo $rc['best_lap'] > 0
-				? number_format($rc['best_lap'], 2) . 's' : number_format($rc['runs']); ?></div>
+				? wr_time($rc['best_lap']) : number_format($rc['runs']); ?></div>
 			<p class="wr-p"><?php echo $rc['best_lap'] > 0
 				? 'your fastest lap' : 'races run'; ?>, over
 			   <b><?php echo number_format($rc['runs']); ?></b> races<?php
@@ -1388,7 +1424,7 @@ html.wr-on{scroll-behavior:smooth}
 				? ' and <b>' . number_format($rc['laps']) . '</b> laps' : ''; ?>.</p>
 			<div class="wr-sub">
 				<?php if ($rc['best_race'] > 0): ?>
-				<div><b><?php echo number_format($rc['best_race'], 2); ?>s</b>
+				<div><b><?php echo wr_time($rc['best_race']); ?></b>
 				    <span>Fastest race</span></div>
 				<?php endif; ?>
 				<?php if ($rc['carbon'] > 0): ?>
@@ -1818,9 +1854,6 @@ html.wr-on{scroll-behavior:smooth}
 			<div><b><?php echo htmlspecialchars(strtok($l, ' ')); ?></b>
 			    <span><?php echo htmlspecialchars(trim(substr($l, strlen(strtok($l, ' '))))); ?></span></div>
 		<?php endforeach; ?>
-		</div>
-		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
-			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share your year'); ?>
 		</div>
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
 			<?php /* The raw glyph, not &#120143;: shareOnXButton() escapes
