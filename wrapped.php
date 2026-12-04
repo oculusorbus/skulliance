@@ -1025,11 +1025,23 @@ html.wr-on .wr-s{height:100%;min-height:0;
    the menu button and the controls were reported missing. Losing an
    argument with the burger should cost an overlap, never the only way
    to mute the track or change the year. */
-/* BASE IS THE PHONE: under the burger, which owns the corner, with no
-   width to measure. The desktop corner is the enhancement below. */
+/*
+ * BASE IS THE PHONE: in the row WITH the burger, immediately left of
+ * it. Below it the rail hung into the content and read as part of the
+ * slide rather than as chrome.
+ *
+ * 50px IS A CONSTANT, NOT A MEASUREMENT. flexbox.css sizes
+ * #burger-icon at exactly 50x39, fixed to the safe-area top and
+ * right, and that box is the whole reason --wr-burger existed --
+ * measured on every load, wrong every time, and the failure mode was
+ * the controls disappearing. A number from the stylesheet that owns
+ * the button cannot drift the way a measurement of an image that has
+ * not loaded yet can. The +8 is the gap between them; the +2 on top
+ * centres a 34px control against the 39px button.
+ */
 .wr-top{position:fixed;z-index:120;
-  top:calc(env(safe-area-inset-top, 0px) + 62px);
-  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  top:calc(env(safe-area-inset-top, 0px) + 2px);
+  right:calc(env(safe-area-inset-right, 0px) + 58px);
   display:flex;gap:5px;align-items:center}
 @media (min-width:700px){
   /* No burger up here -- the nav is a bar -- so the rail sits in the

@@ -1223,9 +1223,13 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 */
 	/* UNDER the burger, not beside it: there is no width to measure
 	   that way, and the measurement is what failed every time. */
-	ok(preg_match('/\.wr-top\{position:fixed;z-index:120;\s*top:calc\(env\(safe-area-inset-top, 0px\) \+ 62px\)/', $code) === 1,
-	   'the controls are back to sitting beside the burger, which needs its width '
-	 . 'measured and has never once been right');
+	/* Left of the burger, on the same row, offset by the 50px
+	   flexbox.css gives #burger-icon -- a constant from the stylesheet
+	   that owns the button, not a measurement of an image that may not
+	   have loaded. Below it, the rail hung into the content. */
+	ok(preg_match('/\.wr-top\{position:fixed;z-index:120;\s*top:calc\(env\(safe-area-inset-top, 0px\) \+ 2px\);\s*right:calc\(env\(safe-area-inset-right, 0px\) \+ 58px\)/', $code) === 1,
+	   'the controls are not beside the burger on a phone -- either measured again, or '
+	 . 'pushed down into the slide content');
 	/* And the rail is reparented to body, so no wrapper can clip it. */
 	ok(strpos($code, "document.body.appendChild(r)") !== false
 	   && strpos($code, 'id="wr-top"') !== false,
