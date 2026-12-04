@@ -674,6 +674,11 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the raids card counts raids without saying how many were won or repelled');
 	ok(strpos($src, "rx.faction = 'defense'") !== false,
 	   'the raids card never says which ground was fought over');
+	/* And in which direction: 'credit' against the defender is a level
+	   they GAINED repelling you, so faction alone counts your losses. */
+	ok(strpos($src, "rx.type = 'debit'") !== false,
+	   'the ground tally counts levels the defender gained repelling you as if you '
+	 . 'had taken them');
 	ok(strpos($code, 'class="wr-foes"') !== false && strpos($code, 'wr_av($fo[') !== false,
 	   'the raids card never names an opponent');
 

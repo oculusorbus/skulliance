@@ -1300,15 +1300,18 @@ html.wr-on{scroll-behavior:smooth}
 				<?php endif; ?>
 			</div>
 			<?php if (!empty($rd['ground'])): ?>
-			<?php /* Where it was fought: the locations a raid of yours
-			         actually knocked a level off. */ ?>
+			<?php /* "What do these numbers mean?" -- they were a bare
+			         count on a bare icon. A row in raids_locations is one
+			         LEVEL, so the figure is levels knocked off that kind
+			         of location, and the heading now says so. */ ?>
+			<p class="wr-k" style="margin:20px 0 0">Levels you knocked off them</p>
 			<div class="wr-ground">
 			<?php foreach ($rd['ground'] as $gr): ?>
 				<div><img loading="lazy" alt=""
 				          onerror="this.src='icons/skull.png'"
 				          src="<?php echo htmlspecialchars($gr['icon']); ?>"><?php
 					echo htmlspecialchars((string)$gr['name']); ?>
-					<span>&times;<?php echo number_format($gr['n']); ?></span></div>
+					<span><?php echo number_format($gr['n']); ?> lv</span></div>
 			<?php endforeach; ?>
 			</div>
 			<?php endif; ?>

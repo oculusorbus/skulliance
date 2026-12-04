@@ -1077,19 +1077,26 @@ function wrapped_card_raids($conn, $uid, $year) {
 	$foes = array_slice($foes, 0, 6);
 
 	/*
-	 * WHERE. raids_locations logs a row per location a raid moved, with
-	 * faction naming whose realm it sat in -- so 'defense' rows on a
-	 * raid I sent are the enemy ground I actually took a level off.
+	 * WHERE, AND IN WHICH DIRECTION.
+	 *
+	 * raids_locations logs a row per location level a raid moved:
+	 * faction says whose realm it sat in, and `type` says which way it
+	 * went. Both appear against the defender -- 'debit' is a level the
+	 * attacker knocked off, 'credit' is one the defender GAINED when
+	 * they repelled -- so filtering on faction alone counted a player's
+	 * losses alongside their wins and called the total "tower x112".
+	 * amount is always 1 at every call site, so a row is a level.
 	 */
 	$where = array();
 	if (wrapped_has($conn, 'raids_locations', 'raid_id')) {
+		$ty = wrapped_has($conn, 'raids_locations', 'type') ? " AND rx.type = 'debit'" : '';
 		$where = wrapped_rows($conn,
 			"SELECT l.name, l.type, COUNT(*) AS n
 			   FROM raids_locations rx
 			   INNER JOIN raids ra ON ra.id = rx.raid_id
 			   INNER JOIN realms my ON my.id = ra.offense_id
 			   INNER JOIN locations l ON l.id = rx.location_id
-			  WHERE my.user_id = $uid AND rx.faction = 'defense' AND $w
+			  WHERE my.user_id = $uid AND rx.faction = 'defense'$ty AND $w
 			  GROUP BY l.name, l.type ORDER BY n DESC LIMIT 7");
 		foreach ($where as $i => $r) {
 			$where[$i]['icon'] = 'icons/locations/' . (string)$r['name'] . '.png';
