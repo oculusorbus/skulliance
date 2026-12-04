@@ -97,6 +97,48 @@ function wrc_art($ART, $cat, $slug, $size = 1000) {
 	$f = __DIR__ . '/' . $ART . '/' . (int)$size . '/' . $cat . '/' . $slug . '.png';
 	return is_file($f) ? $f : '';
 }
+/**
+ * THE TIGHT BOX AROUND WHAT IS ACTUALLY DRAWN.
+ *
+ * Trait art is a 1000x1000 canvas with the piece composed where it
+ * sits on a Fighter -- a pair of eyes occupies a couple of hundred
+ * pixels near the top and the rest is transparent. Dropped into a
+ * cell whole, it reads as a speck in an empty box, which is exactly
+ * how the first version of this card came out.
+ *
+ * Sampled every 6px rather than per pixel: this runs over a dozen
+ * images and the box only has to be close, since it is padded after.
+ */
+function wrc_bbox($im) {
+	$w = imagesx($im); $h = imagesy($im);
+	$x0 = $w; $y0 = $h; $x1 = -1; $y1 = -1;
+	for ($y = 0; $y < $h; $y += 6) {
+		for ($x = 0; $x < $w; $x += 6) {
+			if (((imagecolorat($im, $x, $y) >> 24) & 0x7F) > 100) continue;  // transparent
+			if ($x < $x0) $x0 = $x;
+			if ($y < $y0) $y0 = $y;
+			if ($x > $x1) $x1 = $x;
+			if ($y > $y1) $y1 = $y;
+		}
+	}
+	if ($x1 < 0) return array(0, 0, $w, $h);
+	$px = (int)round($w * 0.02);
+	$x0 = max(0, $x0 - $px); $y0 = max(0, $y0 - $px);
+	$x1 = min($w - 1, $x1 + $px); $y1 = min($h - 1, $y1 + $px);
+	return array($x0, $y0, $x1 - $x0 + 1, $y1 - $y0 + 1);
+}
+
+/** Draw $src into the box at its own aspect, centred, never cropped. */
+function wrc_fit($dst, $src, $bx, $by, $bw, $bh, $box = null) {
+	if (!$box) $box = array(0, 0, imagesx($src), imagesy($src));
+	list($sx, $sy, $sw, $sh) = $box;
+	if ($sw <= 0 || $sh <= 0) return;
+	$k = min($bw / $sw, $bh / $sh);
+	$dw = max(1, (int)round($sw * $k)); $dh = max(1, (int)round($sh * $k));
+	imagecopyresampled($dst, $src, (int)round($bx + ($bw - $dw) / 2),
+	                   (int)round($by + ($bh - $dh) / 2), $sx, $sy, $dw, $dh, $sw, $sh);
+}
+
 /** Load whatever GD can read, by sniffing rather than by extension. */
 function wrc_load($file) {
 	if ($file === '' || !is_file($file)) return null;
@@ -126,9 +168,14 @@ if ($rl && !empty($rl['realms'][0]['theme_img'])) {
 	$p = __DIR__ . '/' . $rl['realms'][0]['theme_img'];
 	if (is_file($p)) $bgf = $p;
 }
+/* The Launchpad's hero is the fallback, and it is in the repo's own
+   image set rather than a theme id that may not have art yet -- the
+   first card came out on flat black because the realm lookup found
+   nothing and the old fallback was missing too. */
 if ($bgf === '') {
-	$p = __DIR__ . '/images/skulliancebackground.png';
-	if (is_file($p)) $bgf = $p;
+	foreach (array('/images/launchpad-hero.jpg', '/images/skulliancebackground.png') as $c) {
+		if (is_file(__DIR__ . $c)) { $bgf = __DIR__ . $c; break; }
+	}
 }
 if ($bg = wrc_load($bgf)) {
 	$bw = imagesx($bg); $bh = imagesy($bg);
@@ -168,17 +215,25 @@ if ($fc && !empty($fc['axes'])) {
 		if (!empty($a0['fighter']['traits'])) $fighter = $a0['fighter'];
 	}
 }
-$FH = (int)round(WRC_H * 0.96);
-$FX = (int)round(WRC_W * 0.055);
-$FY = (int)round((WRC_H - $FH) / 2);
+/*
+ * COMPOSED AT FULL RESOLUTION, THEN FITTED. The layers are stacked on
+ * a 1000px canvas -- the size the art is drawn at -- and the finished
+ * Fighter is cropped to its own ink and scaled into the left panel.
+ * Scaling each layer into a 605px box first and hoping the result sat
+ * inside the card is what cut its feet off.
+ */
+$PAD = (int)round(WRC_H * 0.07);
+$FX = $PAD; $FY = $PAD;
+$FW = (int)round(WRC_W * 0.40) - $PAD;
+$FH = WRC_H - $PAD * 2;
 $drew = false;
 if ($fighter && function_exists('dhcf_layer_order')) {
 	$tr = json_decode((string)$fighter['traits'], true);
 	if (is_array($tr)) {
-		$lay = imagecreatetruecolor($FH, $FH);
+		$lay = imagecreatetruecolor(1000, 1000);
 		imagealphablending($lay, false);
 		imagesavealpha($lay, true);
-		imagefilledrectangle($lay, 0, 0, $FH, $FH,
+		imagefilledrectangle($lay, 0, 0, 1000, 1000,
 		                     imagecolorallocatealpha($lay, 0, 0, 0, 127));
 		imagealphablending($lay, true);
 		foreach (dhcf_layer_order($tr) as $slot) {
@@ -187,12 +242,12 @@ if ($fighter && function_exists('dhcf_layer_order')) {
 				? (string)dhcf_slot_category($slot) : (string)$slot;
 			$src = wrc_load(wrc_art($ART, $cat, (string)$tr[$slot], 1000));
 			if (!$src) continue;
-			imagecopyresampled($lay, $src, 0, 0, 0, 0, $FH, $FH,
+			imagecopyresampled($lay, $src, 0, 0, 0, 0, 1000, 1000,
 			                   imagesx($src), imagesy($src));
 			imagedestroy($src);
 			$drew = true;
 		}
-		if ($drew) imagecopy($im, $lay, $FX, $FY, 0, 0, $FH, $FH);
+		if ($drew) wrc_fit($im, $lay, $FX, $FY, $FW, $FH, wrc_bbox($lay));
 		imagedestroy($lay);
 	}
 }
@@ -212,23 +267,31 @@ if (!$pieces) {
 	if ($dr) foreach ($dr['games'] as $g)
 		foreach ($g['pieces'] as $pc) $pieces[] = $pc;
 }
-$GX = (int)round(WRC_W * 0.50);
-$GW = WRC_W - $GX - (int)round(WRC_W * 0.045);
+/*
+ * THE TRAITS FILL THEIR CELLS, each cropped to its own ink first --
+ * see wrc_bbox(). Without that a mythic pair of eyes is forty pixels
+ * of detail adrift in a 150px square, which is how the first card
+ * came out: a big Fighter and a scatter of specks.
+ */
+$GX = (int)round(WRC_W * 0.42);
+$GW = WRC_W - $GX - $PAD;
 $COLS = 4; $ROWS = 3;
-$cell = (int)floor(min($GW / $COLS, (WRC_H * 0.86) / $ROWS));
-$gx0 = $GX + (int)round(($GW - $cell * $COLS) / 2);
-$gy0 = (int)round((WRC_H - $cell * $ROWS) / 2);
+$gap  = (int)round(WRC_W * 0.012);
+$cw = (int)floor(($GW - $gap * ($COLS - 1)) / $COLS);
+$ch = (int)floor((WRC_H - $PAD * 2 - $gap * ($ROWS - 1)) / $ROWS);
+$cell = min($cw, $ch);
+$gx0 = $GX + (int)round(($GW - ($cell * $COLS + $gap * ($COLS - 1))) / 2);
+$gy0 = (int)round((WRC_H - ($cell * $ROWS + $gap * ($ROWS - 1))) / 2);
 $n = 0;
 foreach ($pieces as $pc) {
 	if ($n >= $COLS * $ROWS) break;
 	$src = wrc_load(wrc_art($ART, (string)$pc['category'], (string)$pc['slug'], 1000));
 	if (!$src) continue;
-	$x = $gx0 + ($n % $COLS) * $cell;
-	$y = $gy0 + (int)floor($n / $COLS) * $cell;
-	$pad = (int)round($cell * 0.06);
-	imagecopyresampled($im, $src, $x + $pad, $y + $pad,
-	                   0, 0, $cell - $pad * 2, $cell - $pad * 2,
-	                   imagesx($src), imagesy($src));
+	$x = $gx0 + ($n % $COLS) * ($cell + $gap);
+	$y = $gy0 + (int)floor($n / $COLS) * ($cell + $gap);
+	$pad = (int)round($cell * 0.07);
+	wrc_fit($im, $src, $x + $pad, $y + $pad, $cell - $pad * 2, $cell - $pad * 2,
+	        wrc_bbox($src));
 	imagedestroy($src);
 	$n++;
 }
