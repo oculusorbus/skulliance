@@ -1477,7 +1477,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(122,62,216,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Your collection</p>
+			<p class="wr-k"><?php echo wr_ico('My NFTs'); ?>Your collection</p>
 			<div class="wr-big" data-count="<?php echo (int)$co['top']['n']; ?>">0</div>
 			<h2 class="wr-h" style="font-size:clamp(20px,3.4vw,38px);margin-top:10px">
 				<?php echo htmlspecialchars((string)$co['top']['name']); ?></h2>
