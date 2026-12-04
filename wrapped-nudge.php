@@ -135,6 +135,28 @@ function wrapped_nudge_denied($script) {
 }
 
 /**
+ * PUT THE NUDGE BACK, for the owner, on their own account.
+ *
+ * A rollout you cannot watch happen is a rollout you are taking on
+ * trust. This clears the three things that remember a player has
+ * been sent -- the row, the cookie and the session flag -- so the
+ * owner can walk through the real path as a real player, as many
+ * times as they want.
+ *
+ * THEIR OWN ACCOUNT ONLY. It takes the id from the session and never
+ * from the request, so there is no id to tamper with; the worst an
+ * admin can do with it is see their own recap again.
+ */
+function wrapped_rearm($conn, $uid, $year) {
+	$uid = (int)$uid; $year = (int)$year;
+	if ($uid <= 0) return;
+	@$conn->query("DELETE FROM wrapped_seen
+	                WHERE user_id = $uid AND year = $year");
+	@setcookie('wr_seen_' . $year, '', array('expires' => time() - 3600, 'path' => '/'));
+	unset($_COOKIE['wr_seen_' . $year], $_SESSION['wr_nudged_' . $year]);
+}
+
+/**
  * Decide, and redirect if it is the right moment. Returns nothing;
  * exits when it redirects.
  */

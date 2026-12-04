@@ -1474,6 +1474,22 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	   'the panel prints a threshold it does not read from the file that owns it, so '
 	 . 'the two can drift');
 
+	/*
+	 * AND THE OWNER CAN WATCH IT HAPPEN. A rollout you cannot
+	 * reproduce is one you are taking on trust, and this one had a
+	 * bug that only showed up live. Re-arm clears the row, the cookie
+	 * and the session flag, for the signed-in owner's own account --
+	 * the id comes from the session, never the request.
+	 */
+	ok(strpos($nd, 'function wrapped_rearm(') !== false
+	   && strpos($nd, 'DELETE FROM wrapped_seen') !== false,
+	   'there is no way to put the nudge back, so the rollout can only be tested by '
+	 . 'finding a player who has not seen it');
+	ok(strpos($wp, "isset(\$_GET['rearm']) && \$wr_is_me") !== false,
+	   're-arm is not gated on it being the signed-in owner own recap');
+	ok(preg_match('/wrapped_rearm\(\$conn, \$user_id,/', $wp) === 1,
+	   're-arm takes a user id from somewhere other than the session');
+
 	/* The recap says where to find it again. */
 	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
 	   'a player sent here once is never told how to come back');

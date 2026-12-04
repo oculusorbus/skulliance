@@ -2574,6 +2574,13 @@ $wr_missing = array_diff(wrapped_collectors(),
  */
 $wr_roll = array();
 if (!empty($wr_rights['ok'])) {
+	/* ?rearm=1 forgets that this owner has seen it, so the next page
+	   they open takes the real path a player takes. Their own account
+	   only -- the id comes from the session, never the request. */
+	if (isset($_GET['rearm']) && $wr_is_me && function_exists('wrapped_rearm')) {
+		wrapped_rearm($conn, $user_id, (int)date('Y'));
+		$wr_roll['rearmed'] = true;
+	}
 	$t = @$conn->query("SHOW TABLES LIKE 'wrapped_seen'");
 	$wr_roll['table'] = ($t && $t->num_rows > 0);
 	if ($wr_roll['table']) {
@@ -2611,6 +2618,18 @@ if (!empty($wr_rights['ok'])): ?>
 			? WRAPPED_NUDGE_MIN_DAYS : 7); ?> separate days of activity this year, so a
 		new player is not pulled out of onboarding.
 	</p>
+	<?php if (!empty($wr_roll['rearmed'])): ?>
+	<p class="wr-p" style="font-size:12.5px;margin-top:12px;color:#7fe7c4">
+		<b>Re-armed.</b> Open the Launchpad and you will be sent here, exactly as a
+		player is.</p>
+	<?php else: ?>
+	<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px">
+		<a class="wr-btn ghost" href="wrapped.php?rearm=1">Re-arm the nudge for me</a>
+	</div>
+	<p class="wr-p" style="font-size:11.5px;margin-top:8px;color:var(--dim)">Forgets that
+	   you have seen it, so you can walk the real path a player walks. Your account
+	   only.</p>
+	<?php endif; ?>
 </section>
 <?php endif; ?>
 <?php
