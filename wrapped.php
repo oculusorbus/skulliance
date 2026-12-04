@@ -964,8 +964,19 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * divide the card, so the art still scales, but the box is only as
  * tall as what is in it.
  */
+/*
+ * STRETCH, NOT CENTRE, ACROSS. align-items:center made every child
+ * shrink-wrap, and several of these tiles hold a box that is
+ * width:100% of its parent -- an opponent's realm art, a Fighter's
+ * layer stack. width:100% of a shrink-wrapped parent is a circular
+ * definition and resolves to ZERO, so those boxes measured 0x0 and
+ * the caption that sits on them fell back onto the text underneath.
+ * Measured on the Raids card: .their and .shot both 0 wide.
+ *
+ * Centring is text-align's job here; the cross axis has to stretch.
+ */
 .wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
-  justify-content:center;align-items:center;gap:5px;
+  justify-content:center;align-items:stretch;text-align:center;gap:5px;
   align-self:center;height:auto;max-height:100%}
 /* A heading inside one spans it and keeps its OWN height. Without
    the grid-template-rows:auto it was handed a minmax(0,1fr) row like

@@ -1287,8 +1287,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, '.wr-fit img{width:100%;height:auto;aspect-ratio:1;max-height:min(100%, 290px)') !== false,
 	   'a picture in a fit grid either overflows its cell or, with only three tiles in '
 	 . 'a card-tall row, grows to fill it and orphans its own caption');
-	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:center;align-items:center/', $code) === 1,
-	   'a tile is not centred in its cell, so its caption drifts from its picture');
+	/* STRETCH across, not centre: several tiles hold a box that is
+	   width:100% of its parent, and width:100% of a shrink-wrapped
+	   parent resolves to zero -- measured at 0x0 on the Raids card. */
+	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:center;align-items:stretch/', $code) === 1,
+	   'a tile shrink-wraps across, which collapses any width:100% box inside it to '
+	 . 'nothing');
 	/* And it shrink-wraps: a bordered tile stretched to a 1fr row is a
 	   very tall box with its picture marooned in the middle. */
 	ok(preg_match('/\.wr-fit > \*\{[^}]*align-self:center;height:auto/', $code) === 1,
