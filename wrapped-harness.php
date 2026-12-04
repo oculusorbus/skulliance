@@ -795,8 +795,11 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($src, 'monstrocity-default-characters.php') !== false
 	   && strpos($src, "'images/monstrocity/monstrocity/'") !== false,
 	   'the Monstrocity card does not show the enemies beaten on the way up');
-	ok(strpos($code, 'class="wr-lad"') !== false,
-	   'nothing on the page draws a ladder of levels');
+	ok(substr_count($code, 'class="wr-lad') >= 3,
+	   'the ladder of levels is missing from one of the three slides that need it');
+	/* Consecutive depths share a backdrop, so they share a card. */
+	ok(strpos($src, "\$levels[\$k]['art'] === 'images/themes/' . \$art") !== false,
+	   'two depths mapped to the same backdrop still draw as two identical cards');
 
 	/* Missions shows the quests, not the same eight crew every time. */
 	ok(strpos($src, 'mission_art_url(') !== false && strpos($src, "'nfts' => \$nfts") === false,
@@ -823,6 +826,36 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'a single opponent still grows to fill the row');
 	ok(strpos($code, 'class="cred"') !== false,
 	   "an opponent's realm art is shown without saying whose realm it is");
+
+	/*
+	 * THE CLOCK COUNTS PLAYS, NOT PAYOUTS. One query against
+	 * `transactions` meant staking distributions, leaderboard payouts
+	 * and bounty splits -- all written by crons, all at one hour,
+	 * against everybody at once -- decided the player's "peak hour".
+	 * Only bonus = 1 survives from that table, because a daily claim is
+	 * a button somebody presses.
+	 */
+	ok(preg_match('/function wrapped_card_clock.*?\n\}/s', $src, $ckm) === 1,
+	   'the clock collector could not be found to check what it reads');
+	$ckSrc = isset($ckm[0]) ? $ckm[0] : '';
+	/* The simple sources are rows in the table list; the three that
+	   need a join name their table in a FROM. Checked in the shape they
+	   actually appear in, because a bare table name also matches the
+	   wrapped_has() guard beside it -- which is how the first version
+	   of this check survived having its FROM clause rewritten. */
+	foreach (array('missions', 'cryptcrawls', 'cryptconquests', 'skull_racer_runs',
+	               'obscura_scores', 'encounters', 'scores') as $tb)
+		ok(strpos($ckSrc, "array('" . $tb . "', '") !== false,
+		   "the clock does not count $tb, so a whole game is missing from when-you-play");
+	foreach (array('gauntlets_encounters e', 'raids ra', 'dhc_arena_battles b') as $tb)
+		ok(strpos($ckSrc, 'FROM ' . $tb) !== false,
+		   "the clock does not read $tb, so a whole game is missing from when-you-play");
+	ok(strpos($ckSrc, "type = 'credit' AND bonus = 1") !== false,
+	   'the clock counts every transaction, so a nightly payout cron decides the peak hour');
+	/* And the card says what the bars are. */
+	ok(stripos($code, 'Every hour you were on the platform') === false,
+	   'the clock card still claims to show time on the platform, which it has never '
+	 . 'been able to measure');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

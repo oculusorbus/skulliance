@@ -595,21 +595,96 @@ function wrapped_card_earned($conn, $uid, $year) {
 	return array('card' => 'earned', 'currencies' => $rows, 'best_day' => $best);
 }
 
-/** When in the day they play, as 24 bars. */
+/**
+ * WHEN YOU PLAY -- and it has to be PLAYS, not payouts.
+ *
+ * This was one query against `transactions`, which is every credit and
+ * debit on the account. Most of those are not the player doing
+ * anything: staking distributions, leaderboard payouts and bounty
+ * splits are written by crons, all at the same hour, against everyone
+ * at once. So the card confidently named a peak hour that was really
+ * the hour the server pays people, and called it "every hour you were
+ * on the platform".
+ *
+ * It is now an hour histogram over the things a player DID, taken from
+ * the platform's own definition of a play in activity-sources-lib.php
+ * -- the same fourteen sources the Activity leaderboard counts, with
+ * that file's hard-won column names, since no two of these tables
+ * agree on what the clock column is called.
+ *
+ * TRANSACTIONS SURVIVE ONLY AS bonus = 1, the daily claim, which is a
+ * button somebody presses. Every other credit is excluded on purpose.
+ *
+ * A source whose table is missing is skipped, not fatal, and the card
+ * reports how many sources it managed to read so a thin answer is
+ * visible as a thin answer.
+ */
 function wrapped_card_clock($conn, $uid, $year) {
-	$col = wrapped_when($conn, 'transactions', array('date_created'));
-	if ($col === '') return null;
-	$w = wrapped_in_year($col, $year);
-	$rows = wrapped_rows($conn, "SELECT HOUR(`$col`) AS h, COUNT(*) AS n FROM transactions
-	                              WHERE user_id = " . (int)$uid . " AND $w
-	                           GROUP BY HOUR(`$col`)");
-	if (!$rows) return null;
-	$bars = array_fill(0, 24, 0); $peak = 0; $peakH = 0;
-	foreach ($rows as $r) {
-		$h = max(0, min(23, (int)$r['h'])); $bars[$h] = (int)$r['n'];
-		if ($bars[$h] > $peak) { $peak = $bars[$h]; $peakH = $h; }
+	$uid = (int)$uid;
+	/* table, clock column, user column, extra WHERE, optional join.
+	   Column names from activity-sources-lib.php: skull_racer_runs is
+	   created_at and NOT date_created, dhc_arena_battles is started_at,
+	   raids and missions are created_date. */
+	$src = array(
+		array('transactions', 'date_created', 'user_id', "type = 'credit' AND bonus = 1", ''),
+		array('missions', 'created_date', 'user_id', 'status IN (1,2)', ''),
+		array('scores', 'date_created', 'user_id', '1=1', ''),
+		array('cryptcrawls', 'date_created', 'user_id', "status IN ('won','lost')", ''),
+		array('cryptconquests', 'date_created', 'user_id', "status IN ('won','lost')", ''),
+		array('skull_racer_runs', 'created_at', 'user_id', '1=1', ''),
+		array('obscura_scores', 'date_created', 'user_id', '1=1', ''),
+		array('guardians_scores', 'date_created', 'user_id', '1=1', ''),
+		array('guardians_runs', 'started_at', 'user_id', '1=1', ''),
+		array('encounters', 'date_created', 'user_id', '1=1', ''),
+		array('dhc_fighters', 'created_at', 'user_id', '1=1', ''),
+		array('dhc_trait_drops', 'awarded_at', 'user_id', '1=1', ''),
+	);
+	$bars = array_fill(0, 24, 0); $read = 0;
+	foreach ($src as $sx) {
+		list($tbl, $col, $ucol, $and) = array($sx[0], $sx[1], $sx[2], $sx[3]);
+		if (!wrapped_has($conn, $tbl, $ucol) || !wrapped_has($conn, $tbl, $col)) continue;
+		$w = wrapped_in_year($col, $year);
+		$rows = wrapped_rows($conn, "SELECT HOUR(`$col`) AS h, COUNT(*) AS n
+		                               FROM `$tbl`
+		                              WHERE `$ucol` = $uid AND $and AND $w
+		                           GROUP BY HOUR(`$col`)");
+		if ($rows === array()) continue;
+		$read++;
+		foreach ($rows as $r) $bars[max(0, min(23, (int)$r['h']))] += (int)$r['n'];
 	}
-	return array('card' => 'clock', 'bars' => $bars, 'peak_hour' => $peakH, 'peak' => $peak);
+	/* The three that need a join to reach a user. */
+	$joined = array(
+		array("SELECT HOUR(e.resolved_date) AS h, COUNT(*) AS n
+		         FROM gauntlets_encounters e
+		         INNER JOIN gauntlets g ON g.id = e.run_id
+		        WHERE g.user_id = $uid AND e.outcome <> 'pending'
+		          AND %s GROUP BY HOUR(e.resolved_date)",
+		      'gauntlets_encounters', 'resolved_date', 'e.resolved_date'),
+		array("SELECT HOUR(ra.created_date) AS h, COUNT(*) AS n
+		         FROM raids ra
+		         INNER JOIN realms my ON my.id = ra.offense_id
+		        WHERE my.user_id = $uid AND %s GROUP BY HOUR(ra.created_date)",
+		      'raids', 'created_date', 'ra.created_date'),
+		array("SELECT HOUR(b.started_at) AS h, COUNT(*) AS n
+		         FROM dhc_arena_battles b
+		        WHERE b.attacker_id = $uid AND %s GROUP BY HOUR(b.started_at)",
+		      'dhc_arena_battles', 'started_at', 'b.started_at'),
+	);
+	foreach ($joined as $j) {
+		if (!wrapped_has($conn, $j[1], $j[2])) continue;
+		$rows = wrapped_rows($conn, sprintf($j[0], wrapped_in_year($j[3], $year)));
+		if ($rows === array()) continue;
+		$read++;
+		foreach ($rows as $r) $bars[max(0, min(23, (int)$r['h']))] += (int)$r['n'];
+	}
+	$peak = 0; $peakH = 0; $total = 0;
+	foreach ($bars as $h => $n) {
+		$total += $n;
+		if ($n > $peak) { $peak = $n; $peakH = $h; }
+	}
+	if ($total <= 0) return null;
+	return array('card' => 'clock', 'bars' => $bars, 'peak_hour' => $peakH,
+	             'peak' => $peak, 'total' => $total, 'sources' => $read);
 }
 
 /** Gauntlets swept. */
@@ -737,14 +812,33 @@ function wrapped_card_crypt($conn, $uid, $year, $table, $label, $url) {
 		                                 AND $w GROUP BY `$depth`") as $row) {
 			$hit[(int)$row['d']] = (int)$row['n'];
 		}
-		$best = min((int)$r['best'], 24);
+		/*
+		 * CONSECUTIVE DEPTHS SHARE A BACKDROP, so they share a card.
+		 *
+		 * Neither theme function is one-image-per-level: the pool is
+		 * smaller than the ladder and the mapping repeats, which drew
+		 * "Room 14 x26" beside an identical "Room 15 x25". Runs of
+		 * depths on the same file collapse into one band labelled with
+		 * its range.
+		 *
+		 * THE COUNT IS THE BAND'S FIRST LEVEL -- the number of runs that
+		 * reached the band at all. Per-level counts only fall as you go
+		 * deeper, so the first is the whole band's reach and the last
+		 * would undercount it.
+		 */
+		$best = min((int)$r['best'], 40);
 		for ($d = 1; $d <= $best; $d++) {
 			$n = 0;
 			foreach ($hit as $reached => $c) if ($reached >= $d) $n += $c;
 			if ($n <= 0) continue;
 			try { $art = (string)$fn($d); } catch (\Throwable $e) { continue; }
 			if ($art === '') continue;
-			$levels[] = array('level' => $d, 'n' => $n,
+			$k = count($levels) - 1;
+			if ($k >= 0 && $levels[$k]['art'] === 'images/themes/' . $art) {
+				$levels[$k]['to'] = $d;
+				continue;
+			}
+			$levels[] = array('level' => $d, 'to' => $d, 'n' => $n,
 			                  'art' => 'images/themes/' . $art);
 		}
 	}

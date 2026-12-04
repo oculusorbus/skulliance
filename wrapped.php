@@ -300,12 +300,26 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:center;width:100%;min-width:0}
 .wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0}
-/* SMALLER INSIDE A TWO-COLUMN CARD. At clamp(64px,19vw,190px) a
-   six-figure number is wider than its own column and ran straight
-   under the list beside it -- reported on the Bosses card. A single
-   long number cannot wrap, so the size has to come down rather than
-   the box being told to contain it. */
+/*
+ * SIZED TO ITS COLUMN AND TO ITS OWN LENGTH.
+ *
+ * A long number cannot wrap, so a viewport-relative size overflows the
+ * column whenever the figure is long enough -- which is why "28,149"
+ * and "9,820,189" ran under the art beside them after a clamp that was
+ * tuned against a shorter one. Guessing a smaller clamp only moves the
+ * digit count at which it breaks.
+ *
+ * --n is the rendered character count, set by the counter as it paints
+ * (and on load for the figures that do not count), so the type is
+ * divided by the width the glyphs actually need. 100cqw is the say
+ * column, not the window. The clamp above stays as the value browsers
+ * without container queries get.
+ */
 .wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}
+@supports (container-type: inline-size) {
+  .wr-lay .wr-say{container-type:inline-size}
+  .wr-lay .wr-big{font-size:min(116px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
+}
 @media (max-width:860px){
   .wr-lay{flex-direction:column;align-items:flex-start;gap:18px}
   .wr-say{flex:0 0 auto;width:100%}
@@ -530,7 +544,17 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * level is played against, the level number, and how many times it
  * was beaten.
  */
-.wr-lad{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center}
+.wr-lad{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
+  max-height:82vh}
+/* Twenty-eight rungs at the normal size is four rows taller than the
+   card. Past a dozen they pack smaller rather than overflowing, which
+   keeps every level on the slide -- the point of the ladder. */
+.wr-lad.many{gap:9px}
+.wr-lad.many .wr-rung{flex:1 1 clamp(78px,8.5%,124px);max-width:140px}
+.wr-lad.many .wr-rung .cap{padding:5px 6px 6px;gap:5px}
+.wr-lad.many .wr-rung .cap b{font-size:10px}
+.wr-lad.many .wr-rung .cap span{font-size:10.5px}
+.wr-lad.many .wr-rung .lv{font-size:8px;padding:2px 6px}
 .wr-lad > .wr-k{flex:1 0 100%;margin:0}
 .wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
   border:1px solid var(--line);border-radius:12px;overflow:hidden;
@@ -546,12 +570,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
   text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .wr-rung .cap span{font-size:12px;color:var(--ochre);font-variant-numeric:tabular-nums;
   flex:0 0 auto}
-/* The Portal's own vortex, turning slowly, under the figure. */
+/* The Portal's own vortex, under the figure. IT DOES NOT SPIN: the
+   file is a framed rectangular panel, not a disc, so rotating it turns
+   the whole frame on the diagonal rather than turning the vortex. */
 .wr-vortex{margin-top:22px;max-width:min(100%,300px);position:relative}
-.wr-vortex img{display:block;width:100%;height:auto;
-  animation:wr-spin 28s linear infinite;transform-origin:50% 46%}
-@keyframes wr-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion: reduce){.wr-vortex img{animation:none}}
+.wr-vortex img{display:block;width:100%;height:auto}
 /* The daily chest, opened, with what it paid beside it. */
 .wr-chest{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center;
   position:relative}
@@ -1084,7 +1107,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* The ladder is fixed: level N is always the Nth entry in
 		         the roster both the game and the asset endpoint read, and
 		         a cycle that reached level N beat everything under it. */ ?>
-		<div class="wr-lad">
+		<div class="wr-lad<?php echo count($mo['ladder']) > 12 ? ' many' : ''; ?>">
 			<p class="wr-k">Everyone you went through</p>
 			<?php foreach ($mo['ladder'] as $rg): ?>
 			<div class="wr-rung obj">
@@ -1172,16 +1195,19 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* Each depth draws the backdrop the game itself paints behind
 		         it -- cryptcrawlRoomThemeFile() and
 		         cryptconquestKingdomThemeFile(), both under images/themes. */ ?>
-		<div class="wr-lad">
+		<div class="wr-lad<?php echo count($cc['levels']) > 12 ? ' many' : ''; ?>">
 			<p class="wr-k">How deep you got, and how often</p>
 			<?php foreach ($cc['levels'] as $lv): ?>
+			<?php /* A band, because consecutive depths share a backdrop. */
+			      $word = $cc['game'] === 'cryptcrawls' ? 'Room' : 'Kingdom';
+			      $span = ((int)$lv['to'] > (int)$lv['level'])
+			            ? $word . 's ' . (int)$lv['level'] . '-' . (int)$lv['to']
+			            : $word . ' ' . (int)$lv['level']; ?>
 			<div class="wr-rung">
 				<img class="art" loading="lazy" alt=""
 				     onerror="this.closest('.wr-rung').remove()"
 				     src="<?php echo htmlspecialchars($lv['art']); ?>">
-				<span class="lv"><?php echo (int)$lv['level']; ?></span>
-				<span class="cap"><b><?php echo $cc['game'] === 'cryptcrawls'
-					? 'Room' : 'Kingdom'; ?> <?php echo (int)$lv['level']; ?></b>
+				<span class="cap"><b><?php echo htmlspecialchars($span); ?></b>
 					<span>&times;<?php echo number_format($lv['n']); ?></span></span>
 			</div>
 			<?php endforeach; ?>
@@ -1427,7 +1453,7 @@ html.wr-on{scroll-behavior:smooth}
 		         title list beside the eight NFTs sent out most -- which
 		         on an established account is the same handful of skulls
 		         on everything. The quests are what varied. */ ?>
-		<div class="wr-lad">
+		<div class="wr-lad<?php echo count($ms['quests']) > 12 ? ' many' : ''; ?>">
 			<p class="wr-k">The ones you ran</p>
 			<?php foreach ($ms['quests'] as $q): ?>
 			<div class="wr-rung">
@@ -1541,7 +1567,15 @@ html.wr-on{scroll-behavior:smooth}
 		<?php $h = (int)$ck['peak_hour'];
 		      $lbl = date('ga', mktime($h, 0, 0, 1, 1, 2000)); ?>
 		<h2 class="wr-h">You are a <?php echo htmlspecialchars($lbl); ?> player.</h2>
-		<p class="wr-p">Every hour you were on the platform this year.</p>
+		<?php /* SAY WHAT IS COUNTED. "Every hour you were on the platform"
+		         was both vague and untrue -- it was one query against
+		         transactions, i.e. payouts, most of which a cron writes.
+		         It is every play now, across every game, and the card
+		         names the figure rather than leaving the bars to be
+		         read as something they are not. */ ?>
+		<p class="wr-p"><b><?php echo number_format((int)$ck['total']); ?></b> things you did
+		   this year, by the hour you did them - every game, raids, missions, the Portal
+		   and your daily claim. Server time.</p>
 		<div class="wr-bars">
 		<?php $mx = max($ck['bars']) ?: 1;
 		      foreach ($ck['bars'] as $i => $n): ?>
@@ -1764,6 +1798,9 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		if (el.dataset.done) return;
 		el.dataset.done = '1';
 		var to = parseInt(el.getAttribute('data-count') || '0', 10) || 0;
+		/* --n is the FINAL length, set once up front: sizing off the
+		   number as it counts would shrink the type live. */
+		el.style.setProperty('--n', to.toLocaleString().length);
 		if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) {
 			el.textContent = to.toLocaleString(); return;
 		}
@@ -1777,6 +1814,15 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		}
 		requestAnimationFrame(step);
 	}
+
+	/* The figures that are NOT counters -- a lap time, a boss name --
+	   never pass through countUp, so they get their --n here or they
+	   keep the 4-character default and overflow the column. */
+	document.querySelectorAll('.wr-big').forEach(function (el) {
+		if (el.hasAttribute('data-count')) return;
+		var t = (el.textContent || '').trim();
+		if (t) el.style.setProperty('--n', t.length);
+	});
 
 	var seen = -1;
 	if ('IntersectionObserver' in window) {
