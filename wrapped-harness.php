@@ -1083,6 +1083,53 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'a notice can print in front of the JPEG header, which is a corrupt image the '
 	 . 'crawler then caches');
 
+	/*
+	 * EVERY GAME IN THE ACT IT BELONGS TO. Skull Swap and Infiltration
+	 * sat in the Collection act, left there when the four trait-only
+	 * slides were broken up. Skull Swap is a match-3 and belongs with
+	 * the other two -- it shares the `scores` table with Monstrocity --
+	 * and Infiltration is a thing you show up for, like missions and
+	 * the daily claim.
+	 */
+	ok(strpos($code, "wr_card(\$deck, 'swap')") > strpos($code, "wr_card(\$deck, 'mboss')")
+	   && strpos($code, "wr_card(\$deck, 'swap')")
+	      < strpos($code, "array('cryptcrawl', 'cryptconquest')"),
+	   'Skull Swap is not with the other match-3s');
+	ok(strpos($code, "wr_card(\$deck, 'infil')") > strpos($code, "wr_card(\$deck, 'daily')")
+	   && strpos($code, "wr_card(\$deck, 'infil')") < strpos($code, "wr_card(\$deck, 'earned')"),
+	   'Infiltration is not with the other things you show up for');
+	ok(strpos($code, "wr_card(\$deck, 'swap')") > strpos($code, "wr_card(\$deck, 'drops')"),
+	   'Skull Swap is still sitting inside the Collection act');
+
+	/*
+	 * A SLIDE WEARS THE LAUNCHPAD'S OWN ICON, from the Launchpad's own
+	 * map -- a second list here would drift the first time one was
+	 * renamed. Optional by construction: images deploy by FTP outside
+	 * this repo, so an upload that has not landed has to leave the
+	 * heading as it was.
+	 */
+	ok(strpos($code, 'function wr_ico(') !== false
+	   && strpos($code, 'global $lp_icons;') !== false
+	   && strpos($code, 'launchpad-catalogue.php') !== false,
+	   'the slide icons are a second copy of the Launchpad map rather than the map');
+	ok(strpos($code, "src=\"icons/'") !== false && strpos($code, "onerror=\"this.remove()\"") !== false,
+	   'a slide icon that has not been uploaded breaks the heading');
+	ok(substr_count($code, 'wr_ico(') >= 12,
+	   'most slides still have no icon beside their name');
+	/* And every name passed to it is one the Launchpad actually knows. */
+	if (preg_match_all("/wr_ico\('([^']+)'\)/", $code, $im)) {
+		require_once __DIR__ . '/lib/launchpad-catalogue.php';
+		$bad = array();
+		foreach (array_unique($im[1]) as $nm) if (empty($lp_icons[$nm])) $bad[] = $nm;
+		ok($bad === array(),
+		   'a slide asks for an icon the Launchpad has no entry for: ' . implode(', ', $bad));
+	}
+	/* The two games with art of their own draw it. */
+	ok(strpos($code, 'images/skullswap-bg.webp') !== false,
+	   'Skull Swap is a number on an empty card');
+	ok(strpos($code, 'images/infiltration/hero.webp') !== false,
+	   'Infiltration draws none of its own art');
+
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
 	   'a signed-out visitor reaches somebody else\'s year');

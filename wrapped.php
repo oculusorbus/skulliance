@@ -51,6 +51,12 @@ if (is_file(__DIR__ . '/monstrocity-art-lib.php')) {
    collectors, so a missing file costs a card its pictures, not its
    numbers. */
 if (is_file(__DIR__ . '/obscura-lib.php')) require_once __DIR__ . '/obscura-lib.php';
+/* $lp_icons -- the Launchpad's name-to-icon map, so a slide heading can
+   wear the same icon the tile does. Guarded: wr_ico() returns '' when
+   the file is absent, and every heading reads the same without it. */
+if (is_file(__DIR__ . '/lib/launchpad-catalogue.php')) {
+	require_once __DIR__ . '/lib/launchpad-catalogue.php';
+}
 if (is_file(__DIR__ . '/missions-lib.php')) require_once __DIR__ . '/missions-lib.php';
 
 /*
@@ -179,6 +185,27 @@ function wr_time($sec) {
 	$m = (int)floor($sec / 60);
 	$r = $sec - $m * 60;
 	return $m . ':' . ($r < 10 ? '0' : '') . number_format($r, 2);
+}
+/**
+ * THE LAUNCHPAD'S OWN ICON, beside the slide's name.
+ *
+ * "Most of these slides have a launchpad icon that could be paired
+ * with the title." $lp_icons in lib/launchpad-catalogue.php is the one
+ * map from a game's name to its icon, and icons/<path>.webp is where
+ * the Launchpad itself reads them from -- so this takes both rather
+ * than keeping a second list that would drift the first time one was
+ * renamed.
+ *
+ * THE ICON IS OPTIONAL BY DESIGN. Images deploy by FTP outside this
+ * repo, so an upload that has not landed must leave the heading
+ * exactly as it was -- an <img> with onerror, never a background,
+ * which is the same reasoning the Launchpad's own tiles carry.
+ */
+function wr_ico($name) {
+	global $lp_icons;
+	if (empty($lp_icons[$name])) return '';
+	return '<img class="wr-gi" alt="" src="icons/'
+	     . htmlspecialchars($lp_icons[$name]) . '.webp" onerror="this.remove()">';
 }
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
@@ -716,6 +743,14 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-ship b{font-size:clamp(14px,1.8vw,19px);color:var(--bone);min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* The Launchpad icon that sits in front of a slide's name. Baseline-
+   aligned to the eyebrow, not floated, so a missing upload closes the
+   gap instead of leaving a hole. */
+.wr-k .wr-gi{height:1.9em;width:auto;vertical-align:-.62em;margin-right:7px}
+/* A game's own art, filling the right-hand column. */
+.wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
+.wr-art img{max-width:100%;max-height:66vh;object-fit:contain;border-radius:14px;
+  border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 /* One block per game, on the Traits from games slide. */
 .wr-games{flex:1 1 auto;min-width:0;display:grid;
   grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 26px;
@@ -1096,7 +1131,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(122,62,216,.22)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">DHC Fighters</p>
+			<p class="wr-k"><?php echo wr_ico('DHC Fighters'); ?>DHC Fighters</p>
 			<div class="wr-big" data-count="<?php echo (int)$f['built']; ?>">0</div>
 			<p class="wr-p">assembled this year.</p>
 			<?php /* The four axes the Collection ranks on, from the traits.
@@ -1160,43 +1195,6 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
-	<?php if ($sw = wr_card($deck, 'swap')): ?>
-	<?php /* Skull Swap, the GAME. What it paid in traits is on the
-	         Traits from games slide with every other source. */ ?>
-	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
-		<p class="wr-k">Skull Swap</p>
-		<div class="wr-big gold" data-count="<?php echo (int)$sw['best']; ?>">0</div>
-		<p class="wr-p">your best score, over
-		   <b><?php echo number_format($sw['plays']); ?></b> swaps.</p>
-	</section>
-	<?php endif; ?>
-
-	<?php if ($inf = wr_card($deck, 'infil')): ?>
-	<?php /* Infiltration quotes the player back: own_text is the reply
-	         with our prompt stripped, verified ones only. */ ?>
-	<section class="wr-s" style="--wash:rgba(122,62,216,.2)">
-		<div class="wr-lay">
-		<div class="wr-say">
-			<p class="wr-k">Infiltration</p>
-			<div class="wr-big" data-count="<?php echo (int)$inf['replies']; ?>">0</div>
-			<p class="wr-p">replies that landed.</p>
-		</div>
-		<?php if (!empty($inf['said'])): ?>
-		<div class="wr-said">
-			<p class="wr-k">Things you said</p>
-			<?php foreach ($inf['said'] as $sd): ?>
-			<blockquote><?php echo htmlspecialchars($sd['text']); ?>
-				<?php if ($sd['target'] !== ''): ?>
-				<cite><?php echo htmlspecialchars($sd['target']); ?></cite>
-				<?php endif; ?>
-			</blockquote>
-			<?php endforeach; ?>
-		</div>
-		<?php endif; ?>
-		</div>
-	</section>
-	<?php endif; ?>
-
 	<?php /* ------------------------------------------ traits from games */ ?>
 	<?php /*
 	 * TOGETHER, NOT ONE PER CARD. Each game's drops were drawn as a
@@ -1246,7 +1244,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,70,107,.22)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">DHC Arena</p>
+			<p class="wr-k"><?php echo wr_ico('DHC Arena'); ?>DHC Arena</p>
 			<div class="wr-big hot" data-count="<?php echo (int)$a['wins']; ?>">0</div>
 			<p class="wr-p">wins, from <b><?php echo number_format($a['sent']); ?></b>
 			   Crews sent, and <b><?php echo number_format($a['held']); ?></b> defences held.</p>
@@ -1296,7 +1294,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">DHC Bosses</p>
+			<p class="wr-k"><?php echo wr_ico('DHC Bosses'); ?>DHC Bosses</p>
 			<div class="wr-big" data-count="<?php echo (int)$b['dealt']; ?>">0</div>
 			<p class="wr-p">damage dealt, over <b><?php echo number_format($b['runs']); ?></b>
 			   Crews<?php echo $b['wave'] > 0
@@ -1328,7 +1326,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,123,31,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Gauntlets</p>
+			<p class="wr-k"><?php echo wr_ico('Gauntlets'); ?>Gauntlets</p>
 			<div class="wr-big gold" data-count="<?php echo (int)$gn['wins']; ?>">0</div>
 			<p class="wr-p">fights won, out of
 			   <b><?php echo number_format($gn['fights']); ?></b>.</p>
@@ -1375,7 +1373,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(0,200,160,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-		<p class="wr-k">Monstrocity</p>
+		<p class="wr-k"><?php echo wr_ico('Monstrocity'); ?>Monstrocity</p>
 		<div class="wr-big" data-count="<?php echo (int)$mo['best']; ?>">0</div>
 		<?php /* `attempts` is the run count; a row is a reward cycle, and
 		         the two were being reported as the same thing. */ ?>
@@ -1418,7 +1416,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,70,107,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Monstrocity bosses</p>
+			<p class="wr-k"><?php echo wr_ico('Boss Battles'); ?>Monstrocity bosses</p>
 			<div class="wr-big hot" data-count="<?php echo (int)$mb['damage']; ?>">0</div>
 			<p class="wr-p">damage inflicted, across
 			   <b><?php echo number_format($mb['fights']); ?></b>
@@ -1453,6 +1451,27 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
+	<?php if ($sw = wr_card($deck, 'swap')): ?>
+	<?php /* Skull Swap, the GAME. What it paid in traits is on the
+	         Traits from games slide with every other source. The
+	         backdrop is the board's own, the file skullswap.php
+	         paints behind the game. */ ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k"><?php echo wr_ico('Skull Swap'); ?>Skull Swap</p>
+			<div class="wr-big gold" data-count="<?php echo (int)$sw['best']; ?>">0</div>
+			<p class="wr-p">your best score, over
+			   <b><?php echo number_format($sw['plays']); ?></b> swaps.</p>
+		</div>
+		<div class="wr-art">
+			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+			     src="images/skullswap-bg.webp">
+		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
 	<?php foreach (array('cryptcrawl', 'cryptconquest') as $ck):
 	        $cc = null;
 	        foreach ($deck as $d)
@@ -1461,7 +1480,8 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,70,107,.18)">
 		<div class="wr-lay">
 		<div class="wr-say">
-		<p class="wr-k"><?php echo htmlspecialchars($cc['label']); ?></p>
+		<p class="wr-k"><?php echo wr_ico((string)$cc['label'])
+			. htmlspecialchars((string)$cc['label']); ?></p>
 		<div class="wr-big hot" data-count="<?php echo (int)$cc['runs']; ?>">0</div>
 		<?php /* The full stop is INSIDE the last clause, not appended after
 		         it: appended, it followed the currency icon onto its own
@@ -1505,7 +1525,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Skull Racer</p>
+			<p class="wr-k"><?php echo wr_ico('Skull Racer'); ?>Skull Racer</p>
 			<div class="wr-big gold"><?php echo $rc['best_lap'] > 0
 				? wr_time($rc['best_lap']) : number_format($rc['runs']); ?></div>
 			<p class="wr-p"><?php echo $rc['best_lap'] > 0
@@ -1551,7 +1571,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Obscura</p>
+			<p class="wr-k"><?php echo wr_ico('Obscura'); ?>Obscura</p>
 			<div class="wr-big" data-count="<?php echo (int)$ob['solves']; ?>">0</div>
 			<?php /* COLLECTIONS, not NFTs, and not the player's own. The
 			         game crops a random piece out of the whole catalogue
@@ -1595,7 +1615,7 @@ html.wr-on{scroll-behavior:smooth}
 		         exactly like the racer cartridge and the Portal vortex. */ ?>
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Realms</p>
+			<p class="wr-k"><?php echo wr_ico('Realms'); ?>Realms</p>
 			<h2 class="wr-h"><?php echo htmlspecialchars((string)$rm['name']); ?></h2>
 			<?php if (!empty($rm['faction'])): ?>
 			<p class="wr-fac">
@@ -1646,7 +1666,7 @@ html.wr-on{scroll-behavior:smooth}
 
 	<?php if ($gu = wr_card($deck, 'guardians')): ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.22)">
-		<p class="wr-k">Realm Guardians</p>
+		<p class="wr-k"><?php echo wr_ico('Realm Guardians'); ?>Realm Guardians</p>
 		<div class="wr-big" data-count="<?php echo (int)$gu['wave']; ?>">0</div>
 		<p class="wr-p">the furthest wave you held, over
 		   <b><?php echo number_format($gu['runs']); ?></b> defences.</p>
@@ -1755,7 +1775,7 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Missions</p>
+			<p class="wr-k"><?php echo wr_ico('Missions'); ?>Missions</p>
 			<div class="wr-big" data-count="<?php echo (int)$ms['runs']; ?>">0</div>
 			<p class="wr-p">missions sent<?php echo $ms['done'] > 0
 				? ', <b>' . number_format($ms['done']) . '</b> of them completed' : ''; ?><?php
@@ -1832,6 +1852,38 @@ html.wr-on{scroll-behavior:smooth}
 				     src="images/chest/glow.webp">
 			</div>
 		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php if ($inf = wr_card($deck, 'infil')): ?>
+	<?php /* Infiltration quotes the player back: own_text is the reply
+	         with our prompt stripped, verified ones only. */ ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.2)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k"><?php echo wr_ico('Infiltration'); ?>Infiltration</p>
+			<div class="wr-big" data-count="<?php echo (int)$inf['replies']; ?>">0</div>
+			<p class="wr-p">replies that landed.</p>
+			<?php /* The game's own header art, the file infiltration.php
+			         runs across the top of itself. */ ?>
+			<div class="wr-art" style="margin-top:20px;max-width:420px">
+				<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+				     src="images/infiltration/hero.webp">
+			</div>
+		</div>
+		<?php if (!empty($inf['said'])): ?>
+		<div class="wr-said">
+			<p class="wr-k">Things you said</p>
+			<?php foreach ($inf['said'] as $sd): ?>
+			<blockquote><?php echo htmlspecialchars($sd['text']); ?>
+				<?php if ($sd['target'] !== ''): ?>
+				<cite><?php echo htmlspecialchars($sd['target']); ?></cite>
+				<?php endif; ?>
+			</blockquote>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
 		</div>
 	</section>
 	<?php endif; ?>
