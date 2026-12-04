@@ -1342,5 +1342,87 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'a signed-out visitor reaches somebody else\'s year');
 }
 
+echo "\nthe nudge sends them once and never into a loop\n";
+{
+	require_once __DIR__ . '/wrapped-nudge.php';
+	$nd = (string) file_get_contents(__DIR__ . '/wrapped-nudge.php');
+	$sk = (string) file_get_contents(__DIR__ . '/skulliance.php');
+
+	/*
+	 * THE LOOP IS THE THING TO BE AFRAID OF. A player who cannot get
+	 * past the redirect cannot use the platform at all, so the session
+	 * flag is set BEFORE any work that could throw or return early.
+	 */
+	$body = substr($nd, (int)strpos($nd, 'function wrapped_nudge('));
+	$setAt = strpos($body, "\$_SESSION['wr_nudged'] = 1;");
+	ok($setAt !== false, 'the nudge never marks itself done, so it fires on every page');
+	foreach (array('wrapped_has_seen(', 'COUNT(DISTINCT DATE(date_created))',
+	               'wrapped_mark_seen(', "header('Location: wrapped.php") as $later)
+		ok(strpos($body, $later) > $setAt,
+		   "$later runs before the once-per-session flag is set, so anything that "
+		 . 'throws there puts the player in a redirect loop');
+
+	/* Games hold live state; a 302 mid-run loses it. */
+	foreach (array('monstrocity.php', 'cryptcrawlgame.php', 'dhcarena.php', 'obscura.php',
+	               'gauntlets.php', 'skullracergame.php', 'wrapped.php', 'index.php') as $g)
+		ok(wrapped_nudge_denied($g), "a nudge can interrupt $g");
+	/* And ordinary pages are not on it, or the rollout reaches nobody. */
+	foreach (array('dashboard.php', 'launchpad.php', 'leaderboards.php', 'profile.php',
+	               'missions.php', 'realms.php') as $g)
+		ok(!wrapped_nudge_denied($g), "$g cannot nudge, so the rollout misses it");
+
+	/* An ajax caller expecting JSON must never get an HTML redirect. */
+	ok(strpos($nd, "'/ajax/'") !== false
+	   && strpos($nd, 'HTTP_X_REQUESTED_WITH') !== false
+	   && strpos($nd, "HTTP_ACCEPT") !== false,
+	   'the nudge can answer an ajax call with a 302, which breaks the caller silently');
+	ok(strpos($nd, "REQUEST_METHOD'] ?? 'GET') !== 'GET'") !== false,
+	   'a POST can be turned into a redirect, losing whatever was submitted');
+
+	/*
+	 * SEEN BY A PERSON, NOT BY A BROWSER. A cookie answers per browser,
+	 * so on its own a player who reads this on a laptop is sent to it
+	 * again on their phone. The table is the durable answer and it
+	 * creates itself rather than waiting on a migration somebody has
+	 * to remember.
+	 */
+	ok(strpos($nd, 'CREATE TABLE IF NOT EXISTS wrapped_seen') !== false
+	   && strpos($nd, "SHOW TABLES LIKE 'wrapped_seen'") !== false,
+	   'the durable store waits on a hand-run migration, so until it is run a second '
+	 . 'device means a second interruption');
+	ok(strpos($nd, "setcookie('wr_seen_'") !== false,
+	   'there is no fallback for a database user with no CREATE right');
+	/* Every database call is suppressed: a missing table or a refused
+	   CREATE must not print a warning into somebody's page. */
+	ok(preg_match('/(?<!@)\$conn->query\(/', $nd) !== 1,
+	   'a database call in the nudge is unguarded, so a missing table or a refused '
+	 . "CREATE prints a warning into somebody's page");
+	/*
+	 * AND A BRAND NEW PLAYER IS NOT YANKED OUT OF ONBOARDING. Somebody
+	 * who signed up this morning has a welcome credit, which is a
+	 * transaction row -- "any activity at all" would have sent them
+	 * straight to a recap of nothing.
+	 */
+	ok(strpos($nd, 'if ($days < WRAPPED_NUDGE_MIN_DAYS) return;') !== false
+	   && strpos($nd, 'COUNT(DISTINCT DATE(date_created))') !== false,
+	   'the nudge fires on any activity at all, so a player who joined this morning is '
+	 . 'pulled out of onboarding into an empty recap');
+	ok(WRAPPED_NUDGE_MIN_DAYS >= 5,
+	   'the bar for interrupting somebody is low enough that a first session clears it');
+
+	/* And the hook is in the one file every signed-in request passes. */
+	ok(strpos($sk, "require_once __DIR__ . '/wrapped-nudge.php';") !== false
+	   && strpos($sk, 'wrapped_nudge($conn);') !== false,
+	   'nothing calls the nudge, so no player is ever sent to their recap');
+	ok(strpos($sk, "empty(\$_SESSION['wr_nudged'])") !== false,
+	   'the hook loads the nudge on every request including ajax, rather than only when '
+	 . 'it could possibly fire');
+
+	/* The recap says where to find it again. */
+	$wp = (string) file_get_contents(__DIR__ . '/wrapped.php');
+	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
+	   'a player sent here once is never told how to come back');
+}
+
 echo "\n" . ($fail ? "$fail wrapped check(s) FAILED\n" : "all wrapped checks passed\n");
 exit($fail ? 1 : 0);

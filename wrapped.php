@@ -1405,6 +1405,9 @@ html.wr-on{scroll-behavior:smooth}
 <div class="wr-deck" id="wr-deck">
 
 	<?php /* ---------------------------------------------------- open */ ?>
+	<?php /* ?first=1 is set by the nudge, and only by it: this line is
+	         for the one visit the player did not choose to make. */ ?>
+	<?php $wr_first = isset($_GET['first']) && $wr_is_me; ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.26)">
 		<?php if ($open): ?>
 			<?php $av = ($open['discord_id'] && $open['avatar'])
@@ -1417,6 +1420,13 @@ html.wr-on{scroll-behavior:smooth}
 		<?php if ($open && $open['days'] > 0): ?>
 			<p class="wr-p">You turned up on <b><?php echo number_format($open['days']); ?></b>
 			   separate days.</p>
+		<?php endif; ?>
+		<?php if ($wr_first): ?>
+		<?php /* They did not come here, they were brought. Say why once,
+		         and say where it lives from now on. */ ?>
+		<p class="wr-p" style="margin-top:18px">Your <?php echo (int)$year; ?> on
+		   Skulliance, put together from everything you did. It is yours to keep -
+		   find it again under <b>Stats &rsaquo; Yearly Recap</b>.</p>
 		<?php endif; ?>
 		<p class="wr-hint" style="margin-top:28px">Scroll &darr;</p>
 	</section>
@@ -2472,6 +2482,12 @@ html.wr-on{scroll-behavior:smooth}
 		<p class="wr-p" style="margin-bottom:6px">Your participation helps build a vibrant
 		   community. See you in <?php echo (int)$year + 1; ?>.<br>
 		   <b>&mdash; Skulliance</b></p>
+		<?php /* WHERE TO FIND IT AGAIN. A player is sent here once, on
+		         their first page after signing in, and will not be sent
+		         again -- so the only other way back is the menu, and the
+		         only place that can say so is this card. */ ?>
+		<p class="wr-p" style="margin-top:14px;color:var(--dim)">Come back to this any
+		   time under <b>Stats &rsaquo; Yearly Recap</b>.</p>
 		<div class="wr-sub">
 		<?php foreach (array_slice(wrapped_share_lines($deck, $year), 0, 4) as $l): ?>
 			<div><b><?php echo htmlspecialchars(strtok($l, ' ')); ?></b>

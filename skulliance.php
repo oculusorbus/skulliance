@@ -1473,4 +1473,20 @@ if (strlen($sc_value) > $sc_budget) {
 }
 
 setcookie("SessionCookie", $sc_value, time()+(6*30*24*3600));
+
+/*
+ * THE YEARLY RECAP, ONCE, FOR SOMEBODY WHO HAS NOT SEEN IT.
+ *
+ * Here because this is the last thing that runs before a page starts
+ * rendering and the only file every signed-in request passes through.
+ * It is a hundred and five ajax endpoints as well, which is why
+ * wrapped-nudge.php carries the guards rather than this line, and why
+ * the library the recap itself needs is not pulled in here.
+ */
+if (!empty($_SESSION['logged_in']) && empty($_SESSION['wr_nudged'])
+    && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+    && isset($conn) && !headers_sent()) {
+	require_once __DIR__ . '/wrapped-nudge.php';
+	wrapped_nudge($conn);
+}
 ?>
