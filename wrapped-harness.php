@@ -691,7 +691,7 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($src, "rx.type = 'debit'") !== false,
 	   'the ground tally counts levels the defender gained repelling you as if you '
 	 . 'had taken them');
-	ok(strpos($code, 'class="wr-foes"') !== false && strpos($code, 'wr_av($fo[') !== false,
+	ok(strpos($code, 'class="wr-foes') !== false && strpos($code, 'wr_av($fo[') !== false,
 	   'the raids card never names an opponent');
 
 	/*
@@ -1149,7 +1149,7 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, '@media (max-width:700px){') !== false,
 	   'there is no phone breakpoint at all, so a slide is drawn at desktop sizes and '
 	 . 'its overflow is simply clipped');
-	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{padding:/s', $code) === 1,
+	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{[^}]*padding:/s', $code) === 1,
 	   'the slide keeps its desktop padding on a phone');
 	ok(preg_match('/@media \(max-width:700px\)\{.*?max-height:48vh/s', $code) === 1,
 	   'a long list on a phone grows past the card instead of giving up rows');
@@ -1183,28 +1183,51 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(preg_match('/@media \(max-width:700px\)\{\s*\.wr-top\{left:/', $code) === 1,
 	   'the controls still fight the burger for the top-right corner on a phone');
 	/* A card that overflows loses its bottom, never its heading. */
-	ok(preg_match('/\.wr-s\{padding:[^}]*justify-content:flex-start/', $code) === 1,
+	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{justify-content:flex-start/s', $code) === 1,
 	   'a phone card centres its overflow, so the figure is clipped at the top');
 	/* And the deck is as tall as the window actually is. */
-	ok(strpos($code, 'height:var(--wr-vh, auto);') !== false
-	   && strpos($code, 'var vv = window.visualViewport;') !== false,
-	   'the deck is pinned top and bottom, which on iOS leaves a dead band below every '
-	 . 'slide because the layout viewport is taller than the window');
+	/*
+	 * THE CONTROLS ARE A SIBLING OF .wr, NOT A CHILD OF IT.
+	 *
+	 * .wr is overflow:clip and zero pixels tall -- the deck inside it
+	 * is fixed and out of flow. Chrome lets a fixed descendant escape
+	 * that clip; WebKit does not, so on every iPhone the rail was
+	 * drawn into a zero-height clip rectangle and was not on the page,
+	 * while desktop Chrome showed it perfectly. Three rounds of
+	 * z-index and corner theories were tested against the browser
+	 * without the bug.
+	 */
+	ok(strpos($code, 'class="wr-top"') < strpos($code, '<div class="wr">'),
+	   'the icon rail is inside .wr, which is overflow:clip and zero pixels tall -- '
+	 . 'WebKit clips fixed descendants out of that and the controls vanish on iOS');
+	/* And the deck reaches the bottom edge, with the card paying the inset. */
+	ok(preg_match('/html\.wr-on \.wr-deck\{[^}]*bottom:0;/s', $code) === 1
+	   && strpos($code, "env(safe-area-inset-bottom, 0px))") !== false,
+	   'the deck is inset from the bottom, which leaves a band of page background under '
+	 . 'every slide where the gradient should run to the edge');
 
 	/*
-	 * A GRID THAT CANNOT FIT PACKS, IT DOES NOT SPILL. Twelve bosses at
-	 * full size is three rows, taller than a card that centres its
-	 * content and hides the overflow -- so the top row and the bottom
-	 * row's figures were both off the edge. Both boss grids and all
-	 * three ladders take the same rule.
+	 * IMAGES ARE NEVER CUT OFF -- they are drawn smaller.
+	 *
+	 * Every art grid was a wrapping flex row with a minimum tile width
+	 * and a max-height that hid the remainder, so twelve bosses or
+	 * twenty-eight ladder rungs had rows sliced in half and each fix
+	 * was another guess at a smaller minimum. A .wr-fit grid takes its
+	 * column count from the tile count, gives every row
+	 * minmax(0,1fr) of a box with a definite height, and contains each
+	 * picture in the cell it gets. Forty tiles are forty small
+	 * pictures, not twelve big ones and a cliff.
 	 */
-	foreach (array('.wr-bosses.many .wr-boss{', '.wr-lad.many .wr-rung{') as $r)
-		ok(strpos($code, $r) !== false,
-		   "there is no packed variant for $r, so a long grid runs off the card");
-	ok(substr_count($code, "> 8 ? ' many' : ''") >= 2,
-	   'a boss grid is never told to pack, however many bosses are in it');
-	ok(strpos($code, 'align-content:center;max-height:80vh}') !== false,
-	   'the boss grid has no height bound at all');
+	ok(strpos($code, 'grid-auto-rows:minmax(0,1fr)') !== false
+	   && strpos($code, 'function wr_cols(') !== false,
+	   'the art grids still clip what does not fit instead of drawing it smaller');
+	ok(substr_count($code, 'wr-fit" style="--c:') >= 8,
+	   'most art grids are still fixed-minimum flex rows that overflow their card');
+	ok(strpos($code, '.wr-fit img{width:100%;height:100%;object-fit:contain') !== false,
+	   'a picture in a fit grid can still overflow its own cell');
+	/* And the column that holds them has a height to divide. */
+	ok(strpos($code, '.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:stretch') !== false,
+	   'the art column has no definite height, so 1fr rows have nothing to divide');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

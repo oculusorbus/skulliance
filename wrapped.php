@@ -207,6 +207,28 @@ function wr_ico($name) {
 	return '<img class="wr-gi" alt="" src="icons/'
 	     . htmlspecialchars($lp_icons[$name]) . '.webp" onerror="this.remove()">';
 }
+/**
+ * HOW MANY COLUMNS A PILE OF TILES WANTS.
+ *
+ * The grids that hold art are .wr-fit grids: a definite height, rows
+ * of minmax(0,1fr), and pictures that contain themselves inside
+ * whatever cell that leaves. The one number CSS cannot work out for
+ * itself is the column count -- it depends on how many tiles there
+ * are, which only the collector knows.
+ *
+ * Roughly square, leaning wide, because the box is wider than it is
+ * tall: four across for a dozen, six for thirty. Capped either side
+ * so one trophy is not drawn the height of the card and forty are
+ * still big enough to see.
+ */
+function wr_cols($n, $min = 2, $max = 7) {
+	$n = max(1, (int)$n);
+	/* Rows first, then columns to match: picking columns directly left
+	   ragged last rows (four tiles came out three-and-one). The 1.7 is
+	   the box being wider than it is tall. */
+	$rows = max(1, (int)round(sqrt($n / 1.7)));
+	return max($min, min($max, (int)ceil($n / $rows)));
+}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -340,17 +362,15 @@ html.wr-on .wr-deck{position:fixed;z-index:3;
      --wr-top is measured from #navbar by the script below, because the
      navbar is a bar on a desktop and a burger on a phone and its
      height is not a number worth hardcoding. */
-  /* HEIGHT FROM THE VISUAL VIEWPORT, not from a bottom offset.
-     top + bottom left a dead band along the bottom of every slide in
-     the installed PWA -- iOS reports a layout viewport taller than
-     what is actually on screen, so an element pinned to both edges is
-     taller than the window and its last 200px are simply never seen.
-     --wr-vh is visualViewport.height, which is the only number on iOS
-     that means what it says. The offsets stay as the fallback for the
-     first paint and for anything without visualViewport. */
+  /* THE DECK RUNS TO THE PHYSICAL BOTTOM EDGE, and the CARD pays the
+     bottom inset as padding. Insetting the deck itself left a band of
+     page background under every slide -- the gradient stopped short
+     of the screen, which reads as a gutter rather than as a safe
+     area. Padding is inside the card's height, so the card is still
+     exactly as tall as the scroller and one swipe still moves exactly
+     one slide. */
   top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px));
-  bottom:env(safe-area-inset-bottom, 0px);
-  height:var(--wr-vh, auto);
+  bottom:0;
   left:env(safe-area-inset-left, 0px);right:env(safe-area-inset-right, 0px);
   /* THE CAP MATCHES .container's, and it is not decoration: without it
      the deck ran wider than the header and sat behind it, which is how
@@ -403,7 +423,8 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
    so the card owns its whole area and the content can sit in it. */
 .wr-s{opacity:1;transition:none;min-height:100vh;min-height:100svh;
   position:relative;display:flex;flex-direction:column;justify-content:center;
-  padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px) clamp(34px,6vh,64px);
+  padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
+          calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px));
   overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
      pinned over the whole card at z-index:-2 and filled with an opaque
@@ -446,8 +467,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * -- fills the rest. Stacks on a phone, where there is only one
  * column anyway.
  */
-.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:center;width:100%;min-width:0}
-.wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0}
+/* STRETCH, so the art column has a definite height for its .wr-fit
+   grid to divide into rows; the text column centres itself inside
+   that instead. */
+.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:stretch;width:100%;min-width:0}
+.wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0;align-self:center}
 /*
  * SIZED TO ITS COLUMN AND TO ITS OWN LENGTH.
  *
@@ -647,8 +671,9 @@ html.wr-on .wr-s{height:100%;min-height:0;
    * with the top third sliced off. Aligned to the top, anything that
    * does not fit goes off the bottom, where it costs the least.
    */
-  .wr-s{padding:clamp(44px,6.5vh,64px) 16px clamp(20px,3vh,32px);
-    justify-content:flex-start}
+  .wr-s{justify-content:flex-start;
+    padding:clamp(44px,6.5vh,64px) 16px
+            calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px))}
   .wr-big{font-size:clamp(46px,15vw,86px)}
   .wr-lay .wr-big{font-size:min(86px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
   .wr-h{font-size:clamp(22px,7vw,38px)}
@@ -658,7 +683,6 @@ html.wr-on .wr-s{height:100%;min-height:0;
   /* The art columns: no floor that is wider than the phone. */
   .wr-foe{flex:1 1 clamp(128px,44%,170px);max-width:none}
   .wr-boss{flex:1 1 clamp(120px,44%,160px);max-width:none}
-  .wr-bosses.many .wr-boss{flex:1 1 clamp(84px,29%,120px);max-width:none}
   .wr-ax{flex:1 1 clamp(120px,44%,160px);max-width:none}
   .wr-nft{flex:1 1 clamp(110px,44%,150px);max-width:none}
   .wr-hand .wr-nft{flex:1 1 clamp(92px,30%,130px);max-width:none}
@@ -733,16 +757,6 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-bosses{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
   align-content:center;max-height:80vh}
-/* TWELVE BOSSES IS THREE ROWS AT THE FULL SIZE, which is taller than
-   the card -- and the card centres and hides its overflow, so the
-   first row and the last row's figures both went off the edge. Past
-   eight they pack smaller, the same rule the ladder uses, so every
-   boss stays on the slide with its damage under it. */
-.wr-bosses.many{gap:11px}
-.wr-bosses.many .wr-boss{flex:1 1 clamp(120px,14%,190px);max-width:210px;padding:9px;gap:5px}
-.wr-bosses.many .wr-boss b{font-size:clamp(11px,1.1vw,13px)}
-.wr-bosses.many .wr-boss .dmg,.wr-bosses.many .wr-boss .x{font-size:clamp(14px,1.6vw,19px)}
-.wr-bosses.many .wr-boss .met{font-size:8px}
 .wr-bosses > .wr-k{flex:1 0 100%;margin:0}
 .wr-boss{flex:1 1 clamp(170px,22%,320px);min-width:0;max-width:360px;display:flex;
   flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);
@@ -765,15 +779,6 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-lad{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
   max-height:82vh}
-/* Twenty-eight rungs at the normal size is four rows taller than the
-   card. Past a dozen they pack smaller rather than overflowing, which
-   keeps every level on the slide -- the point of the ladder. */
-.wr-lad.many{gap:9px}
-.wr-lad.many .wr-rung{flex:1 1 clamp(78px,8.5%,124px);max-width:140px}
-.wr-lad.many .wr-rung .cap{padding:5px 6px 6px;gap:5px}
-.wr-lad.many .wr-rung .cap b{font-size:10px}
-.wr-lad.many .wr-rung .cap span{font-size:10.5px}
-.wr-lad.many .wr-rung .lv{font-size:8px;padding:2px 6px}
 .wr-lad > .wr-k{flex:1 0 100%;margin:0}
 .wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
   border:1px solid var(--line);border-radius:12px;overflow:hidden;
@@ -846,6 +851,35 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
 .wr-art img{max-width:100%;max-height:66vh;object-fit:contain;border-radius:14px;
   border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
+/*
+ * A GRID THAT SHRINKS TO FIT, because images must never be cut off.
+ *
+ * Every art grid here used to be a wrapping flex row with a minimum
+ * tile width, plus a max-height that hid whatever did not fit -- so a
+ * player with twelve bosses or twenty-eight Monstrocity levels had
+ * rows sliced in half, and the fix each time was another breakpoint
+ * guessing at a smaller minimum.
+ *
+ * This is the general answer. The column count comes from the tile
+ * count (wr_cols), the rows are minmax(0,1fr) inside a box of definite
+ * height, and every picture is object-fit:contain in the cell it is
+ * given. Forty tiles make forty small pictures rather than twelve big
+ * ones and a cliff. Nothing is clipped, nothing bleeds, and there is
+ * no minimum width left to be wrong about.
+ */
+.wr-fit{display:grid;gap:clamp(6px,1vw,14px);min-width:0;min-height:0;
+  grid-template-columns:repeat(var(--c,4),minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);align-content:stretch;
+  flex:1 1 auto;height:100%;max-height:100%;overflow:hidden}
+.wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
+  justify-content:flex-end;gap:4px}
+/* A heading inside one spans it and keeps its own height, rather than
+   being handed a 1fr cell like a tile. */
+.wr-fit > .wr-k{grid-column:1 / -1;grid-row:auto;display:block;height:auto}
+.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:1 1 auto}
+.wr-fit img{width:100%;height:100%;object-fit:contain;min-height:0}
+/* A caption never takes height from the picture it belongs to. */
+.wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0}
 /* One block per game, on the Traits from games slide. */
 .wr-games{flex:1 1 auto;min-width:0;display:grid;
   grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 26px;
@@ -1029,7 +1063,22 @@ html.wr-on{scroll-behavior:smooth}
 }
 </style>
 
-<div class="wr">
+<?php /*
+ * OUTSIDE .wr, AND THAT IS THE WHOLE FIX.
+ *
+ * .wr is overflow:clip and -- because the deck inside it is
+ * position:fixed and out of flow -- it is ZERO PIXELS TALL. Chrome
+ * lets a fixed descendant escape that; WebKit clips it. So on every
+ * iPhone these three controls were drawn into a zero-height clip
+ * rectangle and simply were not on the page, while desktop Chrome
+ * showed them perfectly and every theory about z-index, about the
+ * burger, and about which corner they sat in was tested against a
+ * browser that did not have the bug.
+ *
+ * The dot rail never had the problem because it lives inside
+ * .wr-deck, which is itself fixed and therefore its own containing
+ * block. A sibling of .wr has no clipping ancestor at all.
+ */ ?>
 <?php /* Over the deck, not inside a card: one set of controls for all
          of them, and nothing scrolls away. */ ?>
 <div class="wr-top">
@@ -1045,6 +1094,7 @@ html.wr-on{scroll-behavior:smooth}
 	</select>
 	<?php endif; ?>
 </div>
+<div class="wr">
 <div class="wr-deck" id="wr-deck">
 
 	<?php /* ---------------------------------------------------- open */ ?>
@@ -1258,7 +1308,7 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-p" style="margin-top:10px">Ranked the way the Collection ranks
 			   them, from what their traits are worth.</p>
 		</div>
-		<div class="wr-axes">
+		<div class="wr-axes wr-fit" style="--c:<?php echo wr_cols(count($f['axes']), 2, 4); ?>">
 		<?php foreach ($f['axes'] as $ax): ?>
 			<figure class="wr-ax">
 				<?php echo wr_fighter($ART, $ax['fighter']); ?>
@@ -1372,7 +1422,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php if (!empty($a['foes'])): ?>
 		<?php /* The people, with their deadliest by record -- which is the
 		         Fighter you would actually meet, not their prettiest. */ ?>
-		<div class="wr-foes">
+		<div class="wr-foes wr-fit" style="--c:<?php echo wr_cols(count($a['foes']), 2, 4); ?>">
 		<?php foreach ($a['foes'] as $fo): ?>
 			<div class="wr-foe f-<?php echo htmlspecialchars($fo['key']); ?>">
 				<div class="who">
@@ -1418,7 +1468,7 @@ html.wr-on{scroll-behavior:smooth}
 				? ', reaching wave <b>' . number_format($b['wave']) . '</b>' : ''; ?>.</p>
 		</div>
 		<?php if (!empty($b['bosses'])): ?>
-		<div class="wr-bosses<?php echo count($b['bosses']) > 8 ? ' many' : ''; ?>">
+		<div class="wr-bosses wr-fit" style="--c:<?php echo wr_cols(count($b['bosses'])); ?>">
 			<p class="wr-k">Taken down</p>
 			<?php foreach ($b['bosses'] as $bo):
 			        /* No art, no card -- a bordered blank says nothing. */
@@ -1451,7 +1501,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php if (!empty($gn['foes'])): ?>
 		<?php /* The actual cards you fought, and whose they are -- a
 		         Gauntlet opponent is somebody else's NFT standing in. */ ?>
-		<div class="wr-nfts">
+		<div class="wr-nfts wr-fit" style="--c:<?php echo wr_cols(count($gn['foes']), 2, 5); ?>">
 			<p class="wr-k" style="flex:1 1 100%;margin:0 0 4px">Who you kept meeting</p>
 			<?php foreach ($gn['foes'] as $fo): ?>
 			<figure class="wr-nft">
@@ -1506,7 +1556,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* The ladder is fixed: level N is always the Nth entry in
 		         the roster both the game and the asset endpoint read, and
 		         a cycle that reached level N beat everything under it. */ ?>
-		<div class="wr-lad<?php echo count($mo['ladder']) > 12 ? ' many' : ''; ?>">
+		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($mo['ladder'])); ?>">
 			<p class="wr-k">Everyone you went through</p>
 			<?php foreach ($mo['ladder'] as $rg): ?>
 			<div class="wr-rung obj">
@@ -1550,7 +1600,7 @@ html.wr-on{scroll-behavior:smooth}
 				<?php endif; ?>
 			</div>
 		</div>
-		<div class="wr-bosses<?php echo count($mb['bosses']) > 8 ? ' many' : ''; ?>">
+		<div class="wr-bosses wr-fit" style="--c:<?php echo wr_cols(count($mb['bosses'])); ?>">
 		<?php foreach ($mb['bosses'] as $bs):
 		        if ($bs['art'] === '') continue; ?>
 			<div class="wr-boss">
@@ -1616,7 +1666,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php /* Each depth draws the backdrop the game itself paints behind
 		         it -- cryptcrawlRoomThemeFile() and
 		         cryptconquestKingdomThemeFile(), both under images/themes. */ ?>
-		<div class="wr-lad<?php echo count($cc['levels']) > 12 ? ' many' : ''; ?>">
+		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($cc['levels'])); ?>">
 			<p class="wr-k">How deep you got, and how often</p>
 			<?php foreach ($cc['levels'] as $lv): ?>
 			<?php /* A band, because consecutive depths share a backdrop. */
@@ -1838,7 +1888,7 @@ html.wr-on{scroll-behavior:smooth}
 			<?php endif; ?>
 		</div>
 		<?php if (!empty($rd['foes'])): ?>
-		<div class="wr-foes">
+		<div class="wr-foes wr-fit" style="--c:<?php echo wr_cols(count($rd['foes']), 2, 3); ?>">
 		<?php foreach ($rd['foes'] as $fo): ?>
 			<div class="wr-foe">
 				<div class="who">
@@ -1904,7 +1954,7 @@ html.wr-on{scroll-behavior:smooth}
 		         title list beside the eight NFTs sent out most -- which
 		         on an established account is the same handful of skulls
 		         on everything. The quests are what varied. */ ?>
-		<div class="wr-lad<?php echo count($ms['quests']) > 12 ? ' many' : ''; ?>">
+		<div class="wr-lad wr-fit" style="--c:<?php echo wr_cols(count($ms['quests'])); ?>">
 			<p class="wr-k">The ones you ran</p>
 			<?php foreach ($ms['quests'] as $q): ?>
 			<div class="wr-rung">
@@ -2210,17 +2260,7 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 			if (b && getComputedStyle(b).position === 'fixed')
 				bw = Math.round(b.getBoundingClientRect().width) + 10;
 			document.documentElement.style.setProperty('--wr-burger', bw + 'px');
-			/* THE HEIGHT THAT IS ACTUALLY ON SCREEN. iOS reports a layout
-			   viewport taller than the window in an installed PWA, so a
-			   deck pinned top-and-bottom hangs off the end and the last
-			   band of every slide is never seen. */
-			var vv = window.visualViewport;
-			if (vv) {
-				var top = parseFloat(getComputedStyle(document.documentElement)
-					.getPropertyValue('--wr-top')) || 0;
-				var avail = Math.max(240, Math.round(vv.height - top));
-				document.documentElement.style.setProperty('--wr-vh', avail + 'px');
-			}
+
 		}
 		set();
 		/*
@@ -2236,10 +2276,6 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		addEventListener('load', set);
 		addEventListener('resize', set);
 		addEventListener('orientationchange', set);
-		if (window.visualViewport) {
-			visualViewport.addEventListener('resize', set);
-			visualViewport.addEventListener('scroll', set);
-		}
 		if (b && 'ResizeObserver' in window) new ResizeObserver(set).observe(b);
 		if (nav && 'ResizeObserver' in window) new ResizeObserver(set).observe(nav);
 	})();
