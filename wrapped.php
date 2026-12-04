@@ -1527,7 +1527,11 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,181,0,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Traits earned</p>
+			<?php /* The Fighters tile's icon: a trait is a DHC Fighters
+			         thing, and the Launchpad has no tile of its own for
+			         traits. Shared with the Fighters slide on purpose --
+			         the two are one subject. */ ?>
+			<p class="wr-k"><?php echo wr_ico('DHC Fighters'); ?>Traits earned</p>
 			<div class="wr-big gold" data-count="<?php echo (int)$t['total']; ?>">0</div>
 			<?php $rare = 0;
 			      foreach (array('mythic','legendary') as $tk)
