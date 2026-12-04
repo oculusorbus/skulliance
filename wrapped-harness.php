@@ -1106,8 +1106,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	foreach (array('og:image', 'twitter:card', 'og:title', 'og:description',
 	               'twitter:image', 'og:image:width') as $m)
 		ok(strpos($code, $m) !== false, "the unfurl has no $m");
-	ok(strpos($code, 'wrapped-card.php?u=') !== false,
+	/* Addressed as a .jpg with no query string -- see wrapped-card.php
+	   for why. The ?u= form still works for anything already pointing
+	   at it. */
+	ok(strpos($code, "'wrapped-card.php/' . rawurlencode(\$me)") !== false,
 	   'the share card is the same stock image for every player');
+	$cd2 = (string) file_get_contents(__DIR__ . '/wrapped-card.php');
+	ok(strpos($cd2, "\$_SERVER['PATH_INFO']") !== false
+	   && strpos($cd2, "preg_match('/^(.*)-(\\d{4})\$/'") !== false,
+	   'the card cannot be reached at the .jpg URL the page advertises, so every unfurl '
+	 . 'asks for a picture that is not there');
 	/*
 	 * ONE BUILDER FOR THE HEAD. The page and the crawler shortcut both
 	 * emit it, and two copies would drift -- and the copy that drifts

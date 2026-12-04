@@ -54,7 +54,32 @@ function wrc_send($file) {
 }
 if (!function_exists('imagecreatetruecolor')) wrc_fail(503);
 
+/*
+ * ALSO ADDRESSABLE AS A .jpg, WITH NO QUERY STRING.
+ *
+ *   wrapped-card.php/oculusorbus-2026.jpg
+ *
+ * Same endpoint, same output. It exists because an og:image that is
+ * a .php with a query on it is the one structural difference between
+ * this and an ordinary picture, and some link crawlers are fussier
+ * about that than the specification says they should be. A URL that
+ * ends in .jpg removes the question entirely.
+ *
+ * ?u= still works -- nothing that already points at it breaks.
+ */
 $who = isset($_GET['u']) ? trim((string)$_GET['u']) : '';
+if ($who === '' && !empty($_SERVER['PATH_INFO'])) {
+	$pi = trim((string)$_SERVER['PATH_INFO'], '/');
+	$pi = preg_replace('/\.(jpe?g|png|webp)$/i', '', $pi);
+	/* <username>-<year>, and a username may itself contain hyphens, so
+	   the YEAR is taken off the end and the rest is the name. */
+	if (preg_match('/^(.*)-(\d{4})$/', $pi, $m)) {
+		$who = $m[1];
+		if (!isset($_GET['year'])) $_GET['year'] = (int)$m[2];
+	} else {
+		$who = $pi;
+	}
+}
 if ($who === '') wrc_fail(400);
 $esc = $conn->real_escape_string($who);
 $ur = $conn->query("SELECT id, username FROM users WHERE username = '$esc' LIMIT 1");

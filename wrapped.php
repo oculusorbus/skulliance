@@ -386,7 +386,10 @@ function wr_cols($n, $min = 2, $max = 7) {
 function wr_meta($me, $year, $link, $desc) {
 	$base  = 'https://www.skulliance.io/staking/';
 	$url   = $base . $link;
-	$img   = $base . 'wrapped-card.php?u=' . rawurlencode($me) . '&amp;year=' . (int)$year;
+	/* The .jpg form, not ?u=&year=. Both work; this one ends in a file
+	   extension and carries no query string, which is one less thing
+	   for a link crawler to be fussy about. */
+	$img   = $base . 'wrapped-card.php/' . rawurlencode($me) . '-' . (int)$year . '.jpg';
 	$title = $me . "'s " . (int)$year . ' on Skulliance';
 	$alt   = $me . "'s deadliest DHC Fighter beside the rarest traits they earned in "
 	       . (int)$year;
