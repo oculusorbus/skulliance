@@ -1354,9 +1354,24 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	 * past the redirect cannot use the platform at all, so the session
 	 * flag is set BEFORE any work that could throw or return early.
 	 */
+	/*
+	 * AND SPENT ONLY ON A REQUEST THAT COULD ACTUALLY FIRE. Setting it
+	 * first looked safer and was the bug: the first request of a
+	 * session is as likely to be an ajax poll or a page with a query
+	 * string, and whichever it was burned the flag for the rest of
+	 * that session. Live, that meant nobody was ever nudged.
+	 */
 	$body = substr($nd, (int)strpos($nd, 'function wrapped_nudge('));
-	$setAt = strpos($body, "\$_SESSION['wr_nudged'] = 1;");
+	$setAt = strpos($body, '$_SESSION[$flag] = 1;');
 	ok($setAt !== false, 'the nudge never marks itself done, so it fires on every page');
+	foreach (array("'/ajax/'", 'wrapped_nudge_denied($script)', "QUERY_STRING") as $cheap)
+		ok(strpos($body, $cheap) < $setAt,
+		   "$cheap is checked AFTER the session flag is spent, so a request that was "
+		 . 'never a candidate still burns the one nudge that session gets');
+	/* Year-keyed, so a session holding the old flag is not stuck. */
+	ok(strpos($nd, "\$flag = 'wr_nudged_' . \$year;") !== false,
+	   'the flag is not keyed on the year, so a stale session keeps it forever and next '
+	 . 'year reuses it');
 	foreach (array('wrapped_has_seen(', 'COUNT(DISTINCT DATE(date_created))',
 	               'wrapped_mark_seen(', "header('Location: wrapped.php") as $later)
 		ok(strpos($body, $later) > $setAt,
@@ -1438,7 +1453,7 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	ok(strpos($sk, "require_once __DIR__ . '/wrapped-nudge.php';") !== false
 	   && strpos($sk, 'wrapped_nudge($conn);') !== false,
 	   'nothing calls the nudge, so no player is ever sent to their recap');
-	ok(strpos($sk, "empty(\$_SESSION['wr_nudged'])") !== false,
+	ok(strpos($sk, "empty(\$_SESSION['wr_nudged_' . date('Y')])") !== false,
 	   'the hook loads the nudge on every request including ajax, rather than only when '
 	 . 'it could possibly fire');
 

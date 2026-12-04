@@ -145,16 +145,23 @@ function wrapped_nudge($conn) {
 	$uid = (int)($_SESSION['userData']['user_id'] ?? 0);
 	if ($uid <= 0) return;
 
-	/* Once per session, whatever happens next -- set before any work,
-	   so a thrown query or a missing table cannot make this loop. */
-	if (!empty($_SESSION['wr_nudged'])) return;
-	$_SESSION['wr_nudged'] = 1;
-
-	/* A real page navigation, not an ajax call or an asset. Three
-	   signals together, because any one of them on its own has a
-	   false positive: a fetch() often omits the X-Requested-With
-	   header, and a wildcard Accept is not something a browser sends
-	   for a document. */
+	/*
+	 * IS THIS REQUEST EVEN A CANDIDATE -- asked BEFORE the session
+	 * flag is spent, and that ordering is the bug this fixes.
+	 *
+	 * The flag used to be set first, reasoning that nothing after it
+	 * could then loop. But almost no request is a candidate: the
+	 * first of a session is as likely to be an ajax poll, an asset,
+	 * or a page carrying a query string. Whichever it happened to be
+	 * burned the flag, and that player was never nudged again for the
+	 * rest of the session. On the first live test that was every
+	 * player, and the table never got created because no nudge ever
+	 * reached the code that makes it.
+	 *
+	 * Three signals for "a real page", because each has a false
+	 * positive alone: a fetch() often omits X-Requested-With, and a
+	 * browser does not ask for a document with a wildcard Accept.
+	 */
 	$script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
 	if (strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/ajax/') !== false) return;
 	if (strcasecmp((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''), 'XMLHttpRequest') === 0) return;
@@ -179,7 +186,18 @@ function wrapped_nudge($conn) {
 	 */
 	if ((int)date('n') !== 12) return;
 
+	/*
+	 * NOW spend it: once per session, still before any query or
+	 * redirect, so a thrown statement or a missing table cannot loop.
+	 *
+	 * KEYED ON THE YEAR, which also releases any session still
+	 * carrying the old burnt flag.
+	 */
 	$year = (int)date('Y');
+	$flag = 'wr_nudged_' . $year;
+	if (!empty($_SESSION[$flag])) return;
+	$_SESSION[$flag] = 1;
+
 	if (wrapped_has_seen($conn, $uid, $year)) return;
 
 	/*
