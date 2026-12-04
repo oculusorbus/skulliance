@@ -27,7 +27,7 @@ include_once 'db.php';
  * profile.php is the precedent and the shape: db.php and its own
  * libraries, no gate, and the session read defensively for the
  * header's sake. Nothing here needs what skulliance.php defines;
- * admin-lib.php is required directly further down for adminRights().
+ * admin-lib.php is required at the top for adminRights().
  */
 include 'message.php';
 require_once __DIR__ . '/lib/wrapped-lib.php';
@@ -35,6 +35,11 @@ require_once __DIR__ . '/lib/wrapped-lib.php';
    rollout panel reports the nudge's own threshold, and reading it
    from the file that owns it is the only way the two cannot drift. */
 require_once __DIR__ . '/wrapped-nudge.php';
+/* adminRights(), needed before anything renders: ?rearm=1 is gated on
+   it and acts at the top of the page. It used to be pulled in beside
+   the diagnostics at the bottom, which is too late to guard a
+   redirect. */
+require_once __DIR__ . '/admin-lib.php';
 require_once __DIR__ . '/lib/share-x.php';
 require_once __DIR__ . '/avatar-lib.php';
 require_once __DIR__ . '/dhcfighters-config.php';
@@ -149,6 +154,29 @@ if (!$years) {
 }
 $year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)$years[0];
 if (!in_array($year, $years, true)) $year = (int)$years[0];
+
+/*
+ * ?rearm=1 -- FORGET, THEN LEAVE.
+ *
+ * Handled here, before anything else, and it redirects away rather
+ * than rendering: clearing the row and then standing on the one page
+ * that records it is self-defeating, and dropping the owner back on
+ * the deck proves nothing anyway -- they got there by clicking a
+ * link.
+ *
+ * It puts them on the Launchpad, which is where a player's day
+ * starts. If the rollout works they do not stay there: the nudge
+ * fires on that request and sends them to their recap by the real
+ * path, with ?first=1 on the URL to prove which mechanism moved
+ * them.
+ */
+if (isset($_GET['rearm']) && $user_id === $viewer_id && $viewer_id > 0
+    && function_exists('adminRights') && !empty(adminRights()['ok'])
+    && function_exists('wrapped_rearm')) {
+	wrapped_rearm($conn, $user_id, (int)date('Y'));
+	header('Location: launchpad.php');
+	exit;
+}
 
 /*
  * SEEN, BECAUSE THEY ARE LOOKING AT IT.
@@ -2570,7 +2598,6 @@ html.wr-on{scroll-behavior:smooth}
  * On the page and not in a log, because the owner is usually holding
  * a phone.
  */
-require_once __DIR__ . '/admin-lib.php';
 /* Owner only, AND only on their own recap: ?u= makes this page
    readable by anyone, and a diagnostic listing table names is not
    something to print over somebody else's year. */
@@ -2591,13 +2618,7 @@ $wr_missing = array_diff(wrapped_collectors(),
  */
 $wr_roll = array();
 if (!empty($wr_rights['ok'])) {
-	/* ?rearm=1 forgets that this owner has seen it, so the next page
-	   they open takes the real path a player takes. Their own account
-	   only -- the id comes from the session, never the request. */
-	if (isset($_GET['rearm']) && $wr_is_me && function_exists('wrapped_rearm')) {
-		wrapped_rearm($conn, $user_id, (int)date('Y'));
-		$wr_roll['rearmed'] = true;
-	}
+
 	$t = @$conn->query("SHOW TABLES LIKE 'wrapped_seen'");
 	$wr_roll['table'] = ($t && $t->num_rows > 0);
 	if ($wr_roll['table']) {
@@ -2635,18 +2656,14 @@ if (!empty($wr_rights['ok'])): ?>
 			? WRAPPED_NUDGE_MIN_DAYS : 7); ?> separate days of activity this year, so a
 		new player is not pulled out of onboarding.
 	</p>
-	<?php if (!empty($wr_roll['rearmed'])): ?>
-	<p class="wr-p" style="font-size:12.5px;margin-top:12px;color:#7fe7c4">
-		<b>Re-armed.</b> Open the Launchpad and you will be sent here, exactly as a
-		player is.</p>
-	<?php else: ?>
 	<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px">
-		<a class="wr-btn ghost" href="wrapped.php?rearm=1">Re-arm the nudge for me</a>
+		<a class="wr-btn ghost" href="wrapped.php?rearm=1">Forget that I have seen it</a>
 	</div>
-	<p class="wr-p" style="font-size:11.5px;margin-top:8px;color:var(--dim)">Forgets that
-	   you have seen it, so you can walk the real path a player walks. Your account
+	<p class="wr-p" style="font-size:11.5px;margin-top:8px;color:var(--dim)">Deletes your
+	   row and drops you on the Launchpad. If the rollout works you will not stay there
+	   &mdash; the nudge will send you straight back here with <b>?first=1</b> on the
+	   URL, which is how you know it was the nudge and not the link. Your account
 	   only.</p>
-	<?php endif; ?>
 </section>
 <?php endif; ?>
 <?php

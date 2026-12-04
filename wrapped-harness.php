@@ -1510,10 +1510,21 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	   && strpos($nd, 'DELETE FROM wrapped_seen') !== false,
 	   'there is no way to put the nudge back, so the rollout can only be tested by '
 	 . 'finding a player who has not seen it');
-	ok(strpos($wp, "isset(\$_GET['rearm']) && \$wr_is_me") !== false,
-	   're-arm is not gated on it being the signed-in owner own recap');
+	ok(strpos($wp, "isset(\$_GET['rearm']) && \$user_id === \$viewer_id") !== false
+	   && strpos($wp, "!empty(adminRights()['ok'])") !== false,
+	   're-arm is not gated on it being the signed-in owner on their own recap');
 	ok(preg_match('/wrapped_rearm\(\$conn, \$user_id,/', $wp) === 1,
 	   're-arm takes a user id from somewhere other than the session');
+	/*
+	 * AND IT LEAVES. Clearing the row and then standing on the page
+	 * that records it undoes the clear, and landing back on the deck
+	 * by clicking a link proves nothing about the nudge.
+	 */
+	ok(preg_match('~wrapped_rearm\([^;]*;\s*header\(.Location: launchpad\.php.\);\s*exit;~', $wp) === 1,
+	   're-arm leaves the owner on the recap, which re-records them as having seen it '
+	 . 'and demonstrates nothing');
+	ok(strpos($wp, "isset(\$_GET['rearm'])") < strpos($wp, 'wrapped_mark_seen($conn, $user_id, $year);'),
+	   're-arm runs after the page has already marked them seen again');
 
 	/* The recap says where to find it again. */
 	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
