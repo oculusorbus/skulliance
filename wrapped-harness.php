@@ -1494,6 +1494,33 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	ok(strpos($sk, "strncmp((string)\$sc_k, 'wr_nudged_', 10) === 0") !== false,
 	   'the once-per-session flag is written into SessionCookie, so it survives logging '
 	 . 'out and suppresses the nudge permanently');
+	/*
+	 * READING SOMEBODY ELSE'S RECAP MUST NOT SPEND YOUR OWN.
+	 *
+	 * A player who follows a shared link from X before they have been
+	 * sent to theirs is on another player's deck: $user_id is the
+	 * OWNER of what is on screen and $viewer_id is the person
+	 * reading it. If the mark were not gated on those matching, one
+	 * click on a friend's post would cost them the one interruption
+	 * the whole rollout gets -- and they would never be shown their
+	 * own year at all.
+	 *
+	 * They are also not nudged off the link they just clicked:
+	 * wrapped.php is on the deny list and any query string suppresses
+	 * it, so the shared page is read and the nudge waits for their
+	 * next ordinary navigation.
+	 */
+	ok(preg_match('~if \(\$wr_is_me && \$year === \(int\)date\(.Y.\).*?\{\s*'
+	            . 'wrapped_mark_seen\(~s', $wp) === 1,
+	   "reading another player's shared recap marks the READER as having seen theirs, "
+	 . 'so one click on a friend post costs them their own');
+	ok(strpos($wp, '$wr_is_me = ($user_id > 0 && $user_id === $viewer_id);') !== false,
+	   'the owner of the deck and the person reading it are not told apart, so every '
+	 . 'ownership check on the page is wrong');
+	ok(wrapped_nudge_denied('wrapped.php'),
+	   'a shared recap can nudge its reader away to their own, off the link they just '
+	 . 'clicked');
+
 	/* Seen is recorded when the page renders, not when we redirect. */
 	ok(strpos($nd, 'wrapped_mark_seen($conn, $uid, $year);') === false,
 	   'the nudge marks a player as seen before they have seen anything, so a redirect '
