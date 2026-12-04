@@ -905,7 +905,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-ship{flex:1 1 auto;min-width:0;min-height:0;display:grid;overflow:hidden;
   grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),minmax(26px,auto));
-  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:start}
+  /* CENTRED, not start. Rows have a minimum height of their own now,
+     which is what stopped them being sliced -- start was belt and
+     braces for that and it left the list pinned to the top of a card
+     with nine hundred pixels of nothing under it. */
+  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:center}
 /* Rows of a definite height, aligned on their own centre line. They
    were auto-height inside a centred grid with the overflow hidden,
    so a row that did not quite fit was sliced across the middle and
