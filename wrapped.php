@@ -625,7 +625,13 @@ html.wr-on .wr-s{height:100%;min-height:0;
   white-space:nowrap;max-width:14ch}
 .wr-foe .rec{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
 .wr-foe .their{display:flex;flex-direction:column;gap:4px;align-items:stretch;flex:1 1 auto}
-.wr-foe .their .shot{position:relative;width:100%;aspect-ratio:1}
+/* BOUNDED BY ITS SHARE OF THE GRID. aspect-ratio:1 on a full-width
+   box takes whatever height the column implies, which on a phone was
+   taller than the whole tile had -- so the tile overflowed and its
+   avatar was clipped off the top. */
+.wr-foe .their .shot{position:relative;width:100%;aspect-ratio:1;
+  max-height:calc(100cqh / var(--r,2) - 5.4rem);margin-inline:auto}
+.wr-foe .their .shot img{object-position:center}
 .wr-foe .their .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-foe .their .fn{font-size:11px;color:var(--bone);line-height:1.35;text-align:center}
 /* Sits on the art, so the attribution travels with the picture. */
@@ -641,7 +647,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
 @media (max-width:699px){
   .wr-foe .their .shot .cred{display:none}
   .wr-foe .rec{font-size:9px}
-  .wr-foe .who{gap:4px}
+  .wr-foe .who{gap:3px}
+  /* "YOU RAIDED THEM" above every single tile on a slide headed
+     Raids is a line the art does not need. */
+  .wr-foe .tag{display:none}
+  .wr-foe{padding:7px;gap:4px}
 }
 .wr-foe .their i{display:block;font-style:normal;font-size:8.5px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--dim)}
@@ -904,20 +914,29 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * whatever height the card has left.
  */
 .wr-ship{flex:1 1 auto;min-width:0;min-height:0;display:grid;overflow:hidden;
-  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),minmax(26px,auto));
+  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),auto);
   /* CENTRED, not start. Rows have a minimum height of their own now,
      which is what stopped them being sliced -- start was belt and
      braces for that and it left the list pinned to the top of a card
      with nine hundred pixels of nothing under it. */
-  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:center}
+  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:safe center}
 /* Rows of a definite height, aligned on their own centre line. They
    were auto-height inside a centred grid with the overflow hidden,
    so a row that did not quite fit was sliced across the middle and
    the half that survived sat against the row above it. */
-.wr-ship .row{min-width:0;padding:0;align-items:center;min-height:26px;
-  overflow:hidden}
-.wr-ship b{font-size:clamp(12px,3.2vw,15px);line-height:1.2}
-.wr-ship .mo{line-height:1.2}
+/*
+ * ONE LINE, NEVER SLICED.
+ *
+ * A fixed row height with the overflow hidden drew the border across
+ * the middle of the name, and in a 170px phone column the month and
+ * the name were ending up on separate lines inside a box only tall
+ * enough for one. The row is as tall as its line now and the name
+ * gives up its tail to an ellipsis instead of a second line.
+ */
+.wr-ship .row{min-width:0;padding:5px 0;align-items:center;flex-wrap:nowrap;gap:8px}
+.wr-ship b{flex:1 1 auto;min-width:0;font-size:clamp(11.5px,3.2vw,15px);line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-ship .mo{flex:0 0 26px;line-height:1.25}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -987,7 +1006,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
      bottom with a chasm in the middle -- and a heading above them
      was left stranded at the very top. Content-height rows sit
      together and the group centres as one. */
-  grid-auto-rows:auto;align-content:center;justify-items:stretch;
+  /* SAFE centre, for the same reason the cards use it: a grid whose
+     rows do not fit is clipped at BOTH ends by a plain centre, which
+     took the top off the first row -- the half-avatars on Raids. */
+  grid-auto-rows:auto;align-content:safe center;justify-items:stretch;
   flex:1 1 auto;height:100%;max-height:100%;overflow:hidden;
   /* So the art below can measure itself against the grid's own
      height rather than the viewport's. */
@@ -1021,7 +1043,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * Centring is text-align's job here; the cross axis has to stretch.
  */
 .wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
-  justify-content:center;align-items:stretch;text-align:center;gap:5px;
+  justify-content:safe center;align-items:stretch;text-align:center;gap:5px;
   align-self:center;height:auto;max-height:100%}
 /* A heading inside one spans it and keeps its OWN height. Without
    the grid-template-rows:auto it was handed a minmax(0,1fr) row like
@@ -1301,7 +1323,8 @@ html.wr-on{scroll-behavior:smooth}
   .wr-sub{gap:10px 26px;margin-top:18px}
   .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
   .wr-gi{height:clamp(56px,7vw,96px)}
-  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),minmax(30px,auto))}
+  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),auto)}
+  .wr-ship .mo{flex:0 0 34px}
   /* The Portal's tiers and the calendar get the room they have. */
   .wr-tier{gap:14px}
   .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}

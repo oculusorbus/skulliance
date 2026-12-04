@@ -1296,13 +1296,13 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   && strpos($code, 'container-type:size') !== false,
 	   'a picture in a fit grid has no bound of its own, so an auto row grows to fit it '
 	 . 'and four rows run off the card');
-	ok(strpos($code, 'grid-auto-rows:auto;align-content:center') !== false,
+	ok(strpos($code, 'grid-auto-rows:auto;align-content:safe center') !== false,
 	   'grid rows divide the whole card between them, so two rows of tiles sit at the '
 	 . 'top and the bottom with a chasm in the middle');
 	/* STRETCH across, not centre: several tiles hold a box that is
 	   width:100% of its parent, and width:100% of a shrink-wrapped
 	   parent resolves to zero -- measured at 0x0 on the Raids card. */
-	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:center;align-items:stretch/', $code) === 1,
+	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:safe center;align-items:stretch/', $code) === 1,
 	   'a tile shrink-wraps across, which collapses any width:100% box inside it to '
 	 . 'nothing');
 	/* And it shrink-wraps: a bordered tile stretched to a 1fr row is a
