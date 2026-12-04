@@ -1341,10 +1341,18 @@ function wrapped_card_source($conn, $uid, $year, $source) {
 	$col = wrapped_when($conn, 'dhc_trait_drops', array('awarded_at'));
 	if ($col === '') return null;
 	$w = wrapped_in_year($col, $year);
-	$esc = preg_replace('/[^a-z0-9_]/', '', strtolower($source));
+	/* $source may be several keys -- see wrapped_card_dropship(). */
+	$keys = array();
+	foreach ((array)$source as $k) {
+		$e = preg_replace('/[^a-z0-9_]/', '', strtolower($k));
+		if ($e !== '') $keys[] = "'" . $e . "'";
+	}
+	if (!$keys) return null;
+	$esc = trim($keys[0], "'");
+	$in = 'source IN (' . implode(',', $keys) . ')';
 	$rows = wrapped_rows($conn, "SELECT slug, category, COUNT(*) AS n FROM dhc_trait_drops
 	                              WHERE user_id = " . (int)$uid . "
-	                                AND source = '$esc' AND $w
+	                                AND $in AND $w
 	                           GROUP BY slug, category ORDER BY n DESC LIMIT 200");
 	if (!$rows) return null;
 	$n = 0; $pieces = array();
@@ -1387,8 +1395,30 @@ function wrapped_card_source($conn, $uid, $year, $source) {
 function wrapped_card_skullswap($conn, $uid, $year) {
 	return wrapped_card_source($conn, $uid, $year, 'skullswap');
 }
+/**
+ * EVERY FLAVOUR OF DROP SHIP, not just the listed one.
+ *
+ * Drop Ship is five games sharing one dashboard: Oculus Lounge,
+ * Filthy Mermaid, Dread City and DHC2 Fighters are reached from
+ * inside it, pay the same drop, and each write their OWN source into
+ * dhc_trait_drops. Counting source = 'dropship' alone reported a
+ * fraction of what the player earned there, and dhcfighters-config.php
+ * says as much in a comment above the listed row: the other themes are
+ * unlisted and pay the same.
+ *
+ * DERIVED FROM THE CONFIG, NOT LISTED HERE. Every one of them has a
+ * url under dropship/, which is what makes it a Drop Ship game, so a
+ * sixth theme is picked up the day it is added rather than quietly
+ * going uncounted the way these four did.
+ */
 function wrapped_card_dropship($conn, $uid, $year) {
-	return wrapped_card_source($conn, $uid, $year, 'dropship');
+	$keys = array('dropship');
+	if (!empty($GLOBALS['DHCF_GAMES']) && is_array($GLOBALS['DHCF_GAMES'])) {
+		foreach ($GLOBALS['DHCF_GAMES'] as $k => $g) {
+			if (!empty($g['url']) && strpos((string)$g['url'], 'dropship/') === 0) $keys[] = $k;
+		}
+	}
+	return wrapped_card_source($conn, $uid, $year, array_values(array_unique($keys)));
 }
 function wrapped_card_infiltration($conn, $uid, $year) {
 	return wrapped_card_source($conn, $uid, $year, 'infiltration');

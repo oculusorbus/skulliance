@@ -737,9 +737,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * inside a parent that opens no stacking context paints behind that
 	 * parent's own opaque background.
 	 */
-	ok(strpos($code, '.wr-bgart{') !== false && strpos($code, 'z-index:-1') === false,
-	   'the realm theme art is still painted behind the card background, where nobody '
-	 . 'can see it');
+	ok(strpos($code, 'class="wr-realmart"') !== false && strpos($code, 'wr-bgart') === false,
+	   'the realm theme art is a full-bleed background again, rather than sitting in the '
+	 . 'right-hand column the way every other card holds its art');
+	ok(strpos($code, 'z-index:-1') === false,
+	   'something is parked at a negative z-index, which inside a parent that opens no '
+	 . 'stacking context paints behind that parent own background');
 	/* And a location is drawn, not just named. */
 	ok(strpos($src, "'icons/locations/'") !== false,
 	   'a realm location is listed without the icon realms.php already has for it');
@@ -806,9 +809,25 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the Missions card still draws the NFTs sent rather than the quests run');
 
 	/* The chest glows, and the glow is the layer that moves. */
+	/*
+	 * THE CHEST IS COMPOSED LIKE THE CLAIM MODAL'S. Both files are the
+	 * same artwork at the same size, so the glow is inset:0 over the
+	 * chest and the pulse is opacity only -- scaling or offsetting it
+	 * slides drawn light off the opening and onto the lid, which is
+	 * exactly what the first cut did.
+	 */
 	ok(strpos($code, 'images/chest/glow.webp') !== false
 	   && strpos($code, '@keyframes wr-breathe') !== false,
 	   'the daily chest has no glow, or the glow does not animate');
+	ok(preg_match('/@keyframes wr-breathe\{[^}]*transform/', $code) !== 1
+	   && strpos($code, '.wr-chest .glow{animation:wr-breathe') !== false,
+	   'the chest glow is scaled rather than faded, which moves light that is drawn to '
+	 . 'sit in one place');
+	ok(strpos($code, 'mix-blend-mode') === false,
+	   'the chest glow is blended on top of art that already composites itself');
+	/* And it paints over the chest, as it does in the modal. */
+	ok(preg_match('~open\\.webp[^<]*>\\s*<img class="glow"~s', $code) === 1,
+	   'the glow is drawn under the lid it is supposed to be spilling past');
 	/* The Portal draws its own vortex. */
 	ok(strpos($code, 'images/portal/vortex.webp') !== false,
 	   'the Portal slide leaves its own art unused beside an empty column');
@@ -856,6 +875,22 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(stripos($code, 'Every hour you were on the platform') === false,
 	   'the clock card still claims to show time on the platform, which it has never '
 	 . 'been able to measure');
+
+	/*
+	 * DROP SHIP IS FIVE GAMES. Oculus Lounge, Filthy Mermaid, Dread
+	 * City and DHC2 Fighters all run on the Drop Ship dashboard, pay
+	 * the same drop, and write their own source into dhc_trait_drops.
+	 * Counting source = 'dropship' alone reported a fraction of it.
+	 * Derived from the url prefix so a sixth theme is counted the day
+	 * it is added.
+	 */
+	ok(strpos($src, "strpos((string)\$g['url'], 'dropship/') === 0") !== false,
+	   'the Drop Ship card counts one theme and silently drops the other four');
+	/* Anchored to the CONSTRUCTED list, not to the literal one the
+	   Portal card already had -- a bare 'source IN (' matched that and
+	   asserted nothing about this. */
+	ok(strpos($src, "\$in = 'source IN (' . implode(',', \$keys) . ')';") !== false,
+	   'a trait-source card can only ever read a single source key');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

@@ -474,20 +474,25 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-hand .wr-nft{flex:1 1 clamp(130px,16%,230px);max-width:260px}
 /* Theme art behind a card, dimmed so the type still reads over it. */
 /*
- * THE THEME ART WAS THERE AND INVISIBLE. At z-index:-1 inside a
- * position:relative parent that opens no stacking context, it painted
- * BEHIND that parent's own background -- and .wr-s paints an opaque
- * --ink. Exactly the bug the wash comment above describes, in the
- * other direction. It sits at 0 now, with the content lifted over it.
+ * THE REALM'S THEME ART, IN THE RIGHT COLUMN.
+ *
+ * It was a full-bleed background first, which took two goes to get
+ * wrong in both directions: at z-index:-1 inside a parent that opens
+ * no stacking context it painted behind that parent's opaque
+ * background and was invisible; lifted out of that, it was the
+ * loudest thing on the deck and put type over a busy painting. Every
+ * other slide puts its art in a framed right-hand column, and so does
+ * this one now.
  */
-.wr-bgart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;
-  opacity:.34;-webkit-mask-image:linear-gradient(100deg,transparent,#000 55%);
-  mask-image:linear-gradient(100deg,transparent,#000 55%);pointer-events:none}
+.wr-realmart{flex:1 1 auto;min-width:0;display:flex;justify-content:center;
+  align-items:center}
+.wr-realmart img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:14px;
+  border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 .wr-s > .wr-lay,.wr-s > .wr-say{position:relative;z-index:1}
 .wr-fac{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;
   color:var(--bone)}
 .wr-fac img{width:26px;height:26px;object-fit:contain}
-.wr-locs{flex:1 1 auto;min-width:0;align-self:center;max-height:62vh;overflow:hidden}
+.wr-locs{min-width:0;max-height:48vh;overflow:hidden}
 .wr-loc{display:flex;align-items:center;gap:10px;padding:8px 0;max-width:520px;
   border-bottom:1px solid var(--line)}
 .wr-loc b{flex:1 1 auto;min-width:0;font-size:clamp(13px,1.7vw,17px);overflow:hidden;
@@ -578,18 +583,26 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* The daily chest, opened, with what it paid beside it. */
 .wr-chest{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center;
   position:relative}
-.wr-chest .box{position:relative;display:flex;align-items:center;justify-content:center;
-  width:min(100%,420px)}
-.wr-chest img{display:block;width:100%;height:auto;object-fit:contain}
-/* THE GLOW IS ITS OWN ART, images/chest/glow.webp, the same file the
-   claim itself uses -- a drop-shadow was standing in for it. It is the
-   layer that breathes; the chest holds still, because a pulsing chest
-   reads as a wobble rather than as light. */
-.wr-chest .glow{position:absolute;inset:-18%;width:136%;mix-blend-mode:screen;
-  pointer-events:none;animation:wr-breathe 3.6s ease-in-out infinite}
-@keyframes wr-breathe{0%,100%{opacity:.5;transform:scale(.97)}
-  50%{opacity:1;transform:scale(1.04)}}
-@media (prefers-reduced-motion: reduce){.wr-chest .glow{animation:none;opacity:.8}}
+/*
+ * COMPOSED THE WAY THE CLAIM ITSELF COMPOSES IT -- see .mcm-chest in
+ * missions-claim-modal.php, which is the reference for this.
+ *
+ * THE LAYERS SHARE ONE BOX. Both files are the same artwork at the
+ * same size, pre-aligned, so the glow is inset:0 over the chest with
+ * object-fit:contain and nothing else. The first cut blew it up to
+ * 136% on a negative inset and screen-blended it, which slid the
+ * flames off the opening and painted them across the lid.
+ *
+ * AND THE PULSE IS OPACITY ONLY, 1 to .82. Scaling the glow moves
+ * light that is drawn to sit in a particular place; the modal does not
+ * scale it at rest either.
+ */
+.wr-chest .box{position:relative;width:min(100%,420px);aspect-ratio:210 / 217}
+.wr-chest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  pointer-events:none}
+.wr-chest .glow{animation:wr-breathe 3.6s ease-in-out infinite}
+@keyframes wr-breathe{0%,100%{opacity:1}50%{opacity:.82}}
+@media (prefers-reduced-motion: reduce){.wr-chest .glow{animation:none}}
 .wr-pts{display:flex;flex-direction:column;gap:2px;margin-top:20px;max-width:560px}
 .wr-pt{display:flex;align-items:center;gap:12px;padding:9px 0;
   border-bottom:1px solid var(--line)}
@@ -1423,11 +1436,15 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php /* The chest, open -- the same art the claim itself shows. */ ?>
 		<div class="wr-chest">
+			<?php /* GLOW LAST, so it paints OVER the chest -- the same DOM
+			         order the claim modal uses. Behind it, the light that
+			         is drawn spilling out of the open lid is covered by
+			         the lid it is supposed to be spilling past. */ ?>
 			<div class="box">
-				<img class="glow" loading="lazy" alt="" onerror="this.remove()"
-				     src="images/chest/glow.webp">
 				<img loading="lazy" alt="" onerror="this.closest('.wr-chest').remove()"
 				     src="images/chest/open.webp">
+				<img class="glow" loading="lazy" alt="" onerror="this.remove()"
+				     src="images/chest/glow.webp">
 			</div>
 		</div>
 		</div>
@@ -1476,13 +1493,12 @@ html.wr-on{scroll-behavior:smooth}
 	<?php if ($rl = wr_card($deck, 'realms')): ?>
 	<?php foreach ($rl['realms'] as $rm): ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
-		<?php /* The theme art IS the realm -- images/themes/<id>.jpg is the
-		         path realms.php builds for its own preview -- so it goes
-		         behind the card rather than beside it. */ ?>
-		<?php if ($rm['theme_img'] !== ''): ?>
-		<img class="wr-bgart" loading="lazy" alt="" onerror="this.remove()"
-		     src="<?php echo htmlspecialchars($rm['theme_img']); ?>">
-		<?php endif; ?>
+		<?php /* BESIDE THE FIGURE, NOT BEHIND THE WHOLE CARD. Full bleed
+		         at a third opacity was still the loudest thing on the
+		         deck -- "a full background feels too much compared to
+		         how other slides look" -- and it put dark type over a
+		         busy painting. It sits in the right column now, framed,
+		         exactly like the racer cartridge and the Portal vortex. */ ?>
 		<div class="wr-lay">
 		<div class="wr-say">
 			<p class="wr-k">Realms</p>
@@ -1505,10 +1521,9 @@ html.wr-on{scroll-behavior:smooth}
 				<div><b><?php echo number_format($rm['offense']); ?></b><span>Offense</span></div>
 				<?php endif; ?>
 			</div>
-		</div>
-		<?php if (!empty($rm['locations'])): ?>
+			<?php if (!empty($rm['locations'])): ?>
 		<div class="wr-locs">
-			<p class="wr-k" style="margin:0 0 8px">Strongest ground</p>
+			<p class="wr-k" style="margin:22px 0 8px">Strongest ground</p>
 			<?php foreach (array_slice($rm['locations'], 0, 6) as $lo): ?>
 			<div class="wr-loc">
 				<?php /* icons/locations/<name>.png, the same art realms.php
@@ -1521,6 +1536,13 @@ html.wr-on{scroll-behavior:smooth}
 				<span class="lv">Lv <?php echo (int)$lo['level']; ?></span>
 			</div>
 			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
+		<?php if ($rm['theme_img'] !== ''): ?>
+		<div class="wr-realmart">
+			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+			     src="<?php echo htmlspecialchars($rm['theme_img']); ?>">
 		</div>
 		<?php endif; ?>
 		</div>
