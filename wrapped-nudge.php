@@ -166,6 +166,19 @@ function wrapped_nudge($conn) {
 	   specific -- a shared link, a filtered board, a form result. */
 	if (!empty($_SERVER['QUERY_STRING'])) return;
 
+	/*
+	 * DECEMBER ONLY. It is an end-of-year ritual, and a ritual that
+	 * can happen in March is not one -- being pulled out of what you
+	 * were doing to look back on a year that is seven months from
+	 * over is an interruption with nothing behind it.
+	 *
+	 * The page itself stays open all year: anybody can read any year
+	 * of theirs from Stats whenever they like, and a shared link
+	 * works in any month. This governs only whether we go and get
+	 * somebody.
+	 */
+	if ((int)date('n') !== 12) return;
+
 	$year = (int)date('Y');
 	if (wrapped_has_seen($conn, $uid, $year)) return;
 

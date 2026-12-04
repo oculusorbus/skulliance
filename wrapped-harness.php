@@ -1347,6 +1347,7 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	require_once __DIR__ . '/wrapped-nudge.php';
 	$nd = (string) file_get_contents(__DIR__ . '/wrapped-nudge.php');
 	$sk = (string) file_get_contents(__DIR__ . '/skulliance.php');
+	$wp = (string) file_get_contents(__DIR__ . '/wrapped.php');
 
 	/*
 	 * THE LOOP IS THE THING TO BE AFRAID OF. A player who cannot get
@@ -1409,6 +1410,29 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	 . 'pulled out of onboarding into an empty recap');
 	ok(WRAPPED_NUDGE_MIN_DAYS >= 5,
 	   'the bar for interrupting somebody is low enough that a first session clears it');
+	/*
+	 * DECEMBER ONLY. It is an end-of-year ritual, and one that can
+	 * happen in March is not a ritual -- it is an interruption about a
+	 * year that is not over. The PAGE stays open all year; this is
+	 * only about going and getting somebody.
+	 */
+	ok(strpos($nd, "if ((int)date('n') !== 12) return;") !== false,
+	   'a player can be pulled out of what they are doing in March to look back on a '
+	 . 'year that has seven months left in it');
+	/*
+	 * AND THE CURRENT YEAR IS HELD BACK UNTIL DECEMBER, at the source,
+	 * because a year in progress is a spoiler for the ritual and it
+	 * has to hold for every way in -- the menu, a typed ?year=, and a
+	 * shared ?u= link somebody could otherwise publish a
+	 * half-finished year with. Past years stay open for good.
+	 */
+	$lib = (string) file_get_contents(__DIR__ . '/lib/wrapped-lib.php');
+	ok(preg_match("/function wrapped_years.*?date\('n'\) === 12/s", $lib) === 1,
+	   'the current year is readable in March, which spoils the one occasion the page '
+	 . 'exists for');
+	ok(strpos($wp, 'if (!$years) {') !== false,
+	   'a player whose only year is this one reads $years[0] off an empty array for '
+	 . 'eleven months of the year');
 
 	/* And the hook is in the one file every signed-in request passes. */
 	ok(strpos($sk, "require_once __DIR__ . '/wrapped-nudge.php';") !== false
@@ -1419,7 +1443,6 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	 . 'it could possibly fire');
 
 	/* The recap says where to find it again. */
-	$wp = (string) file_get_contents(__DIR__ . '/wrapped.php');
 	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
 	   'a player sent here once is never told how to come back');
 }

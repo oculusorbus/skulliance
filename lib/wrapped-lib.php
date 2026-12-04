@@ -109,8 +109,27 @@ function wrapped_years($conn, $user_id) {
 		                               WHERE user_id = $uid AND `$col` IS NOT NULL") as $r)
 			if ((int)$r['y'] >= WRAPPED_FIRST_YEAR) $out[] = (int)$r['y'];
 	}
+	/*
+	 * THE CURRENT YEAR IS NOT READABLE UNTIL DECEMBER.
+	 *
+	 * The recap is an end-of-year ritual and a year in progress is a
+	 * spoiler for it -- reading your own 2027 in March, and again in
+	 * June, is how it stops being an occasion. Past years stay open
+	 * for good: those are finished and revisiting them is the whole
+	 * point of the page being permanent.
+	 *
+	 * ONE PLACE, because it has to hold for every way in: the menu,
+	 * a typed ?year=, and a shared ?u= link that somebody could
+	 * otherwise use to publish a half-finished year.
+	 */
 	$now = (int)date('Y');
-	if (!in_array($now, $out, true)) $out[] = $now;
+	if ((int)date('n') === 12) {
+		if (!in_array($now, $out, true)) $out[] = $now;
+	} else {
+		$out = array_values(array_filter($out, function ($y) use ($now) {
+			return $y < $now;
+		}));
+	}
 	rsort($out);
 	return $out;
 }

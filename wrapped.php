@@ -113,7 +113,36 @@ $user_id  = $wr_owner ? (int)$wr_owner['id'] : $viewer_id;
 $wr_is_me = ($user_id > 0 && $user_id === $viewer_id);
 if ($user_id <= 0) { header('Location: index.php'); exit; }
 
+/*
+ * NOTHING TO SHOW YET, which is reachable and used not to be.
+ *
+ * wrapped_years() holds the current year back until December, so a
+ * player whose only year is this one -- anybody who joined in it --
+ * has an empty list for eleven months. That used to read $years[0]
+ * off an empty array and build a deck for year zero.
+ */
 $years = wrapped_years($conn, $user_id);
+if (!$years) {
+	$name = ''; $avatar_url = '';
+	if (isset($_SESSION['userData'])) {
+		$name = (string)($_SESSION['userData']['username'] ?? '');
+		$avatar_url = avatar_url($_SESSION['userData']['discord_id'] ?? '',
+		                         $_SESSION['userData']['avatar'] ?? '');
+	}
+	$page_title_override = 'Yearly Recap';
+	include 'header.php';
+	echo '<div class="row"><div class="main" style="text-align:left;max-width:640px;'
+	   . 'margin:0 auto;padding:40px 20px">'
+	   . '<h2>Your Yearly Recap</h2>'
+	   . '<p style="color:#9fb6c4;line-height:1.6">It opens in December, once there is a '
+	   . 'full year to look back on. Keep playing - everything you do between now and '
+	   . 'then is in it.</p>'
+	   . '<p style="margin-top:18px"><a class="button" href="launchpad.php">Back to the '
+	   . 'Launchpad</a></p>'
+	   . '</div></div></div></div></body></html>';
+	$conn->close();
+	exit;
+}
 $year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)$years[0];
 if (!in_array($year, $years, true)) $year = (int)$years[0];
 
