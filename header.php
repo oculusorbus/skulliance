@@ -1976,7 +1976,24 @@
 		})();
 		</script>
 
-		<?php if(isset($name)): ?>
+		<?php
+		/*
+		 * LOGGED IN, AND NOT ON A PAGE THAT IS ITSELF FULL SCREEN.
+		 *
+		 * isset($name) WAS NOT THE TEST IT LOOKED LIKE. Pages that
+		 * render for a signed-out visitor set $name = '' so the header
+		 * has something to read -- profile.php has always done it and
+		 * wrapped.php does it for shared recaps -- and isset('') is
+		 * true. So "logged-in only" was inviting people who have no
+		 * account to install the app, including inside the X in-app
+		 * browser, where it covered the thing they had clicked through
+		 * to see.
+		 *
+		 * $hide_pwa_prompt lets a page opt out: the Yearly Recap is a
+		 * full-screen deck and a modal over it lands on the first
+		 * slide of something a player was just sent to.
+		 */
+		if (!empty($name) && empty($hide_pwa_prompt)): ?>
 		<!-- PWA Install Prompt (mobile only, dismissable, logged-in only) -->
 		<style>
 		#pwa-install-overlay {

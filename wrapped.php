@@ -493,6 +493,10 @@ $wr_desc  = wrapped_share_blurb($deck, $year, $me);
 wr_meta_put($user_id, $year, $wr_desc);
 $extra_head = wr_meta($me, $year, $wr_link, $wr_desc);
 $page_title_override = $wr_title;
+/* The deck is a full-screen experience and the install modal lands on
+   top of the first slide -- including for a player the nudge has just
+   sent here, which is the worst possible first impression of it. */
+$hide_pwa_prompt = true;
 include 'header.php';
 ?>
 <style>

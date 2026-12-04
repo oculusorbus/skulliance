@@ -1573,6 +1573,22 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	ok(strpos($wp, "isset(\$_GET['rearm'])") < strpos($wp, 'wrapped_mark_seen($conn, $user_id, $year);'),
 	   're-arm runs after the page has already marked them seen again');
 
+	/*
+	 * THE INSTALL PROMPT DOES NOT MEET A STRANGER. Its gate was
+	 * isset($name), and every page that renders for a signed-out
+	 * visitor sets $name = '' so the header has something to read --
+	 * isset('') is true. So a shared recap opened in the X in-app
+	 * browser invited somebody with no account to install the app,
+	 * over the top of the thing they had clicked to see.
+	 */
+	$hd = (string) file_get_contents(__DIR__ . '/header.php');
+	ok(strpos($hd, 'if (!empty($name) && empty($hide_pwa_prompt)):') !== false,
+	   'the install prompt fires for signed-out visitors, because isset() on a page '
+	 . 'that sets $name to an empty string is true');
+	ok(strpos($wp, '$hide_pwa_prompt = true;') !== false,
+	   'a modal can open over the first slide of the deck, including for a player the '
+	 . 'nudge has just sent here');
+
 	/* The recap says where to find it again. */
 	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
 	   'a player sent here once is never told how to come back');
