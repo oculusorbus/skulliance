@@ -616,7 +616,8 @@ html.wr-on .wr-s{height:100%;min-height:0;
   text-align:center;min-width:0;flex:0 0 auto}
 .wr-foe .who > div{min-width:0;max-width:100%}
 
-.wr-foe .av{width:38px;height:38px;border-radius:50%;flex:0 0 auto}
+.wr-foe .av{width:38px;height:38px;min-height:0;border-radius:50%;flex:0 0 auto;
+  object-fit:cover;aspect-ratio:1}
 .wr-foe .tag{display:block;font-size:8px;letter-spacing:.08em;text-transform:uppercase;
   overflow:hidden;text-overflow:ellipsis;
   color:var(--dim)}
@@ -633,6 +634,15 @@ html.wr-on .wr-s{height:100%;min-height:0;
   background:linear-gradient(to top,rgba(5,9,15,.92),transparent)}
 .wr-foe .their .shot .cred i{display:block;font-style:normal;font-size:8.5px;
   letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+/* ON A PHONE THE CAPTION IS JUST THE OWNER. A realm's name under a
+   username under a record, over a picture 110px wide, is four things
+   in a space for one -- it spilled out of the box and over the art.
+   The avatar and the username above already say whose it is. */
+@media (max-width:699px){
+  .wr-foe .their .shot .cred{display:none}
+  .wr-foe .rec{font-size:9px}
+  .wr-foe .who{gap:4px}
+}
 .wr-foe .their i{display:block;font-style:normal;font-size:8.5px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--dim)}
 .wr-foe b{max-width:none}
@@ -894,9 +904,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * whatever height the card has left.
  */
 .wr-ship{flex:1 1 auto;min-width:0;min-height:0;display:grid;overflow:hidden;
-  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),auto);
-  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:center}
-.wr-ship .row{min-width:0;padding:4px 0}
+  grid-auto-flow:column;grid-template-rows:repeat(var(--r,9),minmax(26px,auto));
+  grid-auto-columns:minmax(0,1fr);gap:0 16px;align-content:start}
+/* Rows of a definite height, aligned on their own centre line. They
+   were auto-height inside a centred grid with the overflow hidden,
+   so a row that did not quite fit was sliced across the middle and
+   the half that survived sat against the row above it. */
+.wr-ship .row{min-width:0;padding:0;align-items:center;min-height:26px;
+  overflow:hidden}
+.wr-ship b{font-size:clamp(12px,3.2vw,15px);line-height:1.2}
+.wr-ship .mo{line-height:1.2}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -1038,6 +1055,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
   .wr-fit[style*="--c:7"] figcaption,
   .wr-fit[style*="--c:5"] .cap,.wr-fit[style*="--c:6"] .cap,
   .wr-fit[style*="--c:7"] .cap{display:none}
+  /* AND THE BADGE GOES WITH THEM. "Lv 17 - Leader" is pinned over the
+     top-left of the art, and on a tile a seventh of a phone wide it
+     covers the whole picture. The ladder is in level order, so the
+     number is the one thing the slide can afford to lose. */
+  .wr-fit[style*="--c:4"] .lv,.wr-fit[style*="--c:5"] .lv,
+  .wr-fit[style*="--c:6"] .lv,.wr-fit[style*="--c:7"] .lv{display:none}
 }
 /* One block per game, on the Traits from games slide. */
 /* Nineteen games at a fixed 230px minimum is a column 2,200px long on
@@ -1101,7 +1124,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-cart{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
   justify-content:center;align-items:center}
 .wr-cart figure{margin:0;flex:1 1 clamp(150px,26%,300px);min-width:0;max-width:330px;
-  min-height:0;display:flex;flex-direction:column;gap:8px}
+  min-height:0;max-height:100%;display:flex;flex-direction:column;gap:8px}
 /* The cartridge is portrait where the two covers are not, so without
    a height bound of its own it ran past the bottom of the card. */
 .wr-cart figure.cart{flex:1 1 clamp(120px,22%,240px)}
@@ -1110,7 +1133,9 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* The cartridge is a tall object, not a flat cover, so it is not
    boxed the way the two covers are. */
 .wr-cart figure.cart img{border:0;box-shadow:none;background:none}
-.wr-cart img{width:100%;max-height:100%;object-fit:contain;
+/* flex:1 1 auto with min-height:0, so the picture gives up height to
+   fit its figure rather than being cut off below the caption. */
+.wr-cart img{width:100%;flex:1 1 auto;min-height:0;max-height:100%;object-fit:contain;
   filter:drop-shadow(0 14px 38px rgba(0,0,0,.7))}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
@@ -1272,7 +1297,7 @@ html.wr-on{scroll-behavior:smooth}
   .wr-sub{gap:10px 26px;margin-top:18px}
   .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
   .wr-gi{height:clamp(56px,7vw,96px)}
-  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),auto)}
+  .wr-ship{gap:0 26px;grid-template-rows:repeat(var(--rw,6),minmax(30px,auto))}
   /* The Portal's tiers and the calendar get the room they have. */
   .wr-tier{gap:14px}
   .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
