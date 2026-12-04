@@ -698,9 +698,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* Twelve months, bounded: rows of 1fr and day cells that take their
    size from the column, so the grid shrinks rather than running off
    the card. */
-.wr-cal{display:grid;gap:8px;width:100%;margin-top:14px;min-height:0;
-  flex:1 1 auto;overflow:hidden;
-  grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+/* The months are as tall as a month; the grid packs them from the top
+   rather than spreading twelve of them over the whole card. */
+.wr-cal{display:grid;gap:8px 10px;width:100%;margin-top:14px;min-height:0;
+  flex:0 1 auto;overflow:hidden;align-content:start;
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto}
 /*
  * A MONTH IS SIZED BY ITS CELL, NOT BY ITS WIDTH.
  *
@@ -717,15 +719,18 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * from the column and the column is as wide as the screen allows.
  */
 .wr-mon{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;
-  max-width:210px}
+  justify-content:flex-start;max-width:210px}
 .wr-mon .mh{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ochre)}
 /* The weekday letters are grid items too, so the block is 7 wide and
    up to SEVEN rows -- one header plus six weeks. The header sizes
    itself and the weeks divide what is left. */
+/* ROWS AT THEIR NATURAL HEIGHT. minmax(0,1fr) made the six week rows
+   divide whatever the month's cell happened to be, so the days were
+   the right size but flung a hundred pixels apart -- a month that
+   read as six unrelated stripes. A week row is as tall as a day. */
 .wr-mon .mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;
-  grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);
-  flex:1 1 auto;min-height:0;max-height:100%}
+  grid-auto-rows:auto;flex:0 0 auto;min-height:0}
 .wr-mon .dw{font-size:7.5px;text-align:center;color:var(--dim);opacity:.6;line-height:1.4;
   flex:0 0 auto}
 .wr-mon .dy{aspect-ratio:1;min-width:0;min-height:0;border-radius:2px;
