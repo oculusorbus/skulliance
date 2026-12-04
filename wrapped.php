@@ -15,9 +15,21 @@
  * Crypt Crawl should not scroll past four zeroes to reach it.
  */
 include_once 'db.php';
+/*
+ * NO skulliance.php, AND THAT IS WHAT MAKES THE LINK PUBLIC.
+ *
+ * It is the login gate: a visitor with no session and no
+ * SessionCookie is redirected to error.php before this file renders a
+ * byte, so ?u=<username> returned a 302 to everybody who was not
+ * already signed in -- which is everybody a share is aimed at. The
+ * page was public in every respect except the one that mattered.
+ *
+ * profile.php is the precedent and the shape: db.php and its own
+ * libraries, no gate, and the session read defensively for the
+ * header's sake. Nothing here needs what skulliance.php defines;
+ * admin-lib.php is required directly further down for adminRights().
+ */
 include 'message.php';
-include 'verify.php';
-include 'skulliance.php';
 require_once __DIR__ . '/lib/wrapped-lib.php';
 require_once __DIR__ . '/lib/share-x.php';
 require_once __DIR__ . '/avatar-lib.php';
@@ -421,11 +433,26 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
    rest of the space." It was top-aligned to escape the header pushing
    the first card below the fold; the deck starts below the header now,
    so the card owns its whole area and the content can sit in it. */
+/*
+ * MOBILE FIRST, AND THAT IS THE WHOLE POINT OF THIS BLOCK.
+ *
+ * What is written here is the phone. Wider screens are enhancements
+ * below, in min-width queries. It was the other way round -- a
+ * desktop card with a growing stack of max-width overrides trying to
+ * squeeze it onto a phone -- and the cost was a dozen separate vh
+ * caps, each one guessed at after a screenshot, each one clipping
+ * something in a slightly different place.
+ *
+ * ONE RULE REPLACES ALL OF THEM: a card is exactly one viewport tall
+ * and never scrolls; inside it, text takes the height it needs and
+ * the art takes what is left over, divided by .wr-fit into cells
+ * nothing can overflow. No component carries a height of its own.
+ */
 .wr-s{opacity:1;transition:none;min-height:100vh;min-height:100svh;
-  position:relative;display:flex;flex-direction:column;justify-content:center;
-  padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
-          calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px));
-  overflow:hidden;width:100%;
+  position:relative;display:flex;flex-direction:column;justify-content:flex-start;
+  padding:clamp(44px,6.5vh,64px) 16px
+          calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px));
+  gap:14px;overflow:hidden;width:100%;
   /* THE WASH IS THE SECTION'S OWN BACKGROUND. It used to be a ::before
      pinned over the whole card at z-index:-2 and filled with an opaque
      --ink; anything that stops that negative index resolving leaves an
@@ -441,21 +468,21 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-k{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ochre);
   margin:0 0 14px}
 .wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
-  font-size:clamp(28px,6vw,58px);line-height:1.02;margin:0 0 14px;color:var(--bone);
+  font-size:clamp(22px,7vw,38px);line-height:1.02;margin:0 0 12px;color:var(--bone);
   border-bottom:0;padding-bottom:0;letter-spacing:-.01em;text-wrap:balance}
 .wr-p{font-size:clamp(13px,1.6vw,16px);line-height:1.6;color:var(--dim);margin:0;max-width:none}
 .wr-p b{color:var(--bone)}
 /* The one enormous number a card is about. tabular so it does not
    jitter while it counts up. */
 .wr-big{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;
-  font-size:clamp(64px,19vw,190px);line-height:.86;letter-spacing:-.03em;
+  font-size:clamp(46px,15vw,86px);line-height:.86;letter-spacing:-.03em;
   font-variant-numeric:tabular-nums;color:var(--ochre);margin:6px 0 10px;
   text-shadow:0 0 44px rgba(0,200,160,.35)}
 .wr-big.hot{color:var(--hot);text-shadow:0 0 44px rgba(224,70,107,.35)}
 .wr-big.gold{color:var(--gold);text-shadow:0 0 44px rgba(224,181,0,.3)}
-.wr-sub{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:18px}
+.wr-sub{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
 .wr-sub div{min-width:0}
-.wr-sub b{display:block;font-size:clamp(20px,3.4vw,30px);font-variant-numeric:tabular-nums;
+.wr-sub b{display:block;font-size:clamp(17px,5vw,24px);font-variant-numeric:tabular-nums;
   line-height:1.1}
 .wr-sub span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 /*
@@ -467,11 +494,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * -- fills the rest. Stacks on a phone, where there is only one
  * column anyway.
  */
-/* STRETCH, so the art column has a definite height for its .wr-fit
-   grid to divide into rows; the text column centres itself inside
-   that instead. */
-.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:stretch;width:100%;min-width:0}
-.wr-say{flex:0 1 clamp(260px,32%,460px);min-width:0;align-self:center}
+/* A COLUMN ON A PHONE: the figure takes what it needs, the art takes
+   the rest. It becomes two columns at 860px, not the other way
+   round. */
+.wr-lay{display:flex;flex-direction:column;align-items:stretch;gap:14px;
+  width:100%;min-width:0;flex:1 1 auto;min-height:0}
+.wr-say{flex:0 0 auto;width:100%;min-width:0}
+/* Anything that is not the text block divides the remaining height,
+   which is what stops a grid taking only what its tiles need and
+   leaving the bottom of the card empty. */
+.wr-lay > :not(.wr-say){flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}
 /*
  * SIZED TO ITS COLUMN AND TO ITS OWN LENGTH.
  *
@@ -487,18 +519,46 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * column, not the window. The clamp above stays as the value browsers
  * without container queries get.
  */
-.wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}
 @supports (container-type: inline-size) {
   .wr-lay .wr-say{container-type:inline-size}
-  .wr-lay .wr-big{font-size:min(116px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
+  /* Divided by the character count, so a long figure shrinks rather
+     than running out of its column. --n is set by the counter. */
+  .wr-lay .wr-big{font-size:min(var(--wr-bigmax,86px),
+                                calc(100cqw / (var(--n,4) + .6) * 1.62))}
 }
-@media (max-width:860px){
-  .wr-lay{flex-direction:column;align-items:flex-start;gap:18px}
-  .wr-say{flex:0 0 auto;width:100%}
+
+/* ================= 860px and up: two columns ================= */
+@media (min-width:860px){
+  .wr-s{justify-content:center;
+    padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
+            calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px))}
+  .wr-lay{flex-direction:row;align-items:stretch;gap:clamp(20px,4vw,56px)}
+  /* The text block stops being full width and centres itself against
+     the art beside it. */
+  .wr-say{flex:0 1 clamp(260px,32%,460px);width:auto;align-self:center}
+  .wr-big{font-size:clamp(64px,19vw,190px)}
+  .wr-lay .wr-big{--wr-bigmax:116px;font-size:clamp(44px,8.4vw,116px)}
+  .wr-h{font-size:clamp(28px,6vw,58px)}
+  .wr-sub{gap:10px 26px;margin-top:18px}
+  .wr-sub b{font-size:clamp(20px,3.4vw,30px)}
+  .wr-gi{height:clamp(56px,7vw,96px)}
+  .wr-ship{columns:3 210px;column-gap:26px}
+  /* The Portal's tiers and the calendar get the room they have. */
+  .wr-tier{gap:14px}
+  .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
+  .wr-tier .hd span{font-size:15px}
+  .wr-tier .row img{width:clamp(52px,6.4vw,104px);height:clamp(52px,6.4vw,104px)}
+  .wr-cal{gap:clamp(10px,1.6vw,20px);
+    grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
+  .wr-ic{width:36px;height:36px}
+  .wr-dots{gap:7px}
 }
+/* The weekday letters do not fit three months across a phone. */
+.wr-mon .dw{display:none}
+@media (min-width:520px){.wr-mon .dw{display:block}}
 /* Rare traits, at size and named. */
 .wr-show{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;
-  align-content:center;max-height:62vh;overflow:hidden}
+  align-content:center}
 .wr-tr{margin:0;width:clamp(92px,13vw,150px);text-align:center}
 .wr-tr img{width:100%;aspect-ratio:1;object-fit:contain;
   filter:drop-shadow(0 5px 14px rgba(0,0,0,.7))}
@@ -510,7 +570,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-tr.t-legendary figcaption span{color:var(--gold)}
 /* The four Fighter axes. */
 .wr-axes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:14px;
-  align-content:center;max-height:62vh;overflow:hidden}
+  align-content:center}
 /* MATCHED TO .wr-foe, because the two slides sit next to each other and
    the Fighters looked like thumbnails beside them. Flex rather than a
    fixed width so four of them fill the row instead of leaving it. */
@@ -528,7 +588,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
    spare under four small pills. Each opponent is a column: the face
    and chips on top, their Fighter drawn underneath at size. */
 .wr-foes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
-  max-height:70vh;overflow:hidden}
+}
 /* max-width, because flex-grow on a single item takes the whole row:
    one raid opponent rendered as a thousand-pixel realm backdrop with
    its name pushed off the bottom of the card. */
@@ -568,15 +628,15 @@ html.wr-on .wr-s{height:100%;min-height:0;
    label sits on the same line as its row so the vertical space pays
    for pictures rather than for headings. */
 .wr-tiers{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
-  gap:clamp(10px,1.6vh,20px);max-height:68vh;overflow:hidden}
-.wr-tier{display:flex;align-items:center;gap:14px;min-width:0}
-.wr-tier .hd{margin:0;flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em;
+  gap:clamp(10px,1.6vh,20px)}
+.wr-tier{display:flex;align-items:center;gap:10px;min-width:0}
+.wr-tier .hd{margin:0;flex:0 0 68px;font-size:8.5px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--dim);line-height:1.4}
-.wr-tier .hd span{display:block;color:var(--bone);font-size:15px;letter-spacing:0}
+.wr-tier .hd span{display:block;color:var(--bone);font-size:13px;letter-spacing:0}
 .wr-tier.t-mythic .hd{color:#ff6bd6}
 .wr-tier.t-legendary .hd{color:var(--gold)}
 .wr-tier .row{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
-.wr-tier .row img{width:clamp(52px,6.4vw,104px);height:clamp(52px,6.4vw,104px);
+.wr-tier .row img{width:clamp(40px,11.5vw,64px);height:clamp(40px,11.5vw,64px);
   object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65))}
 /*
  * THE PORTAL ON A PHONE. Stacking each tier's label above its row --
@@ -588,18 +648,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * down to phone size, and the vortex steps aside: it is decoration,
  * and it was taking a third of the screen above the content.
  */
-@media (max-width:860px){
-  .wr-tier{gap:10px}
-  .wr-tier .hd{flex:0 0 68px;font-size:8.5px;letter-spacing:.1em}
-  .wr-tier .hd span{font-size:13px}
-  .wr-tier .row{gap:6px}
-  .wr-tier .row img{width:clamp(40px,11.5vw,64px);height:clamp(40px,11.5vw,64px)}
-  .wr-tiers{gap:10px;max-height:none}
-  .wr-vortex{display:none}
-}
+
 /* Gauntlet opponents: the NFT and whose it is. */
 .wr-nfts{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
-  max-height:64vh;overflow:hidden}
+}
 /* Matched to the boss and axis cards -- the art is why the slide is
    worth scrolling to, and these were thumbnails next to them. */
 .wr-nft{margin:0;flex:1 1 clamp(150px,20%,290px);min-width:0;max-width:330px}
@@ -635,8 +687,8 @@ html.wr-on .wr-s{height:100%;min-height:0;
   flex:0 0 auto;filter:drop-shadow(0 5px 16px rgba(0,0,0,.6))}
 .wr-cur > div{min-width:0}
 /* Twelve months, one skull per day played. */
-.wr-cal{display:grid;gap:clamp(10px,1.6vw,20px);width:100%;margin-top:14px;
-  grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
+.wr-cal{display:grid;gap:8px;width:100%;margin-top:14px;
+  grid-template-columns:repeat(3,minmax(0,1fr))}
 .wr-mon{min-width:0}
 .wr-mon .mh{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ochre)}
@@ -647,58 +699,17 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-mon .dy.pad{background:none}
 .wr-mon .dy.on{background:rgba(0,200,160,.14)}
 .wr-mon .dy img{width:86%;height:86%;object-fit:contain;display:block}
-@media (max-width:520px){
-  .wr-cal{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  .wr-mon .dw{display:none}
-}
+
 /*
- * A CARD HAS TO FIT A PHONE, and a slide is exactly one viewport tall
- * with its overflow hidden -- so anything that does not fit is not
- * scrolled to, it is gone. The desktop padding alone was 150px of the
- * 896 on a tall phone before a single word was drawn.
- *
- * Everything here is the same card, smaller: the padding comes in, the
- * figure comes down, the art panels give up their fixed minimums, and
- * the lists that could run long get a cap in vh rather than in rows,
- * because what fits is a question about the screen.
+ * WHAT USED TO BE HERE: a @media (max-width:700px) block of thirty
+ * overrides -- a smaller clamp for every figure, a narrower floor for
+ * every tile, and a 48vh cap on eleven panels. Every line of it was a
+ * correction to a desktop rule, and every one of the caps clipped
+ * something. The base rules above are the phone now, so there is
+ * nothing left for it to correct.
  */
-@media (max-width:700px){
-  /*
-   * TOP-ALIGNED, NOT CENTRED. A card centres its content and hides its
-   * overflow, which on a phone meant a card taller than the screen was
-   * clipped at BOTH ends -- the eyebrow and the first digits of the
-   * figure went off the top, which is why the numbers read "9,067"
-   * with the top third sliced off. Aligned to the top, anything that
-   * does not fit goes off the bottom, where it costs the least.
-   */
-  .wr-s{justify-content:flex-start;
-    padding:clamp(44px,6.5vh,64px) 16px
-            calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px))}
-  .wr-big{font-size:clamp(46px,15vw,86px)}
-  .wr-lay .wr-big{font-size:min(86px, calc(100cqw / (var(--n,4) + .6) * 1.62))}
-  .wr-h{font-size:clamp(22px,7vw,38px)}
-  .wr-lay{gap:14px}
-  .wr-sub{gap:8px 18px;margin-top:12px}
-  .wr-sub b{font-size:clamp(17px,5vw,24px)}
-  /* The art columns: no floor that is wider than the phone. */
-  .wr-foe{flex:1 1 clamp(128px,44%,170px);max-width:none}
-  .wr-boss{flex:1 1 clamp(120px,44%,160px);max-width:none}
-  .wr-ax{flex:1 1 clamp(120px,44%,160px);max-width:none}
-  .wr-nft{flex:1 1 clamp(110px,44%,150px);max-width:none}
-  .wr-hand .wr-nft{flex:1 1 clamp(92px,30%,130px);max-width:none}
-  .wr-rung{flex:1 1 clamp(84px,29%,120px);max-width:none}
-  .wr-games{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
-  .wr-games .row img{width:clamp(30px,9vw,44px);height:clamp(30px,9vw,44px)}
-  .wr-ship{columns:2 130px;column-gap:14px}
-  .wr-ship b{font-size:13px}
-  /* Caps in vh, so a long list gives up rows rather than the card. */
-  .wr-foes,.wr-bosses,.wr-lad,.wr-games,.wr-hand,.wr-nfts,.wr-show,
-  .wr-axes,.wr-locs,.wr-pts,.wr-said,.wr-ship{max-height:48vh;overflow:hidden}
-  .wr-art img,.wr-realmart img,.wr-cart img,.wr-chest .box{max-height:34vh}
-  .wr-cart figure{flex:1 1 44%}
-}
 .wr-hand{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:10px;align-content:center;
-  max-height:64vh;overflow:hidden}
+}
 .wr-hand .wr-nft{flex:1 1 clamp(130px,16%,230px);max-width:260px}
 /* Theme art behind a card, dimmed so the type still reads over it. */
 /*
@@ -714,13 +725,13 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-realmart{flex:1 1 auto;min-width:0;display:flex;justify-content:center;
   align-items:center}
-.wr-realmart img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:14px;
+.wr-realmart img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;
   border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 .wr-s > .wr-lay,.wr-s > .wr-say{position:relative;z-index:1}
 .wr-fac{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13px;
   color:var(--bone)}
 .wr-fac img{width:26px;height:26px;object-fit:contain}
-.wr-locs{min-width:0;max-height:48vh;overflow:hidden}
+.wr-locs{min-width:0}
 .wr-loc{display:flex;align-items:center;gap:10px;padding:8px 0;max-width:520px;
   border-bottom:1px solid var(--line)}
 .wr-loc b{flex:1 1 auto;min-width:0;font-size:clamp(13px,1.7vw,17px);overflow:hidden;
@@ -756,7 +767,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * either slide, so it is the biggest thing on the card.
  */
 .wr-bosses{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
-  align-content:center;max-height:80vh}
+  align-content:center}
 .wr-bosses > .wr-k{flex:1 0 100%;margin:0}
 .wr-boss{flex:1 1 clamp(170px,22%,320px);min-width:0;max-width:360px;display:flex;
   flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);
@@ -778,7 +789,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * was beaten.
  */
 .wr-lad{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
-  max-height:82vh}
+}
 .wr-lad > .wr-k{flex:1 0 100%;margin:0}
 .wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
   border:1px solid var(--line);border-radius:12px;overflow:hidden;
@@ -797,7 +808,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* The Portal's own vortex, under the figure. IT DOES NOT SPIN: the
    file is a framed rectangular panel, not a disc, so rotating it turns
    the whole frame on the diagonal rather than turning the vortex. */
-.wr-vortex{margin-top:22px;max-width:min(100%,300px);position:relative}
+/* Decoration, and it takes a third of a phone screen, so it only
+   appears once there is room for it. */
+.wr-vortex{display:none;margin-top:22px;max-width:min(100%,300px);position:relative}
+@media (min-width:860px){.wr-vortex{display:block}}
 .wr-vortex img{display:block;width:100%;height:auto}
 /*
  * WHAT SHIPPED: a month rail and the thing, one per row.
@@ -808,7 +822,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * every column out of order. CSS columns flow down and then across,
  * which is how a list of months is read.
  */
-.wr-ship{flex:1 1 auto;min-width:0;columns:3 210px;column-gap:26px;max-height:74vh}
+.wr-ship{flex:1 1 auto;min-width:0;columns:2 150px;column-gap:16px}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -843,13 +857,17 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * the column rather than by the eyebrow, so it can be the thing you
  * recognise the game by before you have read a word.
  */
+/* WITH AN ICON ABOVE IT, THE EYEBROW IS THE GAME'S NAME, and at the
+   10px every other eyebrow uses it read as a caption under a very
+   large picture. Bigger, and spaced to match. */
 .wr-k:has(.wr-gi){display:flex;flex-direction:column;align-items:flex-start;gap:8px;
-  line-height:1.1}
+  line-height:1.1;font-size:13px;letter-spacing:.18em}
+@media (min-width:860px){.wr-k:has(.wr-gi){font-size:15px;gap:10px}}
 .wr-k:has(.wr-gi) .wr-gi{margin-right:0;flex:0 0 auto}
-@media (max-width:700px){.wr-gi{height:clamp(46px,13vw,72px)}}
+
 /* A game's own art, filling the right-hand column. */
 .wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
-.wr-art img{max-width:100%;max-height:66vh;object-fit:contain;border-radius:14px;
+.wr-art img{max-width:100%;max-height:100%;object-fit:contain;border-radius:14px;
   border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.55)}
 /*
  * A GRID THAT SHRINKS TO FIT, because images must never be cut off.
@@ -871,19 +889,31 @@ html.wr-on .wr-s{height:100%;min-height:0;
   grid-template-columns:repeat(var(--c,4),minmax(0,1fr));
   grid-auto-rows:minmax(0,1fr);align-content:stretch;
   flex:1 1 auto;height:100%;max-height:100%;overflow:hidden}
+/* CENTRED IN ITS CELL, and the picture capped.
+   Rows are 1fr of the whole card, so with only three or four tiles a
+   cell is enormous: left to fill it the art blew up and the caption
+   was pushed to the far bottom edge, orphaned from the thing it
+   names. The cell still shrinks when there are forty -- that is the
+   point of 1fr -- it just will not grow past a sensible size. */
 .wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
-  justify-content:flex-end;gap:4px}
-/* A heading inside one spans it and keeps its own height, rather than
-   being handed a 1fr cell like a tile. */
-.wr-fit > .wr-k{grid-column:1 / -1;grid-row:auto;display:block;height:auto}
-.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:1 1 auto}
-.wr-fit img{width:100%;height:100%;object-fit:contain;min-height:0}
+  justify-content:center;align-items:center;gap:5px}
+/* A heading inside one spans it and keeps its OWN height. Without
+   the grid-template-rows:auto it was handed a minmax(0,1fr) row like
+   any tile -- a label floating a whole tile-height above the grid it
+   belongs to. grid-template-rows sizes the first row; grid-auto-rows
+   still sizes the rest. */
+.wr-fit:has(> .wr-k){grid-template-rows:auto}
+.wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end}
+.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:0 1 auto;width:100%}
+.wr-fit img{width:100%;height:100%;max-height:min(100%, 290px);object-fit:contain;
+  min-height:0}
 /* A caption never takes height from the picture it belongs to. */
-.wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0}
+.wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
+  text-align:center;max-width:100%}
 /* One block per game, on the Traits from games slide. */
 .wr-games{flex:1 1 auto;min-width:0;display:grid;
   grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 26px;
-  align-content:center;max-height:78vh}
+  align-content:center}
 .wr-games .g{min-width:0}
 .wr-games .hd{display:flex;align-items:baseline;gap:10px;margin:0 0 7px;
   border-bottom:1px solid var(--line);padding-bottom:5px}
@@ -894,7 +924,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-games .row img{width:clamp(38px,4.6vw,58px);height:clamp(38px,4.6vw,58px);
   object-fit:contain;filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
 /* Replies, in the player's own words. */
-.wr-said{margin-top:20px;display:flex;flex-direction:column;gap:10px;max-height:46vh;
+.wr-said{margin-top:14px;display:flex;flex-direction:column;gap:10px;min-height:0;
   overflow:hidden}
 .wr-said blockquote{margin:0;padding:10px 14px;border-left:2px solid var(--ochre);
   background:rgba(255,255,255,.03);border-radius:0 8px 8px 0;
@@ -918,7 +948,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * light that is drawn to sit in a particular place; the modal does not
  * scale it at rest either.
  */
-.wr-chest .box{position:relative;width:min(100%,420px);aspect-ratio:210 / 217}
+.wr-chest .box{position:relative;width:min(100%,420px);max-height:100%;aspect-ratio:210 / 217}
 .wr-chest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   pointer-events:none}
 .wr-chest .glow{animation:wr-breathe 3.6s ease-in-out infinite}
@@ -942,7 +972,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* The cartridge is a tall object, not a flat cover, so it is not
    boxed the way the two covers are. */
 .wr-cart figure.cart img{border:0;box-shadow:none;background:none}
-.wr-cart img{width:100%;max-height:54vh;object-fit:contain;border-radius:8px;
+.wr-cart img{width:100%;max-height:100%;object-fit:contain;border-radius:8px;
   filter:drop-shadow(0 14px 38px rgba(0,0,0,.7))}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
@@ -956,9 +986,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-dots{position:fixed;top:50%;transform:translateY(-50%);z-index:7;
   right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 8px);
   display:flex;flex-direction:column;gap:7px;pointer-events:auto}
-@media (max-width:520px){
-  .wr-dots{right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 5px);gap:5px}
-}
+
 .wr-dots b{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);
   display:block;cursor:pointer;border:0;padding:0}
 .wr-dots b.on{background:var(--ochre);transform:scale(1.4)}
@@ -981,39 +1009,51 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * edge: zero while the window is narrower than the cap, and half the
  * overflow once it is wider. No wrapper element needed.
  */
-.wr{--wr-gut:calc(50% - min(1000px, 50vw))}
+/*
+ * ON :root, NOT ON .wr.
+ *
+ * The icon rail is reparented to <body> so nothing can clip it, and
+ * the moment it left .wr it stopped inheriting this -- var(--wr-gut)
+ * resolved to nothing, the whole calc() for `right` became invalid,
+ * and the rail fell back to its static position on the LEFT of the
+ * page. A variable two fixed rails depend on belongs above both of
+ * them.
+ */
+:root{--wr-gut:calc(50% - min(1000px, 50vw))}
 /* ABOVE THE BURGER (99), not below it. --wr-burger keeps the two from
    touching, but when that measurement was wrong the rail went under
    the menu button and the controls were reported missing. Losing an
    argument with the burger should cost an overlap, never the only way
    to mute the track or change the year. */
+/* BASE IS THE PHONE: under the burger, which owns the corner, with no
+   width to measure. The desktop corner is the enhancement below. */
 .wr-top{position:fixed;z-index:120;
-  top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
-  /* --wr-burger clears the mobile menu button, which is position:fixed
-     in the same corner. Measured by the script, because it is 0 on a
-     desktop where the nav is a bar and something else again after the
-     next change to the header. */
-  right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px + var(--wr-burger, 0px));
-  display:flex;gap:6px;align-items:center}
-/*
- * ON A PHONE THEY TAKE THE OTHER CORNER.
- *
- * The burger owns the top right under 700px -- position:fixed at
- * top/right of the safe area, z-index 99 -- and this rail tried to sit
- * beside it by measuring its width into --wr-burger. That measurement
- * has now been wrong twice and the symptom both times was the
- * controls being invisible, which is the worst failure available: the
- * only way to mute the track, change the year or share is simply not
- * there.
- *
- * So it stops negotiating. The burger keeps the right, these take the
- * left, and nothing has to be measured for them to be reachable.
- */
-@media (max-width:700px){
-  .wr-top{left:calc(env(safe-area-inset-left, 0px) + 12px);right:auto}
+  top:calc(env(safe-area-inset-top, 0px) + 62px);
+  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  display:flex;gap:5px;align-items:center}
+@media (min-width:700px){
+  /* No burger up here -- the nav is a bar -- so the rail sits in the
+     corner proper, inside the container's own gutter. */
+  .wr-top{top:calc(env(safe-area-inset-top, 0px) + var(--wr-top, 0px) + 10px);
+    right:calc(var(--wr-gut) + env(safe-area-inset-right, 0px) + 10px);gap:6px}
 }
+/*
+ * ON A PHONE THEY SIT UNDER THE BURGER, still top right.
+ *
+ * The burger owns the top-right corner under 700px -- position:fixed
+ * at the safe-area top and right, 50x39 -- and this rail tried to sit
+ * BESIDE it by measuring its width into --wr-burger. That measurement
+ * has been wrong every time and the symptom is always the same: no
+ * way to mute the track, change the year or share.
+ *
+ * Underneath it, there is no width to negotiate. 62px clears a 39px
+ * button and its inset with room to spare, and it is a constant
+ * rather than a measurement precisely because the measurement is what
+ * kept failing.
+ */
+
 .wr-ic{display:inline-flex;align-items:center;justify-content:center;
-  width:36px;height:36px;padding:0;border-radius:50%;cursor:pointer;
+  width:34px;height:34px;padding:0;border-radius:50%;cursor:pointer;
   border:1px solid var(--line);background:rgba(5,9,15,.62);color:var(--bone);
   font:inherit;font-size:14px;line-height:1;text-decoration:none;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -1036,10 +1076,7 @@ button.wr-btn.ghost,a.wr-btn.ghost{background:rgba(255,255,255,.08);color:var(--
 .wr-yr{background:rgba(255,255,255,.06);color:var(--bone);border:1px solid var(--line);
   border-radius:3px;padding:9px 12px;font:inherit;font-size:12.5px}
 .wr-hint{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-@media (max-width:520px){
-  .wr-top{top:8px;right:8px;gap:5px}
-  .wr-ic{width:34px;height:34px}
-}
+
 /*
  * NO SCROLL SNAP.
  *
@@ -1081,7 +1118,7 @@ html.wr-on{scroll-behavior:smooth}
  */ ?>
 <?php /* Over the deck, not inside a card: one set of controls for all
          of them, and nothing scrolls away. */ ?>
-<div class="wr-top">
+<div class="wr-top" id="wr-top">
 	<button type="button" class="wr-ic" id="wr-sound" aria-pressed="false"
 	        aria-label="Sound" title="Sound">&#9654;</button>
 	<?php echo shareOnXButton($shareBody, $wr_link, 'wr-ic', '', '𝕏'); ?>
@@ -1217,7 +1254,7 @@ html.wr-on{scroll-behavior:smooth}
 			<?php endif; ?>
 		</div>
 		<?php if (!empty($co['faces'])): ?>
-		<div class="wr-hand">
+		<div class="wr-hand wr-fit" style="--c:<?php echo wr_cols(count($co['faces']), 2, 5); ?>">
 		<?php foreach ($co['faces'] as $fc): ?>
 			<figure class="wr-nft">
 				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
@@ -1248,7 +1285,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php /* The rare ones at size, named -- a heap of commons says you
 		         played a lot, the mythics say what you got for it. */ ?>
-		<div class="wr-show">
+		<div class="wr-show wr-fit" style="--c:<?php echo wr_cols(count($t['showcase']), 2, 5); ?>">
 		<?php foreach ($t['showcase'] as $pc):
 		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
 		        if ($src === '') continue; ?>
@@ -1754,8 +1791,8 @@ html.wr-on{scroll-behavior:smooth}
 		         player actually named correctly is not recorded --
 		         obscura_runs holds the current puzzle and clears
 		         seen_collections when a run ends. */ ?>
-		<div class="wr-hand">
-		<p class="wr-k" style="flex:1 0 100%;margin:0">Collections in the deck</p>
+		<div class="wr-hand wr-fit" style="--c:<?php echo wr_cols(count($ob['collections']), 2, 5); ?>">
+		<p class="wr-k" style="margin:0">Collections in the deck</p>
 		<?php foreach ($ob['collections'] as $cl): ?>
 			<figure class="wr-nft">
 				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
@@ -2240,9 +2277,23 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 	 * next change to the header. Re-measured on resize and on
 	 * orientation change.
 	 */
+	/*
+	 * THE RAIL IS REPARENTED TO <body>, BELT AND BRACES.
+	 *
+	 * It is already emitted outside .wr -- which is overflow:clip and
+	 * zero pixels tall, and WebKit clips fixed descendants out of
+	 * that where Chrome does not. This makes it true at runtime as
+	 * well, so no wrapper anyone adds later can take the only
+	 * controls on the page away again. Cheap, and it has now been the
+	 * bug four times.
+	 */
+	(function freeRail() {
+		var r = document.getElementById('wr-top');
+		if (r && r.parentNode !== document.body) document.body.appendChild(r);
+	})();
+
 	(function navTop() {
 		var nav = document.getElementById('navbar');
-		var b = document.getElementById('burger-icon');
 		function set() {
 			var h = 0;
 			if (nav) {
@@ -2254,12 +2305,13 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 				h = Math.max(0, Math.round(r.height));
 			}
 			document.documentElement.style.setProperty('--wr-top', h + 'px');
-			/* Only when it actually floats over the page -- on a desktop
-			   it sits inside the navbar and takes no corner. */
-			var bw = 0;
-			if (b && getComputedStyle(b).position === 'fixed')
-				bw = Math.round(b.getBoundingClientRect().width) + 10;
-			document.documentElement.style.setProperty('--wr-burger', bw + 'px');
+			/*
+			 * --wr-burger IS GONE. It measured the menu button so the
+			 * control rail could sit beside it, and it was wrong every
+			 * single time -- the rail is simply below the burger now,
+			 * where there is no width to get wrong. Nothing reads it,
+			 * so nothing sets it.
+			 */
 
 		}
 		set();
@@ -2276,7 +2328,6 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 		addEventListener('load', set);
 		addEventListener('resize', set);
 		addEventListener('orientationchange', set);
-		if (b && 'ResizeObserver' in window) new ResizeObserver(set).observe(b);
 		if (nav && 'ResizeObserver' in window) new ResizeObserver(set).observe(nav);
 	})();
 	var cards = Array.prototype.slice.call(deck.querySelectorAll('.wr-s'));

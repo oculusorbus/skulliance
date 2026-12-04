@@ -438,7 +438,7 @@ echo "\nthe cards show things, not just figures\n";
 	   'dhcarena-lib.php is not loaded, so dhca_performance() and dhca_standouts() do not '
 	 . 'exist and every feature built on them is quietly dropped');
 	/* The headline figure must not run under the column beside it. */
-	ok(strpos($code, '.wr-lay .wr-big{font-size:clamp(44px,8.4vw,116px)}') !== false,
+	ok(strpos($code, '.wr-lay .wr-big{--wr-bigmax:116px;font-size:clamp(44px,8.4vw,116px)}') !== false,
 	   'the figure is full size inside a two-column card, where it overlaps the second column');
 	/* Skull Racer: the race as well as the lap, and the game's own art. */
 	ok(strpos($src, "'best_race'") !== false
@@ -549,8 +549,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   in the margin beyond the header. */
 	ok(strpos($code, '--wr-gut:calc(50% - min(1000px, 50vw))') !== false,
 	   'there is no gutter measure, so the fixed controls cannot find the container edge');
+	/* On a phone both rails hug the screen edge -- there is no
+	   container gutter to find. The gutter only exists once the window
+	   is wider than the cap, so SOME rule for each rail has to read
+	   it; which one is a detail, and scanning only the first match
+	   picked up a one-line enhancement and reported a false failure. */
 	foreach (array('.wr-top{', '.wr-dots{') as $sel) {
-		$blk = substr($code, (int)strpos($code, $sel), 260);
+		$blk = ''; $at = 0;
+		while (($at = strpos($code, $sel, $at)) !== false) {
+			$blk .= substr($code, $at, 320); $at += strlen($sel);
+		}
 		ok(strpos($blk, 'var(--wr-gut)') !== false,
 		   "$sel is pinned to the window edge, so it falls outside the header on a wide screen");
 	}
@@ -617,9 +625,14 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   being in the left corner feels diminished". */
 	/* Scoped to .wr-s: .wr-ic centres its glyph too, so the bare needle
 	   matched the icon rule and survived the mutation. */
-	$wrs = substr($code, (int)strpos($code, '.wr-s{opacity:1'), 320);
-	ok(strpos($wrs, 'justify-content:center') !== false,
-	   'card content is pinned to the top corner of an otherwise empty card');
+	/* A phone card is TOP-aligned -- centring hides a tall card's
+	   heading off the top -- and the two-column card centres again at
+	   860px, where there is room. */
+	$wrs = substr($code, (int)strpos($code, '.wr-s{opacity:1'), 420);
+	ok(strpos($wrs, 'justify-content:flex-start') !== false,
+	   'a phone card centres its overflow, so the figure is clipped at the top');
+	ok(preg_match('/@media \(min-width:860px\)\{\s*\.wr-s\{justify-content:center/', $code) === 1,
+	   'a two-column card no longer centres its content vertically');
 	/*
 	 * overflow-x on its own computes overflow-y to auto, which makes a
 	 * scroll container -- the very thing that was just removed.
@@ -653,11 +666,14 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, "ping('equip')") === false,
 	   'a sound effect still fires on every slide change');
 	/* The controls clear the mobile menu button, measured not assumed. */
-	ok(strpos($code, "getElementById('burger-icon')") !== false
-	   && strpos($code, "setProperty('--wr-burger'") !== false,
-	   'the controls do not clear the burger, which floats in the same corner on a phone');
-	ok(strpos($code, 'var(--wr-burger, 0px))') !== false,
-	   'the measured burger width is never applied to the control row');
+	/*
+	 * --wr-burger IS GONE AND MUST STAY GONE. It measured the menu
+	 * button so the rail could sit beside it; it was wrong every time
+	 * and the symptom was always the controls being unreachable. The
+	 * rail is below the burger now -- no width to measure.
+	 */
+	ok(strpos($code, '--wr-burger') === false,
+	   'the controls are measuring the burger again, which has never once been right');
 	/* The handlers are named now; the property is the same -- a refused
 	   play() must leave the icon on the play glyph. */
 	ok(strpos($code, 'p.then(started).catch(blocked)') !== false
@@ -1049,6 +1065,18 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 */
 	ok(strpos($code, "\$_GET['u']") !== false && strpos($code, "wrapped_public(\$deck,") !== false,
 	   'the recap cannot be opened for another player, so a shared link goes nowhere useful');
+	/*
+	 * AND NO LOGIN GATE. skulliance.php redirects a visitor with no
+	 * session to error.php before a byte renders, so ?u= returned a
+	 * 302 to everyone a share is aimed at -- public in every respect
+	 * except the one that mattered. profile.php is the precedent: no
+	 * gate, session read defensively for the header.
+	 */
+	ok(strpos($code, "include 'skulliance.php'") === false,
+	   'the login gate is back, so the public share link 302s every logged-out reader '
+	 . 'to the error page');
+	ok(strpos($code, "\$name = '';") !== false && strpos($code, '$avatar_url = \'\';') !== false,
+	   'header.php is handed an undefined $name, which is what the gate used to set');
 	ok(strpos($code, "\$wr_link = 'wrapped.php?u='") !== false
 	   && strpos($code, "shareOnXButton(\$shareBody, \$wr_link,") !== false,
 	   'the share button still points at the bare page');
@@ -1146,13 +1174,23 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * scrolled to -- it is gone. Desktop padding alone was 150px of a
 	 * tall phone's 896 before a word was drawn.
 	 */
-	ok(strpos($code, '@media (max-width:700px){') !== false,
-	   'there is no phone breakpoint at all, so a slide is drawn at desktop sizes and '
-	 . 'its overflow is simply clipped');
-	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{[^}]*padding:/s', $code) === 1,
-	   'the slide keeps its desktop padding on a phone');
-	ok(preg_match('/@media \(max-width:700px\)\{.*?max-height:48vh/s', $code) === 1,
-	   'a long list on a phone grows past the card instead of giving up rows');
+	/*
+	 * MOBILE FIRST, AND NOTHING CARRIES A HEIGHT OF ITS OWN.
+	 *
+	 * The base rules ARE the phone; wider screens are min-width
+	 * enhancements. The old shape was a desktop card plus a
+	 * max-width:700px block of thirty corrections, including a 48vh
+	 * cap on eleven panels -- and every one of those caps clipped
+	 * something, which is what the fit grids replaced.
+	 */
+	ok(strpos($code, '@media (max-width:700px){') === false
+	   && strpos($code, '@media (max-width:860px){') === false,
+	   'the layout is back to a desktop design with phone-sized corrections bolted on');
+	ok(strpos($code, '@media (min-width:860px){') !== false,
+	   'there is no two-column enhancement, so a monitor gets the phone layout');
+	ok(preg_match('/max-height:\d+vh/', $code) !== 1,
+	   'a panel carries its own vh cap again, which is how content kept being clipped '
+	 . 'in a slightly different place each time');
 
 	/*
 	 * THE CONTROLS SIT ABOVE THE BURGER. --wr-burger keeps them from
@@ -1162,9 +1200,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 */
 	ok(strpos($code, ".wr-top{position:fixed;z-index:120;") !== false,
 	   'the icon rail is below the burger, so a bad measurement hides it completely');
+	/* The navbar's height still has to be re-measured -- it is a bar
+	   on a desktop and nothing on a phone, and the deck starts below
+	   it. The burger is no longer measured at all. */
 	ok(strpos($code, "addEventListener('load', set);") !== false
-	   && strpos($code, "new ResizeObserver(set).observe(b)") !== false,
-	   'the burger is measured once at parse time and never re-measured');
+	   && strpos($code, "new ResizeObserver(set).observe(nav)") !== false,
+	   'the navbar is measured once at parse time and never re-measured');
 
 	/*
 	 * A SOURCE IS NOT NECESSARILY A GAME. 'backfill' is housekeeping and
@@ -1180,11 +1221,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	 * of it has been wrong twice, both times leaving the only way to
 	 * mute, share or change the year invisible.
 	 */
-	ok(preg_match('/@media \(max-width:700px\)\{\s*\.wr-top\{left:/', $code) === 1,
-	   'the controls still fight the burger for the top-right corner on a phone');
-	/* A card that overflows loses its bottom, never its heading. */
-	ok(preg_match('/@media \(max-width:700px\)\{.*?\.wr-s\{justify-content:flex-start/s', $code) === 1,
-	   'a phone card centres its overflow, so the figure is clipped at the top');
+	/* UNDER the burger, not beside it: there is no width to measure
+	   that way, and the measurement is what failed every time. */
+	ok(preg_match('/\.wr-top\{position:fixed;z-index:120;\s*top:calc\(env\(safe-area-inset-top, 0px\) \+ 62px\)/', $code) === 1,
+	   'the controls are back to sitting beside the burger, which needs its width '
+	 . 'measured and has never once been right');
+	/* And the rail is reparented to body, so no wrapper can clip it. */
+	ok(strpos($code, "document.body.appendChild(r)") !== false
+	   && strpos($code, 'id="wr-top"') !== false,
+	   'the controls can still be clipped out of existence by an ancestor');
+
 	/* And the deck is as tall as the window actually is. */
 	/*
 	 * THE CONTROLS ARE A SIBLING OF .wr, NOT A CHILD OF IT.
@@ -1223,10 +1269,36 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the art grids still clip what does not fit instead of drawing it smaller');
 	ok(substr_count($code, 'wr-fit" style="--c:') >= 8,
 	   'most art grids are still fixed-minimum flex rows that overflow their card');
-	ok(strpos($code, '.wr-fit img{width:100%;height:100%;object-fit:contain') !== false,
-	   'a picture in a fit grid can still overflow its own cell');
-	/* And the column that holds them has a height to divide. */
-	ok(strpos($code, '.wr-lay{display:flex;gap:clamp(20px,4vw,56px);align-items:stretch') !== false,
+	ok(strpos($code, '.wr-fit img{width:100%;height:100%;max-height:min(100%, 290px)') !== false,
+	   'a picture in a fit grid either overflows its cell or, with only three tiles in '
+	 . 'a card-tall row, grows to fill it and orphans its own caption');
+	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:center;align-items:center/', $code) === 1,
+	   'a tile is not centred in its cell, so its caption drifts from its picture');
+	/* A heading in one of these keeps its own height. */
+	ok(strpos($code, '.wr-fit:has(> .wr-k){grid-template-rows:auto}') !== false,
+	   'a heading inside an art grid takes a full tile-height row, so the label floats '
+	 . 'a long way above the thing it labels');
+	/*
+	 * --wr-gut LIVES ON :root. The icon rail is reparented to <body>,
+	 * and a variable it reads that is declared on .wr resolves to
+	 * nothing there -- which makes the whole calc() for `right`
+	 * invalid and drops the rail at its static position on the left.
+	 */
+	ok(strpos($code, ':root{--wr-gut:') !== false && strpos($code, '.wr{--wr-gut:') === false,
+	   'the gutter measure is declared below the rails that read it, so one of them '
+	 . 'loses it and falls back to the left of the page');
+	/* Every art grid is one of them, including the ones added later. */
+	foreach (array('wr-show wr-fit', 'wr-hand wr-fit', 'wr-bosses wr-fit',
+	               'wr-lad wr-fit', 'wr-foes wr-fit', 'wr-axes wr-fit') as $g)
+		ok(strpos($code, $g) !== false, "$g is still a fixed-tile row that cannot shrink");
+	/* And the content fills the card, which is what the dead space was. */
+	ok(strpos($code, '.wr-lay > :not(.wr-say){flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}')
+	   !== false,
+	   'a grid takes only the height its tiles need, leaving the bottom of the card '
+	 . 'empty -- which is the gutter this kept being reported as');
+	/* And the row itself fills the card, so there is a remainder to take. */
+	ok(strpos($code, '.wr-lay{display:flex;flex-direction:column;align-items:stretch;gap:14px;') !== false
+	   && strpos($code, 'flex:1 1 auto;min-height:0}') !== false,
 	   'the art column has no definite height, so 1fr rows have nothing to divide');
 
 	/* And it is a read-only page behind the login. */
