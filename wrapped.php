@@ -179,6 +179,36 @@ if (isset($_GET['rearm']) && $user_id === $viewer_id && $viewer_id > 0
 }
 
 /*
+ * A LINK CRAWLER GETS THE HEAD AND NOTHING ELSE.
+ *
+ * It reads the meta and discards the body, so building twenty-five
+ * collectors for it spends five and a half seconds on output that is
+ * thrown away -- and five seconds is close enough to an unfurl
+ * timeout to be the difference between a card and no card.
+ *
+ * THE META IS IDENTICAL, byte for byte: same wr_meta() call the page
+ * makes, same canonical. The only thing withheld is a deck that was
+ * never going to be read. It needs a warm blurb, so the first crawl
+ * of a recap nobody has opened still takes the long way round and
+ * leaves one behind.
+ */
+if (wr_is_unfurler() && ($wr_warm = wr_meta_get($user_id, $year)) !== '') {
+	$wr_me = $wr_owner ? (string)$wr_owner['username']
+	                   : (string)($_SESSION['userData']['username'] ?? 'A player');
+	$wr_lk = 'wrapped.php?u=' . rawurlencode($wr_me) . '&year=' . (int)$year;
+	header('Content-Type: text/html; charset=utf-8');
+	echo "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n",
+	     '<title>', htmlspecialchars($wr_me . "'s " . (int)$year . ' on Skulliance'),
+	     "</title>\n", wr_meta($wr_me, $year, $wr_lk, $wr_warm),
+	     "</head>\n<body><p>",
+	     htmlspecialchars($wr_me . "'s " . (int)$year . ' on Skulliance.'),
+	     ' <a href="', htmlspecialchars($wr_lk), '">Open the recap</a>.',
+	     "</p></body></html>\n";
+	$conn->close();
+	exit;
+}
+
+/*
  * SEEN, BECAUSE THEY ARE LOOKING AT IT.
  *
  * Recorded here rather than at the moment the nudge redirects, which
@@ -335,6 +365,91 @@ function wr_cols($n, $min = 2, $max = 7) {
 	$rows = max(1, (int)round(sqrt($n / 1.7)));
 	return max($min, min($max, (int)ceil($n / $rows)));
 }
+/**
+ * THE UNFURL'S WHOLE HEAD, in one place.
+ *
+ * Built by a function because two paths emit it: the page, and the
+ * early exit for a link crawler below. Two copies would drift the
+ * first time one was touched, and the one that drifts is the one
+ * nobody can see without posting a link somewhere.
+ *
+ * og:image points at wrapped-card.php, which draws THIS player's
+ * Fighter and their rarest traits. THE NUMBERS LIVE IN THE TEXT --
+ * there is no TTF in this repo, so the card is art and X renders the
+ * title and description at full size beside it.
+ *
+ * CANONICAL IS THE SHARED URL, not the bare page: every recap is a
+ * different player's year, and collapsing them onto one URL -- right
+ * for the Arena, where the page is the same game every time -- would
+ * tell a crawler these are all one document.
+ */
+function wr_meta($me, $year, $link, $desc) {
+	$base  = 'https://www.skulliance.io/staking/';
+	$url   = $base . $link;
+	$img   = $base . 'wrapped-card.php?u=' . rawurlencode($me) . '&amp;year=' . (int)$year;
+	$title = $me . "'s " . (int)$year . ' on Skulliance';
+	$alt   = $me . "'s deadliest DHC Fighter beside the rarest traits they earned in "
+	       . (int)$year;
+	$h = htmlspecialchars($title); $d = htmlspecialchars($desc);
+	$u = htmlspecialchars($url);
+	return '
+<meta name="description" content="' . $d . '">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="canonical" href="' . $u . '">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Skulliance">
+<meta property="og:url" content="' . $u . '">
+<meta property="og:title" content="' . $h . '">
+<meta property="og:description" content="' . $d . '">
+<meta property="og:image" content="' . $img . '">
+<meta property="og:image:alt" content="' . htmlspecialchars($alt) . '">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="' . $h . '">
+<meta name="twitter:description" content="' . $d . '">
+<meta name="twitter:image" content="' . $img . '">
+';
+}
+
+/*
+ * THE BLURB, KEPT, so a crawler does not have to build a deck.
+ *
+ * The page spends about five and a half seconds assembling
+ * twenty-five collectors, and a link crawler reads the <head> and
+ * throws the rest away. Five seconds is uncomfortably close to an
+ * unfurl timeout, and the cost is paid again on every re-crawl by
+ * every service.
+ *
+ * Only the description needs the deck, so only that is stored --
+ * beside the rendered cards, keyed the same way, including this
+ * file's mtime so a wording change invalidates it.
+ */
+function wr_meta_file($uid, $year) {
+	return __DIR__ . '/dhcrenders/wrapped-meta-'
+	     . substr(md5($uid . '|' . $year . '|' . (int)@filemtime(__FILE__)), 0, 20) . '.txt';
+}
+function wr_meta_get($uid, $year) {
+	$f = wr_meta_file($uid, $year);
+	if (!is_file($f) || filemtime($f) < time() - 86400) return '';
+	return (string)@file_get_contents($f);
+}
+function wr_meta_put($uid, $year, $desc) {
+	$d = __DIR__ . '/dhcrenders';
+	@mkdir($d, 0755, true);
+	if (is_dir($d) && is_writable($d)) @file_put_contents(wr_meta_file($uid, $year), $desc);
+}
+/** The services that read a <head> and never a <body>. */
+function wr_is_unfurler() {
+	$ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+	if ($ua === '') return false;
+	foreach (array('Twitterbot', 'facebookexternalhit', 'Discordbot', 'Slackbot',
+	               'LinkedInBot', 'WhatsApp', 'TelegramBot', 'Embedly', 'redditbot',
+	               'Bluesky', 'Mastodon', 'SkypeUriPreview', 'vkShare') as $bot)
+		if (stripos($ua, $bot) !== false) return true;
+	return false;
+}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -368,30 +483,12 @@ $wr_link = 'wrapped.php?u=' . rawurlencode($me) . '&year=' . (int)$year;
  * is right for the Arena, where the page is the same game -- would
  * tell a crawler these are all the same document.
  */
-$wr_base = 'https://www.skulliance.io/staking/';
-$wr_url  = $wr_base . $wr_link;
-$wr_img  = $wr_base . 'wrapped-card.php?u=' . rawurlencode($me) . '&amp;year=' . (int)$year;
 $wr_title = $me . "'s " . (int)$year . ' on Skulliance';
 $wr_desc  = wrapped_share_blurb($deck, $year, $me);
-$extra_head = '
-<meta name="description" content="' . htmlspecialchars($wr_desc) . '">
-<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
-<link rel="canonical" href="' . htmlspecialchars($wr_url) . '">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Skulliance">
-<meta property="og:url" content="' . htmlspecialchars($wr_url) . '">
-<meta property="og:title" content="' . htmlspecialchars($wr_title) . '">
-<meta property="og:description" content="' . htmlspecialchars($wr_desc) . '">
-<meta property="og:image" content="' . $wr_img . '">
-<meta property="og:image:alt" content="' . htmlspecialchars($me . "'s deadliest DHC Fighter beside the rarest traits they earned in " . (int)$year) . '">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:locale" content="en_US">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="' . htmlspecialchars($wr_title) . '">
-<meta name="twitter:description" content="' . htmlspecialchars($wr_desc) . '">
-<meta name="twitter:image" content="' . $wr_img . '">
-';
+/* The blurb is the only part of this that needed the deck, so it is
+   kept for the next crawler -- see wr_meta() and the early exit. */
+wr_meta_put($user_id, $year, $wr_desc);
+$extra_head = wr_meta($me, $year, $wr_link, $wr_desc);
 $page_title_override = $wr_title;
 include 'header.php';
 ?>

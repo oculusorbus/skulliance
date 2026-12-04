@@ -1108,6 +1108,32 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 		ok(strpos($code, $m) !== false, "the unfurl has no $m");
 	ok(strpos($code, 'wrapped-card.php?u=') !== false,
 	   'the share card is the same stock image for every player');
+	/*
+	 * ONE BUILDER FOR THE HEAD. The page and the crawler shortcut both
+	 * emit it, and two copies would drift -- and the copy that drifts
+	 * is the one nobody can see without posting a link somewhere.
+	 */
+	ok(strpos($code, 'function wr_meta(') !== false
+	   && substr_count($code, 'wr_meta($') >= 2,
+	   'the unfurl head is written out twice, so the two can drift');
+	/*
+	 * A CRAWLER READS THE HEAD AND DISCARDS THE BODY, so building
+	 * twenty-five collectors for it spends five and a half seconds on
+	 * output nobody reads -- close enough to an unfurl timeout to be
+	 * the difference between a card and no card.
+	 */
+	ok(strpos($code, 'function wr_is_unfurler(') !== false
+	   && strpos($code, 'Twitterbot') !== false && strpos($code, 'Discordbot') !== false,
+	   'a link crawler builds the whole deck to read four meta tags');
+	ok(strpos($code, 'wr_is_unfurler() && ($wr_warm = wr_meta_get(') !== false,
+	   'the crawler shortcut fires without a cached blurb, so it would serve a head '
+	 . 'with no description in it');
+	/* The shortcut must run before the deck is built, or it saves nothing. */
+	ok(strpos($code, 'wr_is_unfurler()') < strpos($code, '$deck = wrapped_build('),
+	   'the crawler shortcut runs after the deck it exists to avoid');
+	/* And the blurb cache is keyed on the file that writes it. */
+	ok(strpos($code, "(int)@filemtime(__FILE__)") !== false,
+	   'the blurb cache survives a wording change, so a crawler is served the old one');
 	ok(strpos($code, 'summary_large_image') !== false,
 	   'X renders the card as a thumbnail rather than full width');
 	/* The card endpoint is text-free and cached, like the Arena's. */
