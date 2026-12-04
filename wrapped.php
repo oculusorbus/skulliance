@@ -812,8 +812,12 @@ html.wr-on .wr-s{height:100%;min-height:0;
    taller than the whole tile had -- so the tile overflowed and its
    avatar was clipped off the top. It gives up height to its row
    now, the same as every other picture in a fit grid. */
-.wr-foe .their .shot{position:relative;width:100%;aspect-ratio:1;
-  flex:1 1 auto;min-height:0;margin-inline:auto}
+/* NO aspect-ratio. A square on a full-width box demands a height the
+   tile does not have, so it drew over the record line above it. It
+   takes the height left in the tile and the picture contains itself
+   in whatever shape that is. */
+.wr-foe .their .shot{position:relative;width:100%;flex:1 1 auto;min-height:58px;
+  margin-inline:auto}
 .wr-foe .their .shot img{object-position:center}
 .wr-foe .their .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-foe .their .fn{font-size:11px;color:var(--bone);line-height:1.35;text-align:center}
@@ -1266,7 +1270,13 @@ html.wr-on .wr-s{height:100%;min-height:0;
    what follows. */
 .wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end;
   margin:0;justify-self:start}
-.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:1 1 auto;width:100%}
+/* A FLOOR UNDER THE PICTURE. The caption, the figure and the little
+   uppercase line are all flex:0 0 auto, so in a short row they take
+   what they need and the picture -- the only flexible thing left --
+   is squeezed to a speck. It was about twenty pixels on the
+   Monstrocity bosses. It keeps 58px whatever the text wants. */
+.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{flex:1 1 auto;width:100%;
+  min-height:58px}
 /* It fills whatever its row gives it. No cap, because the row IS the
    cap: a fraction of a card that is itself one viewport tall. */
 .wr-fit img{width:100%;height:100%;object-fit:contain;min-height:0;flex:1 1 auto}
@@ -1299,9 +1309,21 @@ html.wr-on .wr-s{height:100%;min-height:0;
    a phone -- measured. Columns come from the count like every other
    art grid, rows are 1fr of the card, and each block's own art row
    shrinks inside the cell it gets. */
+/*
+ * TWO COLUMNS ON A PHONE, WHATEVER --c SAYS.
+ *
+ * --c is a square-ish count for the grid's shape, which at eighteen
+ * games is five across -- and five columns of a 390px screen is
+ * seventy pixels, in which "Monstrocity" is "M..." and "Crypt Crawl"
+ * is "Cry...". A row of single letters beside a number is not a
+ * list of games. Two columns, and the names are names.
+ */
 .wr-games{flex:1 1 auto;min-width:0;min-height:0;display:grid;
-  grid-template-columns:repeat(var(--c,2),minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(0,1fr));
   grid-auto-rows:minmax(0,1fr);gap:10px 16px;overflow:hidden}
+@media (min-width:700px){
+  .wr-games{grid-template-columns:repeat(var(--c,2),minmax(0,1fr))}
+}
 .wr-games .g{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .wr-games .g .row{flex:1 1 auto;min-height:0;overflow:hidden;align-content:flex-start}
 .wr-games .row img{height:auto;max-height:100%;aspect-ratio:1}

@@ -1327,6 +1327,28 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   picture. Auto rows plus a centred block is what closes the gap
 	   that opened between two rows of shrink-wrapped tiles. */
 	/*
+	 * THE PICTURE CANNOT BE SQUEEZED OUT BY ITS OWN CAPTION. Every
+	 * bit of text in a tile is flex:0 0 auto, so in a short row they
+	 * take what they need and the picture -- the only flexible thing
+	 * left -- goes to a speck. About twenty pixels, on the bosses.
+	 */
+	ok(strpos($code, '.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{flex:1 1 auto;width:100%;'
+	        . "\n  min-height:58px}") !== false,
+	   'a picture has no floor, so a tile with three lines of caption squeezes it to '
+	 . 'nothing');
+	/* And a square on a full-width box demands a height the tile does
+	   not have, so it draws over the line above it. */
+	ok(strpos($code, '.wr-foe .their .shot{position:relative;width:100%;flex:1 1 auto;'
+	        . 'min-height:58px;') !== false,
+	   "a raid tile's realm art forces its own square and overlaps the record above it");
+	/* And five columns of a 390px screen turns every game name into
+	   one letter and an ellipsis. */
+	ok(strpos($code, '.wr-games{flex:1 1 auto;min-width:0;min-height:0;display:grid;'
+	        . "\n  grid-template-columns:repeat(2,minmax(0,1fr));") !== false,
+	   'the games grid uses its square-ish column count on a phone, where it makes '
+	 . 'every name an initial');
+
+	/*
 	 * NO CONTAINER QUERIES IN THE ART SIZING, and that is the point.
 	 * Bounding a picture by its share of the grid reads 100cqh, and
 	 * wherever container-type:size does not resolve a definite
