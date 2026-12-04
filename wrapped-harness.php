@@ -892,6 +892,118 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($src, "\$in = 'source IN (' . implode(',', \$keys) . ')';") !== false,
 	   'a trait-source card can only ever read a single source key');
 
+	/*
+	 * THE SLIDES ARE IN THE ORDER THEY ARE MEANT TO BE READ, and that
+	 * order lives in file order rather than in any list, so nothing
+	 * else protects it. Earned used to sit in the middle of the DHC
+	 * run, the daily claim between raids and missions, and the realm
+	 * AFTER the two cards that are about it.
+	 */
+	$want = array(
+		"wr_card(\$deck, 'traits')", "wr_card(\$deck, 'fighters')",
+		"wr_card(\$deck, 'portal')", "\$d['card'] !== 'source'",
+		"wr_card(\$deck, 'arena')", "wr_card(\$deck, 'bosses')",
+		"wr_card(\$deck, 'gauntlets')", "wr_card(\$deck, 'monstrocity')",
+		"wr_card(\$deck, 'mboss')", "array('cryptcrawl', 'cryptconquest')",
+		"wr_card(\$deck, 'racer')", "wr_card(\$deck, 'obscura')",
+		"wr_card(\$deck, 'realms')", "wr_card(\$deck, 'guardians')",
+		"wr_card(\$deck, 'raids')", "wr_card(\$deck, 'missions')",
+		"wr_card(\$deck, 'daily')", "wr_card(\$deck, 'earned')",
+		"wr_card(\$deck, 'clock')");
+	$at = -1; $outOf = '';
+	foreach ($want as $needle) {
+		$i = strpos($code, $needle);
+		if ($i === false) { $outOf = $needle . ' (missing)'; break; }
+		if ($i < $at) { $outOf = $needle; break; }
+		$at = $i;
+	}
+	ok($outOf === '', "the deck is out of order at $outOf");
+	/* And the collector list walks the same five acts, so the deck
+	   array, the diagnostic and the slides cannot disagree. */
+	$cl = wrapped_collectors();
+	ok(array_search('earned', $cl, true) > array_search('raids', $cl, true)
+	   && array_search('portal', $cl, true) < array_search('arena', $cl, true)
+	   && array_search('realms', $cl, true) < array_search('raids', $cl, true),
+	   'wrapped_collectors() is no longer in the order the slides are read in');
+
+	/*
+	 * THE THREE CLOSING SLIDES. What shipped, the tease, and the one
+	 * that is not about the player's numbers at all.
+	 */
+	ok(strpos($code, 'wrapped_shipped($year)') !== false
+	   && strpos($code, 'class="wr-ship"') !== false,
+	   'the deck never says what shipped this year');
+	/* Hand-kept, so it has to actually hold something for this year -
+	   and never Infiltration, which is not public. */
+	$sh = wrapped_shipped(2026);
+	ok(count($sh) >= 10, 'the 2026 ship list is empty or nearly so');
+	$shJoined = '';
+	foreach ($sh as $row) $shJoined .= ' ' . $row[1];
+	ok(stripos($shJoined, 'infiltration') === false,
+	   'Infiltration is named on a page a player is invited to share');
+	ok(wrapped_shipped(1999) === array(),
+	   'a year with no ship list returns something, so the card draws empty');
+
+	ok(strpos($code, 'wr-s wr-tease"') !== false
+	   && strpos($code, 'skulliance-logo-icon.png') !== false,
+	   'the next-year slide is missing, or missing its skull');
+	ok(strpos($code, 'wr-s wr-we"') !== false
+	   && strpos($code, 'images/skulliancelogo.png') !== false
+	   && strpos($code, 'We Are Skulliance') !== false
+	   && strpos($code, 'Are Skulliance') !== false,
+	   'the closing slide is missing, or missing the word logo');
+	/*
+	 * THE REVEAL PLAYS ON ARRIVAL. Keyed off .seen, which the same
+	 * observer that starts the counters puts on each card -- a reveal
+	 * that ran at page load has already finished by the time anybody
+	 * scrolls to it.
+	 */
+	ok(strpos($code, ".wr-we.seen .wr-weline .you{animation:wr-you") !== false
+	   && strpos($code, "en.target.classList.add('seen')") !== false,
+	   'the YOU reveal is not tied to reaching the slide, so it plays to nobody');
+	/* Start over is on the last slide, where the end of the deck is. */
+	ok(strpos($code, 'id="wr-restart"') > strpos($code, 'wr-s wr-we"'),
+	   'Start over sits before the end of the deck');
+
+	/* Skull Racer ships with three pieces of art and the card had one. */
+	foreach (array('racing/images/skullracer.jpg', 'racing/images/backcover.jpg',
+	               'racing/images/front-cartridge.png') as $ra)
+		ok(strpos($code, $ra) !== false, "the Skull Racer card does not show $ra");
+
+	/*
+	 * ANYTHING THAT YIELDS TRAITS SAYS SO, on its own card. Twenty-odd
+	 * sources pay DHC traits and the deck surfaced four of them -- the
+	 * four with no other slide. The pile is attached in wrapped_build()
+	 * rather than in twelve collectors, so a game added later only has
+	 * to appear in wrapped_trait_keys().
+	 */
+	ok(strpos($src, 'function wrapped_trait_pile(') !== false
+	   && strpos($src, 'wrapped_trait_keys(isset($c[\'game\'])') !== false,
+	   'what a game paid in traits is only reported for the handful of games that have '
+	 . 'no card of their own');
+	foreach (array('skullracer', 'obscura', 'raids', 'maxingo', 'arena', 'dhcbosses',
+	               'gauntlets', 'guardians', 'monstrocity', 'cryptcrawl',
+	               'cryptconquest') as $gk)
+		ok(strpos($src, "=> '" . $gk . "'") !== false,
+		   "$gk pays DHC traits and no card says so");
+	/* Named one by one, not counted: a bare count also matched the
+	   helper's own definition, so dropping a call still passed. */
+	foreach (array('a' => 'Arena', 'b' => 'DHC Bosses', 'gn' => 'Gauntlets',
+	               'mo' => 'Monstrocity', 'mb' => 'Monstrocity bosses',
+	               'cc' => 'the crypt games', 'rc' => 'Skull Racer',
+	               'ob' => 'Obscura', 'gu' => 'Realm Guardians', 'rd' => 'Raids',
+	               'ms' => 'Missions') as $v => $what)
+		ok(strpos($code, 'wr_pile($ART, $' . $v . ')') !== false,
+		   "$what collects its trait pile and never draws it");
+	/* The four pile-only cards carry the game's own numbers too. */
+	ok(strpos($src, "'Swaps played'") !== false,
+	   'Skull Swap is a trait pile with none of the game it came from');
+	/* And Infiltration quotes the player back. */
+	ok(strpos($src, 's.own_text') !== false && strpos($code, 'class="wr-said"') !== false,
+	   'Infiltration never shows a single thing the player actually wrote');
+	ok(strpos($src, "s.state = 'verified'") !== false,
+	   'an unverified Infiltration reply could be quoted back as if it had counted');
+
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
 	   'a signed-out visitor reaches somebody else\'s year');

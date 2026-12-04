@@ -121,6 +121,36 @@ function wr_cur($cur, $n, $fmt = true) {
 	     . '.png" onerror="this.replaceWith(document.createTextNode(\'' . htmlspecialchars($cur)
 	     . '\'))"></span>';
 }
+/**
+ * WHAT THIS GAME PAID IN DHC TRAITS, as a strip on the game's own card.
+ *
+ * Almost everything on the platform drops traits and the deck was
+ * only saying so for the four games that have no other card. The pile
+ * is attached by wrapped_build(); this draws it small, under whatever
+ * the card is actually about, so it reads as a footnote to the game
+ * rather than competing with it.
+ */
+function wr_pile($ART, $card) {
+	if (empty($card['traits']['pieces'])) return '';
+	$t = $card['traits'];
+	$h = '<div class="wr-pile"><p class="wr-k">' . number_format((int)$t['total'])
+	   . ' DHC trait' . ((int)$t['total'] === 1 ? '' : 's') . ' from this'
+	   . ($t['trigger'] !== '' ? ' &middot; ' . htmlspecialchars($t['trigger']) : '')
+	   . '</p><div class="row">';
+	$n = 0;
+	foreach ($t['pieces'] as $pc) {
+		if ($n++ >= 12) break;
+		$u = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+		if ($u === '') continue;
+		$h .= '<figure class="t-' . htmlspecialchars((string)$pc['tier']) . '">'
+		    . '<img loading="lazy" alt="" src="' . htmlspecialchars($u)
+		    . '" onerror="this.closest(\'figure\').remove()">'
+		    . '<figcaption>' . htmlspecialchars((string)$pc['name'])
+		    . ((int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : '')
+		    . '</figcaption></figure>';
+	}
+	return $h . '</div></div>';
+}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -406,9 +436,24 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-tier .row{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
 .wr-tier .row img{width:clamp(52px,6.4vw,104px);height:clamp(52px,6.4vw,104px);
   object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65))}
+/*
+ * THE PORTAL ON A PHONE. Stacking each tier's label above its row --
+ * which is what the old rule did -- doubled the height of a card that
+ * already holds five tiers, and a slide is exactly one viewport tall
+ * with its overflow hidden, so the bottom two tiers were simply gone.
+ *
+ * So the label stays BESIDE the row and gets narrow, the art comes
+ * down to phone size, and the vortex steps aside: it is decoration,
+ * and it was taking a third of the screen above the content.
+ */
 @media (max-width:860px){
-  .wr-tier{flex-direction:column;align-items:flex-start;gap:6px}
-  .wr-tier .hd{flex:0 0 auto}
+  .wr-tier{gap:10px}
+  .wr-tier .hd{flex:0 0 68px;font-size:8.5px;letter-spacing:.1em}
+  .wr-tier .hd span{font-size:13px}
+  .wr-tier .row{gap:6px}
+  .wr-tier .row img{width:clamp(40px,11.5vw,64px);height:clamp(40px,11.5vw,64px)}
+  .wr-tiers{gap:10px;max-height:none}
+  .wr-vortex{display:none}
 }
 /* Gauntlet opponents: the NFT and whose it is. */
 .wr-nfts{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
@@ -580,6 +625,83 @@ html.wr-on .wr-s{height:100%;min-height:0;
    the whole frame on the diagonal rather than turning the vortex. */
 .wr-vortex{margin-top:22px;max-width:min(100%,300px);position:relative}
 .wr-vortex img{display:block;width:100%;height:auto}
+/* What shipped: a month rail and the thing, one per row. */
+.wr-ship{flex:1 1 auto;min-width:0;display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 26px;
+  align-content:center;max-height:74vh}
+.wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
+  border-bottom:1px solid var(--line)}
+.wr-ship .mo{flex:0 0 34px;font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim)}
+.wr-ship b{font-size:clamp(14px,1.8vw,19px);color:var(--bone);min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/*
+ * THE LAST TWO SLIDES, and they are the only ones that are not data.
+ *
+ * Both centre, which nothing else on the deck does -- every card is a
+ * figure on the left. That is the signal that the counting is over.
+ */
+.wr-tease,.wr-we{align-items:center;text-align:center}
+.wr-teasewrap,.wr-wewrap{display:flex;flex-direction:column;align-items:center;
+  gap:clamp(18px,3vh,34px);max-width:860px}
+.wr-teaseskull{width:clamp(130px,26vw,300px);height:auto;
+  filter:drop-shadow(0 0 60px rgba(0,200,160,.45));
+  animation:wr-loom 5s ease-in-out infinite}
+.wr-tease .wr-h{margin:0;opacity:.9}
+@keyframes wr-loom{0%,100%{transform:scale(1);opacity:.78}
+  50%{transform:scale(1.045);opacity:1}}
+
+.wr-welogo{width:clamp(220px,42vw,520px);height:auto}
+.wr-weline{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;
+  font-size:clamp(24px,5vw,54px);line-height:1.06;letter-spacing:-.01em;margin:0;
+  color:var(--bone)}
+.wr-weline.two{color:var(--jade)}
+.wr-weline .you{color:var(--ochre)}
+/*
+ * THE REVEAL RUNS WHEN THE SLIDE IS REACHED, not on page load. .seen
+ * is put on by the same IntersectionObserver that starts the counters,
+ * so arriving at the last card is what plays it -- a reveal that
+ * already happened while the player was twenty slides away is just a
+ * line of text.
+ */
+.wr-we .wr-welogo,.wr-we .wr-weline{opacity:0}
+.wr-we .wr-weline .you{display:inline-block;opacity:0;transform:translateY(.16em)}
+.wr-we.seen .wr-welogo{animation:wr-rise .7s ease-out .05s forwards}
+.wr-we.seen .wr-weline.one{animation:wr-rise .7s ease-out .55s forwards}
+.wr-we.seen .wr-weline.two{animation:wr-rise .7s ease-out 1.15s forwards}
+.wr-we.seen .wr-weline .you{animation:wr-you .85s cubic-bezier(.2,1.5,.4,1) 1.75s forwards}
+@keyframes wr-rise{from{opacity:0;transform:translateY(14px)}
+  to{opacity:1;transform:none}}
+@keyframes wr-you{0%{opacity:0;transform:translateY(.16em) scale(.8)}
+  60%{opacity:1;transform:translateY(0) scale(1.14)}
+  100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  .wr-teaseskull{animation:none}
+  .wr-we .wr-welogo,.wr-we .wr-weline,.wr-we .wr-weline .you{opacity:1;animation:none;
+    transform:none}
+}
+/* The trait footnote a game card carries. Small on purpose: it is
+   what the game paid, not what the game was. */
+.wr-pile{width:100%;margin-top:clamp(14px,2.2vh,26px)}
+.wr-pile .wr-k{margin:0 0 9px}
+.wr-pile .row{display:flex;flex-wrap:wrap;gap:10px}
+.wr-pile figure{margin:0;width:clamp(52px,6vw,86px);text-align:center}
+.wr-pile figure img{width:100%;aspect-ratio:1;object-fit:contain;
+  filter:drop-shadow(0 3px 9px rgba(0,0,0,.6))}
+.wr-pile figcaption{font-size:8.5px;line-height:1.25;color:var(--dim);margin-top:3px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-pile .t-mythic figcaption{color:#ff6bd6}
+.wr-pile .t-legendary figcaption{color:var(--gold)}
+@media (max-width:860px){.wr-pile figure{width:clamp(42px,12vw,64px)}}
+/* Replies, in the player's own words. */
+.wr-said{margin-top:20px;display:flex;flex-direction:column;gap:10px;max-height:46vh;
+  overflow:hidden}
+.wr-said blockquote{margin:0;padding:10px 14px;border-left:2px solid var(--ochre);
+  background:rgba(255,255,255,.03);border-radius:0 8px 8px 0;
+  font-size:clamp(12px,1.4vw,15px);line-height:1.5;color:var(--bone)}
+.wr-said cite{display:block;margin-top:5px;font-style:normal;font-size:9px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 /* The daily chest, opened, with what it paid beside it. */
 .wr-chest{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center;
   position:relative}
@@ -612,8 +734,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-pt .amt{font-size:clamp(14px,1.9vw,19px);color:var(--jade);
   font-variant-numeric:tabular-nums}
 .wr-pt.top .amt{color:var(--ochre)}
-.wr-cart{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
-.wr-cart img{max-width:min(100%,420px);max-height:58vh;object-fit:contain;
+.wr-cart{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
+  justify-content:center;align-items:flex-end}
+.wr-cart figure{margin:0;flex:1 1 clamp(150px,26%,300px);min-width:0;max-width:330px;
+  display:flex;flex-direction:column;gap:8px}
+.wr-cart figcaption{font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);text-align:center}
+/* The cartridge is a tall object, not a flat cover, so it is not
+   boxed the way the two covers are. */
+.wr-cart figure.cart img{border:0;box-shadow:none;background:none}
+.wr-cart img{width:100%;max-height:54vh;object-fit:contain;border-radius:8px;
   filter:drop-shadow(0 14px 38px rgba(0,0,0,.7))}
 .wr-row .tr{flex:1 1 auto;height:9px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
 .wr-row .tr i{display:block;height:100%;background:var(--ochre);border-radius:2px}
@@ -798,7 +928,22 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
-	<?php /* -------------------------------------------------- traits */ ?>
+	<?php /*
+	 * THE ORDER IS THE STORY, and these blocks render in file order --
+	 * wrapped_collectors() only decides what gets BUILT. Five acts:
+	 *
+	 *   1. the Collection -- traits earned, Fighters built, the Portal,
+	 *      and where those traits came from
+	 *   2. what you did with them -- Arena, Bosses, Gauntlets
+	 *   3. the arcade -- everything with a score
+	 *   4. your realm -- the place, what defends it, what attacks it
+	 *   5. the ledger -- missions out, the daily claim, the total, the clock
+	 *
+	 * Before this, Earned sat in the middle of the DHC run, the daily
+	 * claim between raids and missions, and the realm itself AFTER the
+	 * two cards that are about it.
+	 */ ?>
+	<?php /* ------------------------------------------ 1. the Collection */ ?>
 	<?php if ($t = wr_card($deck, 'traits')): ?>
 	<section class="wr-s" style="--wash:rgba(224,181,0,.2)">
 		<div class="wr-lay">
@@ -891,7 +1036,108 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
-	<?php /* --------------------------------------------------- arena */ ?>
+	<?php /* ------------------------------------------------- the Portal */ ?>
+	<?php if ($pt = wr_card($deck, 'portal')): ?>
+	<section class="wr-s" style="--wash:rgba(122,62,216,.24)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<?php /* The Portal's own vortex, the art the machine is drawn
+			         with on dhcportal.php. The left column was a number
+			         and a line of text over several hundred empty pixels. */ ?>
+			<p class="wr-k">The Portal</p>
+			<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
+			<p class="wr-p">traits it handed back, rarest first.</p>
+			<div class="wr-vortex">
+				<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+				     src="images/portal/vortex.webp">
+			</div>
+		</div>
+		<div class="wr-tiers">
+		<?php foreach ($pt['tiers'] as $tier => $grp): ?>
+			<div class="wr-tier t-<?php echo htmlspecialchars($tier); ?>">
+				<p class="hd"><?php echo htmlspecialchars(ucfirst($tier)); ?>
+					<span>&times;<?php echo (int)$grp['n']; ?></span></p>
+				<div class="row">
+				<?php $cap = 0; foreach ($grp['pieces'] as $pc):
+				        if ($cap++ >= 10) break;
+				        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+				        if ($src === '') continue; ?>
+					<img loading="lazy" alt="" title="<?php echo htmlspecialchars($pc['name']); ?>"
+					     src="<?php echo htmlspecialchars($src); ?>" onerror="this.remove()">
+				<?php endforeach; ?>
+				</div>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* WHERE THE TRAITS CAME FROM. Skull Swap, Drop Ship,
+	         Infiltration and the daily streak, one card each with what
+	         they actually paid -- grouped with the trait cards above
+	         rather than stranded at the end of the deck. */ ?>
+	<?php foreach ($deck as $d): if ($d['card'] !== 'source') continue; ?>
+	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k"><?php echo htmlspecialchars($d['label']); ?></p>
+			<div class="wr-big gold" data-count="<?php echo (int)$d['total']; ?>">0</div>
+			<p class="wr-p">traits earned.<?php echo $d['trigger'] !== ''
+				? ' Paid for: <b>' . htmlspecialchars($d['trigger']) . '</b>.' : ''; ?></p>
+			<?php /* THE GAME'S OWN NUMBERS, where the game has any. These
+			         four cards are the only ones with no other slide to
+			         carry their stats, so a trait pile was all they said. */ ?>
+			<?php if (!empty($d['stats'])): ?>
+			<div class="wr-sub">
+			<?php foreach ($d['stats'] as $st): ?>
+				<div><b><?php echo htmlspecialchars($st[0]); ?></b>
+				    <span><?php echo htmlspecialchars($st[1]); ?></span></div>
+			<?php endforeach; ?>
+			</div>
+			<?php endif; ?>
+			<?php /* Infiltration's replies, in the player's own words.
+			         own_text is the reply with our prompt stripped, and
+			         only verified ones are shown. */ ?>
+			<?php if (!empty($d['said'])): ?>
+			<div class="wr-sub">
+				<div><b><?php echo number_format((int)$d['replies']); ?></b>
+				    <span>Replies that landed</span></div>
+			</div>
+			<div class="wr-said">
+				<p class="wr-k">Things you said</p>
+				<?php foreach ($d['said'] as $sd): ?>
+				<blockquote><?php echo htmlspecialchars($sd['text']); ?>
+					<?php if ($sd['target'] !== ''): ?>
+					<cite><?php echo htmlspecialchars($sd['target']); ?></cite>
+					<?php endif; ?>
+				</blockquote>
+				<?php endforeach; ?>
+			</div>
+			<?php endif; ?>
+		</div>
+		<div class="wr-show">
+		<?php /* Rarest first -- the collector sorts on tier now -- and
+		         twenty-four of them rather than ten, because "some are
+		         missing" was a cap, not a bug in the query. */ ?>
+		<?php $cap = 0; foreach ($d['pieces'] as $pc):
+		        if ($cap++ >= 24) break;
+		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+		        if ($src === '') continue; ?>
+			<figure class="wr-tr t-<?php echo htmlspecialchars((string)$pc['tier']); ?>">
+				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
+				     onerror="this.closest('figure').remove()">
+				<figcaption><b><?php echo htmlspecialchars($pc['name']); ?></b>
+					<span><?php echo htmlspecialchars((string)$pc['tier']);
+						echo (int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : ''; ?></span></figcaption>
+			</figure>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endforeach; ?>
+
+	<?php /* --------------------------------------- 2. what you did with it */ ?>
 	<?php if ($a = wr_card($deck, 'arena')): ?>
 	<section class="wr-s" style="--wash:rgba(224,70,107,.22)">
 		<div class="wr-lay">
@@ -938,6 +1184,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $a); ?>
 	</section>
 	<?php endif; ?>
 
@@ -970,6 +1217,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $b); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1013,89 +1261,11 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $gn); ?>
 	</section>
 	<?php endif; ?>
 
-	<?php /* -------------------------------------------------- portal */ ?>
-	<?php if ($pt = wr_card($deck, 'portal')): ?>
-	<section class="wr-s" style="--wash:rgba(122,62,216,.24)">
-		<div class="wr-lay">
-		<div class="wr-say">
-			<?php /* The Portal's own vortex, the art the machine is drawn
-			         with on dhcportal.php. The left column was a number
-			         and a line of text over several hundred empty pixels. */ ?>
-			<p class="wr-k">The Portal</p>
-			<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
-			<p class="wr-p">traits it handed back, rarest first.</p>
-			<div class="wr-vortex">
-				<img loading="lazy" alt="" onerror="this.closest('div').remove()"
-				     src="images/portal/vortex.webp">
-			</div>
-		</div>
-		<div class="wr-tiers">
-		<?php foreach ($pt['tiers'] as $tier => $grp): ?>
-			<div class="wr-tier t-<?php echo htmlspecialchars($tier); ?>">
-				<p class="hd"><?php echo htmlspecialchars(ucfirst($tier)); ?>
-					<span>&times;<?php echo (int)$grp['n']; ?></span></p>
-				<div class="row">
-				<?php $cap = 0; foreach ($grp['pieces'] as $pc):
-				        if ($cap++ >= 10) break;
-				        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
-				        if ($src === '') continue; ?>
-					<img loading="lazy" alt="" title="<?php echo htmlspecialchars($pc['name']); ?>"
-					     src="<?php echo htmlspecialchars($src); ?>" onerror="this.remove()">
-				<?php endforeach; ?>
-				</div>
-			</div>
-		<?php endforeach; ?>
-		</div>
-		</div>
-	</section>
-	<?php endif; ?>
-
-	<?php /* -------------------------------------------------- earned */ ?>
-	<?php if ($e = wr_card($deck, 'earned')): ?>
-	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
-		<p class="wr-k">Earned</p>
-		<?php $c0 = $e['currencies'][0]; ?>
-		<?php /* THE CURRENCY'S OWN ICON. icons/<currency>.png is the
-		         platform's convention -- the claim modal, the feed and Drop
-		         Ship all resolve it the same way -- so a payout here looks
-		         like the same payout everywhere else. An icon that does not
-		         resolve removes itself and the name still reads. */ ?>
-		<div class="wr-cur">
-			<img class="big" loading="lazy" alt="" onerror="this.remove()"
-			     src="icons/<?php echo htmlspecialchars(strtolower((string)$c0['currency'])); ?>.png">
-			<div>
-				<div class="wr-big gold" data-count="<?php echo (int)$c0['total']; ?>">0</div>
-				<p class="wr-p"><b><?php echo htmlspecialchars((string)$c0['currency']); ?></b>,
-				   across <?php echo number_format((int)$c0['n']); ?> payouts.</p>
-			</div>
-		</div>
-		<?php if (count($e['currencies']) > 1):
-		        $mx = (float)$c0['total'] ?: 1; ?>
-		<div class="wr-rows">
-		<?php foreach (array_slice($e['currencies'], 1, 6) as $cu): ?>
-			<div class="wr-row">
-				<span class="nm">
-					<img loading="lazy" alt="" onerror="this.remove()"
-					     src="icons/<?php echo htmlspecialchars(strtolower((string)$cu['currency'])); ?>.png">
-					<?php echo htmlspecialchars((string)$cu['currency']); ?></span>
-				<span class="tr"><i style="width:<?php
-					echo round((float)$cu['total'] / $mx * 100, 1); ?>%"></i></span>
-				<span class="vl"><?php echo number_format((float)$cu['total']); ?></span>
-			</div>
-		<?php endforeach; ?>
-		</div>
-		<?php endif; ?>
-		<?php if (!empty($e['best_day'])): ?>
-		<p class="wr-p" style="margin-top:16px">Your best single day was
-		   <b><?php echo htmlspecialchars(date('j M', strtotime((string)$e['best_day']['d']))); ?></b>.</p>
-		<?php endif; ?>
-	</section>
-	<?php endif; ?>
-
-	<?php /* ------------------------------------------- the other games */ ?>
+	<?php /* ------------------------------------------------ 3. the arcade */ ?>
 	<?php /* One card each, and only when the player actually played it.
 	         Somebody who never opened Obscura should not scroll past a
 	         zero to reach the rest of their year. */ ?>
@@ -1136,6 +1306,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $mo); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1179,6 +1350,7 @@ html.wr-on{scroll-behavior:smooth}
 		<?php endforeach; ?>
 		</div>
 		</div>
+		<?php echo wr_pile($ART, $mb); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1227,6 +1399,7 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $cc); ?>
 	</section>
 	<?php endforeach; ?>
 
@@ -1252,14 +1425,28 @@ html.wr-on{scroll-behavior:smooth}
 				<?php endif; ?>
 			</div>
 		</div>
-		<?php /* The racer's own cartridge art -- the game ships with it and
-		         skullracergame.php already shows it off, so the card carries
-		         the thing rather than a number alone. */ ?>
+		<?php /* THE BOX, BOTH SIDES, AND THE CARTRIDGE. All three ship
+		         with the game and skullracergame.php already shows the
+		         covers off; the card had only the cartridge, which is
+		         the smallest of the three pieces of art. Each removes
+		         itself if it does not load, so a missing file costs one
+		         panel rather than the row. */ ?>
 		<div class="wr-cart">
-			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+			<figure><img loading="lazy" alt="Skull Racer box art, front cover"
+			     onerror="this.closest('figure').remove()"
+			     src="/staking/racing/images/skullracer.jpg">
+				<figcaption>Front</figcaption></figure>
+			<figure><img loading="lazy" alt="Skull Racer box art, back cover"
+			     onerror="this.closest('figure').remove()"
+			     src="/staking/racing/images/backcover.jpg">
+				<figcaption>Back</figcaption></figure>
+			<figure class="cart"><img loading="lazy" alt="Skull Racer cartridge"
+			     onerror="this.closest('figure').remove()"
 			     src="/staking/racing/images/front-cartridge.png">
+				<figcaption>Cartridge</figcaption></figure>
 		</div>
 		</div>
+		<?php echo wr_pile($ART, $rc); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1299,12 +1486,75 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
+	<?php /* -------------------------------------------------- 4. your realm */ ?>
+	<?php if ($rl = wr_card($deck, 'realms')): ?>
+	<?php foreach ($rl['realms'] as $rm): ?>
+	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
+		<?php /* BESIDE THE FIGURE, NOT BEHIND THE WHOLE CARD. Full bleed
+		         at a third opacity was still the loudest thing on the
+		         deck -- "a full background feels too much compared to
+		         how other slides look" -- and it put dark type over a
+		         busy painting. It sits in the right column now, framed,
+		         exactly like the racer cartridge and the Portal vortex. */ ?>
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Realms</p>
+			<h2 class="wr-h"><?php echo htmlspecialchars((string)$rm['name']); ?></h2>
+			<?php if (!empty($rm['faction'])): ?>
+			<p class="wr-fac">
+				<?php if ($rm['icon'] !== ''): ?>
+				<img loading="lazy" alt="" onerror="this.remove()"
+				     src="<?php echo htmlspecialchars($rm['icon']); ?>">
+				<?php endif; ?>
+				<?php echo htmlspecialchars((string)$rm['faction']); ?></p>
+			<?php endif; ?>
+			<div class="wr-sub">
+				<div><b><?php echo number_format(count($rm['locations'])); ?></b>
+				    <span>Locations</span></div>
+				<?php if ($rm['defense'] > 0): ?>
+				<div><b><?php echo number_format($rm['defense']); ?></b><span>Defense</span></div>
+				<?php endif; ?>
+				<?php if ($rm['offense'] > 0): ?>
+				<div><b><?php echo number_format($rm['offense']); ?></b><span>Offense</span></div>
+				<?php endif; ?>
+			</div>
+			<?php if (!empty($rm['locations'])): ?>
+		<div class="wr-locs">
+			<p class="wr-k" style="margin:22px 0 8px">Strongest ground</p>
+			<?php foreach (array_slice($rm['locations'], 0, 6) as $lo): ?>
+			<div class="wr-loc">
+				<?php /* icons/locations/<name>.png, the same art realms.php
+				         builds its own location icons from. */ ?>
+				<img class="ic" loading="lazy" alt=""
+				     onerror="this.src='icons/skull.png'"
+				     src="<?php echo htmlspecialchars((string)$lo['icon']); ?>">
+				<b><?php echo htmlspecialchars((string)$lo['name']); ?></b>
+				<span class="ty"><?php echo htmlspecialchars((string)$lo['type']); ?></span>
+				<span class="lv">Lv <?php echo (int)$lo['level']; ?></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
+		<?php if ($rm['theme_img'] !== ''): ?>
+		<div class="wr-realmart">
+			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+			     src="<?php echo htmlspecialchars($rm['theme_img']); ?>">
+		</div>
+		<?php endif; ?>
+		</div>
+		<?php echo wr_pile($ART, $ob); ?>
+	</section>
+	<?php endforeach; ?>
+	<?php endif; ?>
+
 	<?php if ($gu = wr_card($deck, 'guardians')): ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.22)">
 		<p class="wr-k">Realm Guardians</p>
 		<div class="wr-big" data-count="<?php echo (int)$gu['wave']; ?>">0</div>
 		<p class="wr-p">the furthest wave you held, over
 		   <b><?php echo number_format($gu['runs']); ?></b> defences.</p>
+		<?php echo wr_pile($ART, $gu); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1399,6 +1649,47 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
+		<?php echo wr_pile($ART, $rd); ?>
+	</section>
+	<?php endif; ?>
+
+	<?php /* --------------------------------------------------- 5. the ledger */ ?>
+	<?php if ($ms = wr_card($deck, 'missions')): ?>
+	<?php /* "We don't have a missions slide for missions proper." There
+	         was a trait-source card for what missions PAID and nothing
+	         for the missions themselves. */ ?>
+	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Missions</p>
+			<div class="wr-big" data-count="<?php echo (int)$ms['runs']; ?>">0</div>
+			<p class="wr-p">missions sent<?php echo $ms['done'] > 0
+				? ', <b>' . number_format($ms['done']) . '</b> of them completed' : ''; ?><?php
+				echo $ms['level'] > 0
+				? ', up to a level <b>' . (int)$ms['level'] . '</b> quest' : ''; ?>.</p>
+		</div>
+		<?php if (!empty($ms['quests'])): ?>
+		<?php /* THE QUESTS, WITH THEIR OWN ART. This used to be a bare
+		         title list beside the eight NFTs sent out most -- which
+		         on an established account is the same handful of skulls
+		         on everything. The quests are what varied. */ ?>
+		<div class="wr-lad<?php echo count($ms['quests']) > 12 ? ' many' : ''; ?>">
+			<p class="wr-k">The ones you ran</p>
+			<?php foreach ($ms['quests'] as $q): ?>
+			<div class="wr-rung">
+				<?php if ($q['art'] !== ''): ?>
+				<img class="art" loading="lazy" alt=""
+				     onerror="this.closest('.wr-rung').remove()"
+				     src="<?php echo htmlspecialchars((string)$q['art']); ?>">
+				<?php endif; ?>
+				<span class="lv">Lv <?php echo (int)$q['level']; ?></span>
+				<span class="cap"><b><?php echo htmlspecialchars((string)$q['title']); ?></b>
+					<span>&times;<?php echo number_format($q['n']); ?></span></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
 	</section>
 	<?php endif; ?>
 
@@ -1451,136 +1742,47 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
-	<?php if ($ms = wr_card($deck, 'missions')): ?>
-	<?php /* "We don't have a missions slide for missions proper." There
-	         was a trait-source card for what missions PAID and nothing
-	         for the missions themselves. */ ?>
-	<section class="wr-s" style="--wash:rgba(0,168,130,.2)">
-		<div class="wr-lay">
-		<div class="wr-say">
-			<p class="wr-k">Missions</p>
-			<div class="wr-big" data-count="<?php echo (int)$ms['runs']; ?>">0</div>
-			<p class="wr-p">missions sent<?php echo $ms['done'] > 0
-				? ', <b>' . number_format($ms['done']) . '</b> of them completed' : ''; ?><?php
-				echo $ms['level'] > 0
-				? ', up to a level <b>' . (int)$ms['level'] . '</b> quest' : ''; ?>.</p>
-		</div>
-		<?php if (!empty($ms['quests'])): ?>
-		<?php /* THE QUESTS, WITH THEIR OWN ART. This used to be a bare
-		         title list beside the eight NFTs sent out most -- which
-		         on an established account is the same handful of skulls
-		         on everything. The quests are what varied. */ ?>
-		<div class="wr-lad<?php echo count($ms['quests']) > 12 ? ' many' : ''; ?>">
-			<p class="wr-k">The ones you ran</p>
-			<?php foreach ($ms['quests'] as $q): ?>
-			<div class="wr-rung">
-				<?php if ($q['art'] !== ''): ?>
-				<img class="art" loading="lazy" alt=""
-				     onerror="this.closest('.wr-rung').remove()"
-				     src="<?php echo htmlspecialchars((string)$q['art']); ?>">
-				<?php endif; ?>
-				<span class="lv">Lv <?php echo (int)$q['level']; ?></span>
-				<span class="cap"><b><?php echo htmlspecialchars((string)$q['title']); ?></b>
-					<span>&times;<?php echo number_format($q['n']); ?></span></span>
+	<?php /* --------------------------------------------------- the total */ ?>
+	<?php if ($e = wr_card($deck, 'earned')): ?>
+	<section class="wr-s" style="--wash:rgba(224,181,0,.18)">
+		<p class="wr-k">Earned</p>
+		<?php $c0 = $e['currencies'][0]; ?>
+		<?php /* THE CURRENCY'S OWN ICON. icons/<currency>.png is the
+		         platform's convention -- the claim modal, the feed and Drop
+		         Ship all resolve it the same way -- so a payout here looks
+		         like the same payout everywhere else. An icon that does not
+		         resolve removes itself and the name still reads. */ ?>
+		<div class="wr-cur">
+			<img class="big" loading="lazy" alt="" onerror="this.remove()"
+			     src="icons/<?php echo htmlspecialchars(strtolower((string)$c0['currency'])); ?>.png">
+			<div>
+				<div class="wr-big gold" data-count="<?php echo (int)$c0['total']; ?>">0</div>
+				<p class="wr-p"><b><?php echo htmlspecialchars((string)$c0['currency']); ?></b>,
+				   across <?php echo number_format((int)$c0['n']); ?> payouts.</p>
 			</div>
-			<?php endforeach; ?>
 		</div>
-		<?php endif; ?>
-		</div>
-	</section>
-	<?php endif; ?>
-
-	<?php if ($rl = wr_card($deck, 'realms')): ?>
-	<?php foreach ($rl['realms'] as $rm): ?>
-	<section class="wr-s" style="--wash:rgba(0,200,160,.18)">
-		<?php /* BESIDE THE FIGURE, NOT BEHIND THE WHOLE CARD. Full bleed
-		         at a third opacity was still the loudest thing on the
-		         deck -- "a full background feels too much compared to
-		         how other slides look" -- and it put dark type over a
-		         busy painting. It sits in the right column now, framed,
-		         exactly like the racer cartridge and the Portal vortex. */ ?>
-		<div class="wr-lay">
-		<div class="wr-say">
-			<p class="wr-k">Realms</p>
-			<h2 class="wr-h"><?php echo htmlspecialchars((string)$rm['name']); ?></h2>
-			<?php if (!empty($rm['faction'])): ?>
-			<p class="wr-fac">
-				<?php if ($rm['icon'] !== ''): ?>
-				<img loading="lazy" alt="" onerror="this.remove()"
-				     src="<?php echo htmlspecialchars($rm['icon']); ?>">
-				<?php endif; ?>
-				<?php echo htmlspecialchars((string)$rm['faction']); ?></p>
-			<?php endif; ?>
-			<div class="wr-sub">
-				<div><b><?php echo number_format(count($rm['locations'])); ?></b>
-				    <span>Locations</span></div>
-				<?php if ($rm['defense'] > 0): ?>
-				<div><b><?php echo number_format($rm['defense']); ?></b><span>Defense</span></div>
-				<?php endif; ?>
-				<?php if ($rm['offense'] > 0): ?>
-				<div><b><?php echo number_format($rm['offense']); ?></b><span>Offense</span></div>
-				<?php endif; ?>
+		<?php if (count($e['currencies']) > 1):
+		        $mx = (float)$c0['total'] ?: 1; ?>
+		<div class="wr-rows">
+		<?php foreach (array_slice($e['currencies'], 1, 6) as $cu): ?>
+			<div class="wr-row">
+				<span class="nm">
+					<img loading="lazy" alt="" onerror="this.remove()"
+					     src="icons/<?php echo htmlspecialchars(strtolower((string)$cu['currency'])); ?>.png">
+					<?php echo htmlspecialchars((string)$cu['currency']); ?></span>
+				<span class="tr"><i style="width:<?php
+					echo round((float)$cu['total'] / $mx * 100, 1); ?>%"></i></span>
+				<span class="vl"><?php echo number_format((float)$cu['total']); ?></span>
 			</div>
-			<?php if (!empty($rm['locations'])): ?>
-		<div class="wr-locs">
-			<p class="wr-k" style="margin:22px 0 8px">Strongest ground</p>
-			<?php foreach (array_slice($rm['locations'], 0, 6) as $lo): ?>
-			<div class="wr-loc">
-				<?php /* icons/locations/<name>.png, the same art realms.php
-				         builds its own location icons from. */ ?>
-				<img class="ic" loading="lazy" alt=""
-				     onerror="this.src='icons/skull.png'"
-				     src="<?php echo htmlspecialchars((string)$lo['icon']); ?>">
-				<b><?php echo htmlspecialchars((string)$lo['name']); ?></b>
-				<span class="ty"><?php echo htmlspecialchars((string)$lo['type']); ?></span>
-				<span class="lv">Lv <?php echo (int)$lo['level']; ?></span>
-			</div>
-			<?php endforeach; ?>
-		</div>
-		<?php endif; ?>
-		</div>
-		<?php if ($rm['theme_img'] !== ''): ?>
-		<div class="wr-realmart">
-			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
-			     src="<?php echo htmlspecialchars($rm['theme_img']); ?>">
-		</div>
-		<?php endif; ?>
-		</div>
-	</section>
-	<?php endforeach; ?>
-	<?php endif; ?>
-
-	<?php /* Skull Swap, Drop Ship, Infiltration and the daily streak, one
-	         card each with the traits they actually paid. */ ?>
-	<?php foreach ($deck as $d): if ($d['card'] !== 'source') continue; ?>
-	<section class="wr-s" style="--wash:rgba(224,123,31,.18)">
-		<div class="wr-lay">
-		<div class="wr-say">
-			<p class="wr-k"><?php echo htmlspecialchars($d['label']); ?></p>
-			<div class="wr-big gold" data-count="<?php echo (int)$d['total']; ?>">0</div>
-			<p class="wr-p">traits earned.<?php echo $d['trigger'] !== ''
-				? ' Paid for: <b>' . htmlspecialchars($d['trigger']) . '</b>.' : ''; ?></p>
-		</div>
-		<div class="wr-show">
-		<?php /* Rarest first -- the collector sorts on tier now -- and
-		         twenty-four of them rather than ten, because "some are
-		         missing" was a cap, not a bug in the query. */ ?>
-		<?php $cap = 0; foreach ($d['pieces'] as $pc):
-		        if ($cap++ >= 24) break;
-		        $src = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
-		        if ($src === '') continue; ?>
-			<figure class="wr-tr t-<?php echo htmlspecialchars((string)$pc['tier']); ?>">
-				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($src); ?>"
-				     onerror="this.closest('figure').remove()">
-				<figcaption><b><?php echo htmlspecialchars($pc['name']); ?></b>
-					<span><?php echo htmlspecialchars((string)$pc['tier']);
-						echo (int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : ''; ?></span></figcaption>
-			</figure>
 		<?php endforeach; ?>
 		</div>
-		</div>
+		<?php endif; ?>
+		<?php if (!empty($e['best_day'])): ?>
+		<p class="wr-p" style="margin-top:16px">Your best single day was
+		   <b><?php echo htmlspecialchars(date('j M', strtotime((string)$e['best_day']['d']))); ?></b>.</p>
+		<?php endif; ?>
 	</section>
-	<?php endforeach; ?>
+	<?php endif; ?>
 
 	<?php /* --------------------------------------------------- clock */ ?>
 	<?php if ($ck = wr_card($deck, 'clock')): ?>
@@ -1623,10 +1825,67 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
 			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share your year'); ?>
-			<?php /* Back to the top, because the deck is a fixed scroller and
-			         there is no page scrollbar to drag back with. */ ?>
-			<button type="button" class="wr-btn ghost" id="wr-restart">&#8593; Start over</button>
 		</div>
+	</section>
+
+	<?php /* --------------------------------------------- what shipped */ ?>
+	<?php $shipped = wrapped_shipped($year); if ($shipped): ?>
+	<?php /* Hand-kept in wrapped_shipped(), taken from the first commit
+	         that added each feature's own page. A year with no list
+	         draws no card. */ ?>
+	<section class="wr-s" style="--wash:rgba(0,168,130,.22)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Meanwhile</p>
+			<div class="wr-big" data-count="<?php echo count($shipped); ?>">0</div>
+			<p class="wr-p">things we shipped in <?php echo (int)$year; ?>, while you
+			   were playing.</p>
+		</div>
+		<div class="wr-ship">
+		<?php $lastm = ''; foreach ($shipped as $sh): ?>
+			<div class="row">
+				<span class="mo"><?php echo $sh[0] === $lastm ? ''
+					: htmlspecialchars($sh[0]); $lastm = $sh[0]; ?></span>
+				<b><?php echo htmlspecialchars($sh[1]); ?></b>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
+	<?php /* ------------------------------------------------- next year */ ?>
+	<?php /* Deliberately says nothing. The skull is the whole slide. */ ?>
+	<section class="wr-s wr-tease" style="--wash:rgba(0,200,160,.14)">
+		<div class="wr-teasewrap">
+			<img class="wr-teaseskull" loading="lazy" alt=""
+			     onerror="this.remove()" src="/staking/pwa/skulliance-logo-icon.png">
+			<h2 class="wr-h">Imagine what ships next year.</h2>
+		</div>
+	</section>
+
+	<?php /* ----------------------------------------------- we are that */ ?>
+	<section class="wr-s wr-we" style="--wash:rgba(0,200,160,.26)">
+		<div class="wr-wewrap">
+			<img class="wr-welogo" loading="lazy" alt="Skulliance"
+			     onerror="this.remove()" src="images/skulliancelogo.png">
+			<p class="wr-weline one">We Are Skulliance</p>
+			<?php /* The second line is the point, so it arrives after the
+			         first and the YOU arrives after that. */ ?>
+			<p class="wr-weline two"><span class="you">YOU</span> Are Skulliance</p>
+			<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;
+			     justify-content:center;margin-top:30px">
+				<?php /* The raw character, not &#120143;: shareOnXButton()
+				         escapes its label, so an entity prints as itself. */ ?>
+				<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '',
+				                          '𝕏 Share your year'); ?>
+				<?php /* Back to the top, because the deck is a fixed scroller
+				         and there is no page scrollbar to drag back with. */ ?>
+				<button type="button" class="wr-btn ghost" id="wr-restart">&#8593;
+					Start over</button>
+			</div>
+		</div>
+		<?php echo wr_pile($ART, $ms); ?>
 	</section>
 
 <?php
@@ -1859,12 +2118,16 @@ if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 				if (i !== seen) seen = i;
 				var n = en.target.querySelector('[data-count]');
 				if (n) countUp(n);
+				/* The last card's reveal is keyed off this, so it plays
+				   on arrival rather than twenty slides earlier. */
+				en.target.classList.add('seen');
 			});
 		}, { root: deck, threshold: 0.55 });
 		cards.forEach(function (c) { io.observe(c); });
 	} else {
 		cards.forEach(function (c) {
 			var n = c.querySelector('[data-count]'); if (n) countUp(n);
+			c.classList.add('seen');
 		});
 		markDot(0);
 	}
