@@ -927,14 +927,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'wrapped_collectors() is no longer in the order the slides are read in');
 
 	/*
-	 * THE THREE CLOSING SLIDES. What shipped, the tease, and the one
-	 * that is not about the player's numbers at all.
+	 * WHAT SHIPPED, AND IT IS THE LAST THING BEFORE THE THANK YOU.
+	 *
+	 * The tease slide and the We Are Skulliance slide were built and
+	 * then cut -- "remove the final two slides, they aren't working" --
+	 * so the deck ends the way it did before: what shipped, then the
+	 * close that carries Share and Start over.
 	 */
 	ok(strpos($code, 'wrapped_shipped($year)') !== false
 	   && strpos($code, 'class="wr-ship"') !== false,
 	   'the deck never says what shipped this year');
-	/* Hand-kept, so it has to actually hold something for this year -
-	   and never Infiltration, which is not public. */
 	$sh = wrapped_shipped(2026);
 	ok(count($sh) >= 10, 'the 2026 ship list is empty or nearly so');
 	$shJoined = '';
@@ -943,26 +945,15 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'Infiltration is named on a page a player is invited to share');
 	ok(wrapped_shipped(1999) === array(),
 	   'a year with no ship list returns something, so the card draws empty');
-
-	ok(strpos($code, 'wr-s wr-tease"') !== false
-	   && strpos($code, 'skulliance-logo-icon.png') !== false,
-	   'the next-year slide is missing, or missing its skull');
-	ok(strpos($code, 'wr-s wr-we"') !== false
-	   && strpos($code, 'images/skulliancelogo.png') !== false
-	   && strpos($code, 'We Are Skulliance') !== false
-	   && strpos($code, 'Are Skulliance') !== false,
-	   'the closing slide is missing, or missing the word logo');
-	/*
-	 * THE REVEAL PLAYS ON ARRIVAL. Keyed off .seen, which the same
-	 * observer that starts the counters puts on each card -- a reveal
-	 * that ran at page load has already finished by the time anybody
-	 * scrolls to it.
-	 */
-	ok(strpos($code, ".wr-we.seen .wr-weline .you{animation:wr-you") !== false
-	   && strpos($code, "en.target.classList.add('seen')") !== false,
-	   'the YOU reveal is not tied to reaching the slide, so it plays to nobody');
+	ok(strpos($code, 'class="wr-ship"') < strpos($code, 'Thank you for playing'),
+	   'what shipped is drawn after the goodbye');
+	/* MULTICOL, NOT GRID: an auto-fit grid fills row first, so a
+	   chronological list reads Apr-Jun-Aug across and every column is
+	   out of order. */
+	ok(strpos($code, '.wr-ship{flex:1 1 auto;min-width:0;columns:') !== false,
+	   'the ship list is laid out row-first, so its months are out of order');
 	/* Start over is on the last slide, where the end of the deck is. */
-	ok(strpos($code, 'id="wr-restart"') > strpos($code, 'wr-s wr-we"'),
+	ok(strpos($code, 'id="wr-restart"') > strpos($code, 'class="wr-ship"'),
 	   'Start over sits before the end of the deck');
 
 	/* Skull Racer ships with three pieces of art and the card had one. */
@@ -986,15 +977,21 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	               'cryptconquest') as $gk)
 		ok(strpos($src, "=> '" . $gk . "'") !== false,
 		   "$gk pays DHC traits and no card says so");
-	/* Named one by one, not counted: a bare count also matched the
-	   helper's own definition, so dropping a call still passed. */
-	foreach (array('a' => 'Arena', 'b' => 'DHC Bosses', 'gn' => 'Gauntlets',
-	               'mo' => 'Monstrocity', 'mb' => 'Monstrocity bosses',
-	               'cc' => 'the crypt games', 'rc' => 'Skull Racer',
-	               'ob' => 'Obscura', 'gu' => 'Realm Guardians', 'rd' => 'Raids',
-	               'ms' => 'Missions') as $v => $what)
-		ok(strpos($code, 'wr_pile($ART, $' . $v . ')') !== false,
-		   "$what collects its trait pile and never draws it");
+	/*
+	 * AND THEY ARE DRAWN TOGETHER, NOT ONE PER CARD. A strip under
+	 * every game card read as clutter beneath content about something
+	 * else -- "maybe they should be separated. Traits from games. Then
+	 * games themselves." One slide collects the piles; every slide
+	 * after it is about the game rather than about what it paid.
+	 */
+	ok(strpos($code, 'class="wr-games"') !== false
+	   && strpos($code, "empty(\$d['traits']['pieces'])") !== false,
+	   'the trait piles are collected and never drawn anywhere');
+	ok(strpos($code, 'wr_drop(') === false,
+	   'the per-card trait strip is still being drawn under the game cards');
+	/* And it comes before the games it is about. */
+	ok(strpos($code, 'class="wr-games"') < strpos($code, "wr_card(\$deck, 'arena')"),
+	   'Traits from games is drawn after the games themselves');
 	/* The four pile-only cards carry the game's own numbers too. */
 	ok(strpos($src, "'Swaps played'") !== false,
 	   'Skull Swap is a trait pile with none of the game it came from');
@@ -1003,6 +1000,37 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'Infiltration never shows a single thing the player actually wrote');
 	ok(strpos($src, "s.state = 'verified'") !== false,
 	   'an unverified Infiltration reply could be quoted back as if it had counted');
+
+	/*
+	 * NO CLASS IS DEFINED TWICE AT THE TOP LEVEL.
+	 *
+	 * THREE BUGS IN ONE DAY CAME FROM THIS, all of them from reusing a
+	 * name the stylesheet had already spent: .wr-boss restyled the DHC
+	 * boss list into 64px thumbnails in 400px cards; .wr-cur was the
+	 * Earned card's layout block AND an inline currency icon, so a
+	 * height meant for a glyph collapsed the block and printed the
+	 * figure over the chart; .wr-pile was dead rules from the old
+	 * Portal heap that a new .wr-pile silently inherited a 46vh clip
+	 * and a rotation from. None of them error, none of them show up in
+	 * review, and all three looked like layout bugs somewhere else.
+	 *
+	 * Overrides inside @media are the normal, intended way to do this,
+	 * so those are stripped first. What is left is two bare rules for
+	 * one class, which is always a mistake here. The two allowed are
+	 * deliberate splits: .wr holds the palette in one block and a
+	 * layout variable in another, and .wr-yr is a base plus a skin.
+	 */
+	if (preg_match('~<style>(.*?)</style>~s', $pg, $sm)) {
+		$css = preg_replace('~@(?:media|supports|keyframes)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}~s',
+		                    '', $sm[1]);
+		preg_match_all('~(^|\})\s*(\.[a-z-]+)\s*\{~m', $css, $cm);
+		$dupes = array();
+		foreach (array_count_values($cm[2]) as $cls => $n)
+			if ($n > 1 && !in_array($cls, array('.wr', '.wr-yr'), true)) $dupes[] = $cls;
+		ok($dupes === array(),
+		   'a class is defined twice outside any media query, so one rule is silently '
+		 . 'restyling the other: ' . implode(', ', $dupes));
+	}
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,

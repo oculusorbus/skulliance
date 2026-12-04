@@ -121,36 +121,6 @@ function wr_cur($cur, $n, $fmt = true) {
 	     . '.png" onerror="this.replaceWith(document.createTextNode(\'' . htmlspecialchars($cur)
 	     . '\'))"></span>';
 }
-/**
- * WHAT THIS GAME PAID IN DHC TRAITS, as a strip on the game's own card.
- *
- * Almost everything on the platform drops traits and the deck was
- * only saying so for the four games that have no other card. The pile
- * is attached by wrapped_build(); this draws it small, under whatever
- * the card is actually about, so it reads as a footnote to the game
- * rather than competing with it.
- */
-function wr_pile($ART, $card) {
-	if (empty($card['traits']['pieces'])) return '';
-	$t = $card['traits'];
-	$h = '<div class="wr-pile"><p class="wr-k">' . number_format((int)$t['total'])
-	   . ' DHC trait' . ((int)$t['total'] === 1 ? '' : 's') . ' from this'
-	   . ($t['trigger'] !== '' ? ' &middot; ' . htmlspecialchars($t['trigger']) : '')
-	   . '</p><div class="row">';
-	$n = 0;
-	foreach ($t['pieces'] as $pc) {
-		if ($n++ >= 12) break;
-		$u = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
-		if ($u === '') continue;
-		$h .= '<figure class="t-' . htmlspecialchars((string)$pc['tier']) . '">'
-		    . '<img loading="lazy" alt="" src="' . htmlspecialchars($u)
-		    . '" onerror="this.closest(\'figure\').remove()">'
-		    . '<figcaption>' . htmlspecialchars((string)$pc['name'])
-		    . ((int)$pc['n'] > 1 ? ' &times;' . (int)$pc['n'] : '')
-		    . '</figcaption></figure>';
-	}
-	return $h . '</div></div>';
-}
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
 	return null;
@@ -469,19 +439,14 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-nft .own{display:flex;align-items:center;gap:5px}
 .wr-nft .own img{width:20px;height:20px;border-radius:50%;aspect-ratio:auto;border:0}
 /*
- * THE PILE. The request was "a big pile of every trait", and a pile is
- * the point: overlapped, rotated a little, spilling past the edges, so
- * two hundred reads as a heap rather than as a grid of two hundred.
+ * THE SCATTERED TRAIT HEAP IS GONE. It styled an earlier version of
+ * the Portal card -- "maybe like a big pile of every trait you sent
+ * thru the portal" -- which .wr-tiers replaced when the Portal was
+ * split by rarity. Nothing emitted .wr-pile any more, so the rules
+ * sat here doing nothing until a NEW .wr-pile was written below them
+ * and silently inherited a 46vh clip, a left pad and a -10px image
+ * margin that rotated every third picture.
  */
-/* The overlap is inside the pile, never outside it: outer negative
-   margins here were part of the sideways scroll. */
-.wr-pile{display:flex;flex-wrap:wrap;gap:0;margin:16px 0 0;max-height:46vh;
-  overflow:hidden;width:100%;padding-left:10px}
-.wr-pile img{width:clamp(40px,7vw,78px);height:clamp(40px,7vw,78px);object-fit:contain;
-  margin:-6px 0 -6px -10px;filter:drop-shadow(0 3px 7px rgba(0,0,0,.65))}
-.wr-pile img:nth-child(3n){transform:rotate(-7deg)}
-.wr-pile img:nth-child(3n+1){transform:rotate(5deg)}
-.wr-pile img:nth-child(5n){transform:rotate(-13deg) scale(1.08)}
 /* Bars: the day's clock and the source split, same component. */
 .wr-bars{display:flex;align-items:flex-end;gap:3px;height:clamp(90px,16vh,160px);margin-top:20px}
 .wr-bars i{flex:1 1 0;min-width:0;background:linear-gradient(180deg,var(--ochre),rgba(0,200,160,.18));
@@ -625,10 +590,17 @@ html.wr-on .wr-s{height:100%;min-height:0;
    the whole frame on the diagonal rather than turning the vortex. */
 .wr-vortex{margin-top:22px;max-width:min(100%,300px);position:relative}
 .wr-vortex img{display:block;width:100%;height:auto}
-/* What shipped: a month rail and the thing, one per row. */
-.wr-ship{flex:1 1 auto;min-width:0;display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px 26px;
-  align-content:center;max-height:74vh}
+/*
+ * WHAT SHIPPED: a month rail and the thing, one per row.
+ *
+ * MULTICOL, NOT GRID, and that is the whole point. An auto-fit grid
+ * fills ROW first, so a chronological list laid out in three columns
+ * reads Apr-Jun-Aug across and then Aug-Sep-Sep on the next line --
+ * every column out of order. CSS columns flow down and then across,
+ * which is how a list of months is read.
+ */
+.wr-ship{flex:1 1 auto;min-width:0;columns:3 210px;column-gap:26px;max-height:74vh}
+.wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
 .wr-ship .mo{flex:0 0 34px;font-size:9px;letter-spacing:.14em;text-transform:uppercase;
@@ -636,64 +608,19 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-ship b{font-size:clamp(14px,1.8vw,19px);color:var(--bone);min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/*
- * THE LAST TWO SLIDES, and they are the only ones that are not data.
- *
- * Both centre, which nothing else on the deck does -- every card is a
- * figure on the left. That is the signal that the counting is over.
- */
-.wr-tease,.wr-we{align-items:center;text-align:center}
-.wr-teasewrap,.wr-wewrap{display:flex;flex-direction:column;align-items:center;
-  gap:clamp(18px,3vh,34px);max-width:860px}
-.wr-teaseskull{width:clamp(130px,26vw,300px);height:auto;
-  filter:drop-shadow(0 0 60px rgba(0,200,160,.45));
-  animation:wr-loom 5s ease-in-out infinite}
-.wr-tease .wr-h{margin:0;opacity:.9}
-@keyframes wr-loom{0%,100%{transform:scale(1);opacity:.78}
-  50%{transform:scale(1.045);opacity:1}}
-
-.wr-welogo{width:clamp(220px,42vw,520px);height:auto}
-.wr-weline{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;
-  font-size:clamp(24px,5vw,54px);line-height:1.06;letter-spacing:-.01em;margin:0;
-  color:var(--bone)}
-.wr-weline.two{color:var(--jade)}
-.wr-weline .you{color:var(--ochre)}
-/*
- * THE REVEAL RUNS WHEN THE SLIDE IS REACHED, not on page load. .seen
- * is put on by the same IntersectionObserver that starts the counters,
- * so arriving at the last card is what plays it -- a reveal that
- * already happened while the player was twenty slides away is just a
- * line of text.
- */
-.wr-we .wr-welogo,.wr-we .wr-weline{opacity:0}
-.wr-we .wr-weline .you{display:inline-block;opacity:0;transform:translateY(.16em)}
-.wr-we.seen .wr-welogo{animation:wr-rise .7s ease-out .05s forwards}
-.wr-we.seen .wr-weline.one{animation:wr-rise .7s ease-out .55s forwards}
-.wr-we.seen .wr-weline.two{animation:wr-rise .7s ease-out 1.15s forwards}
-.wr-we.seen .wr-weline .you{animation:wr-you .85s cubic-bezier(.2,1.5,.4,1) 1.75s forwards}
-@keyframes wr-rise{from{opacity:0;transform:translateY(14px)}
-  to{opacity:1;transform:none}}
-@keyframes wr-you{0%{opacity:0;transform:translateY(.16em) scale(.8)}
-  60%{opacity:1;transform:translateY(0) scale(1.14)}
-  100%{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){
-  .wr-teaseskull{animation:none}
-  .wr-we .wr-welogo,.wr-we .wr-weline,.wr-we .wr-weline .you{opacity:1;animation:none;
-    transform:none}
-}
-/* The trait footnote a game card carries. Small on purpose: it is
-   what the game paid, not what the game was. */
-.wr-pile{width:100%;margin-top:clamp(14px,2.2vh,26px)}
-.wr-pile .wr-k{margin:0 0 9px}
-.wr-pile .row{display:flex;flex-wrap:wrap;gap:10px}
-.wr-pile figure{margin:0;width:clamp(52px,6vw,86px);text-align:center}
-.wr-pile figure img{width:100%;aspect-ratio:1;object-fit:contain;
-  filter:drop-shadow(0 3px 9px rgba(0,0,0,.6))}
-.wr-pile figcaption{font-size:8.5px;line-height:1.25;color:var(--dim);margin-top:3px;
+/* One block per game, on the Traits from games slide. */
+.wr-games{flex:1 1 auto;min-width:0;display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 26px;
+  align-content:center;max-height:78vh}
+.wr-games .g{min-width:0}
+.wr-games .hd{display:flex;align-items:baseline;gap:10px;margin:0 0 7px;
+  border-bottom:1px solid var(--line);padding-bottom:5px}
+.wr-games .hd b{flex:1 1 auto;min-width:0;font-size:12px;color:var(--bone);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wr-pile .t-mythic figcaption{color:#ff6bd6}
-.wr-pile .t-legendary figcaption{color:var(--gold)}
-@media (max-width:860px){.wr-pile figure{width:clamp(42px,12vw,64px)}}
+.wr-games .hd span{font-size:14px;color:var(--ochre);font-variant-numeric:tabular-nums}
+.wr-games .row{display:flex;flex-wrap:wrap;gap:6px}
+.wr-games .row img{width:clamp(38px,4.6vw,58px);height:clamp(38px,4.6vw,58px);
+  object-fit:contain;filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
 /* Replies, in the player's own words. */
 .wr-said{margin-top:20px;display:flex;flex-direction:column;gap:10px;max-height:46vh;
   overflow:hidden}
@@ -839,7 +766,6 @@ html.wr-on{scroll-behavior:smooth}
    .wr. The .wr wrapper clips on both axes and contains everything. */
 @media (prefers-reduced-motion:reduce){
   html.wr-on{scroll-behavior:auto}
-  .wr-pile img{transform:none!important}
 }
 </style>
 
@@ -1137,6 +1063,57 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endforeach; ?>
 
+	<?php /* ------------------------------------------ traits from games */ ?>
+	<?php /*
+	 * TOGETHER, NOT ONE PER CARD. Each game's drops were drawn as a
+	 * strip on that game's own slide, which read as clutter under
+	 * content that was about something else: "maybe they should be
+	 * separated. Traits from games. Then games themselves."
+	 *
+	 * So the piles wrapped_build() attached are collected here, in one
+	 * place, at the end of the Collection act -- and every slide after
+	 * this one is about the game rather than about what it paid.
+	 */ ?>
+	<?php
+	$wr_drops = array();
+	foreach ($deck as $d) {
+		if (empty($d['traits']['pieces'])) continue;
+		$wr_drops[] = $d['traits'];
+	}
+	usort($wr_drops, function ($x, $y) { return $y['total'] - $x['total']; });
+	if ($wr_drops):
+		$wr_dtot = 0; foreach ($wr_drops as $dp) $wr_dtot += (int)$dp['total'];
+	?>
+	<section class="wr-s" style="--wash:rgba(224,123,31,.2)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Traits from games</p>
+			<div class="wr-big gold" data-count="<?php echo (int)$wr_dtot; ?>">0</div>
+			<p class="wr-p">traits the games paid you, across
+			   <b><?php echo count($wr_drops); ?></b> of them. Biggest payer first.</p>
+		</div>
+		<div class="wr-games">
+		<?php foreach ($wr_drops as $dp): ?>
+			<div class="g">
+				<p class="hd"><b><?php echo htmlspecialchars((string)$dp['label']); ?></b>
+					<span><?php echo number_format((int)$dp['total']); ?></span></p>
+				<div class="row">
+				<?php $c = 0; foreach ($dp['pieces'] as $pc):
+				        if ($c >= 6) break;
+				        $u = wr_art($ART, (string)$pc['category'], (string)$pc['slug'], 250);
+				        if ($u === '') continue; $c++; ?>
+					<img loading="lazy" alt="" onerror="this.remove()"
+					     title="<?php echo htmlspecialchars((string)$pc['name']); ?>"
+					     src="<?php echo htmlspecialchars($u); ?>">
+				<?php endforeach; ?>
+				</div>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
 	<?php /* --------------------------------------- 2. what you did with it */ ?>
 	<?php if ($a = wr_card($deck, 'arena')): ?>
 	<section class="wr-s" style="--wash:rgba(224,70,107,.22)">
@@ -1184,7 +1161,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $a); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1217,7 +1193,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $b); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1261,7 +1236,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $gn); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1306,7 +1280,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $mo); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1350,7 +1323,6 @@ html.wr-on{scroll-behavior:smooth}
 		<?php endforeach; ?>
 		</div>
 		</div>
-		<?php echo wr_pile($ART, $mb); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1399,7 +1371,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $cc); ?>
 	</section>
 	<?php endforeach; ?>
 
@@ -1446,7 +1417,6 @@ html.wr-on{scroll-behavior:smooth}
 				<figcaption>Cartridge</figcaption></figure>
 		</div>
 		</div>
-		<?php echo wr_pile($ART, $rc); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1543,7 +1513,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $ob); ?>
 	</section>
 	<?php endforeach; ?>
 	<?php endif; ?>
@@ -1554,7 +1523,6 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="wr-big" data-count="<?php echo (int)$gu['wave']; ?>">0</div>
 		<p class="wr-p">the furthest wave you held, over
 		   <b><?php echo number_format($gu['runs']); ?></b> defences.</p>
-		<?php echo wr_pile($ART, $gu); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1649,7 +1617,6 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php endif; ?>
 		</div>
-		<?php echo wr_pile($ART, $rd); ?>
 	</section>
 	<?php endif; ?>
 
@@ -1810,6 +1777,35 @@ html.wr-on{scroll-behavior:smooth}
 	</section>
 	<?php endif; ?>
 
+	<?php /* --------------------------------------------- what shipped */ ?>
+	<?php $shipped = wrapped_shipped($year); if ($shipped): ?>
+	<?php /* Hand-kept in wrapped_shipped(), taken from the first commit
+	         that added each feature's own page. A year with no list
+	         draws no card. */ ?>
+	<section class="wr-s" style="--wash:rgba(0,168,130,.22)">
+		<div class="wr-lay">
+		<div class="wr-say">
+			<p class="wr-k">Meanwhile</p>
+			<div class="wr-big" data-count="<?php echo count($shipped); ?>">0</div>
+			<p class="wr-p">things we shipped in <?php echo (int)$year; ?>, while you
+			   were playing.</p>
+		</div>
+		<div class="wr-ship">
+		<?php /* The month is on EVERY row. It used to be printed only when
+		         it changed, which works in one column and breaks the
+		         moment the list is split: a column starting mid-month
+		         opens with a blank rail. */ ?>
+		<?php foreach ($shipped as $sh): ?>
+			<div class="row">
+				<span class="mo"><?php echo htmlspecialchars($sh[0]); ?></span>
+				<b><?php echo htmlspecialchars($sh[1]); ?></b>
+			</div>
+		<?php endforeach; ?>
+		</div>
+		</div>
+	</section>
+	<?php endif; ?>
+
 	<?php /* --------------------------------------------------- close */ ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.3)">
 		<p class="wr-k">That was <?php echo (int)$year; ?></p>
@@ -1826,66 +1822,16 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
 			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '', '𝕏 Share your year'); ?>
 		</div>
-	</section>
-
-	<?php /* --------------------------------------------- what shipped */ ?>
-	<?php $shipped = wrapped_shipped($year); if ($shipped): ?>
-	<?php /* Hand-kept in wrapped_shipped(), taken from the first commit
-	         that added each feature's own page. A year with no list
-	         draws no card. */ ?>
-	<section class="wr-s" style="--wash:rgba(0,168,130,.22)">
-		<div class="wr-lay">
-		<div class="wr-say">
-			<p class="wr-k">Meanwhile</p>
-			<div class="wr-big" data-count="<?php echo count($shipped); ?>">0</div>
-			<p class="wr-p">things we shipped in <?php echo (int)$year; ?>, while you
-			   were playing.</p>
+		<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;margin-top:26px">
+			<?php /* The raw glyph, not &#120143;: shareOnXButton() escapes
+			         its label, so an entity prints as itself. */ ?>
+			<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '',
+			                          '𝕏 Share your year'); ?>
+			<?php /* Back to the top, because the deck is a fixed scroller and
+			         there is no page scrollbar to drag back with. */ ?>
+			<button type="button" class="wr-btn ghost" id="wr-restart">&#8593;
+				Start over</button>
 		</div>
-		<div class="wr-ship">
-		<?php $lastm = ''; foreach ($shipped as $sh): ?>
-			<div class="row">
-				<span class="mo"><?php echo $sh[0] === $lastm ? ''
-					: htmlspecialchars($sh[0]); $lastm = $sh[0]; ?></span>
-				<b><?php echo htmlspecialchars($sh[1]); ?></b>
-			</div>
-		<?php endforeach; ?>
-		</div>
-		</div>
-	</section>
-	<?php endif; ?>
-
-	<?php /* ------------------------------------------------- next year */ ?>
-	<?php /* Deliberately says nothing. The skull is the whole slide. */ ?>
-	<section class="wr-s wr-tease" style="--wash:rgba(0,200,160,.14)">
-		<div class="wr-teasewrap">
-			<img class="wr-teaseskull" loading="lazy" alt=""
-			     onerror="this.remove()" src="/staking/pwa/skulliance-logo-icon.png">
-			<h2 class="wr-h">Imagine what ships next year.</h2>
-		</div>
-	</section>
-
-	<?php /* ----------------------------------------------- we are that */ ?>
-	<section class="wr-s wr-we" style="--wash:rgba(0,200,160,.26)">
-		<div class="wr-wewrap">
-			<img class="wr-welogo" loading="lazy" alt="Skulliance"
-			     onerror="this.remove()" src="images/skulliancelogo.png">
-			<p class="wr-weline one">We Are Skulliance</p>
-			<?php /* The second line is the point, so it arrives after the
-			         first and the YOU arrives after that. */ ?>
-			<p class="wr-weline two"><span class="you">YOU</span> Are Skulliance</p>
-			<div class="grp" style="display:flex;gap:9px;flex-wrap:wrap;
-			     justify-content:center;margin-top:30px">
-				<?php /* The raw character, not &#120143;: shareOnXButton()
-				         escapes its label, so an entity prints as itself. */ ?>
-				<?php echo shareOnXButton($shareBody, 'wrapped.php', 'wr-btn', '',
-				                          '𝕏 Share your year'); ?>
-				<?php /* Back to the top, because the deck is a fixed scroller
-				         and there is no page scrollbar to drag back with. */ ?>
-				<button type="button" class="wr-btn ghost" id="wr-restart">&#8593;
-					Start over</button>
-			</div>
-		</div>
-		<?php echo wr_pile($ART, $ms); ?>
 	</section>
 
 <?php
