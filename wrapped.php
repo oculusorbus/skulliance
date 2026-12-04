@@ -44,6 +44,14 @@ if (is_file(__DIR__ . '/dhcbosses-lib.php')) require_once __DIR__ . '/dhcbosses-
 if (is_file(__DIR__ . '/monstrocity-art-lib.php')) {
 	require_once __DIR__ . '/monstrocity-art-lib.php';
 }
+/* monstrocity_char_slug() for the enemy ladder (same library), plus the
+   two that resolve art the way their own game resolves it:
+   obscuraArtForNft() for the collection faces, and mission_art_url()
+   for the quest art. All three are guarded with function_exists in the
+   collectors, so a missing file costs a card its pictures, not its
+   numbers. */
+if (is_file(__DIR__ . '/obscura-lib.php')) require_once __DIR__ . '/obscura-lib.php';
+if (is_file(__DIR__ . '/missions-lib.php')) require_once __DIR__ . '/missions-lib.php';
 
 $user_id = intval($_SESSION['userData']['user_id'] ?? 0);
 if ($user_id <= 0) { header('Location: index.php'); exit; }
@@ -105,10 +113,13 @@ function wr_cur($cur, $n, $fmt = true) {
 	$cur = strtoupper(trim((string)$cur));
 	$out = '<b>' . ($fmt ? number_format((float)$n) : htmlspecialchars((string)$n)) . '</b>';
 	if ($cur === '') return $out;
-	return $out . ' <img class="wr-cur" alt="' . htmlspecialchars($cur) . '" title="'
+	/* One nowrap token, so the icon cannot drop to its own line and
+	   take the sentence's full stop down with it. */
+	return '<span class="wr-amt">' . $out . ' <img class="wr-coin" alt="'
+	     . htmlspecialchars($cur) . '" title="'
 	     . htmlspecialchars($cur) . '" src="icons/' . htmlspecialchars(strtolower($cur))
 	     . '.png" onerror="this.replaceWith(document.createTextNode(\'' . htmlspecialchars($cur)
-	     . '\'))">';
+	     . '\'))"></span>';
 }
 function wr_card($deck, $name) {
 	foreach ($deck as $c) if ($c['card'] === $name) return $c;
@@ -314,21 +325,29 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* The four Fighter axes. */
 .wr-axes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:14px;
   align-content:center;max-height:62vh;overflow:hidden}
-.wr-ax{margin:0;width:clamp(108px,15vw,180px);text-align:center}
+/* MATCHED TO .wr-foe, because the two slides sit next to each other and
+   the Fighters looked like thumbnails beside them. Flex rather than a
+   fixed width so four of them fill the row instead of leaving it. */
+.wr-ax{margin:0;flex:1 1 clamp(150px,21%,320px);min-width:0;max-width:360px;
+  text-align:center}
 .wr-ax .shot{position:relative;width:100%;aspect-ratio:1}
 .wr-ax .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.wr-ax figcaption .ax{display:block;font-size:9px;letter-spacing:.14em;
+.wr-ax figcaption .ax{display:block;font-size:10px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--ochre)}
-.wr-ax figcaption b{display:block;font-size:12px;color:var(--bone);
+.wr-ax figcaption b{display:block;font-size:clamp(13px,1.5vw,16px);color:var(--bone);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wr-ax figcaption span{display:block;font-size:9.5px;color:var(--dim)}
+.wr-ax figcaption span{display:block;font-size:clamp(10px,1.1vw,12px);color:var(--dim)}
 /* Arena opponents. */
 /* BIGGER, because there was a card's worth of vertical space going
    spare under four small pills. Each opponent is a column: the face
    and chips on top, their Fighter drawn underneath at size. */
 .wr-foes{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
   max-height:70vh;overflow:hidden}
-.wr-foe{flex:1 1 clamp(170px,19%,250px);min-width:0;display:flex;flex-direction:column;
+/* max-width, because flex-grow on a single item takes the whole row:
+   one raid opponent rendered as a thousand-pixel realm backdrop with
+   its name pushed off the bottom of the card. */
+.wr-foe{flex:1 1 clamp(170px,19%,250px);min-width:0;max-width:300px;
+  display:flex;flex-direction:column;
   gap:10px;align-items:stretch;
   border:1px solid var(--line);border-radius:3px;padding:12px;background:var(--panel2)}
 .wr-foe.f-tormentor{border-color:rgba(196,35,72,.55)}
@@ -346,19 +365,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-foe .their .shot{position:relative;width:100%;aspect-ratio:1}
 .wr-foe .their .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-foe .their .fn{font-size:11px;color:var(--bone);line-height:1.35;text-align:center}
+/* Sits on the art, so the attribution travels with the picture. */
+.wr-foe .their .shot .cred{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 7px;
+  font-size:11px;color:var(--bone);line-height:1.3;text-align:left;border-radius:0 0 8px 8px;
+  background:linear-gradient(to top,rgba(5,9,15,.92),transparent)}
+.wr-foe .their .shot .cred i{display:block;font-style:normal;font-size:8.5px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 .wr-foe .their i{display:block;font-style:normal;font-size:8.5px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--dim)}
 .wr-foe b{max-width:none}
 /* Bosses taken down. */
-.wr-bosses{flex:1 1 auto;min-width:0;align-self:center}
-.wr-boss{display:flex;align-items:center;justify-content:flex-start;gap:12px;
-  border-bottom:1px solid var(--line);padding:9px 0;max-width:520px}
-.wr-boss img{width:clamp(42px,5vw,64px);height:clamp(42px,5vw,64px);object-fit:contain;
-  flex:0 0 auto;filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
-.wr-boss b{font-size:clamp(14px,2vw,20px);flex:1 1 auto;min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wr-boss .x{font-size:clamp(16px,2.4vw,26px);color:var(--ochre);
-  font-variant-numeric:tabular-nums}
 /* Portal, split by rarity. */
 /* THE ART IS THE POINT, SO IT IS DRAWN AT SIZE. These were 62px at
    most, in a column with several hundred pixels going spare --
@@ -383,14 +399,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* Gauntlet opponents: the NFT and whose it is. */
 .wr-nfts{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center;
   max-height:64vh;overflow:hidden}
-.wr-nft{margin:0;width:clamp(96px,13vw,150px)}
+/* Matched to the boss and axis cards -- the art is why the slide is
+   worth scrolling to, and these were thumbnails next to them. */
+.wr-nft{margin:0;flex:1 1 clamp(150px,20%,290px);min-width:0;max-width:330px}
 .wr-nft img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:3px;
   border:1px solid var(--line)}
-.wr-nft figcaption b{display:block;font-size:11px;margin-top:5px;overflow:hidden;
+.wr-nft figcaption b{display:block;font-size:clamp(12px,1.4vw,15px);margin-top:7px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.wr-nft figcaption span{display:block;font-size:9.5px;color:var(--dim)}
+.wr-nft figcaption span{display:block;font-size:clamp(10px,1.1vw,12.5px);color:var(--dim)}
 .wr-nft .own{display:flex;align-items:center;gap:5px}
-.wr-nft .own img{width:16px;height:16px;border-radius:50%;aspect-ratio:auto;border:0}
+.wr-nft .own img{width:20px;height:20px;border-radius:50%;aspect-ratio:auto;border:0}
 /*
  * THE PILE. The request was "a big pile of every trait", and a pile is
  * the point: overlapped, rotated a little, spilling past the edges, so
@@ -439,7 +457,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 }
 .wr-hand{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:10px;align-content:center;
   max-height:64vh;overflow:hidden}
-.wr-hand .wr-nft{width:clamp(84px,11vw,140px)}
+.wr-hand .wr-nft{flex:1 1 clamp(130px,16%,230px);max-width:260px}
 /* Theme art behind a card, dimmed so the type still reads over it. */
 /*
  * THE THEME ART WAS THERE AND INVISIBLE. At z-index:-1 inside a
@@ -462,9 +480,18 @@ html.wr-on .wr-s{height:100%;min-height:0;
   text-overflow:ellipsis;white-space:nowrap}
 .wr-loc .ty{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 .wr-loc .lv{font-size:12px;color:var(--ochre);font-variant-numeric:tabular-nums}
-/* A currency icon sits on the text baseline beside its figure. */
-.wr-cur{height:1.15em;width:auto;vertical-align:-.18em;margin-left:.1em}
-.wr-sub .wr-cur{height:.8em;vertical-align:baseline}
+/*
+ * A currency icon on the text baseline beside its figure. NAMED
+ * .wr-coin AND NOT .wr-cur: the Earned card already owned .wr-cur as
+ * the flex block holding its big icon and figure, so a height:1.15em
+ * meant for an inline glyph collapsed that whole block to sixteen
+ * pixels and the number sat on top of the chart.
+ */
+.wr-coin{height:1.15em;width:auto;vertical-align:-.18em;margin-left:.1em}
+/* The figure and its icon are one token: left to wrap, the icon drops
+   to its own line and the sentence's full stop follows it down. */
+.wr-amt{white-space:nowrap}
+.wr-sub .wr-coin{height:.8em;vertical-align:baseline}
 /* Ground fought over, and the locations inside a realm: icon + name. */
 .wr-ground{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .wr-ground div{display:flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;
@@ -473,26 +500,73 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-ground img{width:22px;height:22px;object-fit:contain;flex:0 0 auto}
 .wr-ground span{color:var(--dim);font-variant-numeric:tabular-nums}
 .wr-loc .ic{width:24px;height:24px;object-fit:contain;flex:0 0 auto}
-/* A boss, its art, and the damage put into it. */
-.wr-bosses{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:14px;
+/*
+ * A BOSS, ITS ART, AND WHAT YOU DID TO IT. One card shape for both
+ * boss slides -- DHC's and Monstrocity's -- because they used to be
+ * two treatments under the SAME class names, and the second set of
+ * rules silently restyled the first slide into something that drew a
+ * 64px thumbnail in a 400px card. The art is the reason to look at
+ * either slide, so it is the biggest thing on the card.
+ */
+.wr-bosses{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
   align-content:center}
-.wr-boss{flex:1 1 clamp(150px,17%,220px);min-width:0;display:flex;flex-direction:column;
-  gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;
-  background:rgba(255,255,255,.03)}
+.wr-bosses > .wr-k{flex:1 0 100%;margin:0}
+.wr-boss{flex:1 1 clamp(170px,22%,320px);min-width:0;max-width:360px;display:flex;
+  flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);
+  border-radius:14px;background:rgba(255,255,255,.03);text-align:center}
 .wr-boss .pic{width:100%;aspect-ratio:1;display:flex;align-items:center;
   justify-content:center;overflow:hidden}
-.wr-boss .pic img{max-width:100%;max-height:100%;object-fit:contain;
-  filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}
-.wr-boss b{font-size:12.5px;color:var(--bone);line-height:1.3;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap}
-.wr-boss .dmg{font-size:clamp(15px,2vw,20px);color:var(--hot);
+.wr-boss .pic img{width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 10px 22px rgba(0,0,0,.6))}
+.wr-boss b{font-size:clamp(13px,1.5vw,17px);color:var(--bone);line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr-boss .dmg,.wr-boss .x{font-size:clamp(17px,2.4vw,26px);color:var(--hot);
   font-variant-numeric:tabular-nums;line-height:1}
+.wr-boss .x{color:var(--ochre)}
 .wr-boss .met{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+/*
+ * A LADDER OF LEVELS -- Monstrocity's enemies, Crypt Crawl's rooms,
+ * Crypt Conquest's kingdoms. Same shape for all three: the art the
+ * level is played against, the level number, and how many times it
+ * was beaten.
+ */
+.wr-lad{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:12px;align-content:center}
+.wr-lad > .wr-k{flex:1 0 100%;margin:0}
+.wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  background:rgba(255,255,255,.03)}
+.wr-rung .art{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.wr-rung.obj .art{object-fit:contain;background:rgba(0,0,0,.35)}
+.wr-rung .lv{position:absolute;top:7px;left:7px;font-size:9px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--bone);background:rgba(5,9,15,.78);
+  border-radius:999px;padding:3px 8px}
+.wr-rung .cap{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  padding:7px 9px 9px}
+.wr-rung .cap b{font-size:11.5px;color:var(--bone);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.wr-rung .cap span{font-size:12px;color:var(--ochre);font-variant-numeric:tabular-nums;
+  flex:0 0 auto}
+/* The Portal's own vortex, turning slowly, under the figure. */
+.wr-vortex{margin-top:22px;max-width:min(100%,300px);position:relative}
+.wr-vortex img{display:block;width:100%;height:auto;
+  animation:wr-spin 28s linear infinite;transform-origin:50% 46%}
+@keyframes wr-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.wr-vortex img{animation:none}}
 /* The daily chest, opened, with what it paid beside it. */
 .wr-chest{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center;
   position:relative}
-.wr-chest img{max-width:min(100%,380px);max-height:52vh;object-fit:contain;
-  filter:drop-shadow(0 0 40px rgba(224,181,0,.35))}
+.wr-chest .box{position:relative;display:flex;align-items:center;justify-content:center;
+  width:min(100%,420px)}
+.wr-chest img{display:block;width:100%;height:auto;object-fit:contain}
+/* THE GLOW IS ITS OWN ART, images/chest/glow.webp, the same file the
+   claim itself uses -- a drop-shadow was standing in for it. It is the
+   layer that breathes; the chest holds still, because a pulsing chest
+   reads as a wobble rather than as light. */
+.wr-chest .glow{position:absolute;inset:-18%;width:136%;mix-blend-mode:screen;
+  pointer-events:none;animation:wr-breathe 3.6s ease-in-out infinite}
+@keyframes wr-breathe{0%,100%{opacity:.5;transform:scale(.97)}
+  50%{opacity:1;transform:scale(1.04)}}
+@media (prefers-reduced-motion: reduce){.wr-chest .glow{animation:none;opacity:.8}}
 .wr-pts{display:flex;flex-direction:column;gap:2px;margin-top:20px;max-width:560px}
 .wr-pt{display:flex;align-items:center;gap:12px;padding:9px 0;
   border-bottom:1px solid var(--line)}
@@ -805,8 +879,11 @@ html.wr-on{scroll-behavior:smooth}
 					     src="<?php echo htmlspecialchars(wr_av($fo['discord_id'], $fo['avatar'])); ?>"
 					     onerror="this.remove()">
 					<div>
-						<span class="tag"><?php echo htmlspecialchars(implode(' &middot; ',
-							array_map('htmlspecialchars', $fo['tags']))); ?></span>
+						<?php /* Escaped ONCE, per tag. Escaping the joined string
+						         as well turned the separator into &amp;middot;
+						         and printed "&MIDDOT" between the two chips. */ ?>
+						<span class="tag"><?php echo implode(' &middot; ',
+							array_map('htmlspecialchars', $fo['tags'])); ?></span>
 						<b><?php echo htmlspecialchars($fo['username']); ?></b>
 						<span class="rec"><?php echo (int)$fo['my_wins']; ?>&ndash;<?php
 							echo (int)$fo['their_wins']; ?>
@@ -841,17 +918,17 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php if (!empty($b['bosses'])): ?>
 		<div class="wr-bosses">
-			<p class="wr-k" style="margin:0 0 10px">Taken down</p>
-			<?php foreach ($b['bosses'] as $bo): ?>
+			<p class="wr-k">Taken down</p>
+			<?php foreach ($b['bosses'] as $bo):
+			        /* No art, no card -- a bordered blank says nothing. */
+			        if ($bo['art'] === '') continue; ?>
 			<div class="wr-boss">
-				<?php if ($bo['art'] !== ''): ?>
-				<?php /* An image that does not resolve takes its own slot with
-				         it, rather than leaving a bordered blank. */ ?>
-				<img loading="lazy" alt="" src="<?php echo htmlspecialchars($bo['art']); ?>"
-				     onerror="this.remove()">
-				<?php endif; ?>
+				<div class="pic"><img loading="lazy" alt=""
+				     onerror="this.closest('.wr-boss').remove()"
+				     src="<?php echo htmlspecialchars($bo['art']); ?>"></div>
 				<b><?php echo htmlspecialchars($bo['name']); ?></b>
 				<span class="x">&times;<?php echo (int)$bo['n']; ?></span>
+				<span class="met">taken down</span>
 			</div>
 			<?php endforeach; ?>
 		</div>
@@ -908,9 +985,16 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(122,62,216,.24)">
 		<div class="wr-lay">
 		<div class="wr-say">
+			<?php /* The Portal's own vortex, the art the machine is drawn
+			         with on dhcportal.php. The left column was a number
+			         and a line of text over several hundred empty pixels. */ ?>
 			<p class="wr-k">The Portal</p>
 			<div class="wr-big" data-count="<?php echo (int)$pt['total']; ?>">0</div>
 			<p class="wr-p">traits it handed back, rarest first.</p>
+			<div class="wr-vortex">
+				<img loading="lazy" alt="" onerror="this.closest('div').remove()"
+				     src="images/portal/vortex.webp">
+			</div>
 		</div>
 		<div class="wr-tiers">
 		<?php foreach ($pt['tiers'] as $tier => $grp): ?>
@@ -982,6 +1066,8 @@ html.wr-on{scroll-behavior:smooth}
 
 	<?php if ($mo = wr_card($deck, 'monstrocity')): ?>
 	<section class="wr-s" style="--wash:rgba(0,200,160,.2)">
+		<div class="wr-lay">
+		<div class="wr-say">
 		<p class="wr-k">Monstrocity</p>
 		<div class="wr-big" data-count="<?php echo (int)$mo['best']; ?>">0</div>
 		<?php /* `attempts` is the run count; a row is a reward cycle, and
@@ -993,6 +1079,27 @@ html.wr-on{scroll-behavior:smooth}
 		            transaction records the currency but never the game --
 		            so no per-run CARBON exists to put here. */ ?>
 		   Rewarded on the monthly leaderboard.</p>
+		</div>
+		<?php if (!empty($mo['ladder'])): ?>
+		<?php /* The ladder is fixed: level N is always the Nth entry in
+		         the roster both the game and the asset endpoint read, and
+		         a cycle that reached level N beat everything under it. */ ?>
+		<div class="wr-lad">
+			<p class="wr-k">Everyone you went through</p>
+			<?php foreach ($mo['ladder'] as $rg): ?>
+			<div class="wr-rung obj">
+				<img class="art" loading="lazy" alt=""
+				     onerror="this.closest('.wr-rung').remove()"
+				     src="<?php echo htmlspecialchars($rg['art']); ?>">
+				<span class="lv">Lv <?php echo (int)$rg['level']; ?><?php
+					echo $rg['tier'] === 'leader' ? ' &middot; Leader' : ''; ?></span>
+				<span class="cap"><b><?php echo htmlspecialchars($rg['name']); ?></b>
+					<span>&times;<?php echo number_format($rg['n']); ?></span></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
 	</section>
 	<?php endif; ?>
 
@@ -1045,12 +1152,42 @@ html.wr-on{scroll-behavior:smooth}
 	          if ($d['card'] === 'crypt' && $d['game'] === $ck . 's') { $cc = $d; break; }
 	        if (!$cc) continue; ?>
 	<section class="wr-s" style="--wash:rgba(224,70,107,.18)">
+		<div class="wr-lay">
+		<div class="wr-say">
 		<p class="wr-k"><?php echo htmlspecialchars($cc['label']); ?></p>
 		<div class="wr-big hot" data-count="<?php echo (int)$cc['runs']; ?>">0</div>
+		<?php /* The full stop is INSIDE the last clause, not appended after
+		         it: appended, it followed the currency icon onto its own
+		         line and sat alone under the sentence. */ ?>
 		<p class="wr-p">runs<?php echo $cc['wins'] > 0
 			? ', <b>' . number_format($cc['wins']) . '</b> of them cleared' : ''; ?><?php
 			echo $cc['carbon'] > 0
-			? ', for ' . wr_cur('CARBON', $cc['carbon']) : ''; ?>.</p>
+			? ', for ' . wr_cur('CARBON', $cc['carbon']) . ' CARBON.' : '.'; ?></p>
+		<?php if ($cc['best'] > 0): ?>
+		<p class="wr-p" style="margin-top:10px">Deepest run:
+		   <b><?php echo number_format($cc['best']); ?></b>.</p>
+		<?php endif; ?>
+		</div>
+		<?php if (!empty($cc['levels'])): ?>
+		<?php /* Each depth draws the backdrop the game itself paints behind
+		         it -- cryptcrawlRoomThemeFile() and
+		         cryptconquestKingdomThemeFile(), both under images/themes. */ ?>
+		<div class="wr-lad">
+			<p class="wr-k">How deep you got, and how often</p>
+			<?php foreach ($cc['levels'] as $lv): ?>
+			<div class="wr-rung">
+				<img class="art" loading="lazy" alt=""
+				     onerror="this.closest('.wr-rung').remove()"
+				     src="<?php echo htmlspecialchars($lv['art']); ?>">
+				<span class="lv"><?php echo (int)$lv['level']; ?></span>
+				<span class="cap"><b><?php echo $cc['game'] === 'cryptcrawls'
+					? 'Room' : 'Kingdom'; ?> <?php echo (int)$lv['level']; ?></b>
+					<span>&times;<?php echo number_format($lv['n']); ?></span></span>
+			</div>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		</div>
 	</section>
 	<?php endforeach; ?>
 
@@ -1093,28 +1230,28 @@ html.wr-on{scroll-behavior:smooth}
 		<div class="wr-say">
 			<p class="wr-k">Obscura</p>
 			<div class="wr-big" data-count="<?php echo (int)$ob['solves']; ?>">0</div>
-			<p class="wr-p">NFTs recognised<?php echo $ob['streak'] > 0
+			<?php /* COLLECTIONS, not NFTs, and not the player's own. The
+			         game crops a random piece out of the whole catalogue
+			         and asks which collection it came from. */ ?>
+			<p class="wr-p">crops placed to the right collection<?php
+				echo $ob['streak'] > 0
 				? ', on a best streak of <b>' . number_format($ob['streak']) . '</b>' : ''; ?>.</p>
-			<?php /* "This makes no sense" -- ten pieces of art next to a
-			         number, with nothing saying what they were. They are
-			         the player's own NFTs, which is the whole point of
-			         the card, and it took one line to say so. */ ?>
-			<p class="wr-p" style="margin-top:10px">Art from your own wallet, below.
-			   Obscura is a test of knowing it.</p>
+			<p class="wr-p" style="margin-top:10px">Obscura crops a piece out of the whole
+			   catalogue and asks which collection it came from.</p>
 		</div>
-		<?php if (!empty($ob['nfts'])): ?>
-		<?php /* A hand of their own NFTs -- Obscura is a test of knowing
-		         this art, and these are the ones they would know. Which
-		         NFT actually stumped them is not recorded: obscura_runs
-		         holds the current puzzle, not a history of guesses. */ ?>
+		<?php if (!empty($ob['collections'])): ?>
+		<?php /* The catalogue, not the wallet. WHICH collections this
+		         player actually named correctly is not recorded --
+		         obscura_runs holds the current puzzle and clears
+		         seen_collections when a run ends. */ ?>
 		<div class="wr-hand">
-		<p class="wr-k" style="flex:1 0 100%;margin:0">Art you would know anywhere</p>
-		<?php foreach ($ob['nfts'] as $nf): ?>
+		<p class="wr-k" style="flex:1 0 100%;margin:0">Collections in the deck</p>
+		<?php foreach ($ob['collections'] as $cl): ?>
 			<figure class="wr-nft">
 				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
-				     src="<?php echo htmlspecialchars($nf['img']); ?>">
-				<figcaption><b><?php echo htmlspecialchars($nf['name'] !== ''
-					? $nf['name'] : ('#' . $nf['id'])); ?></b></figcaption>
+				     src="<?php echo htmlspecialchars($cl['img']); ?>">
+				<figcaption><b><?php echo htmlspecialchars($cl['name']); ?></b>
+					<span><?php echo htmlspecialchars($cl['project']); ?></span></figcaption>
 			</figure>
 		<?php endforeach; ?>
 		</div>
@@ -1196,16 +1333,23 @@ html.wr-on{scroll-behavior:smooth}
 							echo htmlspecialchars(implode(' / ', $bits)); ?></span>
 					</div>
 				</div>
-				<?php if ($fo['realm'] !== ''): ?>
+				<?php if ($fo['realm'] !== '' && $fo['theme_img'] !== ''): ?>
+				<?php /* THE ART IS ATTRIBUTED ON THE ART. The realm name used
+				         to sit in a caption under it -- "that's not my
+				         current theme, so whose is it?" -- which is correct
+				         as long as the caption is visible, and it was pushed
+				         off the card the moment a lone opponent grew to the
+				         full row. A label over the image cannot be
+				         separated from it. */ ?>
 				<div class="their">
-					<?php if ($fo['theme_img'] !== ''): ?>
 					<div class="shot"><img loading="lazy" alt=""
-					     onerror="this.closest('.shot').remove()"
+					     onerror="this.closest('.their').remove()"
 					     style="object-fit:cover;border-radius:8px"
-					     src="<?php echo htmlspecialchars($fo['theme_img']); ?>"></div>
-					<?php endif; ?>
-					<span class="fn"><i>Their realm</i><?php
-						echo htmlspecialchars($fo['realm']); ?></span>
+					     src="<?php echo htmlspecialchars($fo['theme_img']); ?>">
+						<span class="cred"><i><?php
+							echo htmlspecialchars($fo['username']); ?>&rsquo;s realm</i>
+							<?php echo htmlspecialchars($fo['realm']); ?></span>
+					</div>
 				</div>
 				<?php endif; ?>
 			</div>
@@ -1250,8 +1394,12 @@ html.wr-on{scroll-behavior:smooth}
 		</div>
 		<?php /* The chest, open -- the same art the claim itself shows. */ ?>
 		<div class="wr-chest">
-			<img loading="lazy" alt="" onerror="this.closest('div').remove()"
-			     src="images/chest/open.webp">
+			<div class="box">
+				<img class="glow" loading="lazy" alt="" onerror="this.remove()"
+				     src="images/chest/glow.webp">
+				<img loading="lazy" alt="" onerror="this.closest('.wr-chest').remove()"
+				     src="images/chest/open.webp">
+			</div>
 		</div>
 		</div>
 	</section>
@@ -1270,33 +1418,26 @@ html.wr-on{scroll-behavior:smooth}
 				? ', <b>' . number_format($ms['done']) . '</b> of them completed' : ''; ?><?php
 				echo $ms['level'] > 0
 				? ', up to a level <b>' . (int)$ms['level'] . '</b> quest' : ''; ?>.</p>
-			<?php if (!empty($ms['quests'])): ?>
-			<div class="wr-pts">
-			<?php foreach ($ms['quests'] as $i => $q): ?>
-				<div class="wr-pt<?php echo $i === 0 ? ' top' : ''; ?>">
-					<b><?php echo htmlspecialchars((string)$q['title']); ?></b>
-					<span class="met" style="font-size:9px;letter-spacing:.12em;
-					      text-transform:uppercase;color:var(--dim)">Lv
-						<?php echo (int)$q['level']; ?></span>
-					<span class="amt">&times;<?php echo number_format((int)$q['n']); ?></span>
-				</div>
-			<?php endforeach; ?>
-			</div>
-			<?php endif; ?>
 		</div>
-		<?php if (!empty($ms['nfts'])): ?>
-		<?php /* The NFTs they kept sending out -- the art is the point. */ ?>
-		<div class="wr-hand">
-		<p class="wr-k" style="flex:1 0 100%;margin:0">Sent out the most</p>
-		<?php foreach ($ms['nfts'] as $nf): ?>
-			<figure class="wr-nft">
-				<img loading="lazy" alt="" onerror="this.closest('figure').remove()"
-				     src="<?php echo htmlspecialchars($nf['img']); ?>">
-				<figcaption><b><?php echo htmlspecialchars($nf['name'] !== ''
-					? $nf['name'] : ('#' . $nf['id'])); ?></b>
-					<span>&times;<?php echo number_format($nf['n']); ?></span></figcaption>
-			</figure>
-		<?php endforeach; ?>
+		<?php if (!empty($ms['quests'])): ?>
+		<?php /* THE QUESTS, WITH THEIR OWN ART. This used to be a bare
+		         title list beside the eight NFTs sent out most -- which
+		         on an established account is the same handful of skulls
+		         on everything. The quests are what varied. */ ?>
+		<div class="wr-lad">
+			<p class="wr-k">The ones you ran</p>
+			<?php foreach ($ms['quests'] as $q): ?>
+			<div class="wr-rung">
+				<?php if ($q['art'] !== ''): ?>
+				<img class="art" loading="lazy" alt=""
+				     onerror="this.closest('.wr-rung').remove()"
+				     src="<?php echo htmlspecialchars((string)$q['art']); ?>">
+				<?php endif; ?>
+				<span class="lv">Lv <?php echo (int)$q['level']; ?></span>
+				<span class="cap"><b><?php echo htmlspecialchars((string)$q['title']); ?></b>
+					<span>&times;<?php echo number_format($q['n']); ?></span></span>
+			</div>
+			<?php endforeach; ?>
 		</div>
 		<?php endif; ?>
 		</div>

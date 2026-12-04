@@ -692,14 +692,66 @@ function wrapped_card_crypt($conn, $uid, $year, $table, $label, $url) {
 	$col = wrapped_when($conn, $table);
 	if ($col === '') return null;
 	$w = wrapped_in_year($col, $year);
-	$won = wrapped_has($conn, $table, 'status') ? "SUM(status = 2)" : '0';
+	/*
+	 * `status` IS A STRING, and this compared it to the number 2.
+	 * Both games write 'active' / 'won' / 'lost' -- every leaderboard
+	 * query in db.php reads SUM(status = 'won') -- so the comparison
+	 * was either always false or, on an ENUM, counting whichever label
+	 * happens to sit at index 2. The cleared count was not a count of
+	 * anything.
+	 */
+	$won = wrapped_has($conn, $table, 'status') ? "SUM(status = 'won')" : '0';
 	$carb = wrapped_has($conn, $table, 'carbon_earned') ? 'SUM(carbon_earned)' : '0';
-	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $won AS wins, $carb AS carbon
+	/* How deep a run got. The two games name it differently. */
+	$depth = '';
+	foreach (array('rooms_cleared', 'enemies_defeated') as $c) {
+		if (wrapped_has($conn, $table, $c)) { $depth = $c; break; }
+	}
+	$dsel = ($depth !== '') ? "MAX(`$depth`)" : '0';
+	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $won AS wins, $carb AS carbon,
+	                                $dsel AS best
 	                           FROM `$table` WHERE user_id = " . (int)$uid . " AND $w");
 	if (!$r || (int)$r['runs'] <= 0) return null;
+
+	/*
+	 * EVERY DEPTH REACHED, WITH THE ART THAT DEPTH IS PLAYED AGAINST.
+	 *
+	 * Both games already map a depth to a backdrop -- Crypt Crawl's
+	 * cryptcrawlRoomThemeFile() and Crypt Conquest's
+	 * cryptconquestKingdomThemeFile(), both returning a file under
+	 * images/themes/ -- and the game itself paints it behind the run.
+	 * So "theme backgrounds for levels with counts of how many times
+	 * beat" is the art that is already there, keyed on a number the
+	 * table already stores.
+	 *
+	 * BEATEN, NOT REACHED: a run that got to depth 7 beat 1 through 6,
+	 * so the count for a depth is every run that got at least that far.
+	 */
+	$levels = array();
+	$fn = ($table === 'cryptcrawls') ? 'cryptcrawlRoomThemeFile'
+	                                 : 'cryptconquestKingdomThemeFile';
+	if ($depth !== '' && (int)$r['best'] > 0 && function_exists($fn)) {
+		$hit = array();
+		foreach (wrapped_rows($conn, "SELECT `$depth` AS d, COUNT(*) AS n
+		                                FROM `$table` WHERE user_id = " . (int)$uid . "
+		                                 AND $w GROUP BY `$depth`") as $row) {
+			$hit[(int)$row['d']] = (int)$row['n'];
+		}
+		$best = min((int)$r['best'], 24);
+		for ($d = 1; $d <= $best; $d++) {
+			$n = 0;
+			foreach ($hit as $reached => $c) if ($reached >= $d) $n += $c;
+			if ($n <= 0) continue;
+			try { $art = (string)$fn($d); } catch (\Throwable $e) { continue; }
+			if ($art === '') continue;
+			$levels[] = array('level' => $d, 'n' => $n,
+			                  'art' => 'images/themes/' . $art);
+		}
+	}
 	return array('card' => 'crypt', 'game' => $table, 'label' => $label, 'url' => $url,
 	             'runs' => (int)$r['runs'], 'wins' => (int)$r['wins'],
-	             'carbon' => (int)$r['carbon']);
+	             'carbon' => (int)$r['carbon'], 'best' => (int)$r['best'],
+	             'levels' => $levels);
 }
 function wrapped_card_cryptcrawl($conn, $uid, $year) {
 	return wrapped_card_crypt($conn, $uid, $year, 'cryptcrawls', 'Crypt Crawl', 'cryptcrawl.php');
@@ -709,7 +761,27 @@ function wrapped_card_cryptconquest($conn, $uid, $year) {
 	                          'cryptconquest.php');
 }
 
-/** Obscura: a streak is the whole game, so the streak is the number. */
+/**
+ * OBSCURA IS A TEST OF COLLECTIONS, NOT OF YOUR OWN WALLET.
+ *
+ * The first version of this card showed a hand of the PLAYER'S OWN
+ * NFTs and called it "art from your own wallet" -- which is not what
+ * the game does. obscuraPickPuzzle() samples the whole `nfts` table at
+ * random, crops one piece, and asks WHICH COLLECTION it came from,
+ * with decoy collections drawn from everything that holds NFTs. The
+ * player's holdings never enter into it.
+ *
+ * So the number is collections identified, and the art beside it is
+ * the catalogue they were tested against -- one representative piece
+ * per collection, resolved the way Obscura resolves its own art
+ * (obscuraLocalArt(), the local cache the crop is cut from), falling
+ * back to getIPFS() if that library is not loaded.
+ *
+ * WHICH ONES THEY GOT RIGHT IS NOT RECORDED. obscura_runs holds only
+ * the CURRENT puzzle, and seen_collections is a per-run no-repeat list
+ * that is wiped when the run ends. Logging each answer is the change
+ * that would make this card personal.
+ */
 function wrapped_card_obscura($conn, $uid, $year) {
 	if (!wrapped_has($conn, 'obscura_scores', 'user_id')) return null;
 	$col = wrapped_when($conn, 'obscura_scores');
@@ -720,21 +792,27 @@ function wrapped_card_obscura($conn, $uid, $year) {
 	$r = wrapped_one($conn, "SELECT COUNT(*) AS runs, $sol AS solves, $str AS streak
 	                           FROM obscura_scores WHERE user_id = " . (int)$uid . " AND $w");
 	if (!$r || ((int)$r['runs'] <= 0 && (int)$r['solves'] <= 0)) return null;
-	/*
-	 * WHICH COLLECTIONS YOU WERE TESTED ON.
-	 *
-	 * "No NFTs featured? Like one you were most stumped on?" -- not
-	 * recoverable: obscura_runs carries the CURRENT puzzle, not a
-	 * history of every guess, so there is no record of which NFT beat
-	 * you. Logging that is a schema change, not a query.
-	 *
-	 * What does exist is the art itself, so the card shows a hand of
-	 * the player's own NFTs: Obscura is a test of recognising this
-	 * collection, and these are the ones they would know.
-	 */
+
+	$cols = array();
+	foreach (wrapped_rows($conn,
+		"SELECT c.id, c.name, p.name AS project, MIN(n.id) AS nft_id
+		   FROM collections c
+		   INNER JOIN nfts n ON n.collection_id = c.id
+		   INNER JOIN projects p ON p.id = c.project_id
+		  GROUP BY c.id, c.name, p.name ORDER BY RAND() LIMIT 24") as $c) {
+		$img = '';
+		if (function_exists('obscuraArtForNft')) {
+			try { $img = (string)obscuraArtForNft($conn, (int)$c['nft_id']); }
+			catch (\Throwable $e) { $img = ''; }
+		}
+		if ($img === '') continue;
+		$cols[] = array('id' => (int)$c['id'], 'name' => (string)$c['name'],
+		                'project' => (string)$c['project'], 'img' => $img);
+		if (count($cols) >= 10) break;
+	}
 	return array('card' => 'obscura', 'runs' => (int)$r['runs'],
 	             'solves' => (int)$r['solves'], 'streak' => (int)$r['streak'],
-	             'nfts' => wrapped_nfts($conn, $uid, 10));
+	             'collections' => $cols);
 }
 
 /** Skull Racer: the fastest lap is what a racer remembers. */
@@ -795,9 +873,53 @@ function wrapped_card_monstrocity($conn, $uid, $year) {
 	                                $lvl AS level, SUM(score) AS total
 	                           FROM scores WHERE user_id = " . (int)$uid . "$pj AND $w");
 	if (!$r || (int)$r['cycles'] <= 0) return null;
+
+	/*
+	 * EVERY ENEMY BEATEN ON THE WAY TO THE BEST LEVEL.
+	 *
+	 * The ladder is fixed and server-side: monstrocity.php walks
+	 * opponentsConfig in order, so level N is always the Nth entry --
+	 * the fourteen base characters first, then the same fourteen as
+	 * Leaders. The roster is monstrocity-default-characters.php, the
+	 * one file both the game and the asset endpoint read, and art is
+	 * images/monstrocity/monstrocity/<base|leader>/<slug>.png.
+	 *
+	 * TIMES BEATEN: a cycle that reached level N beat 1 through N-1, so
+	 * the count for a level is every cycle that got at least that far.
+	 * It cannot be finer than that -- `scores` keeps one row per reward
+	 * cycle with the BEST level in it, not a row per run.
+	 */
+	$ladder = array();
+	$file = dirname(__DIR__) . '/monstrocity-default-characters.php';
+	if ((int)$r['level'] > 0 && is_file($file) && function_exists('monstrocity_char_slug')) {
+		$roster = @include $file;
+		if (is_array($roster) && $roster) {
+			$hit = array();
+			foreach (wrapped_rows($conn, "SELECT level AS l, COUNT(*) AS n FROM scores
+			                               WHERE user_id = " . (int)$uid . "$pj AND $w
+			                            GROUP BY level") as $row) {
+				$hit[(int)$row['l']] = (int)$row['n'];
+			}
+			$n_base = count($roster);
+			$best = min((int)$r['level'], $n_base * 2);
+			for ($lv = 1; $lv <= $best; $lv++) {
+				$c = $roster[($lv - 1) % $n_base];
+				$tier = ($lv > $n_base) ? 'leader' : 'base';
+				$beat = 0;
+				foreach ($hit as $reached => $k) if ($reached >= $lv) $beat += $k;
+				if ($beat <= 0) continue;
+				$ladder[] = array(
+					'level' => $lv, 'n' => $beat, 'tier' => $tier,
+					'name' => (string)$c['name'],
+					'art' => 'images/monstrocity/monstrocity/' . $tier . '/'
+					       . monstrocity_char_slug((string)$c['name']) . '.png');
+			}
+		}
+	}
 	return array('card' => 'monstrocity', 'cycles' => (int)$r['cycles'],
 	             'runs' => (int)$r['runs'], 'best' => (int)$r['best'],
-	             'level' => (int)$r['level'], 'total' => (int)$r['total']);
+	             'level' => (int)$r['level'], 'total' => (int)$r['total'],
+	             'ladder' => $ladder);
 }
 
 /**
@@ -1055,37 +1177,45 @@ function wrapped_card_missions($conn, $uid, $year) {
 	                          WHERE m.user_id = " . (int)$uid . " AND $w");
 	if (!$r || (int)$r['runs'] <= 0) return null;
 
-	/* The quests they ran most, by name. */
-	$quests = wrapped_rows($conn, "SELECT q.title, q.level, COUNT(*) AS n
+	/*
+	 * THE QUESTS THEMSELVES, WITH THEIR ART. The card used to put the
+	 * NFTs sent out beside the list, which showed the same eight skulls
+	 * every player sends on everything -- "show mission art and titles
+	 * instead of nfts sent". A quest's art is
+	 * images/missions/<slug>.<ext>, slug derived from the title by
+	 * mission_art_slug() and the extension stored on the quest row;
+	 * mp4 quests fall back to their gif still, which is what the
+	 * mission list itself draws.
+	 */
+	$quests = wrapped_rows($conn, "SELECT q.title, q.level, q.extension, COUNT(*) AS n
 	                                 FROM missions m
 	                           INNER JOIN quests q ON q.id = m.quest_id
 	                                WHERE m.user_id = " . (int)$uid . " AND $w
-	                             GROUP BY q.title, q.level
-	                             ORDER BY n DESC LIMIT 6");
-
-	/* And the NFTs they kept sending -- the art is the point. */
-	$nfts = array();
-	if (wrapped_has($conn, 'missions_nfts', 'nft_id') && function_exists('getIPFS')) {
-		foreach (wrapped_rows($conn,
-			"SELECT n.id, n.name, n.ipfs, n.collection_id, c.project_id, COUNT(*) AS n
-			   FROM missions_nfts mn
-			   INNER JOIN missions m ON m.id = mn.mission_id
-			   INNER JOIN nfts n     ON n.id = mn.nft_id
-			    LEFT JOIN collections c ON c.id = n.collection_id
-			  WHERE m.user_id = " . (int)$uid . " AND $w
-			  GROUP BY n.id, n.name, n.ipfs, n.collection_id, c.project_id
-			  ORDER BY n DESC LIMIT 8") as $f) {
-			if (empty($f['ipfs'])) continue;
-			try { $img = (string)getIPFS($f['ipfs'], $f['collection_id'], $f['project_id']); }
-			catch (\Throwable $e) { continue; }
-			if ($img === '') continue;
-			$nfts[] = array('id' => (int)$f['id'], 'name' => (string)$f['name'],
-			                'img' => $img, 'n' => (int)$f['n']);
-		}
+	                             GROUP BY q.title, q.level, q.extension
+	                             ORDER BY n DESC LIMIT 12");
+	foreach ($quests as $i => $q) {
+		$quests[$i]['n'] = (int)$q['n'];
+		$quests[$i]['art'] = '';
+		if (!function_exists('mission_art_slug') || !function_exists('mission_art_url')) continue;
+		$ext = function_exists('mission_art_ext')
+			? mission_art_ext((string)$q['extension']) : (string)$q['extension'];
+		if ($ext === '') continue;
+		try { $quests[$i]['art'] = (string)mission_art_url(
+			mission_art_slug((string)$q['title']), $ext); }
+		catch (\Throwable $e) { $quests[$i]['art'] = ''; }
 	}
+
+	/*
+	 * THE NFT PILE IS GONE FROM THIS CARD. It drew the eight crew sent
+	 * out most, which on any established account is the same handful of
+	 * skulls that go on everything -- the quests are what varied. The
+	 * query that built it is deleted rather than disabled; the Gauntlets
+	 * and Obscura cards still carry worked examples of reading
+	 * missions_nfts-shaped joins if it is ever wanted back.
+	 */
 	return array('card' => 'missions', 'runs' => (int)$r['runs'],
 	             'done' => (int)$r['done'], 'level' => (int)$r['level'],
-	             'quests' => $quests, 'nfts' => $nfts);
+	             'quests' => $quests);
 }
 
 /** Skull Swap, Drop Ship and Infiltration leave their mark in the

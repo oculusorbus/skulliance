@@ -760,6 +760,65 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	ok(strpos($code, "wr_card(\$deck, 'missions')") !== false,
 	   'the Missions collector runs and its slide is never drawn');
 
+	/*
+	 * `status` IS A STRING. Both crypt games write 'active'/'won'/'lost'
+	 * and this compared the column to the number 2, so the cleared
+	 * count was either always zero or, on an ENUM, counting whichever
+	 * label sits at index 2.
+	 */
+	ok(strpos($src, "SUM(status = 'won')") !== false && strpos($src, 'SUM(status = 2)') === false,
+	   "a crypt run counts as cleared by comparing a status string to the number 2");
+	/* Depth, drawn with the backdrop the game plays that depth against. */
+	ok(strpos($src, 'cryptcrawlRoomThemeFile') !== false
+	   && strpos($src, 'cryptconquestKingdomThemeFile') !== false,
+	   'the crypt cards never show how deep a run got, or the art it got there through');
+
+	/*
+	 * OBSCURA IS A TEST OF COLLECTIONS, NOT OF YOUR OWN WALLET.
+	 * obscuraPickPuzzle() samples the whole nfts table and asks which
+	 * COLLECTION the crop came from; the player's holdings never enter
+	 * into it. The card claimed otherwise in so many words.
+	 */
+	ok(strpos($src, 'FROM collections c') !== false
+	   && strpos($src, "'card' => 'obscura'") !== false,
+	   'the Obscura card is built from something other than the collection catalogue '
+	 . 'the game actually quizzes on');
+	ok(stripos($code, 'from your own wallet') === false,
+	   "the Obscura card still tells the player the art is theirs, which it is not");
+
+	/* The enemy ladder, from the roster the game itself walks. */
+	ok(strpos($src, 'monstrocity-default-characters.php') !== false
+	   && strpos($src, "'images/monstrocity/monstrocity/'") !== false,
+	   'the Monstrocity card does not show the enemies beaten on the way up');
+	ok(strpos($code, 'class="wr-lad"') !== false,
+	   'nothing on the page draws a ladder of levels');
+
+	/* Missions shows the quests, not the same eight crew every time. */
+	ok(strpos($src, 'mission_art_url(') !== false && strpos($src, "'nfts' => \$nfts") === false,
+	   'the Missions card still draws the NFTs sent rather than the quests run');
+
+	/* The chest glows, and the glow is the layer that moves. */
+	ok(strpos($code, 'images/chest/glow.webp') !== false
+	   && strpos($code, '@keyframes wr-breathe') !== false,
+	   'the daily chest has no glow, or the glow does not animate');
+	/* The Portal draws its own vortex. */
+	ok(strpos($code, 'images/portal/vortex.webp') !== false,
+	   'the Portal slide leaves its own art unused beside an empty column');
+	/* Motion is opt-out everywhere it is introduced. */
+	ok(substr_count($code, 'prefers-reduced-motion') >= 2,
+	   'an animation was added with no prefers-reduced-motion escape');
+
+	/*
+	 * A LONE FLEX ITEM TAKES THE WHOLE ROW. One raid opponent rendered
+	 * its realm backdrop a thousand pixels wide with the name pushed
+	 * off the card, which is how art ended up on the page attributed to
+	 * nobody.
+	 */
+	ok(strpos($code, '.wr-foe{flex:1 1 clamp(170px,19%,250px);min-width:0;max-width:300px') !== false,
+	   'a single opponent still grows to fill the row');
+	ok(strpos($code, 'class="cred"') !== false,
+	   "an opponent's realm art is shown without saying whose realm it is");
+
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
 	   'a signed-out visitor reaches somebody else\'s year');
