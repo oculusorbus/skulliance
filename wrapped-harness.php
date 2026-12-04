@@ -628,11 +628,18 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* A phone card is TOP-aligned -- centring hides a tall card's
 	   heading off the top -- and the two-column card centres again at
 	   860px, where there is room. */
-	$wrs = substr($code, (int)strpos($code, '.wr-s{opacity:1'), 420);
-	ok(strpos($wrs, 'justify-content:flex-start') !== false,
-	   'a phone card centres its overflow, so the figure is clipped at the top');
-	ok(preg_match('/@media \(min-width:860px\)\{\s*\.wr-s\{justify-content:center/', $code) === 1,
-	   'a two-column card no longer centres its content vertically');
+	/*
+	 * SAFE CENTRE IS BOTH ANSWERS. Plain `center` pushes a tall card's
+	 * heading off the top where it cannot be recovered; plain
+	 * flex-start leaves a text-only card in the corner of a screen
+	 * measured at 61% empty. `safe` centres while it fits and falls
+	 * back to the start edge the moment it does not -- so there is one
+	 * rule at every width rather than two that have to be kept apart.
+	 */
+	$wrs = substr($code, (int)strpos($code, '.wr-s{opacity:1'), 620);
+	ok(strpos($wrs, 'justify-content:safe center') !== false,
+	   'a card either clips its heading off the top or sits in the corner of an empty '
+	 . 'screen, depending on which of the two plain alignments is in force');
 	/*
 	 * overflow-x on its own computes overflow-y to auto, which makes a
 	 * scroll container -- the very thing that was just removed.
@@ -978,7 +985,7 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* MULTICOL, NOT GRID: an auto-fit grid fills row first, so a
 	   chronological list reads Apr-Jun-Aug across and every column is
 	   out of order. */
-	ok(strpos($code, '.wr-ship{flex:1 1 auto;min-width:0;columns:') !== false,
+	ok(preg_match('/\.wr-ship\{[^}]*columns:/', $code) === 1,
 	   'the ship list is laid out row-first, so its months are out of order');
 	/* Start over is on the last slide, where the end of the deck is. */
 	ok(strpos($code, 'id="wr-restart"') > strpos($code, 'class="wr-ship"'),

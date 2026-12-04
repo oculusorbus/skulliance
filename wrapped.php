@@ -449,7 +449,14 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
  * nothing can overflow. No component carries a height of its own.
  */
 .wr-s{opacity:1;transition:none;min-height:100vh;min-height:100svh;
-  position:relative;display:flex;flex-direction:column;justify-content:flex-start;
+  position:relative;display:flex;flex-direction:column;
+  /* SAFE CENTRE, which is both answers at once. Plain `center` on a
+     card taller than the screen pushes the heading off the TOP where
+     it can never be recovered; plain flex-start leaves a text-only
+     card sitting in the corner of a mostly empty screen -- measured
+     at 61% empty on the opening slide. `safe` centres while it fits
+     and falls back to the start edge the moment it does not. */
+  justify-content:safe center;
   padding:clamp(44px,6.5vh,64px) 16px
           calc(clamp(20px,3vh,32px) + env(safe-area-inset-bottom, 0px));
   gap:14px;overflow:hidden;width:100%;
@@ -529,8 +536,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
 
 /* ================= 860px and up: two columns ================= */
 @media (min-width:860px){
-  .wr-s{justify-content:center;
-    padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
+  .wr-s{padding:clamp(60px,9vh,96px) clamp(24px,5vw,64px)
             calc(clamp(34px,6vh,64px) + env(safe-area-inset-bottom, 0px))}
   .wr-lay{flex-direction:row;align-items:stretch;gap:clamp(20px,4vw,56px)}
   /* The text block stops being full width and centres itself against
@@ -627,17 +633,21 @@ html.wr-on .wr-s{height:100%;min-height:0;
    "why so small on portal when you have more real estate?". The
    label sits on the same line as its row so the vertical space pays
    for pictures rather than for headings. */
-.wr-tiers{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
-  gap:clamp(10px,1.6vh,20px)}
-.wr-tier{display:flex;align-items:center;gap:10px;min-width:0}
+/* ROWS OF 1fr, so five tiers divide the card rather than running 500px
+   past the bottom of it. The art inside shrinks with its row. */
+.wr-tiers{flex:1 1 auto;min-width:0;min-height:0;display:grid;
+  grid-auto-rows:minmax(0,1fr);gap:clamp(8px,1.4vh,18px);overflow:hidden}
+.wr-tier{display:flex;align-items:center;gap:10px;min-width:0;min-height:0;
+  overflow:hidden}
 .wr-tier .hd{margin:0;flex:0 0 68px;font-size:8.5px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--dim);line-height:1.4}
 .wr-tier .hd span{display:block;color:var(--bone);font-size:13px;letter-spacing:0}
 .wr-tier.t-mythic .hd{color:#ff6bd6}
 .wr-tier.t-legendary .hd{color:var(--gold)}
 .wr-tier .row{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
-.wr-tier .row img{width:clamp(40px,11.5vw,64px);height:clamp(40px,11.5vw,64px);
-  object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65))}
+.wr-tier .row{min-height:0;overflow:hidden;align-content:center}
+.wr-tier .row img{width:clamp(34px,11.5vw,64px);height:auto;max-height:100%;
+  aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65))}
 /*
  * THE PORTAL ON A PHONE. Stacking each tier's label above its row --
  * which is what the old rule did -- doubled the height of a card that
@@ -687,9 +697,13 @@ html.wr-on .wr-s{height:100%;min-height:0;
   flex:0 0 auto;filter:drop-shadow(0 5px 16px rgba(0,0,0,.6))}
 .wr-cur > div{min-width:0}
 /* Twelve months, one skull per day played. */
-.wr-cal{display:grid;gap:8px;width:100%;margin-top:14px;
-  grid-template-columns:repeat(3,minmax(0,1fr))}
-.wr-mon{min-width:0}
+/* Twelve months, bounded: rows of 1fr and day cells that take their
+   size from the column, so the grid shrinks rather than running off
+   the card. */
+.wr-cal{display:grid;gap:8px;width:100%;margin-top:14px;min-height:0;
+  flex:1 1 auto;overflow:hidden;
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+.wr-mon{min-width:0;min-height:0;overflow:hidden}
 .wr-mon .mh{margin:0 0 5px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ochre)}
 .wr-mon .mg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
@@ -822,7 +836,8 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * every column out of order. CSS columns flow down and then across,
  * which is how a list of months is read.
  */
-.wr-ship{flex:1 1 auto;min-width:0;columns:2 150px;column-gap:16px}
+.wr-ship{flex:1 1 auto;min-width:0;min-height:0;columns:2 150px;column-gap:16px;
+  overflow:hidden}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -911,10 +926,16 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
   text-align:center;max-width:100%}
 /* One block per game, on the Traits from games slide. */
-.wr-games{flex:1 1 auto;min-width:0;display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 26px;
-  align-content:center}
-.wr-games .g{min-width:0}
+/* Nineteen games at a fixed 230px minimum is a column 2,200px long on
+   a phone -- measured. Columns come from the count like every other
+   art grid, rows are 1fr of the card, and each block's own art row
+   shrinks inside the cell it gets. */
+.wr-games{flex:1 1 auto;min-width:0;min-height:0;display:grid;
+  grid-template-columns:repeat(var(--c,2),minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);gap:10px 16px;overflow:hidden}
+.wr-games .g{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.wr-games .g .row{flex:1 1 auto;min-height:0;overflow:hidden;align-content:flex-start}
+.wr-games .row img{height:auto;max-height:100%;aspect-ratio:1}
 .wr-games .hd{display:flex;align-items:baseline;gap:10px;margin:0 0 7px;
   border-bottom:1px solid var(--line);padding-bottom:5px}
 .wr-games .hd b{flex:1 1 auto;min-width:0;font-size:12px;color:var(--bone);
@@ -1433,7 +1454,7 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-p">traits the games paid you, across
 			   <b><?php echo count($dr['games']); ?></b> of them. Biggest payer first.</p>
 		</div>
-		<div class="wr-games">
+		<div class="wr-games" style="--c:<?php echo wr_cols(count($dr['games']), 2, 5); ?>">
 		<?php foreach ($dr['games'] as $dp): ?>
 			<div class="g">
 				<p class="hd"><b><?php echo htmlspecialchars((string)$dp['label']); ?></b>
