@@ -658,6 +658,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
   /* The art columns: no floor that is wider than the phone. */
   .wr-foe{flex:1 1 clamp(128px,44%,170px);max-width:none}
   .wr-boss{flex:1 1 clamp(120px,44%,160px);max-width:none}
+  .wr-bosses.many .wr-boss{flex:1 1 clamp(84px,29%,120px);max-width:none}
   .wr-ax{flex:1 1 clamp(120px,44%,160px);max-width:none}
   .wr-nft{flex:1 1 clamp(110px,44%,150px);max-width:none}
   .wr-hand .wr-nft{flex:1 1 clamp(92px,30%,130px);max-width:none}
@@ -731,7 +732,17 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * either slide, so it is the biggest thing on the card.
  */
 .wr-bosses{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
-  align-content:center}
+  align-content:center;max-height:80vh}
+/* TWELVE BOSSES IS THREE ROWS AT THE FULL SIZE, which is taller than
+   the card -- and the card centres and hides its overflow, so the
+   first row and the last row's figures both went off the edge. Past
+   eight they pack smaller, the same rule the ladder uses, so every
+   boss stays on the slide with its damage under it. */
+.wr-bosses.many{gap:11px}
+.wr-bosses.many .wr-boss{flex:1 1 clamp(120px,14%,190px);max-width:210px;padding:9px;gap:5px}
+.wr-bosses.many .wr-boss b{font-size:clamp(11px,1.1vw,13px)}
+.wr-bosses.many .wr-boss .dmg,.wr-bosses.many .wr-boss .x{font-size:clamp(14px,1.6vw,19px)}
+.wr-bosses.many .wr-boss .met{font-size:8px}
 .wr-bosses > .wr-k{flex:1 0 100%;margin:0}
 .wr-boss{flex:1 1 clamp(170px,22%,320px);min-width:0;max-width:360px;display:flex;
   flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line);
@@ -1407,7 +1418,7 @@ html.wr-on{scroll-behavior:smooth}
 				? ', reaching wave <b>' . number_format($b['wave']) . '</b>' : ''; ?>.</p>
 		</div>
 		<?php if (!empty($b['bosses'])): ?>
-		<div class="wr-bosses">
+		<div class="wr-bosses<?php echo count($b['bosses']) > 8 ? ' many' : ''; ?>">
 			<p class="wr-k">Taken down</p>
 			<?php foreach ($b['bosses'] as $bo):
 			        /* No art, no card -- a bordered blank says nothing. */
@@ -1539,7 +1550,7 @@ html.wr-on{scroll-behavior:smooth}
 				<?php endif; ?>
 			</div>
 		</div>
-		<div class="wr-bosses">
+		<div class="wr-bosses<?php echo count($mb['bosses']) > 8 ? ' many' : ''; ?>">
 		<?php foreach ($mb['bosses'] as $bs):
 		        if ($bs['art'] === '') continue; ?>
 			<div class="wr-boss">

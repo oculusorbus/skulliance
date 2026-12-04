@@ -376,7 +376,9 @@ echo "\nthe cards show things, not just figures\n";
 	               'wr-foes' => 'the Arena opponents', 'wr-bosses' => 'the bosses taken down',
 	               'wr-tiers' => 'the Portal split by rarity',
 	               'wr-nfts' => 'the Gauntlet opponent NFTs') as $cls => $what)
-		ok(strpos($code, 'class="' . $cls . '"') !== false, "the page does not draw $what");
+		/* Prefix, not an exact match: several of these carry a `many`
+		   modifier when the grid has to pack tighter. */
+		ok(strpos($code, 'class="' . $cls) !== false, "the page does not draw $what");
 	/* Proven, not trait-derived, where it was asked for. */
 	/*
 	 * TRAIT-DERIVED, AND THAT IS A REVERSAL. These were ranked on
@@ -713,7 +715,7 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the Monstrocity boss slide does not read the damage that is actually recorded');
 	ok(strpos($src, "'images/monstrocity/bosses/'") !== false,
 	   'the Monstrocity boss slide draws no boss art');
-	ok(strpos($code, 'class="wr-bosses"') !== false
+	ok(strpos($code, 'class="wr-bosses') !== false
 	   && strpos($code, "wr_card(\$deck, 'mboss')") !== false,
 	   'the Monstrocity boss slide is collected and never drawn');
 
@@ -1188,6 +1190,21 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   && strpos($code, 'var vv = window.visualViewport;') !== false,
 	   'the deck is pinned top and bottom, which on iOS leaves a dead band below every '
 	 . 'slide because the layout viewport is taller than the window');
+
+	/*
+	 * A GRID THAT CANNOT FIT PACKS, IT DOES NOT SPILL. Twelve bosses at
+	 * full size is three rows, taller than a card that centres its
+	 * content and hides the overflow -- so the top row and the bottom
+	 * row's figures were both off the edge. Both boss grids and all
+	 * three ladders take the same rule.
+	 */
+	foreach (array('.wr-bosses.many .wr-boss{', '.wr-lad.many .wr-rung{') as $r)
+		ok(strpos($code, $r) !== false,
+		   "there is no packed variant for $r, so a long grid runs off the card");
+	ok(substr_count($code, "> 8 ? ' many' : ''") >= 2,
+	   'a boss grid is never told to pack, however many bosses are in it');
+	ok(strpos($code, 'align-content:center;max-height:80vh}') !== false,
+	   'the boss grid has no height bound at all');
 
 	/* And it is a read-only page behind the login. */
 	ok(strpos($code, "header('Location: index.php')") !== false,
