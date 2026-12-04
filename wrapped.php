@@ -2448,8 +2448,8 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(0,200,160,.3)">
 		<p class="wr-k">That was <?php echo (int)$year; ?></p>
 		<h2 class="wr-h">Thank you for playing.</h2>
-		<p class="wr-p" style="margin-bottom:6px">Every number in here is something you
-		   actually did. See you in <?php echo (int)$year + 1; ?>.<br>
+		<p class="wr-p" style="margin-bottom:6px">Your participation helps build a vibrant
+		   community. See you in <?php echo (int)$year + 1; ?>.<br>
 		   <b>&mdash; Skulliance</b></p>
 		<div class="wr-sub">
 		<?php foreach (array_slice(wrapped_share_lines($deck, $year), 0, 4) as $l): ?>
