@@ -325,6 +325,26 @@ $ch = (int)floor((WRC_H - $PAD * 2 - $gap * ($ROWS - 1)) / $ROWS);
 $cell = min($cw, $ch);
 $gx0 = $GX + (int)round(($GW - ($cell * $COLS + $gap * ($COLS - 1))) / 2);
 $gy0 = (int)round((WRC_H - ($cell * $ROWS + $gap * ($ROWS - 1))) / 2);
+
+/*
+ * A SCRIM UNDER THE TRAITS, for the same reason the Fighter does not
+ * need one: it brings its own dark panel, and the traits are loose
+ * cut-outs with nothing behind them. Over a busy realm -- a crypt, a
+ * spider web, a row of spires -- they stopped reading as the
+ * player's traits and became part of the scenery.
+ *
+ * Drawn to the grid's own bounds with a small bleed, and only where
+ * there are traits to cover. Soft enough that the realm still shows
+ * through, dark enough that a cut-out has an edge again.
+ */
+if ($pieces) {
+	$bl = (int)round($cell * 0.22);
+	$sw = $cell * $COLS + $gap * ($COLS - 1);
+	$sh = $cell * $ROWS + $gap * ($ROWS - 1);
+	$scrim = imagecolorallocatealpha($im, 5, 9, 15, 58);
+	imagefilledrectangle($im, $gx0 - $bl, $gy0 - $bl,
+	                     $gx0 + $sw + $bl, $gy0 + $sh + $bl, $scrim);
+}
 $n = 0;
 foreach ($pieces as $pc) {
 	if ($n >= $COLS * $ROWS) break;
