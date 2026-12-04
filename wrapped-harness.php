@@ -1442,6 +1442,23 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	   'the hook loads the nudge on every request including ajax, rather than only when '
 	 . 'it could possibly fire');
 
+	/*
+	 * THE OWNER CAN SEE WHETHER THE ROLLOUT IS WORKING. The table
+	 * makes itself, which means the failure case -- a database user
+	 * with no CREATE right -- is a silent fall back to per-browser
+	 * cookies that looks fine until somebody is sent to their recap
+	 * twice on two devices. On the page, because the owner is usually
+	 * on a phone.
+	 */
+	ok(strpos($wp, "SHOW TABLES LIKE 'wrapped_seen'") !== false
+	   && strpos($wp, 'Admin only &mdash; the rollout') !== false,
+	   'nothing on the page says whether the rollout store exists, so the one failure '
+	 . 'that matters is invisible');
+	ok(strpos($wp, 'WRAPPED_NUDGE_MIN_DAYS') !== false
+	   && strpos($wp, "require_once __DIR__ . '/wrapped-nudge.php';") !== false,
+	   'the panel prints a threshold it does not read from the file that owns it, so '
+	 . 'the two can drift');
+
 	/* The recap says where to find it again. */
 	ok(strpos($wp, 'Stats &rsaquo; Yearly Recap') !== false,
 	   'a player sent here once is never told how to come back');

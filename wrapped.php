@@ -31,6 +31,10 @@ include_once 'db.php';
  */
 include 'message.php';
 require_once __DIR__ . '/lib/wrapped-lib.php';
+/* Definitions only, no side effects at include time -- the owner's
+   rollout panel reports the nudge's own threshold, and reading it
+   from the file that owns it is the only way the two cannot drift. */
+require_once __DIR__ . '/wrapped-nudge.php';
 require_once __DIR__ . '/lib/share-x.php';
 require_once __DIR__ . '/avatar-lib.php';
 require_once __DIR__ . '/dhcfighters-config.php';
@@ -2558,6 +2562,58 @@ $wr_rights = ($wr_is_me && function_exists('adminRights'))
 $wr_errs   = wrapped_errors();
 $wr_missing = array_diff(wrapped_collectors(),
                          array_map(function ($c) { return $c['card']; }, $deck));
+/*
+ * THE ROLLOUT'S OWN STATE, for the owner, on the page.
+ *
+ * `wrapped_seen` creates itself on first use -- but "it should have
+ * worked" is not something anybody can check, and the owner is
+ * usually on a phone and cannot open a database client. If the
+ * database user has no CREATE right this is where that shows up,
+ * rather than in a silent fallback to per-browser cookies that looks
+ * fine until somebody opens their recap twice on two devices.
+ */
+$wr_roll = array();
+if (!empty($wr_rights['ok'])) {
+	$t = @$conn->query("SHOW TABLES LIKE 'wrapped_seen'");
+	$wr_roll['table'] = ($t && $t->num_rows > 0);
+	if ($wr_roll['table']) {
+		$c = @$conn->query("SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS u
+		                      FROM wrapped_seen WHERE year = " . (int)date('Y'));
+		$row = ($c && $c->num_rows) ? $c->fetch_assoc() : array('n' => 0, 'u' => 0);
+		$wr_roll['rows'] = (int)$row['n'];
+		$wr_roll['users'] = (int)$row['u'];
+	}
+	$wr_roll['month'] = (int)date('n');
+}
+if (!empty($wr_rights['ok'])): ?>
+<section class="wr-s" style="--wash:rgba(0,168,130,.18)">
+	<p class="wr-k" style="color:#ffc46b">Admin only &mdash; the rollout</p>
+	<p class="wr-p" style="font-size:12.5px;margin-top:6px">
+		<b>wrapped_seen</b>:
+		<?php if ($wr_roll['table']): ?>
+			exists &mdash; <b><?php echo number_format($wr_roll['users']); ?></b>
+			<?php echo $wr_roll['users'] === 1 ? 'player has' : 'players have'; ?>
+			been sent their <?php echo (int)date('Y'); ?> recap.
+		<?php else: ?>
+			<b style="color:#ff8aa6">not created</b>. It makes itself on the first nudge,
+			so either none has fired yet or the database user has no CREATE right &mdash;
+			in which case "seen" is remembered per browser only, and a player gets sent
+			again on a second device.
+		<?php endif; ?>
+	</p>
+	<p class="wr-p" style="font-size:12.5px;margin-top:8px">
+		<b>Nudge</b>: <?php echo $wr_roll['month'] === 12
+			? 'live &mdash; December, so players are being sent here once each.'
+			: 'dormant &mdash; it only fires in December. The page stays open all year.'; ?>
+	</p>
+	<p class="wr-p" style="font-size:12.5px;margin-top:8px">
+		<b>Bar</b>: <?php echo (int)(defined('WRAPPED_NUDGE_MIN_DAYS')
+			? WRAPPED_NUDGE_MIN_DAYS : 7); ?> separate days of activity this year, so a
+		new player is not pulled out of onboarding.
+	</p>
+</section>
+<?php endif; ?>
+<?php
 if (!empty($wr_rights['ok']) && ($wr_errs || $wr_missing)): ?>
 <section class="wr-s" style="--wash:rgba(224,123,31,.18)">
 	<p class="wr-k" style="color:#ffc46b">Admin only &mdash; what this year could not draw</p>
