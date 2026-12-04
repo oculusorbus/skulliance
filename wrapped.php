@@ -895,6 +895,23 @@ html.wr-on .wr-s{height:100%;min-height:0;
 
 .wr-vortex img{display:block;width:100%;height:auto}
 /*
+ * THE CLOSING CARD IS SET ON THE LAUNCHPAD'S BACKDROP.
+ *
+ * Part of the card's own background stack rather than an <img> behind
+ * it -- a child at a negative z-index paints behind its parent's
+ * background, which is how the realm art stayed invisible for a day.
+ * Order: a dark veil, the card's wash, the photograph, the ink.
+ *
+ * THE VEIL IS NOT OPTIONAL. This is a busy painting and the card is
+ * almost entirely type; without it the goodbye is unreadable over the
+ * brightest part of the image.
+ */
+.wr-close{background:
+  linear-gradient(180deg,rgba(5,9,15,.80),rgba(5,9,15,.92) 70%),
+  radial-gradient(120% 90% at 20% 0%,var(--wash,rgba(0,200,160,.3)),transparent 62%),
+  url(images/launchpad-hero.jpg) center/cover no-repeat,
+  var(--ink)}
+/*
  * WHAT SHIPPED: a month rail and the thing, one per row.
  *
  * MULTICOL, NOT GRID, and that is the whole point. An auto-fit grid
@@ -2449,7 +2466,7 @@ html.wr-on{scroll-behavior:smooth}
 	<?php endif; ?>
 
 	<?php /* --------------------------------------------------- close */ ?>
-	<section class="wr-s" style="--wash:rgba(0,200,160,.3)">
+	<section class="wr-s wr-close" style="--wash:rgba(0,200,160,.3)">
 		<p class="wr-k">That was <?php echo (int)$year; ?></p>
 		<h2 class="wr-h">Thank you for playing.</h2>
 		<p class="wr-p" style="margin-bottom:6px">Your participation helps build a vibrant
