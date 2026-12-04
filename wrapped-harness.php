@@ -1116,6 +1116,10 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'a slide icon that has not been uploaded breaks the heading');
 	ok(substr_count($code, 'wr_ico(') >= 12,
 	   'most slides still have no icon beside their name');
+	/* IN PIXELS, NOT em: .wr-k is a 10px eyebrow, so an em-sized icon
+	   came out at 19px -- too small to tell what the picture was. */
+	ok(preg_match('/\.wr-gi\{height:clamp\(\d+px/', $code) === 1,
+	   'the slide icon is sized against a 10px eyebrow, so nobody can see it');
 	/* And every name passed to it is one the Launchpad actually knows. */
 	if (preg_match_all("/wr_ico\('([^']+)'\)/", $code, $im)) {
 		require_once __DIR__ . '/lib/launchpad-catalogue.php';

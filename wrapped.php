@@ -743,10 +743,24 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-ship b{font-size:clamp(14px,1.8vw,19px);color:var(--bone);min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* The Launchpad icon that sits in front of a slide's name. Baseline-
-   aligned to the eyebrow, not floated, so a missing upload closes the
-   gap instead of leaving a hole. */
-.wr-k .wr-gi{height:1.9em;width:auto;vertical-align:-.62em;margin-right:7px}
+/*
+ * THE LAUNCHPAD ICON IN FRONT OF A SLIDE'S NAME.
+ *
+ * SIZED IN PIXELS, NOT IN em. .wr-k is a 10px uppercase eyebrow, so
+ * 1.9em of it was a 19px icon -- too small to make out what the
+ * picture even was, which is the whole reason it is there.
+ *
+ * :has() rather than a class on fourteen headings, and the platform
+ * already uses it (see #mcm-plinth in missions-claim-modal.php). The
+ * inline-block fallback below is what a browser without :has() gets,
+ * and it is the same icon slightly worse aligned -- not a hole, which
+ * is the thing that matters when the file may not have been uploaded
+ * yet.
+ */
+.wr-gi{height:clamp(38px,4.6vw,60px);width:auto;vertical-align:middle;
+  margin-right:10px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
+.wr-k:has(.wr-gi){display:flex;align-items:center;gap:10px;line-height:1.1}
+.wr-k:has(.wr-gi) .wr-gi{margin-right:0;flex:0 0 auto}
 /* A game's own art, filling the right-hand column. */
 .wr-art{flex:1 1 auto;min-width:0;display:flex;justify-content:center;align-items:center}
 .wr-art img{max-width:100%;max-height:66vh;object-fit:contain;border-radius:14px;
