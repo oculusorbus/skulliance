@@ -184,11 +184,19 @@ if ($bg = wrc_load($bgf)) {
 	imagecopyresampled($im, $bg, (int)((WRC_W - $dw) / 2), (int)((WRC_H - $dh) / 2),
 	                   0, 0, $dw, $dh, $bw, $bh);
 	imagedestroy($bg);
-	/* Four passes of a 72%-alpha black, which lands near 90% coverage --
-	   enough that the art reads as a place and not as a photograph
-	   competing with the Fighter in front of it. */
-	$veil = imagecolorallocatealpha($im, 5, 9, 15, 36);
-	for ($i = 0; $i < 4; $i++) imagefilledrectangle($im, 0, 0, WRC_W, WRC_H, $veil);
+	/*
+	 * ONE PASS, AND THE ARITHMETIC MATTERS. This was four passes of a
+	 * 72%-opaque black, described in the comment as "near 90%". Four
+	 * of them compound: 1 - 0.28^4 is 99.4% coverage, which is not a
+	 * dimmed photograph, it is a black rectangle -- and that is
+	 * exactly how the card came out, with the backdrop apparently
+	 * missing when it had loaded fine.
+	 *
+	 * 58% leaves the place readable behind the art without competing
+	 * with it.
+	 */
+	$veil = imagecolorallocatealpha($im, 5, 9, 15, 53);
+	imagefilledrectangle($im, 0, 0, WRC_W, WRC_H, $veil);
 }
 
 /*
