@@ -1326,24 +1326,37 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   rather than by a percentage of a row that is itself sized by the
 	   picture. Auto rows plus a centred block is what closes the gap
 	   that opened between two rows of shrink-wrapped tiles. */
-	ok(strpos($code, 'max-height:min(290px, calc(100cqh / var(--r,3) - 2.4rem))') !== false
-	   && strpos($code, 'container-type:size') !== false,
-	   'a picture in a fit grid has no bound of its own, so an auto row grows to fit it '
-	 . 'and four rows run off the card');
-	ok(strpos($code, 'grid-auto-rows:auto;align-content:safe center') !== false,
-	   'grid rows divide the whole card between them, so two rows of tiles sit at the '
-	 . 'top and the bottom with a chasm in the middle');
+	/*
+	 * NO CONTAINER QUERIES IN THE ART SIZING, and that is the point.
+	 * Bounding a picture by its share of the grid reads 100cqh, and
+	 * wherever container-type:size does not resolve a definite
+	 * height that calc goes NEGATIVE: every image collapses to
+	 * nothing and the deck lands on top of itself, which is how it
+	 * shipped to a phone once.
+	 *
+	 * The row is a fraction of the card and the picture fills the
+	 * row. Nothing measures anything.
+	 */
+	ok(strpos($code, '100cqh') === false && strpos($code, 'container-type:size') === false,
+	   'the art is sized against a container query again, which collapses every picture '
+	 . 'to zero wherever the container has no definite height');
+	ok(strpos($code, '.wr-fit img{width:100%;height:100%;object-fit:contain') !== false,
+	   'a picture does not fill its row, so the row is taller than the tile and two '
+	 . 'rows sit either side of a chasm');
+	ok(strpos($code, 'grid-auto-rows:minmax(0,1fr);align-content:stretch') !== false,
+	   'grid rows are content-height, so a picture with no cap grows until the rows run '
+	 . 'off the card');
 	/* STRETCH across, not centre: several tiles hold a box that is
 	   width:100% of its parent, and width:100% of a shrink-wrapped
 	   parent resolves to zero -- measured at 0x0 on the Raids card. */
 	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:safe center;align-items:stretch/', $code) === 1,
 	   'a tile shrink-wraps across, which collapses any width:100% box inside it to '
 	 . 'nothing');
-	/* And it shrink-wraps: a bordered tile stretched to a 1fr row is a
-	   very tall box with its picture marooned in the middle. */
-	ok(preg_match('/\.wr-fit > \*\{[^}]*align-self:center;height:auto/', $code) === 1,
-	   'a bordered tile stretches to fill its row, which draws a tall box around a '
-	 . 'small picture');
+	/* It stretches to its row, and the picture stretches with it --
+	   which is what stops a bordered tile being a tall box around a
+	   small picture, without leaving a gap between rows. */
+	ok(preg_match('/\.wr-fit > \*\{[^}]*align-self:stretch;height:auto/', $code) === 1,
+	   'a tile shrink-wraps inside a 1fr row, which puts a chasm between two rows');
 	/* A heading in one of these keeps its own height. */
 	ok(strpos($code, '.wr-fit:has(> .wr-k){grid-template-rows:auto}') !== false,
 	   'a heading inside an art grid takes a full tile-height row, so the label floats '

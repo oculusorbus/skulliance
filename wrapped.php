@@ -351,7 +351,7 @@ function wr_ico($name) {
  * shrink-wrap, floated a couple of hundred pixels apart. Three rows
  * happened to look fine, which is why it read as "only when there
  * are two rows". Rows are content-height now and the block is
- * centred, so the art bounds itself against 100cqh / rows instead.
+ * centred, so the art fills the row it is given instead.
  */
 function wr_grid($n, $min = 2, $max = 7) {
 	$c = wr_cols($n, $min, $max);
@@ -806,9 +806,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
 /* BOUNDED BY ITS SHARE OF THE GRID. aspect-ratio:1 on a full-width
    box takes whatever height the column implies, which on a phone was
    taller than the whole tile had -- so the tile overflowed and its
-   avatar was clipped off the top. */
+   avatar was clipped off the top. It gives up height to its row
+   now, the same as every other picture in a fit grid. */
 .wr-foe .their .shot{position:relative;width:100%;aspect-ratio:1;
-  max-height:calc(100cqh / var(--r,2) - 5.4rem);margin-inline:auto}
+  flex:1 1 auto;min-height:0;margin-inline:auto}
 .wr-foe .their .shot img{object-position:center}
 .wr-foe .their .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .wr-foe .their .fn{font-size:11px;color:var(--bone);line-height:1.35;text-align:center}
@@ -1204,11 +1205,20 @@ html.wr-on .wr-s{height:100%;min-height:0;
   /* SAFE centre, for the same reason the cards use it: a grid whose
      rows do not fit is clipped at BOTH ends by a plain centre, which
      took the top off the first row -- the half-avatars on Raids. */
-  grid-auto-rows:auto;align-content:safe center;justify-items:stretch;
-  flex:1 1 auto;height:100%;max-height:100%;overflow:hidden;
-  /* So the art below can measure itself against the grid's own
-     height rather than the viewport's. */
-  container-type:size}
+  /*
+   * ROWS OF 1fr AND THE PICTURE FILLS ITS ROW -- the only rule that
+   * holds at every width. Both failures either side of it are worth
+   * writing down. Rows of 1fr with a tile that SHRINK-WRAPS leaves a
+   * chasm between two rows, because the row is taller than the tile.
+   * Auto rows with the picture bounded by its share of the grid
+   * fixes that and depends on 100cqh -- and wherever
+   * container-type:size does not resolve a definite height, that
+   * calc goes NEGATIVE, every image collapses to nothing and the
+   * whole deck lands on top of itself. Which is what it did on a
+   * phone.
+   */
+  grid-auto-rows:minmax(0,1fr);align-content:stretch;justify-items:stretch;
+  flex:1 1 auto;height:100%;max-height:100%;overflow:hidden}
 /* CENTRED IN ITS CELL, and the picture capped.
    Rows are 1fr of the whole card, so with only three or four tiles a
    cell is enormous: left to fill it the art blew up and the caption
@@ -1239,7 +1249,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
  */
 .wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
   justify-content:safe center;align-items:stretch;text-align:center;gap:5px;
-  align-self:center;height:auto;max-height:100%}
+  align-self:stretch;height:auto;max-height:100%}
 /* A heading inside one spans it and keeps its OWN height. Without
    the grid-template-rows:auto it was handed a minmax(0,1fr) row like
    any tile -- a label floating a whole tile-height above the grid it
@@ -1252,13 +1262,10 @@ html.wr-on .wr-s{height:100%;min-height:0;
    what follows. */
 .wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end;
   margin:0;justify-self:start}
-.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:0 1 auto;width:100%}
-/* Bounded by its share of the grid: 100cqh is the grid's height, --r
-   the number of rows it has to fit, and the rest is the caption and
-   the gaps. Without this an auto row is as tall as the picture wants
-   to be and four rows run off the card. */
-.wr-fit img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;min-height:0;
-  max-height:min(290px, calc(100cqh / var(--r,3) - 2.4rem))}
+.wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:1 1 auto;width:100%}
+/* It fills whatever its row gives it. No cap, because the row IS the
+   cap: a fraction of a card that is itself one viewport tall. */
+.wr-fit img{width:100%;height:100%;object-fit:contain;min-height:0;flex:1 1 auto}
 /* A caption never takes height from the picture it belongs to. */
 .wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
   text-align:center;max-width:100%}
