@@ -150,6 +150,23 @@ if (!$years) {
 $year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)$years[0];
 if (!in_array($year, $years, true)) $year = (int)$years[0];
 
+/*
+ * SEEN, BECAUSE THEY ARE LOOKING AT IT.
+ *
+ * Recorded here rather than at the moment the nudge redirects, which
+ * was recording an intention: if the redirect landed on an error the
+ * player had still never seen their recap and would never be sent
+ * again. It also covers somebody who found it from the Stats menu
+ * under their own steam -- they have seen it, so they should not be
+ * interrupted with it later.
+ *
+ * Their own, this year, once. Reading somebody else's shared link
+ * says nothing about whether you have seen your own.
+ */
+if ($wr_is_me && $year === (int)date('Y') && function_exists('wrapped_mark_seen')) {
+	wrapped_mark_seen($conn, $user_id, $year);
+}
+
 $deck = wrapped_build($conn, $user_id, $year);
 if (!$wr_is_me) {
 	$deck = wrapped_public($deck, $wr_owner && (int)$wr_owner['visibility'] === 2);

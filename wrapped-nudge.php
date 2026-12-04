@@ -47,15 +47,13 @@ if (!defined('WRAPPED_NUDGE_MIN_DAYS')) define('WRAPPED_NUDGE_MIN_DAYS', 7);
  * first use -- see wrapped_seen_table(). A row there means the PERSON
  * has seen it, on any device, in any session, forever.
  *
- * THE COOKIE IS THE FALLBACK AND IT IS NOT ENOUGH ON ITS OWN. It
- * answers per browser, so without the table a player who reads this
- * on a laptop and then signs in on their phone is sent to it again,
- * as is anyone who clears cookies. It is kept because it costs
- * nothing and covers the one case the table cannot: a database user
- * with no CREATE right.
- *
- * Checked cookie-first because it is free and the table costs a
- * query.
+ * AND IT IS THE ONLY ANSWER. There was a cookie alongside it, as a
+ * fallback for a database user with no CREATE right -- and it did
+ * more harm than the case it covered. It answers per BROWSER, so it
+ * disagreed with the table; it survived the table being truncated,
+ * so the rollout could not be tested; and between the two of them it
+ * was never clear which had said no. One store, which is the one
+ * that is true across devices.
  */
 function wrapped_seen_table($conn) {
 	static $has = null;
@@ -88,22 +86,21 @@ function wrapped_seen_table($conn) {
 }
 
 function wrapped_has_seen($conn, $uid, $year) {
-	$ck = 'wr_seen_' . (int)$year;
-	if (isset($_COOKIE[$ck])) return true;
 	if (!wrapped_seen_table($conn)) return false;
 	$r = @$conn->query("SELECT 1 FROM wrapped_seen
 	                     WHERE user_id = " . (int)$uid . " AND year = " . (int)$year . " LIMIT 1");
 	return ($r && $r->num_rows > 0);
 }
 
-/** Both stores, because either may be the one that answers next time. */
+/**
+ * WRITTEN WHEN THEY ACTUALLY SEE IT, not when we send them.
+ *
+ * Marking at redirect time was recording an intention. This is called
+ * from wrapped.php when the page renders, so the row means what it
+ * says -- and it covers the player who found it from the menu on
+ * their own, who should not then be sent to it.
+ */
 function wrapped_mark_seen($conn, $uid, $year) {
-	/* A year, so the nudge comes back for next year's recap. Lax rather
-	   than strict on purpose: this suppresses a greeting, it does not
-	   protect anything. */
-	@setcookie('wr_seen_' . (int)$year, '1',
-	           array('expires' => time() + 31536000, 'path' => '/',
-	                 'samesite' => 'Lax'));
 	if (!wrapped_seen_table($conn)) return;
 	@$conn->query("INSERT IGNORE INTO wrapped_seen (user_id, year)
 	               VALUES (" . (int)$uid . ", " . (int)$year . ")");
@@ -152,8 +149,7 @@ function wrapped_rearm($conn, $uid, $year) {
 	if ($uid <= 0) return;
 	@$conn->query("DELETE FROM wrapped_seen
 	                WHERE user_id = $uid AND year = $year");
-	@setcookie('wr_seen_' . $year, '', array('expires' => time() - 3600, 'path' => '/'));
-	unset($_COOKIE['wr_seen_' . $year], $_SESSION['wr_nudged_' . $year]);
+	unset($_SESSION['wr_nudged_' . $year]);
 }
 
 /**
@@ -244,7 +240,9 @@ function wrapped_nudge($conn) {
 	$days = ($r && ($row = $r->fetch_assoc())) ? (int)$row['d'] : 0;
 	if ($days < WRAPPED_NUDGE_MIN_DAYS) return;
 
-	wrapped_mark_seen($conn, $uid, $year);
+	/* The recap marks itself seen when it renders -- see
+	   wrapped.php. If the player never gets there, they have not seen
+	   it, and next session is the right time to try again. */
 	header('Location: wrapped.php?first=1');
 	exit;
 }

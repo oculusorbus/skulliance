@@ -1444,6 +1444,21 @@ foreach (array('dhcf_unseen','dhcf_unseen_at','cryptcrawl_flash','cryptconquest_
                'skullracer_finalized_tokens') as $sc_k) {
 	unset($sc[$sc_k]);
 }
+/*
+ * AND THE RECAP NUDGE'S ONCE-PER-SESSION FLAG, which is transient in
+ * the strongest sense: it exists to stop one request redirecting
+ * twice, and it has no meaning at all beyond the request that set it.
+ *
+ * WRITTEN HERE IT SURVIVED LOGGING OUT. $sc is the whole of
+ * $_SESSION, so the flag went into the cookie and came back on every
+ * subsequent request -- which permanently suppressed the nudge for
+ * anybody it had fired for once, and made it look dead. Whether a
+ * player has SEEN their recap is the wrapped_seen table's job; this
+ * flag must never outlive the request.
+ */
+foreach (array_keys($sc) as $sc_k) {
+	if (strncmp((string)$sc_k, 'wr_nudged_', 10) === 0) unset($sc[$sc_k]);
+}
 $sc_value = json_encode($sc);
 
 /* Tier 2 -- heavy and rebuildable, shed only if still over budget. Ordered so

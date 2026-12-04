@@ -1373,7 +1373,7 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	   'the flag is not keyed on the year, so a stale session keeps it forever and next '
 	 . 'year reuses it');
 	foreach (array('wrapped_has_seen(', 'COUNT(DISTINCT DATE(date_created))',
-	               'wrapped_mark_seen(', "header('Location: wrapped.php") as $later)
+	               "header('Location: wrapped.php") as $later)
 		ok(strpos($body, $later) > $setAt,
 		   "$later runs before the once-per-session flag is set, so anything that "
 		 . 'throws there puts the player in a redirect loop');
@@ -1406,8 +1406,33 @@ echo "\nthe nudge sends them once and never into a loop\n";
 	   && strpos($nd, "SHOW TABLES LIKE 'wrapped_seen'") !== false,
 	   'the durable store waits on a hand-run migration, so until it is run a second '
 	 . 'device means a second interruption');
-	ok(strpos($nd, "setcookie('wr_seen_'") !== false,
-	   'there is no fallback for a database user with no CREATE right');
+	/*
+	 * ONE STORE. There was a per-browser cookie alongside the table
+	 * and it did more harm than the case it covered: it disagreed
+	 * with the table, it survived the table being truncated so the
+	 * rollout could not be tested, and it was never clear which of
+	 * the two had said no.
+	 */
+	ok(strpos($nd, 'wr_seen_') === false,
+	   'a per-browser cookie is answering alongside the table, so the two can disagree '
+	 . 'and a truncated table changes nothing');
+	/*
+	 * AND THE FLAG MUST NOT OUTLIVE THE REQUEST. SessionCookie is
+	 * built from the whole of $_SESSION, so a flag left in it came
+	 * back after logging out and suppressed the nudge forever -- which
+	 * is exactly how this looked dead in testing.
+	 */
+	ok(strpos($sk, "strncmp((string)\$sc_k, 'wr_nudged_', 10) === 0") !== false,
+	   'the once-per-session flag is written into SessionCookie, so it survives logging '
+	 . 'out and suppresses the nudge permanently');
+	/* Seen is recorded when the page renders, not when we redirect. */
+	ok(strpos($nd, 'wrapped_mark_seen($conn, $uid, $year);') === false,
+	   'the nudge marks a player as seen before they have seen anything, so a redirect '
+	 . 'that fails still costs them their recap');
+	ok(strpos($wp, 'wrapped_mark_seen($conn, $user_id, $year);') !== false
+	   && strpos($wp, "\$wr_is_me && \$year === (int)date('Y')") !== false,
+	   'the recap does not record that it was read, or records it for somebody else '
+	 . 'year');
 	/* Every database call is suppressed: a missing table or a refused
 	   CREATE must not print a warning into somebody's page. */
 	ok(preg_match('/(?<!@)\$conn->query\(/', $nd) !== 1,
