@@ -1172,8 +1172,12 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	/* The two games with art of their own draw it. */
 	ok(strpos($code, 'images/skullswap-bg.webp') !== false,
 	   'Skull Swap is a number on an empty card');
-	ok(strpos($code, 'images/infiltration/hero.webp') !== false,
-	   'Infiltration draws none of its own art');
+	/* NOT the hero: it is the same purple X the slide's icon already
+	   draws, only bigger, and two pictures of one thing reads as a
+	   mistake. The icon is the art. */
+	ok(strpos($code, 'images/infiltration/hero.webp') === false
+	   && strpos($code, "wr_ico('Infiltration')") !== false,
+	   'Infiltration draws its hero art beside an icon of the same thing');
 
 	/*
 	 * A CARD HAS TO FIT A PHONE. A slide is exactly one viewport tall
@@ -1280,11 +1284,16 @@ echo "\nthe page draws a Fighter the way the rest of the platform does\n";
 	   'the art grids still clip what does not fit instead of drawing it smaller');
 	ok(substr_count($code, 'wr-fit" style="--c:') >= 8,
 	   'most art grids are still fixed-minimum flex rows that overflow their card');
-	ok(strpos($code, '.wr-fit img{width:100%;height:100%;max-height:min(100%, 290px)') !== false,
+	ok(strpos($code, '.wr-fit img{width:100%;height:auto;aspect-ratio:1;max-height:min(100%, 290px)') !== false,
 	   'a picture in a fit grid either overflows its cell or, with only three tiles in '
 	 . 'a card-tall row, grows to fill it and orphans its own caption');
 	ok(preg_match('/\.wr-fit > \*\{[^}]*justify-content:center;align-items:center/', $code) === 1,
 	   'a tile is not centred in its cell, so its caption drifts from its picture');
+	/* And it shrink-wraps: a bordered tile stretched to a 1fr row is a
+	   very tall box with its picture marooned in the middle. */
+	ok(preg_match('/\.wr-fit > \*\{[^}]*align-self:center;height:auto/', $code) === 1,
+	   'a bordered tile stretches to fill its row, which draws a tall box around a '
+	 . 'small picture');
 	/* A heading in one of these keeps its own height. */
 	ok(strpos($code, '.wr-fit:has(> .wr-k){grid-template-rows:auto}') !== false,
 	   'a heading inside an art grid takes a full tile-height row, so the label floats '

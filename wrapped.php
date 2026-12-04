@@ -472,8 +472,12 @@ html.wr-on .wr-deck::-webkit-scrollbar{display:none}
    never a sliver of the next one. */
 html.wr-on .wr-s{height:100%;min-height:0;
   scroll-snap-align:start;scroll-snap-stop:always}
-.wr-k{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ochre);
-  margin:0 0 14px}
+/* A SLIDE'S NAME, not a caption. At 10px it read as a footnote above
+   the figure -- "itty bitty" on Earned, When you play, Meanwhile and
+   the closing card, all of which have no icon to anchor it. */
+.wr-k{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ochre);
+  margin:0 0 10px}
+@media (min-width:860px){.wr-k{font-size:14px;margin:0 0 12px}}
 .wr-h{font-family:"Archivo Black",Impact,sans-serif;font-weight:400;text-transform:none;
   font-size:clamp(22px,7vw,38px);line-height:1.02;margin:0 0 12px;color:var(--bone);
   border-bottom:0;padding-bottom:0;letter-spacing:-.01em;text-wrap:balance}
@@ -553,7 +557,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
   .wr-tier{gap:14px}
   .wr-tier .hd{flex:0 0 clamp(76px,9vw,116px);font-size:10px;letter-spacing:.14em}
   .wr-tier .hd span{font-size:15px}
-  .wr-tier .row img{width:clamp(52px,6.4vw,104px);height:clamp(52px,6.4vw,104px)}
+  /* HEIGHT-DRIVEN on a wide screen. Five tiers each own a fifth of
+     the card, and the art was taking a fixed 104px of a row three
+     times that -- "really tiny... they don't have to be". */
+  .wr-tier .row img{width:auto;height:100%;max-height:150px;max-width:150px}
+  .wr-tier .row{gap:10px}
   .wr-cal{gap:clamp(10px,1.6vw,20px);
     grid-template-columns:repeat(auto-fit,minmax(clamp(132px,13vw,190px),1fr))}
   .wr-ic{width:36px;height:36px}
@@ -712,7 +720,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
   display:flex;align-items:center;justify-content:center}
 .wr-mon .dy.pad{background:none}
 .wr-mon .dy.on{background:rgba(0,200,160,.14)}
-.wr-mon .dy img{width:86%;height:86%;object-fit:contain;display:block}
+.wr-mon .dy img{width:72%;height:72%;object-fit:contain;display:block}
 
 /*
  * WHAT USED TO BE HERE: a @media (max-width:700px) block of thirty
@@ -808,7 +816,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-rung{flex:1 1 clamp(120px,14%,190px);min-width:0;max-width:220px;position:relative;
   border:1px solid var(--line);border-radius:12px;overflow:hidden;
   background:rgba(255,255,255,.03)}
-.wr-rung .art{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+/* CONTAIN, NOT COVER. missions.php crops because it has a lot to fit
+   in a list; here every other slide shows square art whole, and a
+   cropped one next to them reads as a mistake. */
+.wr-rung .art{display:block;width:100%;aspect-ratio:1;object-fit:contain;
+  background:rgba(0,0,0,.3)}
 .wr-rung.obj .art{object-fit:contain;background:rgba(0,0,0,.35)}
 .wr-rung .lv{position:absolute;top:7px;left:7px;font-size:9px;letter-spacing:.1em;
   text-transform:uppercase;color:var(--bone);background:rgba(5,9,15,.78);
@@ -836,8 +848,11 @@ html.wr-on .wr-s{height:100%;min-height:0;
  * every column out of order. CSS columns flow down and then across,
  * which is how a list of months is read.
  */
+/* The rows spread down the column rather than bunching at the top of
+   it, which is what made the list look like it had been dropped in. */
 .wr-ship{flex:1 1 auto;min-width:0;min-height:0;columns:2 150px;column-gap:16px;
-  overflow:hidden}
+  overflow:hidden;display:flex;flex-direction:column;flex-wrap:wrap;
+  align-content:space-between;justify-content:space-between}
 .wr-ship .row{break-inside:avoid}
 .wr-ship .row{display:flex;align-items:baseline;gap:12px;padding:7px 0;
   border-bottom:1px solid var(--line)}
@@ -910,18 +925,35 @@ html.wr-on .wr-s{height:100%;min-height:0;
    was pushed to the far bottom edge, orphaned from the thing it
    names. The cell still shrinks when there are forty -- that is the
    point of 1fr -- it just will not grow past a sensible size. */
+/*
+ * THE CELL IS 1fr, THE TILE IS NOT.
+ *
+ * Without align-self the tile stretched to fill its row, and a tile
+ * with a border and a background is then a very tall box with its
+ * picture marooned in the middle of it -- reported on Arena, DHC
+ * Bosses, Crypt Conquest and Raids, all four of which draw a bordered
+ * card. Shrink-wrapped and centred in the row instead: the rows still
+ * divide the card, so the art still scales, but the box is only as
+ * tall as what is in it.
+ */
 .wr-fit > *{min-width:0;min-height:0;margin:0;display:flex;flex-direction:column;
-  justify-content:center;align-items:center;gap:5px}
+  justify-content:center;align-items:center;gap:5px;
+  align-self:center;height:auto;max-height:100%}
 /* A heading inside one spans it and keeps its OWN height. Without
    the grid-template-rows:auto it was handed a minmax(0,1fr) row like
    any tile -- a label floating a whole tile-height above the grid it
    belongs to. grid-template-rows sizes the first row; grid-auto-rows
    still sizes the rest. */
 .wr-fit:has(> .wr-k){grid-template-rows:auto}
-.wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end}
+/* align-self:end AND no bottom margin: the heading was a label with
+   the grid's whole row-gap plus its own 14px under it, which read as
+   text thrown at the top of the slide rather than as a caption for
+   what follows. */
+.wr-fit > .wr-k{grid-column:1 / -1;display:block;height:auto;align-self:end;
+  margin:0;justify-self:start}
 .wr-fit .pic,.wr-fit figure > img,.wr-fit > img{min-height:0;flex:0 1 auto;width:100%}
-.wr-fit img{width:100%;height:100%;max-height:min(100%, 290px);object-fit:contain;
-  min-height:0}
+.wr-fit img{width:100%;height:auto;aspect-ratio:1;max-height:min(100%, 290px);
+  object-fit:contain;min-height:0}
 /* A caption never takes height from the picture it belongs to. */
 .wr-fit figcaption,.wr-fit .cap,.wr-fit b,.wr-fit span{flex:0 0 auto;min-height:0;
   text-align:center;max-width:100%}
@@ -945,8 +977,8 @@ html.wr-on .wr-s{height:100%;min-height:0;
 .wr-games .row img{width:clamp(38px,4.6vw,58px);height:clamp(38px,4.6vw,58px);
   object-fit:contain;filter:drop-shadow(0 3px 8px rgba(0,0,0,.6))}
 /* Replies, in the player's own words. */
-.wr-said{margin-top:14px;display:flex;flex-direction:column;gap:10px;min-height:0;
-  overflow:hidden}
+.wr-said{margin-top:0;display:flex;flex-direction:column;gap:10px;min-height:0;
+  overflow:hidden;justify-content:center}
 .wr-said blockquote{margin:0;padding:10px 14px;border-left:2px solid var(--ochre);
   background:rgba(255,255,255,.03);border-radius:0 8px 8px 0;
   font-size:clamp(12px,1.4vw,15px);line-height:1.5;color:var(--bone)}
@@ -985,7 +1017,7 @@ html.wr-on .wr-s{height:100%;min-height:0;
   font-variant-numeric:tabular-nums}
 .wr-pt.top .amt{color:var(--ochre)}
 .wr-cart{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:16px;
-  justify-content:center;align-items:flex-end}
+  justify-content:center;align-items:center}
 .wr-cart figure{margin:0;flex:1 1 clamp(150px,26%,300px);min-width:0;max-width:330px;
   display:flex;flex-direction:column;gap:8px}
 .wr-cart figcaption{font-size:9px;letter-spacing:.14em;text-transform:uppercase;
@@ -1882,7 +1914,9 @@ html.wr-on{scroll-behavior:smooth}
 				<img class="ic" loading="lazy" alt=""
 				     onerror="this.src='icons/skull.png'"
 				     src="<?php echo htmlspecialchars((string)$lo['icon']); ?>">
-				<b><?php echo htmlspecialchars((string)$lo['name']); ?></b>
+				<?php /* `locations`.name is stored lowercase; it is a place
+				         name on the page. */ ?>
+				<b><?php echo htmlspecialchars(ucwords((string)$lo['name'])); ?></b>
 				<span class="ty"><?php echo htmlspecialchars((string)$lo['type']); ?></span>
 				<span class="lv">Lv <?php echo (int)$lo['level']; ?></span>
 			</div>
@@ -1916,7 +1950,9 @@ html.wr-on{scroll-behavior:smooth}
 	<section class="wr-s" style="--wash:rgba(224,70,107,.2)">
 		<div class="wr-lay">
 		<div class="wr-say">
-			<p class="wr-k">Raids</p>
+			<?php /* The Launchpad has no Raids tile, and raids ARE realms
+			         -- same icon, so the two slides read as one subject. */ ?>
+			<p class="wr-k"><?php echo wr_ico('Realms'); ?>Raids</p>
 			<div class="wr-big hot" data-count="<?php echo (int)$rd['sent']['n']; ?>">0</div>
 			<p class="wr-p">raids sent<?php echo $rd['took']['n'] > 0
 				? ', and <b>' . number_format($rd['took']['n'])
@@ -1951,7 +1987,7 @@ html.wr-on{scroll-behavior:smooth}
 				<div><img loading="lazy" alt=""
 				          onerror="this.src='icons/skull.png'"
 				          src="<?php echo htmlspecialchars($gr['icon']); ?>"><?php
-					echo htmlspecialchars((string)$gr['name']); ?>
+					echo htmlspecialchars(ucwords((string)$gr['name'])); ?>
 					<span><?php echo number_format($gr['n']); ?> lv</span></div>
 			<?php endforeach; ?>
 			</div>
@@ -2102,12 +2138,9 @@ html.wr-on{scroll-behavior:smooth}
 			<p class="wr-k"><?php echo wr_ico('Infiltration'); ?>Infiltration</p>
 			<div class="wr-big" data-count="<?php echo (int)$inf['replies']; ?>">0</div>
 			<p class="wr-p">replies that landed.</p>
-			<?php /* The game's own header art, the file infiltration.php
-			         runs across the top of itself. */ ?>
-			<div class="wr-art" style="margin-top:20px;max-width:420px">
-				<img loading="lazy" alt="" onerror="this.closest('div').remove()"
-				     src="images/infiltration/hero.webp">
-			</div>
+			<?php /* NO HERO ART HERE. It is the same purple X the slide's
+			         own icon already shows, only bigger -- two pictures of
+			         one thing, which reads as a mistake. */ ?>
 		</div>
 		<?php if (!empty($inf['said'])): ?>
 		<div class="wr-said">
