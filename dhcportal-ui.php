@@ -30,6 +30,11 @@
 .dhcp-head p { margin: 0 0 18px; max-width: 70ch; color: var(--dhcp-dim);
   font-size: .9rem; line-height: 1.5; text-align: left; }
 .dhcp-note { color: var(--dhcp-dim); font-size: .88rem; text-align: left; }
+/* ON THE BANNER. --dhcp-dim over a drawing is not read however good the
+   scrim is, and the 18px gap under the paragraph is a gap the banner's own
+   padding already provides. Scoped to .dhc-hero so the page reads exactly
+   as it did anywhere this heading is not standing on artwork. */
+.dhc-hero .dhcp-head p { color: #cfd9e2; margin-bottom: 0; }
 .dhcp-warn { margin: 0 0 14px; padding: 9px 11px; font-size: .84rem; text-align: left;
   color: #ffd4d4; background-color: rgba(224,122,122,.1);
   background-image: var(--msp-lift-soft); border: 1px solid rgba(224,122,122,.35); }

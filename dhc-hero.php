@@ -95,7 +95,11 @@ function dhc_hero_open($art, $navAt, $guest = false) {
 .dhc-hero-in{grid-row:3;grid-column:1;min-width:0;padding:34px 16px 14px;
   background:linear-gradient(0deg,
     rgba(5,10,16,.95) 0%,rgba(5,10,16,.88) 48%,rgba(5,10,16,.55) 80%,rgba(5,10,16,0) 100%)}
-.dhc-hero-in h1{margin:0 0 7px;line-height:1;
+/* h1 OR h2. The Arena and Fighters lead with an h1; the Portal's heading
+   is an h2 because the page has no h1 at all, and changing a page's
+   heading level to suit a banner is the banner deciding something that is
+   not its business. */
+.dhc-hero-in h1,.dhc-hero-in h2{margin:0 0 7px;line-height:1;
   font-size:clamp(21px,3.2vw,38px);letter-spacing:.02em;color:#e8eaed;
   text-shadow:0 2px 16px rgba(2,6,11,.95),0 1px 2px rgba(2,6,11,.9)}
 /* Whatever the page's masthead row is called, it is already inside a

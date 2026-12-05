@@ -48,14 +48,13 @@ if ($dhcp_uid > 0) {
 }
 
 $dhcp_tables = dhcp_tables();
-$dhcnav_at = 'portal';
 include 'header.php';
 ?>
 <?php echo dhc_type_styles(); ?>
 <div class="container"><div class="row"><div class="col1of3" style="margin:0 auto;flex:1 1 100%;max-width:none;">
-<?php include 'dhc-nav.php'; ?>
-
-<div class="dhcp">
+<?php /* The banner, with the page strip in the top of it and this heading
+         in the bottom -- see dhc-hero.php. */ ?>
+<?php require_once __DIR__ . '/dhc-hero.php'; dhc_hero_open('dhcportal-hero', 'portal'); ?>
   <div class="dhcp-head">
     <h2>The Portal</h2>
     <p>
@@ -64,6 +63,9 @@ include 'header.php';
       send in comes back to you. Every piece goes to another player.
     </p>
   </div>
+<?php dhc_hero_close(); ?>
+
+<div class="dhcp">
 
 <?php if ($dhcp_uid <= 0): ?>
   <p class="dhcp-note">Sign in to use the Portal.</p>
