@@ -480,7 +480,12 @@ console.log('\none typeface across every DHC surface\n');
 	const bodySel  = bodyRule.slice(0, bodyRule.indexOf('{'));
 	const inBody = (sel) =>
 		new RegExp('(^|,\\s*)' + sel.replace('.', '\\.') + '\\s*(,|$)', 'm').test(bodySel.trim());
-	for (const sel of ['.dhcf-wrap', '.dhcg-wrap', '.arena-wrap', '.shell', '.dhcnav', '#dhcg-veil']) {
+	/* .dhcnav and .dhc-hero are the travelling ones: neither is any page's
+	   wrapper, so the derived check below cannot find them and they have to
+	   be named. The banner is why this list grew -- the Portal's heading
+	   moved into it, out of .dhcp, and went back to Arial. */
+	for (const sel of ['.dhcf-wrap', '.dhcg-wrap', '.arena-wrap', '.shell', '.dhcnav',
+	                   '.dhc-hero', '#dhcg-veil']) {
 		ok(inBody(sel),
 		   'dhc-type.php does not give ' + sel + ' the body face, so that surface renders in the site font');
 	}
@@ -519,6 +524,18 @@ console.log('\none typeface across every DHC surface\n');
 		   page + ' never emits the shared type block, so it keeps the site font whatever '
 		   + 'dhc-type.php says');
 	}
+	/*
+	 * AND THE HEADING RULE TOO, for the banner specifically. The body-font
+	 * rule is what the loop above tests, and a surface can be in that and
+	 * still miss the display face -- which is the half somebody actually
+	 * sees: a title is what makes two pages look like different sites.
+	 */
+	const headRule = type.slice(type.indexOf('.dhcf-wrap h1'));
+	const headSel  = headRule.slice(0, headRule.indexOf('{'));
+	ok(/(^|,)\s*\.dhc-hero h1\s*(,|$)/m.test(headSel.trim()),
+	   'dhc-type.php does not give .dhc-hero h1 the display face, so a banner title '
+	   + 'renders in the site font beside one that does not');
+
 	/* The faces load once, from the file that names them. */
 	ok(/fonts\.googleapis\.com[^"]*Archivo\+Black/.test(type),
 	   'dhc-type.php names Archivo Black and JetBrains Mono but never loads them, so only '

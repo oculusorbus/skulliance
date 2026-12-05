@@ -18,6 +18,12 @@
  *   - The Arena titles were mono while the Collection's were Archivo Black.
  *   - dhc-nav.php, the strip on all four pages, declares nothing at all and
  *     simply inherited whatever it happened to be sitting in.
+ *   - And the same thing happened again the moment dhc-hero.php existed:
+ *     the Portal's heading moved off the page and into the banner, which
+ *     is OUTSIDE .dhcp, so it rendered in the site's Arial beside an Arena
+ *     title in Archivo Black. A surface that travels between pages has to
+ *     be in this list in its own right -- .dhcnav was the first, this is
+ *     the second, and the list is where that is written down.
  *
  * THE FACES ARE LOADED HERE, and that is a correction to what this note
  * used to say. When this file was written nothing in the repo loaded either
@@ -66,7 +72,7 @@ function dhc_type_styles() {
 /* Every DHC surface, including the ones that are not inside a page wrapper:
    the detail panel is fixed-position and the nav strip travels. */
 .dhcf-wrap, .dhcg-wrap, .arena-wrap, .shell, .dhcnav, #dhcg-veil,
-.tn-wrap, .riv-wrap, .sg-wrap, .dhcs-wrap, .dhcp {
+.tn-wrap, .riv-wrap, .sg-wrap, .dhcs-wrap, .dhcp, .dhc-hero {
   --dhc-body: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --dhc-display: "Archivo Black", Impact, sans-serif;
   font-family: var(--dhc-body);
@@ -85,6 +91,7 @@ function dhc_type_styles() {
 .sg-wrap h1, .sg-wrap h2, .sg-wrap h3,
 .dhcs-wrap h1, .dhcs-wrap h2, .dhcs-wrap h3,
 .dhcp h1, .dhcp h2, .dhcp h3,
+.dhc-hero h1, .dhc-hero h2, .dhc-hero h3,
 #dhcg-veil h1, #dhcg-veil h2, #dhcg-veil h3 {
   font-family: var(--dhc-display);
   font-weight: 400;
@@ -99,6 +106,7 @@ function dhc_type_styles() {
 .dhcs-wrap button, .dhcs-wrap input, .dhcs-wrap select, .dhcs-wrap textarea,
 .dhcp button, .dhcp input, .dhcp select, .dhcp textarea,
 .dhcnav button, .dhcnav input, .dhcnav select,
+.dhc-hero button, .dhc-hero input, .dhc-hero select,
 #dhcg-veil button, #dhcg-veil input, #dhcg-veil select {
   font-family: inherit;
 }
