@@ -452,10 +452,6 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 ?>
 <div class="arena-wrap">
 
-<?php /* Build, browse, fight -- one activity across three pages. A guest gets
-         the other two pointed at sign-in rather than at error.php. */ ?>
-<?php $dhcnav_at = $IS_BOSS ? 'bosses' : 'arena'; $dhcnav_guest = $dhca_guest;
-      include 'dhc-nav.php'; ?>
 <?php
   /* One typeface for every DHC surface -- the Arena's titles were the
      monospace body face while the Collection's were the display one. */
@@ -603,42 +599,78 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
   /* and the DHC strip: mid-battle there is nowhere else to be, and a link out
      of a live turn is a link somebody will regret taking */
   .arena-wrap.playing .dhcnav{display:none}
-  .arena-wrap.playing.showintro .a-hero{display:flex}
+  /* grid, not flex: that is what .a-hero is, and display:flex here would
+     put the spacer and the words in two rows instead of one cell. */
+  .arena-wrap.playing.showintro .a-hero{display:grid}
   .arena-wrap.playing.showintro h1, .arena-wrap.playing.showintro .a-sub{display:block}
   .arena-wrap #howto{display:inline-block}
 }
 /* ==========================================================================
-   THE HEADER IMAGE.
+   THE HEADER IMAGE, and the masthead standing on it.
 
-   A BANNER, NOT A BACKGROUND BEHIND THE WHOLE MASTHEAD. The blurb under
-   the title runs to four lines of 11.5px at 65% opacity, and small dim text
-   over a drawing of rubble and sparks is text nobody reads. The art takes
-   the strip, the words keep the flat ground below it.
+   THE BOX IS THE PICTURE'S OWN SHAPE. It was a fixed height with the art
+   cropped to fit, so the vault door and the upper walls were only ever
+   seen by whoever happened to be at the right window size.
 
-   THE URL IS A VARIABLE so the phone can swap the file and not the three
-   gradients stacked on top of it -- restating those in the media query is
-   how one of them ends up different from the other by accident.
+   WHICH COST A THIRD OF THE PAGE'S WIDTH IN HEIGHT -- around 1070px on a
+   2560 monitor, most of a first screen, for a picture with a title in the
+   corner. So everything that was stacked above and below it stands ON it
+   instead: the DHC strip in the top, the title, blurb and four counts in
+   the bottom. The page gets the whole painting and keeps the three bands
+   of vertical space they used to occupy on their own.
 
-   TWO SCRIMS, doing different jobs: the horizontal one darkens the left
-   where the title sits, the vertical one lifts the bottom edge so a
-   descender never lands on a bright floor tile. Both stop well short of
-   the right, which is where the art is worth looking at.
+   A SPACER AND THE CONTENT IN ONE GRID CELL, rather than aspect-ratio. A
+   grid row is as tall as the tallest thing in it, so the banner is the
+   picture's full height when the words fit inside it and as much as the
+   words need when they do not -- which is a phone, where 390px of width
+   buys 167px of picture and the blurb alone wants more than that. With
+   aspect-ratio the overflow would simply have been clipped.
 
-   56% DOWN, because the composition is a vault door over a lit floor and
-   the middle of it is the part that reads at 200px tall.
+   42.857% is 912/2128, the art's own ratio.
+
+   THE SCRIM IS ON THE WORDS, NOT THE PICTURE. A gradient fixed to the
+   frame has to guess how much of it the text will cover, and guesses
+   wrong at both ends -- a four-line blurb on a phone and a one-line blurb
+   on a desktop are not the same band. Putting it on the block that
+   actually holds the text makes it exactly as tall as the text is.
+
+   AND THE COUNTS NEEDED FILLING IN. .a-stat is a border and nothing else,
+   which reads as a tile against a flat panel and as four floating
+   rectangles against a drawing of a battlefield.
    ========================================================================== */
 .arena-wrap .a-hero{--hero:url('<?php echo $a_hero; ?>.webp');
-  position:relative;display:flex;align-items:flex-end;overflow:hidden;
-  height:clamp(116px,16vw,232px);margin:0 0 16px;
+  display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;margin:0 0 16px;
   border:1px solid var(--line);border-radius:3px;background-color:var(--panel);
-  background-image:
-    linear-gradient(90deg,rgba(5,10,16,.88) 0%,rgba(5,10,16,.46) 44%,rgba(5,10,16,.10) 74%),
-    linear-gradient(0deg,rgba(5,10,16,.72) 0%,rgba(5,10,16,0) 62%),
-    var(--hero);
-  background-size:cover;background-position:center 56%;background-repeat:no-repeat}
-.arena-wrap .a-hero h1{margin:0;padding:0 16px 13px;line-height:1;
+  background-image:var(--hero);
+  background-size:cover;background-position:top center;background-repeat:no-repeat}
+/*
+ * THE SPACER SPANS ALL THREE ROWS and the middle one is the 1fr that
+ * absorbs whatever is left over. Both overlays in ONE cell was the first
+ * try and it is wrong on a phone: a cell is as tall as the TALLER of the
+ * things in it, not their sum, so three rows of wrapped nav chips and a
+ * four-line blurb would have been drawn on top of each other.
+ */
+.arena-wrap .a-hero::before{content:'';grid-area:1 / 1 / 4 / 2;padding-top:42.857%}
+.arena-wrap .a-hero-top{grid-row:1;grid-column:1;min-width:0;
+  padding:11px 12px 26px;
+  background:linear-gradient(180deg,
+    rgba(5,10,16,.93) 0%,rgba(5,10,16,.62) 54%,rgba(5,10,16,0) 100%)}
+.arena-wrap .a-hero-top .dhcnav{margin:0}
+/* The chips are a border and nothing else, same as the counts below. */
+.arena-wrap .a-hero-top .dhcnav a{background:rgba(5,10,16,.74);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.arena-wrap .a-hero-in{grid-row:3;grid-column:1;min-width:0;
+  padding:34px 16px 14px;
+  background:linear-gradient(0deg,
+    rgba(5,10,16,.95) 0%,rgba(5,10,16,.88) 48%,rgba(5,10,16,.55) 80%,rgba(5,10,16,0) 100%)}
+.arena-wrap .a-hero h1{margin:0 0 7px;line-height:1;
   font-size:clamp(21px,3.2vw,38px);letter-spacing:.02em;color:var(--bone);
   text-shadow:0 2px 16px rgba(2,6,11,.95),0 1px 2px rgba(2,6,11,.9)}
+.arena-wrap .a-hero .a-masthead{margin:0}
+/* 65% is right on a flat panel and thin over artwork, even scrimmed. */
+.arena-wrap .a-hero .a-sub{opacity:.88}
+.arena-wrap .a-hero .a-stat{background:rgba(5,10,16,.74);
+  border-color:rgba(232,234,237,.16);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 
 /* ---- teams ---- */
 .arena-wrap .tok{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:5px;
@@ -2167,8 +2199,9 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
  */
 @media (max-width:1000px){
   /* A quarter of the pixels for a third of the width. */
-  .arena-wrap .a-hero{--hero:url('<?php echo $a_hero; ?>-sm.webp');height:clamp(96px,26vw,150px)}
-  .arena-wrap .a-hero h1{padding:0 12px 10px}
+  .arena-wrap .a-hero{--hero:url('<?php echo $a_hero; ?>-sm.webp')}
+  .arena-wrap .a-hero-in{padding:26px 12px 12px}
+  .arena-wrap .a-hero-top{padding:9px 10px 20px}
 }
 </style>
 <?php /* The gradient layer. It has to come after this page's inline
@@ -2184,9 +2217,16 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
            stays on flat ground where small text belongs. Hidden mid-battle
            on a phone with the rest of the masthead: see .playing. */ ?>
   <div class="a-hero">
+   <?php /* Build, browse, fight -- one activity across three pages. A guest
+            gets the other two pointed at sign-in rather than at error.php.
+            It rides in the top of the banner: a strip of chips and a strip
+            of artwork were two bands of the page doing one band's work. */ ?>
+   <div class="a-hero-top">
+     <?php $dhcnav_at = $IS_BOSS ? 'bosses' : 'arena'; $dhcnav_guest = $dhca_guest;
+           include 'dhc-nav.php'; ?>
+   </div>
+   <div class="a-hero-in">
     <h1><?php echo $IS_BOSS ? 'DHC Bosses' : 'DHC Arena'; ?></h1>
-  </div>
-
   <div class="a-masthead">
     <div class="a-intro-txt">
       <?php if ($IS_BOSS): ?>
@@ -2238,6 +2278,8 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
       <div class="a-stat"><b><?php echo count($foesList); ?></b><span>Rivals</span></div>
       <?php endif; ?>
     </div>
+  </div>
+   </div>
   </div>
 
 <?php
