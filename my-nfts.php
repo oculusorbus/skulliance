@@ -194,7 +194,26 @@ if ($mn_rows) {
 	if ($mn_same['collection'] && $mn_coll === 0
 	    && $f['collection_name'] !== $f['project_name']) $mn_ctx[] = $f['collection_name'];
 	if ($mn_same['rate']) $mn_ctx[] = $f['rate'] . ' ' . $f['currency'] . ' per NFT, nightly';
+} else {
+	/*
+	 * A FOLDER SCREEN SAYS WHAT IT IS A SCREEN OF. The line under the title
+	 * was empty here, which left the masthead reading as a heading with a
+	 * gap under it -- and "11 projects, 46 collections" is the one fact the
+	 * tiles cannot show you, because it is about all of them at once.
+	 */
+	if ($mn_view === 'projects') {
+		$mn_ctx[] = count($mn_tree) . ' project' . (count($mn_tree) === 1 ? '' : 's');
+		$mn_cc = 0;
+		foreach ($mn_tree as $mn_p) $mn_cc += count($mn_p['colls']);
+		$mn_ctx[] = $mn_cc . ' collection' . ($mn_cc === 1 ? '' : 's');
+	} elseif ($mn_view === 'collections') {
+		$mn_cc = count($mn_pnode['colls']);
+		$mn_ctx[] = $mn_cc . ' collection' . ($mn_cc === 1 ? '' : 's');
+	}
 }
+/* The wall is offered from the folder screens only -- it is where you
+   already are once you are on one. */
+$mn_wall = ($mn_user && $mn_view !== 'nfts' && $mn_total > 0);
 
 /*
  * THE TRAIL. Built here rather than in the markup because a skipped level
@@ -219,244 +238,27 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
           : ($mn_pnode ? $mn_pnode['name'] : ($mn_flat ? 'Every NFT' : 'Staked NFTs'));
 ?>
 
-<!-- Modal -->
-<div id="myModal" class="modal">
-	<div class="modal-content">
-	  <div class="modal-header">
-	    <span class="close">&times;</span>
-	    <h2 id="modal-header">IMPORTANT ANNOUNCEMENT</h2>
-	  </div>
-	  <div class="modal-body">
-	    <p id="modal-text">
-			Leaderboards have been updated to allow for stakers to view other staker's NFT collections by clicking on usernames from the leaderboards. You have a choice as to whether you want other stakers to view your NFT collection or not. Select 'Visible' to allow. Select 'Hidden' to reject. This setting can be changed at any time under the Wallets menu item. This message will continue to be displayed on this page until a selection is submitted.
-			<?php renderVisibility("my-nfts"); ?>
-		</p>
-	  </div>
-	  <div class="modal-footer"><h3></h3></div>
-	</div>
-</div>
-<?php if (getVisibility($conn) == "0") { ?>
-<script type="text/javascript">
- document.getElementById("myModal").style.display = "block";
- document.getElementById("visibility-button").className = "button";
-</script>
-<?php } ?>
-
-<a name="my-nfts" id="my-nfts"></a>
-<div class="row" id="row1">
-  <div class="main">
-
-    <?php /* A masthead, not an <h2>. The page opens with what the
-             collection IS and what it earns, so the first thing a staker
-             sees is a number rather than a heading. */ ?>
-    <div class="mn-head">
-      <div class="mn-head-left">
-        <?php if ($mn_crumbs): ?>
-        <nav class="mn-crumbs" aria-label="Breadcrumb">
-          <?php foreach ($mn_crumbs as $i => $c): ?>
-            <?php if ($i): ?><span class="mn-sep" aria-hidden="true">/</span><?php endif; ?>
-            <?php if ($c['href'] !== ''): ?>
-              <a href="<?php echo htmlspecialchars($c['href']); ?>"><?php echo htmlspecialchars($c['label']); ?></a>
-            <?php else: ?>
-              <b><?php echo htmlspecialchars($c['label']); ?></b>
-            <?php endif; ?>
-          <?php endforeach; ?>
-        </nav>
-        <?php else: ?>
-        <span class="mn-kick">Your collection</span>
-        <?php endif; ?>
-        <h2 class="mn-title"><?php echo htmlspecialchars($mn_title); ?></h2>
-        <?php if ($mn_ctx): ?>
-        <?php /* Everything identical across the page, said once. */ ?>
-        <p class="mn-ctx"><?php echo htmlspecialchars(implode(' · ', $mn_ctx)); ?></p>
-        <?php endif; ?>
-
-        <?php
-          /*
-           * SAVE THE ART THAT IS NOT SAVED YET.
-           *
-           * An NFT whose picture only exists on IPFS loads slowly and depends
-           * on a gateway still serving it. The nightly pass takes a copy of
-           * everything it can, and it does not get everything -- a gateway
-           * timing out at 3am is simply missed. This offers the ones on this
-           * page, and only appears when there are some.
-           *
-           * STRICTLY ONE AT A TIME, and that is the whole design. This
-           * endpoint already had a caller: images that failed to load called
-           * it automatically, and when a lot of them failed at once the
-           * parallel requests saturated PHP-FPM and locked the site, so that
-           * path was cut back to showing a skull (see healNFT in
-           * skulliance.js). What makes this safe where that was not is that
-           * it is bounded, serial, and something a person asked for -- never
-           * a cascade that fires on its own.
-           */
-          if ($mn_uncached):
-        ?>
-        <p class="mn-cache-wrap">
-          <button type="button" class="mn-btn ghost" id="mn-cache-go"
-                  data-ids="<?php echo htmlspecialchars(implode(',', $mn_todo)); ?>">
-            Save <?php echo count($mn_todo); ?> artwork<?php
-              echo count($mn_todo) === 1 ? '' : 's'; ?> to Skulliance
-          </button>
-          <span class="mn-cache-note" id="mn-cache-note"><?php
-            echo count($mn_uncached); ?> of <?php echo count($mn_rows); ?> on this page
-            load from IPFS. Saving keeps a copy here, so they load faster and
-            survive a gateway going away.<?php
-            if (count($mn_uncached) > count($mn_todo)) echo ' It takes ' . count($mn_todo)
-              . ' at a time; run it again for the rest.'; ?></span>
-        </p>
-        <?php endif; ?>
-      </div>
-      <div class="mn-head-right">
-        <?php if ($mn_user && $mn_total > 0): ?>
-        <div class="mn-figures">
-          <div class="mn-fig"><b><?php echo number_format($mn_total); ?></b><span>Staking</span></div>
-          <?php foreach (array_slice($mn_rate, 0, 2, true) as $cur => $amt): ?>
-          <div class="mn-fig">
-            <b><?php echo number_format($amt, ($amt < 10 ? 2 : 0)); ?></b>
-            <span><?php echo htmlspecialchars($cur); ?> / night</span>
-          </div>
-          <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-        <?php /* The wall, for when a folder is the wrong shape for the
-                 question. Offered from the folder screens only -- it is
-                 where you already are once you are on one. */ ?>
-        <?php if ($mn_user && $mn_view !== 'nfts' && $mn_total > 0): ?>
-        <p class="mn-allwrap"><a class="mn-all" href="<?php echo mn_url(0, 0, true); ?>">View all <?php
-          echo number_format($mn_total); ?> as one grid &#8594;</a></p>
-        <?php endif; ?>
-      </div>
-    </div>
-
-    <a name="holdings" id="holdings"></a>
-    <div class="content" id="filtered-content">
-
-      <?php if ($mn_user && $mn_tree && $mn_view !== 'nfts'): ?>
-      <?php
-        /*
-         * THE FOLDERS.
-         *
-         * Each tile is how many are inside, a pile of up to five of them,
-         * and what the folder is. The pile is the label: a project is
-         * recognised by its art long before its name is read, and neither
-         * projects nor collections have a picture of their own in the
-         * database -- so the picture is the staker's own, which is the one
-         * they will recognise fastest.
-         */
-        $mn_nodes = ($mn_view === 'projects') ? $mn_tree : $mn_pnode['colls'];
-      ?>
-      <div id="nfts" class="nfts mn-folders">
-      <?php foreach ($mn_nodes as $node):
-        $mn_stack = mn_stack($node, $mn_thumbs);
-        $mn_href  = ($mn_view === 'projects')
-                  ? mn_url((int)$node['id'])
-                  : mn_url($mn_proj, (int)$node['id']);
-        $mn_sub   = ($mn_view === 'projects')
-                  ? (count($node['colls']) . ' collection' . (count($node['colls']) === 1 ? '' : 's'))
-                  : (rtrim(rtrim(number_format($node['rate'], 2), '0'), '.') . ' per NFT');
-      ?>
-        <a class="mn-folder" href="<?php echo htmlspecialchars($mn_href); ?>">
-          <span class="mn-fcount"><?php echo number_format($node['n']); ?></span>
-          <span class="mn-stack" style="--n:<?php echo max(1, count($mn_stack)); ?>">
-            <?php /* Drawn back to front, so the one in front is the one the
-                     browser paints last and no z-index is needed. */ ?>
-            <?php foreach (array_reverse($mn_stack, true) as $i => $t): ?>
-            <img style="--i:<?php echo (int)$i; ?>" loading="lazy" alt=""
-                 onerror="this.onerror=null;this.src='/staking/icons/skull.png'"
-                 src="<?php echo htmlspecialchars(mn_art($t['ipfs'], $t['collection_id'], $t['project_id'])); ?>">
-            <?php endforeach; ?>
-            <?php if (!$mn_stack): ?><i class="mn-fempty"></i><?php endif; ?>
-          </span>
-          <span class="mn-fname"><?php echo htmlspecialchars($node['name']); ?></span>
-          <span class="mn-fmeta"><?php echo htmlspecialchars($mn_sub); ?> &middot; <?php
-            echo htmlspecialchars(rtrim(rtrim(number_format($node['night'], 2), '0'), '.')
-                 . ' ' . $node['currency'] . '/night'); ?></span>
-        </a>
-      <?php endforeach; ?>
-      </div>
-      <?php else: ?>
-
-      <div id="nfts" class="nfts">
-      <?php if (!$mn_user): ?>
-        <div class="mn-empty">
-          <h3>Nothing staked yet</h3>
-          <p>Connect a Cardano or XRPL wallet and your qualifying NFTs start earning the same night.
-             Nothing leaves your wallet and there is no transaction to sign.</p>
-          <p><a class="mn-btn" href="wallets.php">Connect a wallet</a>
-             <a class="mn-btn ghost" href="info.php">How membership works</a></p>
-        </div>
-      <?php elseif (!$mn_rows): ?>
-        <div class="mn-empty">
-          <h3>No qualifying NFTs here</h3>
-          <p>Nothing in your connected wallets matches a registered collection.</p>
-          <p><a class="mn-btn ghost" href="collections.php">See what qualifies</a></p>
-        </div>
-      <?php else: foreach ($mn_rows as $row):
-            $mn_img = $mn_imgs[(int)$row["nfts_id"]];
-            /* .nft / .nft-data / .nft-name / .nft-level are KEPT, not
-               restyled away: skulliance.js hangs the image auto-heal and
-               the upload affordance off them, and renderIPFS() emits into
-               them. The card is rebuilt around those hooks, not without
-               them. */ ?>
-        <div class="nft">
-          <div class="nft-data">
-            <?php /* STILL AN ANCHOR TO THE EXPLORER. The panel takes over the
-                     click, but the href stays real so middle-click, "open in
-                     new tab" and a visitor with JavaScript off all still get
-                     somewhere -- and the panel carries the same link on it. */ ?>
-            <a class="nft-art" data-nft-open="<?php echo (int)$row["nfts_id"]; ?>"
-               href="<?php echo nftExplorerUrl($conn, $row["asset_id"], isset($row["blockchain_id"]) ? $row["blockchain_id"] : 1); ?>"
-               target="_blank" rel="noopener"><?php
-              echo renderIPFS($row["ipfs"], $row["collection_id"], $mn_img, false, $row["nfts_id"]);
-            ?></a>
-            <span class="nft-name"><?php echo htmlspecialchars($row["nfts_name"]); ?></span>
-            <?php /* Only what differs. When the whole page shares a rate,
-                     a project or a collection, it is in the context line
-                     above and repeating it here is 24 copies of one fact. */ ?>
-            <?php if (!$mn_same['rate']): ?>
-            <span class="nft-rate"><b><?php echo $row["rate"]; ?></b> <?php echo htmlspecialchars($row["currency"]); ?><i>/night</i></span>
-            <?php endif; ?>
-            <?php if (!$mn_same['project']): ?>
-            <span class="nft-level"><?php echo htmlspecialchars($row["project_name"]); ?></span>
-            <?php endif; ?>
-            <?php if (!$mn_same['collection'] && $row["collection_name"] !== $row["project_name"]): ?>
-            <span class="nft-level"><?php echo htmlspecialchars($row["collection_name"]); ?></span>
-            <?php endif; ?>
-          </div>
-        </div>
-      <?php endforeach; endif; ?>
-      </div>
-
-      <?php if ($mn_pages > 1):
-            /* Every link is built by mn_url(), which is what stops a pager
-               quietly widening back out to the whole project on page two --
-               it carries wherever you are, because it is the only thing that
-               knows how to write it down. */ ?>
-      <div class="nft-pagination">
-        <?php if ($mn_page > 1): ?>
-          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page - 1); ?>#holdings">&#8592; Prev</a>
-        <?php else: ?><span class="page-btn disabled">&#8592; Prev</span><?php endif; ?>
-        <?php $prev = 0;
-          for ($p = 1; $p <= $mn_pages; $p++):
-            if ($p == 1 || $p == $mn_pages || ($p >= $mn_page - 2 && $p <= $mn_page + 2)):
-              if ($prev && $p - $prev > 1) echo "<span class='page-ellipsis'>&#8230;</span>";
-              if ($p == $mn_page): ?><span class="page-btn active"><?php echo $p; ?></span><?php
-              else: ?><a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $p); ?>#holdings"><?php echo $p; ?></a><?php endif;
-              $prev = $p;
-            endif;
-          endfor; ?>
-        <?php if ($mn_page < $mn_pages): ?>
-          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page + 1); ?>#holdings">Next &#8594;</a>
-        <?php else: ?><span class="page-btn disabled">Next &#8594;</span><?php endif; ?>
-        <div class="page-info">Page <?php echo $mn_page; ?> of <?php echo $mn_pages; ?> &nbsp;(<?php echo number_format($mn_total); ?> NFTs)</div>
-      </div>
-      <?php endif; ?>
-      <?php endif; ?>
-    </div>
-  </div>
-</div>
-
+<?php
+/*
+ * THE STYLESHEET COMES FIRST, and it did not, which showed.
+ *
+ * It sat under the markup, so the browser parsed and painted a grid of
+ * natural-size <img> tags -- a screenful of enormous NFTs -- and then
+ * re-laid it out as folders when it reached the rules a few hundred lines
+ * later. Reported as "a flash of huge NFT images, then it renders
+ * folders", and it is exactly that: the page's own CSS arriving after the
+ * thing it sizes.
+ *
+ * It was survivable while every card was a .nft, which flexbox.css already
+ * sizes. A folder tile's pictures are positioned by THIS file and nothing
+ * else, so with the rules still to come they are simply pictures, at
+ * whatever size they were minted.
+ *
+ * header.php has no hook for putting a page's CSS in the <head>, so this
+ * is as early as this page can say it. Anything added below the markup
+ * from here on wants the same treatment, or it will flash in the same way.
+ */
+?>
 <style>
 /* Scoped to this page. Loaded after flexbox.css, so it refines the .nft
    card rather than replacing it -- the class stays, the look changes, and
@@ -486,6 +288,9 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
    hierarchy the homepage layers use. */
 .mn-title {
   margin: 2px 0 0; line-height: 1.1;
+  /* 2px is right under the KICKER, which is a small label the title reads
+     as part of. The trail is navigation, a separate thing you look at
+     first and then stop looking at, and at 2px the two ran together. */
   font-size: clamp(1.5rem, 3vw, 2.1rem);
   text-transform: none; color: #e8eaed; letter-spacing: -.01em;
 }
@@ -643,18 +448,26 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 /* Percentage margins resolve against the container's WIDTH for top as well
    as left, which is why -32% centres a 64% square on both axes. */
 .mn-stack img, .mn-fempty {
-  position: absolute; left: 50%; top: 50%; width: 64%; height: 64%;
-  margin: -32% 0 0 -32%; object-fit: contain; background: #07111d;
+  position: absolute; left: 50%; top: 50%; width: 60%; height: 60%;
+  margin: -30% 0 0 -30%; object-fit: cover; background: #07111d;
   border: 1px solid rgba(0,200,160,.2); box-shadow: 0 3px 14px rgba(3,8,14,.6);
-  transform: translate(calc(var(--i, 0) * -6.5%), calc(var(--i, 0) * -5%))
-             rotate(calc(var(--i, 0) * -3deg));
+  transform: translate(calc(var(--i, 0) * -10%), calc(var(--i, 0) * -7.5%))
+             rotate(calc(var(--i, 0) * -3.5deg));
   transition: transform .2s ease;
 }
-/* contain, not cover, for the same reason the cards below use it: a folder
-   that crops the art to fit is lying about what is in it. */
+/*
+ * COVER HERE, AND contain ON THE CARDS BELOW. That looks like the page
+ * contradicting itself and it is the difference between a folder and the
+ * artwork. Four fifths of every card in this pile is behind the one in
+ * front of it, so all anybody sees of it is the strip down its left edge
+ * -- and with contain that strip is the letterbox, the plate colour, not
+ * the picture. Five pieces of art came out as one dark smudge with a
+ * bright square on top. The grid below is the art itself and still crops
+ * nothing; this is a label, and a label you cannot read is not one.
+ */
 .mn-folder:hover .mn-stack img {
-  transform: translate(calc(var(--i, 0) * -8.5%), calc(var(--i, 0) * -6.5%))
-             rotate(calc(var(--i, 0) * -4.2deg));
+  transform: translate(calc(var(--i, 0) * -12%), calc(var(--i, 0) * -9%))
+             rotate(calc(var(--i, 0) * -4.5deg));
 }
 /* A collection whose every picture failed to resolve still gets a tile. */
 .mn-fempty { display: block; border-style: dashed; opacity: .45; }
@@ -677,19 +490,18 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 .mn-crumbs a:hover { text-decoration: underline !important; }
 .mn-crumbs b { color: #e8eaed; font-weight: inherit; }
 .mn-crumbs .mn-sep { opacity: .45; }
+.mn-crumbs + .mn-title { margin-top: 10px; }
 
-/* The wall. Full width so it drops under the figures rather than fighting
-   them for the top line, and right-aligned with them. */
-.mn-allwrap { margin: 0; width: 100%; }
-.mn-head .mn-allwrap { text-align: right; }
-.mn-all { font-size: .76rem; color: #7a9eb0; text-decoration: none !important; }
-.mn-all:hover { color: #00c8a0; }
+/* The wall, on the end of the context line rather than on a line of its
+   own under the figures, where it read as an orphan. */
+.mn-all { color: #00c8a0; text-decoration: none !important; white-space: nowrap; }
+.mn-all:hover { text-decoration: underline !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .mn-stack img { transition: none; }
   .mn-folder:hover .mn-stack img {
-    transform: translate(calc(var(--i, 0) * -6.5%), calc(var(--i, 0) * -5%))
-               rotate(calc(var(--i, 0) * -3deg));
+    transform: translate(calc(var(--i, 0) * -10%), calc(var(--i, 0) * -7.5%))
+               rotate(calc(var(--i, 0) * -3.5deg));
   }
 }
 
@@ -698,6 +510,245 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
   .mn-head-right { width: 100%; }
 }
 </style>
+
+<!-- Modal -->
+<div id="myModal" class="modal">
+	<div class="modal-content">
+	  <div class="modal-header">
+	    <span class="close">&times;</span>
+	    <h2 id="modal-header">IMPORTANT ANNOUNCEMENT</h2>
+	  </div>
+	  <div class="modal-body">
+	    <p id="modal-text">
+			Leaderboards have been updated to allow for stakers to view other staker's NFT collections by clicking on usernames from the leaderboards. You have a choice as to whether you want other stakers to view your NFT collection or not. Select 'Visible' to allow. Select 'Hidden' to reject. This setting can be changed at any time under the Wallets menu item. This message will continue to be displayed on this page until a selection is submitted.
+			<?php renderVisibility("my-nfts"); ?>
+		</p>
+	  </div>
+	  <div class="modal-footer"><h3></h3></div>
+	</div>
+</div>
+<?php if (getVisibility($conn) == "0") { ?>
+<script type="text/javascript">
+ document.getElementById("myModal").style.display = "block";
+ document.getElementById("visibility-button").className = "button";
+</script>
+<?php } ?>
+
+<a name="my-nfts" id="my-nfts"></a>
+<div class="row" id="row1">
+  <div class="main">
+
+    <?php /* A masthead, not an <h2>. The page opens with what the
+             collection IS and what it earns, so the first thing a staker
+             sees is a number rather than a heading. */ ?>
+    <div class="mn-head">
+      <div class="mn-head-left">
+        <?php if ($mn_crumbs): ?>
+        <nav class="mn-crumbs" aria-label="Breadcrumb">
+          <?php foreach ($mn_crumbs as $i => $c): ?>
+            <?php if ($i): ?><span class="mn-sep" aria-hidden="true">/</span><?php endif; ?>
+            <?php if ($c['href'] !== ''): ?>
+              <a href="<?php echo htmlspecialchars($c['href']); ?>"><?php echo htmlspecialchars($c['label']); ?></a>
+            <?php else: ?>
+              <b><?php echo htmlspecialchars($c['label']); ?></b>
+            <?php endif; ?>
+          <?php endforeach; ?>
+        </nav>
+        <?php else: ?>
+        <span class="mn-kick">Your collection</span>
+        <?php endif; ?>
+        <h2 class="mn-title"><?php echo htmlspecialchars($mn_title); ?></h2>
+        <?php if ($mn_ctx || $mn_wall): ?>
+        <?php /* Everything identical across the page, said once -- and the
+                 way out to the flat wall, which belongs on the end of that
+                 sentence rather than floating under the figures on its own
+                 line, where it read as something left behind. */ ?>
+        <p class="mn-ctx"><?php
+          echo htmlspecialchars(implode(' · ', $mn_ctx));
+          if ($mn_wall): if ($mn_ctx) echo ' · '; ?><a class="mn-all" href="<?php
+            echo mn_url(0, 0, true); ?>">View all <?php
+            echo number_format($mn_total); ?> as one grid &#8594;</a><?php endif; ?></p>
+        <?php endif; ?>
+
+        <?php
+          /*
+           * SAVE THE ART THAT IS NOT SAVED YET.
+           *
+           * An NFT whose picture only exists on IPFS loads slowly and depends
+           * on a gateway still serving it. The nightly pass takes a copy of
+           * everything it can, and it does not get everything -- a gateway
+           * timing out at 3am is simply missed. This offers the ones on this
+           * page, and only appears when there are some.
+           *
+           * STRICTLY ONE AT A TIME, and that is the whole design. This
+           * endpoint already had a caller: images that failed to load called
+           * it automatically, and when a lot of them failed at once the
+           * parallel requests saturated PHP-FPM and locked the site, so that
+           * path was cut back to showing a skull (see healNFT in
+           * skulliance.js). What makes this safe where that was not is that
+           * it is bounded, serial, and something a person asked for -- never
+           * a cascade that fires on its own.
+           */
+          if ($mn_uncached):
+        ?>
+        <p class="mn-cache-wrap">
+          <button type="button" class="mn-btn ghost" id="mn-cache-go"
+                  data-ids="<?php echo htmlspecialchars(implode(',', $mn_todo)); ?>">
+            Save <?php echo count($mn_todo); ?> artwork<?php
+              echo count($mn_todo) === 1 ? '' : 's'; ?> to Skulliance
+          </button>
+          <span class="mn-cache-note" id="mn-cache-note"><?php
+            echo count($mn_uncached); ?> of <?php echo count($mn_rows); ?> on this page
+            load from IPFS. Saving keeps a copy here, so they load faster and
+            survive a gateway going away.<?php
+            if (count($mn_uncached) > count($mn_todo)) echo ' It takes ' . count($mn_todo)
+              . ' at a time; run it again for the rest.'; ?></span>
+        </p>
+        <?php endif; ?>
+      </div>
+      <div class="mn-head-right">
+        <?php if ($mn_user && $mn_total > 0): ?>
+        <div class="mn-figures">
+          <div class="mn-fig"><b><?php echo number_format($mn_total); ?></b><span>Staking</span></div>
+          <?php foreach (array_slice($mn_rate, 0, 2, true) as $cur => $amt): ?>
+          <div class="mn-fig">
+            <b><?php echo number_format($amt, ($amt < 10 ? 2 : 0)); ?></b>
+            <span><?php echo htmlspecialchars($cur); ?> / night</span>
+          </div>
+          <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <a name="holdings" id="holdings"></a>
+    <div class="content" id="filtered-content">
+
+      <?php if ($mn_user && $mn_tree && $mn_view !== 'nfts'): ?>
+      <?php
+        /*
+         * THE FOLDERS.
+         *
+         * Each tile is how many are inside, a pile of up to five of them,
+         * and what the folder is. The pile is the label: a project is
+         * recognised by its art long before its name is read, and neither
+         * projects nor collections have a picture of their own in the
+         * database -- so the picture is the staker's own, which is the one
+         * they will recognise fastest.
+         */
+        $mn_nodes = ($mn_view === 'projects') ? $mn_tree : $mn_pnode['colls'];
+      ?>
+      <div id="nfts" class="nfts mn-folders">
+      <?php foreach ($mn_nodes as $node):
+        $mn_stack = mn_stack($node, $mn_thumbs);
+        $mn_href  = ($mn_view === 'projects')
+                  ? mn_url((int)$node['id'])
+                  : mn_url($mn_proj, (int)$node['id']);
+        $mn_sub   = ($mn_view === 'projects')
+                  ? (count($node['colls']) . ' collection' . (count($node['colls']) === 1 ? '' : 's'))
+                  : (rtrim(rtrim(number_format($node['rate'], 2), '0'), '.') . ' per NFT');
+      ?>
+        <a class="mn-folder" href="<?php echo htmlspecialchars($mn_href); ?>">
+          <span class="mn-fcount"><?php echo number_format($node['n']); ?></span>
+          <span class="mn-stack" style="--n:<?php echo max(1, count($mn_stack)); ?>">
+            <?php /* Drawn back to front, so the one in front is the one the
+                     browser paints last and no z-index is needed. */ ?>
+            <?php foreach (array_reverse($mn_stack, true) as $i => $t): ?>
+            <img style="--i:<?php echo (int)$i; ?>" loading="lazy" alt=""
+                 onerror="this.onerror=null;this.src='/staking/icons/skull.png'"
+                 src="<?php echo htmlspecialchars(mn_art($t['ipfs'], $t['collection_id'], $t['project_id'])); ?>">
+            <?php endforeach; ?>
+            <?php if (!$mn_stack): ?><i class="mn-fempty"></i><?php endif; ?>
+          </span>
+          <span class="mn-fname"><?php echo htmlspecialchars($node['name']); ?></span>
+          <span class="mn-fmeta"><?php echo htmlspecialchars($mn_sub); ?> &middot; <?php
+            echo htmlspecialchars(rtrim(rtrim(number_format($node['night'], 2), '0'), '.')
+                 . ' ' . $node['currency'] . '/night'); ?></span>
+        </a>
+      <?php endforeach; ?>
+      </div>
+      <?php else: ?>
+
+      <div id="nfts" class="nfts">
+      <?php if (!$mn_user): ?>
+        <div class="mn-empty">
+          <h3>Nothing staked yet</h3>
+          <p>Connect a Cardano or XRPL wallet and your qualifying NFTs start earning the same night.
+             Nothing leaves your wallet and there is no transaction to sign.</p>
+          <p><a class="mn-btn" href="wallets.php">Connect a wallet</a>
+             <a class="mn-btn ghost" href="info.php">How membership works</a></p>
+        </div>
+      <?php elseif (!$mn_rows): ?>
+        <div class="mn-empty">
+          <h3>No qualifying NFTs here</h3>
+          <p>Nothing in your connected wallets matches a registered collection.</p>
+          <p><a class="mn-btn ghost" href="collections.php">See what qualifies</a></p>
+        </div>
+      <?php else: foreach ($mn_rows as $row):
+            $mn_img = $mn_imgs[(int)$row["nfts_id"]];
+            /* .nft / .nft-data / .nft-name / .nft-level are KEPT, not
+               restyled away: skulliance.js hangs the image auto-heal and
+               the upload affordance off them, and renderIPFS() emits into
+               them. The card is rebuilt around those hooks, not without
+               them. */ ?>
+        <div class="nft">
+          <div class="nft-data">
+            <?php /* STILL AN ANCHOR TO THE EXPLORER. The panel takes over the
+                     click, but the href stays real so middle-click, "open in
+                     new tab" and a visitor with JavaScript off all still get
+                     somewhere -- and the panel carries the same link on it. */ ?>
+            <a class="nft-art" data-nft-open="<?php echo (int)$row["nfts_id"]; ?>"
+               href="<?php echo nftExplorerUrl($conn, $row["asset_id"], isset($row["blockchain_id"]) ? $row["blockchain_id"] : 1); ?>"
+               target="_blank" rel="noopener"><?php
+              echo renderIPFS($row["ipfs"], $row["collection_id"], $mn_img, false, $row["nfts_id"]);
+            ?></a>
+            <span class="nft-name"><?php echo htmlspecialchars($row["nfts_name"]); ?></span>
+            <?php /* Only what differs. When the whole page shares a rate,
+                     a project or a collection, it is in the context line
+                     above and repeating it here is 24 copies of one fact. */ ?>
+            <?php if (!$mn_same['rate']): ?>
+            <span class="nft-rate"><b><?php echo $row["rate"]; ?></b> <?php echo htmlspecialchars($row["currency"]); ?><i>/night</i></span>
+            <?php endif; ?>
+            <?php if (!$mn_same['project']): ?>
+            <span class="nft-level"><?php echo htmlspecialchars($row["project_name"]); ?></span>
+            <?php endif; ?>
+            <?php if (!$mn_same['collection'] && $row["collection_name"] !== $row["project_name"]): ?>
+            <span class="nft-level"><?php echo htmlspecialchars($row["collection_name"]); ?></span>
+            <?php endif; ?>
+          </div>
+        </div>
+      <?php endforeach; endif; ?>
+      </div>
+
+      <?php if ($mn_pages > 1):
+            /* Every link is built by mn_url(), which is what stops a pager
+               quietly widening back out to the whole project on page two --
+               it carries wherever you are, because it is the only thing that
+               knows how to write it down. */ ?>
+      <div class="nft-pagination">
+        <?php if ($mn_page > 1): ?>
+          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page - 1); ?>#holdings">&#8592; Prev</a>
+        <?php else: ?><span class="page-btn disabled">&#8592; Prev</span><?php endif; ?>
+        <?php $prev = 0;
+          for ($p = 1; $p <= $mn_pages; $p++):
+            if ($p == 1 || $p == $mn_pages || ($p >= $mn_page - 2 && $p <= $mn_page + 2)):
+              if ($prev && $p - $prev > 1) echo "<span class='page-ellipsis'>&#8230;</span>";
+              if ($p == $mn_page): ?><span class="page-btn active"><?php echo $p; ?></span><?php
+              else: ?><a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $p); ?>#holdings"><?php echo $p; ?></a><?php endif;
+              $prev = $p;
+            endif;
+          endfor; ?>
+        <?php if ($mn_page < $mn_pages): ?>
+          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page + 1); ?>#holdings">Next &#8594;</a>
+        <?php else: ?><span class="page-btn disabled">Next &#8594;</span><?php endif; ?>
+        <div class="page-info">Page <?php echo $mn_page; ?> of <?php echo $mn_pages; ?> &nbsp;(<?php echo number_format($mn_total); ?> NFTs)</div>
+      </div>
+      <?php endif; ?>
+      <?php endif; ?>
+    </div>
+  </div>
+</div>
+
 
 	<!-- Footer -->
 	<div class="footer">
