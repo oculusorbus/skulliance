@@ -207,11 +207,23 @@ function mn_level($filterby, $coll, $tree, $flat = false) {
 	$pid = (is_numeric($filterby) && (int)$filterby > 0) ? (int)$filterby : 0;
 	$cid = (int)$coll;
 
-	if ($flat) return array('level' => 'nfts', 'project' => 0, 'collection' => 0, 'auto' => false);
-
 	if ($pid && !isset($tree[$pid])) { $pid = 0; $cid = 0; }
 	if (!$pid) $cid = 0;                                   /* a collection is never loose */
 	if ($cid && !isset($tree[$pid]['colls'][$cid])) $cid = 0;
+
+	/*
+	 * THE FLAT VIEW KEEPS WHAT SURVIVED THAT and skips everything below.
+	 *
+	 * It used to throw the filter away, which made "view all as one grid"
+	 * a wall with no way to narrow it -- so it was not, as promised, the
+	 * page the folders replaced. It has the same two filters that page had.
+	 *
+	 * Below is where the skipping lives, and it must not reach here: a
+	 * level with one child is worth skipping when you asked for folders,
+	 * and never when you asked for everything.
+	 */
+	if ($flat) return array('level' => 'nfts', 'project' => $pid,
+	                        'collection' => $cid, 'auto' => false);
 
 	if (!$pid && count($tree) === 1) {
 		$pid = (int)key($tree);
@@ -241,13 +253,13 @@ function mn_level($filterby, $coll, $tree, $flat = false) {
  */
 function mn_url($project = 0, $collection = 0, $flat = false, $page = 0) {
 	$q = array();
-	if ($flat) {
-		$q[] = 'view=all';
-	} else {
-		if ((int)$project)    $q[] = 'filterby=' . (int)$project;
-		if ((int)$collection) $q[] = 'collection=' . (int)$collection;
-	}
-	if ((int)$page > 1) $q[] = 'page=' . (int)$page;
+	/* view=all and a project are not alternatives: the flat view has the
+	   same two filters the old page had, and they have to be in the link
+	   or a filtered wall is not something you can send or come back to. */
+	if ($flat) $q[] = 'view=all';
+	if ((int)$project)    $q[] = 'filterby=' . (int)$project;
+	if ((int)$collection) $q[] = 'collection=' . (int)$collection;
+	if ((int)$page > 1)   $q[] = 'page=' . (int)$page;
 	return 'my-nfts.php' . ($q ? '?' . implode('&', $q) : '');
 }
 

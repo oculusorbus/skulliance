@@ -225,7 +225,10 @@ $mn_crumbs = array();
 if ($mn_user && $mn_tree) {
 	if ($mn_flat) {
 		$mn_crumbs[] = array('label' => 'All projects', 'href' => mn_url());
-		$mn_crumbs[] = array('label' => 'Every NFT',    'href' => '');
+		/* A link once the wall is narrowed, because then it is somewhere
+		   else to go: back to all of it, without leaving the wall. */
+		$mn_crumbs[] = array('label' => 'Every NFT',
+		                     'href'  => $mn_proj ? mn_url(0, 0, true) : '');
 	} elseif ($mn_proj) {
 		$mn_crumbs[] = array('label' => 'All projects', 'href' => count($mn_tree) > 1 ? mn_url() : '');
 		$mn_crumbs[] = array('label' => $mn_pnode['name'],
@@ -493,6 +496,39 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 .mn-crumbs .mn-sep { opacity: .45; }
 .mn-crumbs + .mn-title { margin-top: 10px; }
 
+/*
+ * THE WALL'S FILTER BAR. Left to the browser these come out white with a
+ * blue focus ring on a navy page -- flexbox.css carries the same note on
+ * #filterChainSel, and the collection drill-down this page used to draw
+ * copied it for the same reason. Copied again rather than shared, because
+ * those rules live in the platform stylesheet and this page owns its own.
+ */
+.mn-filters {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px;
+  margin: 0 0 16px; text-align: left;
+}
+.mn-filters form { margin: 0; }
+.mn-filt label {
+  display: block; font-size: .64rem; letter-spacing: .05em;
+  text-transform: uppercase; color: #7a9eb0; margin-bottom: 4px;
+}
+.mn-filt label strong { font-weight: inherit; }
+.mn-sel {
+  height: 38px; width: 260px; max-width: 100%; border-radius: 0;
+  background-color: #0d1e2e; color: #D6DDDE; font-weight: bold;
+  font-size: 15px; font-family: Arial, sans-serif; text-align: left;
+  border: 1px solid rgba(0,200,160,0.18);
+}
+/* Pushed to the end of the bar, because it leaves the wall rather than
+   narrowing it and should not read as a third filter. */
+.mn-filt-back { margin: 0 0 0 auto; font-size: .76rem; }
+.mn-filt-back a { color: #7a9eb0; text-decoration: none !important; }
+.mn-filt-back a:hover { color: #00c8a0; }
+@media (max-width: 700px) {
+  .mn-sel { width: auto; font-size: 14px; }
+  .mn-filt-back { margin: 0; width: 100%; }
+}
+
 /* The wall, on the end of the context line rather than on a line of its
    own under the figures, where it read as an orphan. */
 .mn-all { color: #00c8a0; text-decoration: none !important; white-space: nowrap; }
@@ -584,7 +620,7 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
         <p class="mn-ctx"><?php
           echo htmlspecialchars(implode(' · ', $mn_ctx));
           if ($mn_wall): if ($mn_ctx) echo ' · '; ?><a class="mn-all" href="<?php
-            echo mn_url(0, 0, true); ?>">View all <?php
+            echo mn_url($mn_proj, 0, true); ?>">View all <?php
             echo number_format($mn_total); ?> as one grid &#8594;</a><?php endif; ?></p>
         <?php endif; ?>
 
@@ -641,6 +677,72 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 
     <a name="holdings" id="holdings"></a>
     <div class="content" id="filtered-content">
+
+      <?php
+        /*
+         * THE WALL'S OWN FILTERS.
+         *
+         * "View all as one grid" is offered as the page the folders
+         * replaced, and it was not one: that page had a project filter and
+         * a collection filter, and the wall had neither, so the only way to
+         * narrow anything was to go back to the folders -- which is the
+         * thing somebody choosing the wall has just declined to do.
+         *
+         * ITS OWN SELECTS, NOT filterNFTs(). The shared control posts a
+         * single `filterby` and is used by three pages; a form that does
+         * not also carry view=all lands you back on the folder screen, and
+         * widening the shared one to carry it would change all three to
+         * serve this. Same call, and the same reason, as the collection
+         * drill-down this page used to draw for itself.
+         *
+         * TWO FORMS, because changing the PROJECT must not keep the old
+         * collection -- it belongs to a project it is no longer in. The
+         * project form carries no collection field, which is what makes
+         * that true rather than something to remember.
+         */
+      ?>
+      <?php if ($mn_flat && $mn_tree): ?>
+      <div class="mn-filters">
+        <div class="mn-filt">
+          <label for="mn-proj-sel"><strong>Project</strong></label>
+          <form method="get" action="my-nfts.php" id="mn-projform">
+            <input type="hidden" name="view" value="all">
+            <select name="filterby" id="mn-proj-sel" class="mn-sel" onchange="this.form.submit()">
+              <option value="0">All <?php echo count($mn_tree); ?> projects (<?php
+                echo number_format(mn_tree_total($mn_tree)); ?>)</option>
+              <?php foreach ($mn_tree as $pid => $p): ?>
+              <option value="<?php echo (int)$pid; ?>" <?php
+                echo $mn_proj === (int)$pid ? 'selected' : ''; ?>><?php
+                echo htmlspecialchars($p['name']) . ' (' . number_format($p['n']) . ')'; ?></option>
+              <?php endforeach; ?>
+            </select>
+            <noscript><input type="submit" value="Go"></noscript>
+          </form>
+        </div>
+        <?php /* Offered only when there is something to choose between. A
+                 project where they hold one collection has nothing to
+                 narrow, and a select with one option is furniture. */ ?>
+        <?php if ($mn_pnode && count($mn_pnode['colls']) > 1): ?>
+        <div class="mn-filt">
+          <label for="mn-coll-sel"><strong>Collection</strong></label>
+          <form method="get" action="my-nfts.php" id="mn-collform">
+            <input type="hidden" name="view" value="all">
+            <input type="hidden" name="filterby" value="<?php echo (int)$mn_proj; ?>">
+            <select name="collection" id="mn-coll-sel" class="mn-sel" onchange="this.form.submit()">
+              <option value="0">All <?php echo count($mn_pnode['colls']); ?> collections</option>
+              <?php foreach ($mn_pnode['colls'] as $cid => $c): ?>
+              <option value="<?php echo (int)$cid; ?>" <?php
+                echo $mn_coll === (int)$cid ? 'selected' : ''; ?>><?php
+                echo htmlspecialchars($c['name']) . ' (' . number_format($c['n']) . ')'; ?></option>
+              <?php endforeach; ?>
+            </select>
+            <noscript><input type="submit" value="Go"></noscript>
+          </form>
+        </div>
+        <?php endif; ?>
+        <p class="mn-filt-back"><a href="<?php echo mn_url($mn_proj); ?>">&#8592; Back to folders</a></p>
+      </div>
+      <?php endif; ?>
 
       <?php if ($mn_user && $mn_tree && $mn_view !== 'nfts'): ?>
       <?php

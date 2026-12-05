@@ -134,10 +134,26 @@ ok($at['level'] === 'nfts' && $at['collection'] === 21,
 $at = mn_level('', 0, $T);
 ok($at['auto'] === false, 'but a real choice is never made for them');
 
-echo "\n-- the flat view is still reachable --\n";
-$at = mn_level('6', 12, $T, true);
+echo "\n-- the flat view is still reachable, and still filterable --\n";
+$at = mn_level('', 0, $T, true);
 ok($at['level'] === 'nfts' && $at['project'] === 0 && $at['collection'] === 0,
-   'view=all is every NFT, whatever else the query string says');
+   'view=all on its own is every NFT');
+/*
+ * IT USED TO THROW THE FILTER AWAY, which made "view all as one grid" a
+ * wall with no way to narrow it -- so it was not, as offered, the page the
+ * folders replaced. It carries the same two filters that page had.
+ */
+$at = mn_level('6', 12, $T, true);
+ok($at['level'] === 'nfts' && $at['project'] === 6 && $at['collection'] === 12,
+   'and it keeps a project and collection they hold');
+$at = mn_level('7', 99, $T, true);
+ok($at['project'] === 0 && $at['collection'] === 0,
+   'while still dropping ones they do not');
+/* A level with one child is worth skipping when you asked for folders and
+   never when you asked for everything. */
+$at = mn_level('', 0, $solo, true);
+ok($at['collection'] === 0 && $at['auto'] === false,
+   'and nothing is auto-descended into, because everything is what was asked for');
 
 echo "\n-- the pile on the front of a tile --\n";
 $TH = array(11 => array('a1','a2','a3','a4','a5','a6'), 12 => array('b1','b2'), 21 => array('c1'));
@@ -175,8 +191,10 @@ ok(mn_url(6, 12, false, 3) === 'my-nfts.php?filterby=6&collection=12&page=3',
 ok(mn_url(6, 12, false, 1) === 'my-nfts.php?filterby=6&collection=12',
    'page one is not a page, it is the place');
 ok(mn_url(0, 0, true) === 'my-nfts.php?view=all', 'the flat view');
-ok(mn_url(6, 12, true) === 'my-nfts.php?view=all',
-   'which is every NFT, so it carries no folder with it');
+ok(mn_url(6, 12, true) === 'my-nfts.php?view=all&filterby=6&collection=12',
+   'which carries its filters, or a narrowed wall is not a link you can send');
+ok(mn_url(6, 12, true, 2) === 'my-nfts.php?view=all&filterby=6&collection=12&page=2',
+   'and keeps them through the pager, same as everywhere else');
 
 echo "\n-- resolving a picture --\n";
 ok(mn_local_index(999999, 999999) === array(), 'a directory that is not there is empty, not an error');

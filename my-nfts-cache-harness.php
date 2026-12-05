@@ -369,9 +369,30 @@ ok(strpos($src, 'mn_level($filterby,') !== false,
  * bad, but because each one is now a screen. Leaving either behind means
  * two controls for one decision that can disagree about where you are.
  */
-ok(strpos($code, 'filterNFTs(') === false, 'the project select is not drawn here');
-ok(strpos($src, 'id="mn-coll"') === false, 'nor the collection one');
-ok(strpos($src, 'class="mn-crumbs"') !== false, 'the trail is what replaced them');
+ok(strpos($code, 'filterNFTs(') === false,
+   'the shared project select is not drawn here -- its form carries no view=all');
+ok(strpos($src, 'class="mn-crumbs"') !== false, 'the trail is what replaced the pair');
+/*
+ * EXCEPT ON THE WALL, which is offered as the page the folders replaced and
+ * has to actually be one. Both selects live inside that guard and nowhere
+ * else, or the folder screens grow a second way to say where they are.
+ */
+$fl = strpos($src, "if (\$mn_flat && \$mn_tree):");
+$fe = strpos($src, "<?php endif; ?>\n\n      <?php if (\$mn_user && \$mn_tree", $fl);
+ok($fl !== false && $fe !== false, 'the filter bar is behind a guard on the flat view');
+$bar = substr($src, $fl, $fe - $fl);
+ok(strpos($bar, 'id="mn-proj-sel"') !== false && strpos($bar, 'id="mn-coll-sel"') !== false,
+   'and carries both of the old controls');
+ok(substr_count($src, 'id="mn-proj-sel"') === 1 && substr_count($src, 'id="mn-coll-sel"') === 1,
+   'which exist nowhere else on the page');
+/* Changing the project must not keep a collection belonging to one it is no
+   longer in. The project form carrying no collection field is what makes
+   that true, rather than something to remember. */
+$pf = substr($bar, strpos($bar, 'id="mn-projform"'), strpos($bar, '</form>', strpos($bar, 'id="mn-projform"')) - strpos($bar, 'id="mn-projform"'));
+ok(strpos($pf, 'name="collection"') === false,
+   'and switching project clears the collection');
+ok(substr_count($bar, 'name="view" value="all"') === 2,
+   'both forms stay on the wall rather than landing back in the folders');
 
 echo "\n-- every link is written in one place --\n";
 /*
