@@ -225,6 +225,106 @@ if (is_file($f)) {
 	ok(false, 'could not write a fixture image to test the local path');
 }
 
+echo "\n-- a folder tile is a thumbnail, not the artwork --\n";
+/*
+ * WHAT THIS IS GUARDING, measured on the real projects screen before any of
+ * it existed: 184 pictures, 498MB, of which 33 GIFs were 394MB and every
+ * one of them animating. A tile was loading the full artwork to draw it 90
+ * pixels wide.
+ *
+ * THE FIXTURE IS A REAL ANIMATED GIF, three frames, 327 bytes, inline as
+ * base64 rather than a file in the repo. A still GIF would pass every
+ * assertion below while proving nothing about the case that matters, which
+ * is whether GD can take one frame out of a moving picture.
+ */
+$ANIM = base64_decode(
+  'R0lGODlhMAAgAIEAANwoPAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAAMAAgAAAIQQABCB'
+. 'xIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmQEBACH5BAEM'
+. 'AAEALAAAAAAwACAAgShQ3AAAAAAAAAAAAAhBAAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWLGDNq3Mixo8ePIEOKHE'
+. 'mypMmTKFOqXMmypcuXMGPKnEmzps2ZAQEAIfkEAQwAAQAsAAAAADAAIACBKNx4AAAAAAAAAAAACEEAAQgcSLCgwYMI'
+. 'EypcyLChw4cQI0qcSLGixYsYM2rcyLGjx48gQ4ocSbKkyZMoU6pcybKly5cwY8qcSbOmzZkBAQA7');
+ok(substr_count($ANIM, "\x21\xF9") === 3, 'the fixture really is animated (3 frames)');
+
+$P = 999997; $C = 999996;
+$dir  = __DIR__ . '/images/nfts/' . $P . '/' . $C;
+$tdir = __DIR__ . '/images/nfts/thumbs/' . $P . '/' . $C;
+@mkdir($dir, 0775, true);
+$cid_gif = 'QmAnimated';
+$gifPath = $dir . '/' . md5($cid_gif) . '.gif';
+@file_put_contents($gifPath, $ANIM);
+/* Written BEFORE the first lookup: mn_local_index() reads a directory once
+   and remembers it, so a file that appears later in the same request is not
+   there as far as this process is concerned. */
+$big = imagecreatetruecolor(900, 450);
+imagejpeg($big, $dir . '/' . md5('QmBig') . '.jpg', 90);
+$big = null;
+
+/*
+ * AND NOTHING IN HERE IS ALLOWED TO WARN.
+ *
+ * This is the one part of the library that touches the filesystem, where
+ * the usual failure is not a wrong answer but a right answer with an
+ * "Undefined array key" printed above it -- which on a page means a warning
+ * rendered into the markup, and on an image endpoint means a corrupt file.
+ * Errors the library suppresses on purpose still reach a custom handler, so
+ * those are filtered out by error_reporting() rather than counted.
+ */
+$warned = array();
+set_error_handler(function ($no, $str) use (&$warned) {
+	if (error_reporting() & $no) $warned[] = $str;
+	return true;
+});
+
+if (is_file($gifPath)) {
+	$u = mn_thumb_art($cid_gif, $C, $P);
+	ok(strpos($u, '/staking/images/nfts/thumbs/' . $P . '/' . $C . '/') === 0,
+	   'an animated GIF comes back as a thumbnail (' . $u . ')');
+	$tf = __DIR__ . substr(strtok($u, '?'), strlen('/staking'));
+	$ti = @getimagesize($tf);
+	ok($ti && $ti[2] === IMAGETYPE_JPEG, 'which is a JPEG, a format that cannot animate');
+	ok($ti && $ti[0] === 48 && $ti[1] === 32,
+	   'at its own size, because 48x32 is already under the cap ('
+	   . ($ti ? $ti[0] . 'x' . $ti[1] : '?') . ')');
+	ok(filesize($tf) < 8192, 'and small (' . filesize($tf) . ' bytes)');
+
+	/* Asked again it is not remade -- the mtime in the URL is the file's. */
+	$again = mn_thumb_art($cid_gif, $C, $P);
+	ok($again === $u, 'a second ask reuses it rather than making it again');
+
+	/*
+	 * AND A RE-UPLOADED ORIGINAL IS NOT MASKED BY THE OLD THUMBNAIL. The
+	 * cache keys on the CID, so a replaced file keeps the same name and
+	 * nothing but the mtime says it changed.
+	 */
+	@touch($gifPath, time() + 10);
+	clearstatcache();
+	$fresh = mn_thumb_art($cid_gif, $C, $P);
+	ok($fresh !== $u, 'a newer original gets a new thumbnail');
+
+	/* Oversized sources are brought down to the cap, never up. */
+	$ub = mn_thumb_art('QmBig', $C, $P);
+	$tb = __DIR__ . substr(strtok($ub, '?'), strlen('/staking'));
+	$bi = @getimagesize($tb);
+	ok($bi && max($bi[0], $bi[1]) === MN_THUMB_PX,
+	   'a 900x450 original is capped at ' . MN_THUMB_PX . ' on its long side ('
+	   . ($bi ? $bi[0] . 'x' . $bi[1] : '?') . ')');
+
+	/* Nothing local, nothing to shrink: the gateway URL stands. */
+	ok(mn_thumb_art('QmNotHere', $C, $P) === 'GATEWAY:QmNotHere',
+	   'a picture with no local copy is left alone');
+	restore_error_handler();
+	ok(!$warned, 'and none of that raised a warning ('
+	   . ($warned ? implode(' | ', array_slice($warned, 0, 2)) : 'none') . ')');
+
+	array_map('unlink', glob($tdir . '/*'));
+	array_map('unlink', glob($dir . '/*'));
+	@rmdir($tdir); @rmdir(dirname($tdir)); @rmdir(dirname(dirname($tdir)));
+	@rmdir($dir);  @rmdir(dirname($dir));
+} else {
+	restore_error_handler();
+	ok(false, 'could not write a fixture image to test thumbnails');
+}
+
 echo "\n-- the page draws what the library decided --\n";
 $src = file_get_contents(__DIR__ . '/my-nfts.php');
 ok(strpos($src, '$mn_nodes = ($mn_view === \'projects\') ? $mn_tree : $mn_pnode[\'colls\'];') !== false,
@@ -237,6 +337,8 @@ ok(preg_match('/style="--n:<\?php echo max\(1, count\(\$mn_stack\)\)/', $src),
    'and the tile says how many cards are on it, which is what re-centres the fan');
 ok(strpos($src, 'if ($mn_user && $mn_tree && $mn_view !== \'nfts\')') !== false,
    'a staker holding nothing gets the empty state, not an empty folder grid');
+ok(strpos($src, "mn_thumb_art(\$t['ipfs'], \$t['collection_id'], \$t['project_id'])") !== false,
+   'and the pile is drawn from thumbnails, not from 498MB of artwork');
 
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

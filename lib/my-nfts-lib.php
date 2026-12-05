@@ -366,6 +366,147 @@ function mn_local_index($project_id, $collection_id) {
 	return $seen[$key] = $out;
 }
 
+/*
+ * WHAT A FOLDER TILE IS ALLOWED TO WEIGH.
+ *
+ * Measured on the real projects screen before any of this existed: 184
+ * pictures, 498 MEGABYTES. 33 of them were GIFs and those alone were 394MB
+ * -- 12MB each on average, the largest 67MB -- and every one of them was
+ * also animating, forty-odd postage stamps moving at once behind the names
+ * you are trying to read.
+ *
+ * Both halves of that are the same mistake: a folder tile was loading the
+ * ARTWORK, full size, to draw it 90 pixels wide. A 320px static copy is
+ * around 20KB, so the same screen is a few megabytes and holds still.
+ *
+ * 320 AND NOT 90, because the tile grows with the column and a phone is
+ * drawing it at 2x.
+ */
+if (!defined('MN_THUMB_PX'))     define('MN_THUMB_PX', 320);
+/*
+ * MADE ON DEMAND AND STRICTLY RATIONED. A holder opening this page for the
+ * first time would otherwise convert every picture they own in one request.
+ * Whatever is not made this time falls back to the original and gets made
+ * on a later load, so the page is never waiting on this and never broken by
+ * it. Both caps, because eight small PNGs and eight 60MB GIFs are not the
+ * same amount of work.
+ */
+if (!defined('MN_THUMB_MAX'))    define('MN_THUMB_MAX', 8);
+if (!defined('MN_THUMB_SECS'))   define('MN_THUMB_SECS', 2.5);
+/* An NFT minted at 6000x6000 is 144MB of truecolor before anything is
+   drawn. Skipped rather than risking the whole request on it. */
+if (!defined('MN_THUMB_PIXELS')) define('MN_THUMB_PIXELS', 25000000);
+
+/**
+ * THE PICTURE FOR A FOLDER TILE: small, still, and local or nothing.
+ *
+ * Falls back to mn_art() whenever there is no thumbnail yet -- no local
+ * original to make one from, the budget spent, GD refusing the file. The
+ * tile is never empty; it is just heavier until a later load catches up.
+ */
+function mn_thumb_art($ipfs, $collection_id, $project_id) {
+	$pid = (int)$project_id; $cid = (int)$collection_id;
+	if ($pid <= 0) return mn_art($ipfs, $cid, $pid);
+	$idx = mn_local_index($pid, $cid);
+	$key = md5((string)$ipfs);
+	/* No local copy means no first frame to read and no pixels to shrink.
+	   Caching the original is what the save-artwork button is for. */
+	if (!isset($idx[$key])) return mn_art($ipfs, $cid, $pid);
+
+	$root = dirname(__DIR__);
+	$src  = $root . '/images/nfts/' . $pid . '/' . $cid . '/' . $idx[$key];
+	$tail = 'images/nfts/thumbs/' . $pid . '/' . $cid . '/' . $key . '.jpg';
+	$dst  = $root . '/' . $tail;
+
+	$have = @filemtime($dst);
+	/* A re-uploaded original leaves a thumbnail of the old one behind, and
+	   it would never be reconsidered without this. */
+	if ($have && $have >= (int)@filemtime($src)) return '/staking/' . $tail . '?v=' . $have;
+
+	if (mn_thumb_make($src, $dst)) {
+		$mt = @filemtime($dst);
+		return '/staking/' . $tail . ($mt ? '?v=' . $mt : '');
+	}
+	return mn_art($ipfs, $cid, $pid, true);
+}
+
+/**
+ * One first frame, scaled down, flattened, written atomically.
+ *
+ * THE FIRST FRAME IS FREE: imagecreatefromgif() reads one image out of an
+ * animated GIF and knows nothing about the rest, so "stop it animating" and
+ * "stop it weighing 67MB" are the same operation and neither needs a
+ * library the server does not have.
+ *
+ * JPEG OUT, whatever went in. Transparency is composited onto #07111d,
+ * which is the colour of the card it will be drawn on, so a PNG with alpha
+ * looks identical and costs a quarter as much as keeping the channel.
+ */
+function mn_thumb_make($src, $dst) {
+	static $made = 0, $began = null;
+	if ($began === null) $began = microtime(true);
+	if ($made >= MN_THUMB_MAX) return false;
+	if (microtime(true) - $began > MN_THUMB_SECS) return false;
+	if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) return false;
+
+	$info = @getimagesize($src);
+	if (!$info || empty($info[0]) || empty($info[1])) return false;
+	$w = (int)$info[0]; $h = (int)$info[1];
+	if ($w * $h > MN_THUMB_PIXELS) return false;
+
+	switch ((int)$info[2]) {
+		case IMAGETYPE_GIF:  $im = function_exists('imagecreatefromgif')  ? @imagecreatefromgif($src)  : false; break;
+		case IMAGETYPE_JPEG: $im = function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($src) : false; break;
+		case IMAGETYPE_PNG:  $im = function_exists('imagecreatefrompng')  ? @imagecreatefrompng($src)  : false; break;
+		/* An ANIMATED webp makes this return false, which is the correct
+		   answer here -- there is no first frame to be had, so the tile
+		   keeps the original. */
+		case IMAGETYPE_WEBP: $im = function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($src) : false; break;
+		default: return false;
+	}
+	if (!$im) return false;
+	$made++;
+
+	/* Never enlarged. A 90px mint drawn at 320 is not a better thumbnail. */
+	$scale = MN_THUMB_PX / max($w, $h);
+	if ($scale > 1) $scale = 1;
+	$tw = max(1, (int)round($w * $scale));
+	$th = max(1, (int)round($h * $scale));
+
+	$out = @imagecreatetruecolor($tw, $th);
+	if (!$out) return false;
+	imagefilledrectangle($out, 0, 0, $tw, $th, imagecolorallocate($out, 7, 17, 29));
+	imagecopyresampled($out, $im, 0, 0, 0, 0, $tw, $th, $w, $h);
+	/* NO imagedestroy(). It has done nothing since PHP 8.0 and is deprecated
+	   in 8.5, where the notice prints in front of whatever is being written
+	   -- dropship-art.php learned that and dropship-share-harness.php pins
+	   it. The handles are freed when this function returns. */
+	$im = null;
+
+	@mkdir(dirname($dst), 0775, true);
+	/* Written beside and renamed: a half-finished file under the name the
+	   page is already asking for is a broken picture served to somebody. */
+	$tmp = $dst . '.' . getmypid() . '.tmp';
+	$ok  = @imagejpeg($out, $tmp, 82);
+	$out = null;
+	if (!$ok) { @unlink($tmp); return false; }
+	if (!@rename($tmp, $dst)) { @unlink($tmp); return false; }
+	/*
+	 * THE THUMBNAIL WEARS THE ORIGINAL'S TIMESTAMP, and it has to.
+	 *
+	 * Staleness is "older than what it was made from", so a thumbnail
+	 * stamped with the time it was MADE is still older than an original
+	 * whose mtime is ahead of the clock -- a file copied with its times
+	 * preserved, a server a few seconds off -- and it would be rebuilt on
+	 * every request forever, silently, inside the budget. Wearing the
+	 * source's time makes the test exact, and makes the ?v= on the URL
+	 * change when and only when the artwork does.
+	 */
+	$mt = (int)@filemtime($src);
+	if ($mt) @touch($dst, $mt);
+	return true;
+}
+
 /**
  * The URL for one picture: the local copy when there is one, and whatever
  * getIPFS() says when there is not.

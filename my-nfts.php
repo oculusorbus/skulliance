@@ -755,6 +755,11 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
          * projects nor collections have a picture of their own in the
          * database -- so the picture is the staker's own, which is the one
          * they will recognise fastest.
+         *
+         * A THUMBNAIL, NOT THE ARTWORK. mn_thumb_art() hands back a 320px
+         * still; drawing these from the originals made this screen 498MB
+         * and set forty GIFs animating at once. See the measurement in
+         * lib/my-nfts-lib.php.
          */
         $mn_nodes = ($mn_view === 'projects') ? $mn_tree : $mn_pnode['colls'];
       ?>
@@ -776,7 +781,7 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
             <?php foreach (array_reverse($mn_stack, true) as $i => $t): ?>
             <img style="--i:<?php echo (int)$i; ?>" loading="lazy" alt=""
                  onerror="this.onerror=null;this.src='/staking/icons/skull.png'"
-                 src="<?php echo htmlspecialchars(mn_art($t['ipfs'], $t['collection_id'], $t['project_id'])); ?>">
+                 src="<?php echo htmlspecialchars(mn_thumb_art($t['ipfs'], $t['collection_id'], $t['project_id'])); ?>">
             <?php endforeach; ?>
             <?php if (!$mn_stack): ?><i class="mn-fempty"></i><?php endif; ?>
           </span>
