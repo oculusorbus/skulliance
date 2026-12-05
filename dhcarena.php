@@ -2052,6 +2052,59 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 #ag-body th{color:#e8eaed;background:#071320;white-space:nowrap}
 #ag-foot{flex:0 0 auto;padding:11px 16px;border-top:1px solid #1b3346;font-size:11px;color:#7a9eb0}
 #ag-foot a{color:#00c8a0}
+
+/* ==========================================================================
+   THE SCROLLBARS, WHICH WERE THE BROWSER'S AND NOT THIS PAGE'S.
+
+   Reported on CHOOSE A RIVAL: the rival list is a window with overflow:auto,
+   so it draws a scrollbar, and the browser drew its own -- a bright coloured
+   thumb from the user's OS or browser theme sitting inside a navy panel. It
+   reads as a piece of chrome that fell into the page.
+
+   Every scrollport on the page is listed, not just the reported one. They all
+   sit inside the same dark panels, so fixing one and leaving the fighter card,
+   the battle log and the rules panel would just move the complaint.
+
+   NEUTRAL, NOT THE ACCENT. --dim at low alpha, as a literal because you
+   cannot put an alpha channel on a hex var, and the same literal in both
+   palettes: .arena-wrap is teal and #arenaBattle is amber, and a scrollbar
+   that changes colour when the fight starts is a thing to look at. A thumb is
+   an affordance, so it stays visible -- it just stops shouting.
+
+   WHY @supports. The standard two properties are the better implementation
+   where they exist: on a Mac they keep the overlay scrollbar that fades out
+   when you are not scrolling. Styling ::-webkit-scrollbar instead opts that
+   platform into a permanent classic bar taking real layout width. So the
+   pseudo-elements are the fallback for engines without the standard pair,
+   not the primary.
+   ========================================================================== */
+.arena-wrap .a-foes,.arena-wrap .fc-box,.arena-wrap #log,
+#ag-body,#ag-body table{scrollbar-width:thin;
+  scrollbar-color:rgba(122,158,176,.38) transparent}
+.arena-wrap .a-foes:hover,.arena-wrap .fc-box:hover,.arena-wrap #log:hover,
+#ag-body:hover,#ag-body table:hover{scrollbar-color:rgba(122,158,176,.62) transparent}
+@supports not (scrollbar-width:thin){
+  .arena-wrap .a-foes::-webkit-scrollbar,.arena-wrap .fc-box::-webkit-scrollbar,
+  .arena-wrap #log::-webkit-scrollbar,
+  #ag-body::-webkit-scrollbar,#ag-body table::-webkit-scrollbar{width:10px;height:10px}
+  .arena-wrap .a-foes::-webkit-scrollbar-track,.arena-wrap .fc-box::-webkit-scrollbar-track,
+  .arena-wrap #log::-webkit-scrollbar-track,
+  #ag-body::-webkit-scrollbar-track,#ag-body table::-webkit-scrollbar-track,
+  .arena-wrap .a-foes::-webkit-scrollbar-corner,#ag-body::-webkit-scrollbar-corner{
+    background:transparent}
+  /* The transparent border plus background-clip is what makes a 10px channel
+     draw a 6px thumb with clearance on both sides of it. */
+  .arena-wrap .a-foes::-webkit-scrollbar-thumb,.arena-wrap .fc-box::-webkit-scrollbar-thumb,
+  .arena-wrap #log::-webkit-scrollbar-thumb,
+  #ag-body::-webkit-scrollbar-thumb,#ag-body table::-webkit-scrollbar-thumb{
+    background:rgba(122,158,176,.38);background-clip:padding-box;
+    border:2px solid transparent;border-radius:5px}
+  .arena-wrap .a-foes::-webkit-scrollbar-thumb:hover,.arena-wrap .fc-box::-webkit-scrollbar-thumb:hover,
+  .arena-wrap #log::-webkit-scrollbar-thumb:hover,
+  #ag-body::-webkit-scrollbar-thumb:hover,#ag-body table::-webkit-scrollbar-thumb:hover{
+    background:rgba(122,158,176,.62);background-clip:padding-box;
+    border:2px solid transparent}
+}
 </style>
 <?php /* The gradient layer. It has to come after this page's inline
          stylesheet: a <link> cannot outrank one. One line to revert. */ ?>
