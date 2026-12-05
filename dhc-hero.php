@@ -109,6 +109,31 @@ function dhc_hero_open($art, $navAt, $guest = false) {
   .dhc-hero-top{padding:9px 10px 20px}
   .dhc-hero-in{padding:26px 12px 12px}
 }
+/*
+ * PAST 1500px, THREE QUARTERS OF THE PICTURE.
+ *
+ * The banner is the art's own shape, which is what stops it cropping --
+ * and on a wide monitor that shape is enormous: 42.857% of 2530px is
+ * 1085px of header before the page starts. Three quarters of the height
+ * is 32.143%, so a 2560 window gets around 813px instead.
+ *
+ * WHICH IS A CROP, AND DELIBERATELY ONE. cover keeps the image at full
+ * width in a shorter box, so the bottom quarter goes over the edge --
+ * these are drawn as a floor under a far wall, and the bottom quarter is
+ * the nearest, emptiest stretch of floor. The top is where the room is.
+ * That is also why background-position is top: this cuts from the bottom
+ * at every width, so the part that disappears is always the same part.
+ *
+ * ONLY ABOVE 1500. Narrower than that the full height is not a problem to
+ * solve, and cropping it would throw away a picture that fits.
+ *
+ * After the base rule, not before it: a media query does not raise
+ * specificity, and this page has already had one phone rule land above
+ * the thing it was overriding and quietly do nothing.
+ */
+@media (min-width:1500px){
+  .dhc-hero::before{padding-top:32.143%}
+}
 </style>
 <?php endif; ?>
 <?php /* The art, per page. Separate from the block above because that one
