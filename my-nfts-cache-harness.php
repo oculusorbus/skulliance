@@ -33,9 +33,21 @@ echo "-- the page knows which NFTs have no local copy --\n";
 ok(strpos($src, '$mn_uncached = array();') !== false, 'it keeps a list of them');
 ok(preg_match('/foreach \(\$mn_rows as \$r\) \{/', $src), 'built in a pass over the rows');
 ok(strpos($src, "strpos(\$url, '/staking/images/nfts/') === 0") !== false,
-   'and decides by what getIPFS() returned, not a second glob');
-ok(substr_count($code, 'getIPFS(') === 1,
-   'getIPFS is CALLED once per row (' . substr_count($code, 'getIPFS(') . ' call sites)');
+   'and decides by what mn_art() returned, not a second glob');
+/*
+ * THE SINGLE CALL SITE MOVED, it did not multiply. mn_art() answers from a
+ * directory read when the page is drawing a whole collection out of one
+ * directory and hands everything else to getIPFS() -- which is still the
+ * only thing that knows about data: URIs, self-hosted art and which gateway
+ * the fallback is this month. One call site there, none here.
+ */
+$mnlib = harness_strip_comments(file_get_contents(__DIR__ . '/lib/my-nfts-lib.php'));
+ok(strpos($code, 'getIPFS(') === false,
+   'the page does not call getIPFS itself (' . substr_count($code, 'getIPFS(') . ' call sites)');
+ok(substr_count($mnlib, 'getIPFS(') === 1,
+   'mn_art() calls it exactly once (' . substr_count($mnlib, 'getIPFS(') . ')');
+ok(strpos($src, 'mn_art($r["ipfs"], $r["collection_id"], $r["project_id"], true)') !== false,
+   'and the grid asks for the bulk path -- one directory read, not one glob per card');
 ok(strpos($src, "strpos((string)\$r[\"ipfs\"], 'data:image') !== false") !== false,
    'an inline data URI is not counted -- there is no file to fetch');
 
@@ -328,92 +340,79 @@ $db = harness_strip_comments(file_get_contents(__DIR__ . '/db.php'));
 ok(strpos($db, '$collection_id = 0) {') !== false
    || strpos($db, '$collection_id = 0){') !== false,
    'getNFTsData takes a collection, last and optional');
-ok(strpos($db, '$collection_id = 0){') !== false
-   || strpos($db, '$collection_id = 0)') !== false,
-   'and so does countNFTs, or the pager offers pages that are not there');
 ok(substr_count($db, 'nfts.collection_id = " . $coll') === 2,
    'both queries narrow on it (' . substr_count($db, 'nfts.collection_id = " . $coll') . ')');
 /* WHERE "" . " AND x" is a syntax error, not a filter. */
 ok(substr_count($db, '$lead = ($user_filter !== ""') === 2,
    'and neither can emit a WHERE that opens with AND');
-ok(strpos($src, 'countNFTs($conn, $filterby, "", $mn_coll)') !== false,
-   'the page counts with the same filter it lists with');
-ok(strpos($src, 'getNFTsData($conn, $filterby, "", $mn_page, $mn_per, $mn_coll)') !== false,
-   '...and lists with it');
-
-echo "\n-- the control only appears when it has something to do --\n";
-ok(strpos($src, 'if (count($mn_colls) > 1):') !== false,
-   'hidden unless the project holds more than one of this staker\'s collections');
-ok(strpos($src, '$mn_proj  = ($filterby !== "" && $filterby !== "None"') !== false,
-   'and the list is only built once a project is chosen');
-ok(strpos($src, 'WHERE n.user_id = $uid AND c.project_id = $mn_proj') !== false,
-   'built from what the staker ACTUALLY HOLDS, not every collection in the project');
-ok(strpos($src, 'if ($mn_coll > 0 && !isset($mn_colls[$mn_coll])) $mn_coll = 0;') !== false,
-   'an id they hold nothing in is dropped rather than obeyed');
-ok(strpos($src, "COUNT(*) AS n") !== false, 'each option carries how many they hold');
-
-echo "\n-- and it looks like the control beside it --\n";
+ok(strpos($src, 'getNFTsData($conn, $mn_filter, "", $mn_page, $mn_per, $mn_coll)') !== false,
+   'the page lists with the folder it is standing in');
 /*
- * Left to the browser it came out white with a blue focus ring next to a
- * dark select. flexbox.css carries this same note on #filterChainSel, which
- * copies #filterNFTs property for property for exactly this reason -- so
- * the properties that make a filter look like a filter are checked, not
- * just that a rule exists.
+ * AND COUNTS WITHOUT ASKING AGAIN. The count used to be a second query with
+ * the same WHERE, which is a pager's way of finding out how many pages it
+ * needs. mn_tree() already knows how many are in every collection, so a
+ * disagreement between the two is no longer possible -- there is one of
+ * them.
  */
-$fx = file_get_contents(__DIR__ . '/dist/flexbox.css');
-preg_match('/#filterNFTs \{([^}]*)\}/', $fx, $fn);
-preg_match('/#mn-coll \{([^}]*)\}/s', $src, $mc);
-ok(!empty($fn[1]) && !empty($mc[1]), 'both rules are readable');
-foreach (array('background-color', 'color', 'border', 'font-weight', 'font-family') as $prop) {
-	preg_match('/(?:^|;)\s*' . $prop . '\s*:\s*([^;]+)/mi', $fn[1], $a);
-	preg_match('/(?:^|;)\s*' . $prop . '\s*:\s*([^;]+)/mi', $mc[1], $b);
-	ok(!empty($a[1]) && !empty($b[1]) && trim($a[1]) === trim($b[1]),
-	   "  $prop matches the project filter (" . trim($a[1] ?? '?') . ")");
-}
-ok(strpos($mc[1], 'height: 38px') !== false,
-   '  and it is 38px, which is what this page overrides the other one to');
+ok(strpos($code, 'countNFTs(') === false,
+   'and does not count with a second query -- the tree already said');
+ok(strpos($src, '$mn_pages = (int)ceil($mn_total / $mn_per);') !== false,
+   'the pager is sized from that same number');
 
-echo "\n-- it survives paging and does not strand the other filters --\n";
-ok(strpos($src, "\$cq = \$mn_coll > 0 ? '&collection=' . \$mn_coll : '';") !== false,
-   'the collection rides along in the pager');
+echo "\n-- folders, not a pair of dropdowns --\n";
+ok(strpos($src, "require_once __DIR__ . '/lib/my-nfts-lib.php';") !== false,
+   'the page loads the folder library');
+ok(strpos($src, 'mn_level($filterby,') !== false,
+   'and asks it which level this request lands on');
+/*
+ * The two selects are gone and must stay gone -- not because a select is
+ * bad, but because each one is now a screen. Leaving either behind means
+ * two controls for one decision that can disagree about where you are.
+ */
+ok(strpos($code, 'filterNFTs(') === false, 'the project select is not drawn here');
+ok(strpos($src, 'id="mn-coll"') === false, 'nor the collection one');
+ok(strpos($src, 'class="mn-crumbs"') !== false, 'the trail is what replaced them');
+
+echo "\n-- every link is written in one place --\n";
 /*
  * EVERY pagination link, not a count of the ones I happened to write.
  *
  * This asserted exactly two and passed, because two was all I had patched:
  * Prev and Next carried the collection and the NUMBERED page links did not,
  * so clicking "3" dropped you back to the whole project. A count encodes
- * the mistake it is supposed to catch. The property is that no pagination
- * href uses $fb WITHOUT $cq.
+ * the mistake it is supposed to catch. The property is that no link on this
+ * page is assembled by hand at all.
  */
-preg_match_all('/my-nfts\.php\?filterby=<\?php echo ([^;]*);/', $src, $hrefs);
+preg_match_all('/<a class="page-btn" href="<\?php echo ([^;]*);/', $src, $hrefs);
 ok(count($hrefs[1]) >= 3, 'found the pagination links (' . count($hrefs[1]) . ')');
-$bare = array_values(array_filter($hrefs[1], function ($e) { return strpos($e, '$cq') === false; }));
-ok(!$bare, 'every one of them carries the collection'
+$bare = array_values(array_filter($hrefs[1], function ($e) { return strpos($e, 'mn_url(') === false; }));
+ok(!$bare, 'every one of them comes from mn_url()'
    . ($bare ? ' -- these do not: ' . implode(', ', $bare) : ''));
-ok(strpos($src, 'name="filterby" value="<?php echo htmlspecialchars($filterby); ?>"') !== false,
-   'and the project survives changing the collection');
-ok(strpos($src, 'method="get"') !== false, 'GET, so a drilled-down view is a link');
-/* Changing the project must NOT keep the old collection -- it belongs to a
-   project it is no longer in. The shared form posts only filterby, which is
-   what makes that true, so it is worth pinning. */
-$sk = file_get_contents(__DIR__ . '/skulliance.php');
-$fi = strpos($sk, 'function filterNFTs(');
-$fj = strpos($sk, "\n}", $fi);
-$ff = substr($sk, $fi, $fj - $fi);
-ok(strpos($ff, 'name="collection"') === false,
-   'the project form carries no collection, so switching project clears it');
-/* Not "the variable is mentioned" -- that stayed true with the parameter
-   dropped and a local set to empty. The options have to actually emit
-   `selected` from a comparison against it. */
-ok(strpos($ff, "\$method='post', \$selected=\"\"") !== false,
-   'filterNFTs takes the current selection, last and optional');
-ok(substr_count($ff, "(string)\$selected === (string)\$id") === 2,
-   'both project groups compare against it (' . substr_count($ff, "(string)\$selected === (string)\$id") . ')');
-ok(substr_count($ff, "' selected'") === 2, "and emit ' selected' when it matches");
-ok(strpos($ff, '($selected === "" || $selected === "None") ? " selected" : ""') !== false,
-   'and "All" is selected when nothing is filtered');
-ok(strpos($src, 'filterNFTs("my-nfts", "", "get", $filterby)') !== false,
-   'which this page passes');
+ok(strpos($code, 'my-nfts.php?filterby=') === false,
+   'and no link anywhere on the page is spelled out by hand');
+ok(strpos($mnlib, "return 'my-nfts.php' . (\$q ? '?' . implode('&', \$q) : '');") !== false,
+   'mn_url builds the query from parts, so a missing one is a missing part');
+
+echo "\n-- the save-artwork run is bounded by the BATCH, not the page --\n";
+/*
+ * These were the same number for as long as a page was 27 NFTs. A folder
+ * view draws a collection whole, so if the button is still bounded by what
+ * is on screen it quietly becomes a 108-request run against an endpoint
+ * whose rate limit is the only reason any of this is safe.
+ */
+preg_match('/\$mn_per\s*=\s*(\d+)/', $src, $mp);
+preg_match('/\$mn_batch\s*=\s*(\d+)/', $src, $mb);
+ok(!empty($mp[1]) && !empty($mb[1]), 'both numbers are readable (page ' . ($mp[1] ?? '?')
+   . ', batch ' . ($mb[1] ?? '?') . ')');
+ok((int)($mb[1] ?? 0) > 0 && (int)($mb[1] ?? 0) <= (int)($mp[1] ?? 0),
+   'the batch is a cap on the page, not the other way round');
+ok(strpos($src, '$mn_todo = array_slice($mn_uncached, 0, $mn_batch);') !== false,
+   'one click takes that many and no more');
+ok(strpos($src, "implode(',', \$mn_todo)") !== false,
+   'and the button carries exactly that slice');
+ok(strpos($src, 'count($mn_todo)') !== false, 'the number on it is what it will attempt');
+ok(strpos($src, 'run it again for the rest') !== false,
+   'and it says so when there are more than it will take');
 
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

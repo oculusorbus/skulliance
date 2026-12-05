@@ -1,0 +1,184 @@
+<?php
+/**
+ * my-nfts-folders-harness.php -- the navigation behind My NFTs.
+ *
+ * WHAT THIS IS GUARDING. The page is three screens that look like one, and
+ * which of them you get is decided by two numbers off the query string
+ * against what you actually hold. Every interesting case is one nobody has
+ * an account for: a staker who holds exactly one collection, a shared link
+ * to a project they own nothing in, a collection id with no project beside
+ * it. None of those can be found by clicking around, and all of them end
+ * with somebody looking at an empty grid with another player's name on it.
+ *
+ * So the deciding is pure functions over arrays, and this drives them
+ * directly. No database, no session, no page.
+ *
+ * getIPFS() lives in db.php, which cannot be included here -- it opens a
+ * connection on include. mn_art() is the only thing in the library that
+ * calls it, so a stub stands in for the one test that reaches it.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$fails = 0;
+function ok($c, $w) { global $fails; if (!$c) { $fails++; echo "FAIL  $w\n"; } else echo "ok    $w\n"; }
+
+function getIPFS($ipfs, $collection_id, $project_id = 0) { return 'GATEWAY:' . $ipfs; }
+require_once __DIR__ . '/lib/my-nfts-lib.php';
+
+/* Two projects. One holds two collections, the other one. */
+$ROWS = array(
+	array('project_id' => 6, 'project_name' => 'Skulliance', 'currency' => 'CARBON',
+	      'collection_id' => 11, 'collection_name' => 'Skulls',         'rate' => 2, 'n' => 30),
+	array('project_id' => 6, 'project_name' => 'Skulliance', 'currency' => 'CARBON',
+	      'collection_id' => 12, 'collection_name' => 'Diamond Skulls', 'rate' => 5, 'n' => 2),
+	array('project_id' => 9, 'project_name' => 'Crypties',   'currency' => 'CRYPT',
+	      'collection_id' => 21, 'collection_name' => 'Crypties',       'rate' => 1, 'n' => 7),
+);
+$T = mn_tree_build($ROWS);
+
+echo "-- what they hold, grouped --\n";
+ok(count($T) === 2, 'two projects (' . count($T) . ')');
+ok(count($T[6]['colls']) === 2 && count($T[9]['colls']) === 1, 'with their collections under them');
+ok($T[6]['n'] === 32, 'a project counts its collections (' . $T[6]['n'] . ')');
+/*
+ * THE RATE IS PER NFT PER NIGHT AND LIVES ON THE COLLECTION. 30 Skulls at 2
+ * and 2 Diamond Skulls at 5 is 70, not 7 -- summing rates instead of
+ * multiplying them is the shape of mistake that reads fine on a tile.
+ */
+ok(abs($T[6]['night'] - 70) < 0.001, 'and what they earn a night (' . $T[6]['night'] . ')');
+ok(abs($T[6]['colls'][12]['night'] - 10) < 0.001, 'so does each collection');
+ok($T[6]['colls'][11]['project_id'] === 6, 'a collection knows its project, which is how its art is found');
+ok(mn_tree_total($T) === 39, 'the whole holding is every row (' . mn_tree_total($T) . ')');
+$night = mn_tree_night($T);
+ok(array_keys($night) === array('CARBON', 'CRYPT'), 'nightly totals are per currency, biggest first');
+ok(abs($night['CARBON'] - 70) < 0.001 && abs($night['CRYPT'] - 7) < 0.001, 'and add up');
+
+echo "\n-- which screen a request lands on --\n";
+$at = mn_level('', 0, $T);
+ok($at['level'] === 'projects', 'nothing chosen is the folder grid');
+$at = mn_level('6', 0, $T);
+ok($at['level'] === 'collections' && $at['project'] === 6, 'a project is its collections');
+$at = mn_level('6', 12, $T);
+ok($at['level'] === 'nfts' && $at['collection'] === 12, 'a collection is the pictures');
+ok($at['auto'] === false, 'and nothing was skipped to get there');
+
+echo "\n-- and what it does with an id they do not hold --\n";
+/*
+ * All three of these arrive as a shared link or a typed address bar, and
+ * the old page obeyed two of them: it drew an empty grid with a filter chip
+ * naming a collection belonging to somebody else.
+ */
+$at = mn_level('7', 0, $T);
+ok($at['level'] === 'projects' && $at['project'] === 0, 'a project they own nothing in drops to the grid');
+$at = mn_level('6', 99, $T);
+ok($at['level'] === 'collections' && $at['project'] === 6,
+   'a collection they own nothing in drops to the project');
+$at = mn_level('', 12, $T);
+ok($at['collection'] === 0, 'a collection with no project beside it is not a place');
+$at = mn_level('core', 0, $T);
+ok($at['level'] === 'projects', "'core' is the old control's word for more than one project");
+$at = mn_level('', 0, array());
+ok($at['level'] === 'projects' && $at['project'] === 0, 'and an empty holding decides nothing');
+
+echo "\n-- a level with one child is skipped --\n";
+/*
+ * A folder you click to be shown one folder is a click that exists to be
+ * clicked. The collection dropdown already refused to draw itself for a
+ * single collection; this is that rule at both levels.
+ */
+$one = mn_tree_build(array($ROWS[0], $ROWS[1]));            /* one project, two collections */
+$at  = mn_level('', 0, $one);
+ok($at['level'] === 'collections' && $at['project'] === 6 && $at['auto'],
+   'one project: straight to its collections');
+$solo = mn_tree_build(array($ROWS[2]));                      /* one project, one collection */
+$at   = mn_level('', 0, $solo);
+ok($at['level'] === 'nfts' && $at['project'] === 9 && $at['collection'] === 21 && $at['auto'],
+   'one collection in it: straight to the pictures');
+$at = mn_level('9', 0, $solo);
+ok($at['level'] === 'nfts' && $at['collection'] === 21,
+   'and asking for the project lands in the same place');
+/* Two projects, so there is a grid worth showing: nothing is skipped. */
+$at = mn_level('', 0, $T);
+ok($at['auto'] === false, 'but a real choice is never made for them');
+
+echo "\n-- the flat view is still reachable --\n";
+$at = mn_level('6', 12, $T, true);
+ok($at['level'] === 'nfts' && $at['project'] === 0 && $at['collection'] === 0,
+   'view=all is every NFT, whatever else the query string says');
+
+echo "\n-- the pile on the front of a tile --\n";
+$TH = array(11 => array('a1','a2','a3','a4','a5','a6'), 12 => array('b1','b2'), 21 => array('c1'));
+$st = mn_stack($T[6], $TH);
+ok(count($st) === MN_STACK_MAX, 'five cards when there are five to take (' . count($st) . ')');
+/*
+ * ONE FROM EACH COLLECTION BEFORE A SECOND FROM ANY. The pile is a picture
+ * of what is in the folder, and five near-identical pieces out of whichever
+ * collection sorts first is a worse picture of that than five unlike ones.
+ */
+ok(array_column($st, 'ipfs') === array('a1','b1','a2','b2','a3'),
+   'taken round-robin across the collections (' . implode(',', array_column($st, 'ipfs')) . ')');
+ok($st[1]['collection_id'] === 12 && $st[1]['project_id'] === 6,
+   'each one carries where it lives, which is how it is resolved');
+$st = mn_stack($T[6]['colls'][11], $TH);
+ok(array_column($st, 'ipfs') === array('a1','a2','a3','a4','a5'),
+   'a collection tile shows its own, in order');
+$st = mn_stack($T[9], $TH);
+ok(count($st) === 1, 'a folder with one picture in it gets one card');
+$st = mn_stack($T[6], array());
+ok($st === array(), 'and one with none gets none rather than a warning');
+
+echo "\n-- writing down where we are --\n";
+ok(mn_url() === 'my-nfts.php', 'the root is the bare page');
+ok(mn_url(6) === 'my-nfts.php?filterby=6', 'a project');
+ok(mn_url(6, 12) === 'my-nfts.php?filterby=6&collection=12', 'a collection, inside it');
+ok(mn_url(6, 12, false, 3) === 'my-nfts.php?filterby=6&collection=12&page=3',
+   'and a page of it keeps both -- the bug this function exists to make impossible');
+ok(mn_url(6, 12, false, 1) === 'my-nfts.php?filterby=6&collection=12',
+   'page one is not a page, it is the place');
+ok(mn_url(0, 0, true) === 'my-nfts.php?view=all', 'the flat view');
+ok(mn_url(6, 12, true) === 'my-nfts.php?view=all',
+   'which is every NFT, so it carries no folder with it');
+
+echo "\n-- resolving a picture --\n";
+ok(mn_local_index(999999, 999999) === array(), 'a directory that is not there is empty, not an error');
+ok(mn_art('Qm123', 11, 6) === 'GATEWAY:Qm123',
+   'a picture with no local copy falls through to getIPFS');
+ok(mn_art('Qm123', 11, 6, true) === 'GATEWAY:Qm123',
+   'and so does a miss on the bulk path');
+/*
+ * AND A HIT COMES BACK AS A LOCAL URL. This is the half of getIPFS() that
+ * mn_art() reimplements, so it is the half that can drift: the repo root IS
+ * /staking/, and getting that wrong builds a path that is right on disk and
+ * 404s in a browser -- which is invisible until somebody loads the page,
+ * because the miss path still returns something that renders.
+ */
+$dir = __DIR__ . '/images/nfts/999999/999998';
+@mkdir($dir, 0775, true);
+$f = $dir . '/' . md5('QmLocal') . '.png';
+@file_put_contents($f, 'x');
+if (is_file($f)) {
+	$u = mn_art('QmLocal', 999998, 999999, true);
+	ok(strpos($u, '/staking/images/nfts/999999/999998/' . md5('QmLocal') . '.png') === 0,
+	   'a local copy comes back as the path a browser can fetch (' . $u . ')');
+	ok(strpos($u, '?v=') !== false,
+	   'with the mtime on it, so a re-upload is not hidden by a cached copy');
+	ok(mn_local_index(999999, 999998) !== array(), 'the directory was read once into an index');
+	@unlink($f); @rmdir($dir); @rmdir(dirname($dir));
+} else {
+	ok(false, 'could not write a fixture image to test the local path');
+}
+
+echo "\n-- the page draws what the library decided --\n";
+$src = file_get_contents(__DIR__ . '/my-nfts.php');
+ok(strpos($src, '$mn_nodes = ($mn_view === \'projects\') ? $mn_tree : $mn_pnode[\'colls\'];') !== false,
+   'the folder grid is the tree at whichever level it is on');
+/* Paint order IS the stacking order. A z-index ladder would have to be kept
+   in step with the offsets by hand; reversing the list cannot drift. */
+ok(strpos($src, 'array_reverse($mn_stack, true)') !== false,
+   'the pile is drawn back to front, so no z-index has to agree with it');
+ok(preg_match('/style="--n:<\?php echo max\(1, count\(\$mn_stack\)\)/', $src),
+   'and the tile says how many cards are on it, which is what re-centres the fan');
+ok(strpos($src, 'if ($mn_user && $mn_tree && $mn_view !== \'nfts\')') !== false,
+   'a staker holding nothing gets the empty state, not an empty folder grid');
+
+echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
+exit($fails ? 1 : 0);

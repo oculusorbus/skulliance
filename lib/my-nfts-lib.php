@@ -1,0 +1,329 @@
+<?php
+/**
+ * lib/my-nfts-lib.php -- the folder tree behind My NFTs.
+ *
+ * WHY A TREE AND NOT A PAGER. nfts.collection_id -> collections.project_id
+ * -> projects is the shape of the data and the sort order of every query
+ * that has ever listed it. Paging cut an arbitrary line through that: page
+ * three of 1,483 NFTs is not a thing anybody was looking for. Folders are
+ * what the rows already are.
+ *
+ * The page asks this file three questions:
+ *
+ *   What do they hold, grouped       -- mn_tree()
+ *   Which level are we on            -- mn_level()
+ *   What goes on the front of a tile -- mn_thumbs() / mn_stack()
+ *
+ * Everything that decides anything is a pure function over arrays, so
+ * my-nfts-folders-harness.php can drive the whole navigation -- including
+ * the cases nobody has an account for, like a staker holding exactly one
+ * collection -- without a database.
+ */
+
+/* Five, like pool.pm. Enough for the stack to read as a pile rather than a
+   pair, few enough that the one in front is still clearly one picture. */
+if (!defined('MN_STACK_MAX')) define('MN_STACK_MAX', 5);
+
+/**
+ * WHAT THEY HOLD, one row per collection.
+ *
+ * One GROUP BY over an indexed user_id, which is cheaper than the COUNT +
+ * LIMIT pair it replaces, and it answers every level at once: the counts
+ * and nightly rates on the project tiles are these rows summed, and the
+ * figures in the masthead are all of them summed.
+ *
+ * ORDER: core projects 6..1 first and then the rest ascending, which is the
+ * FIELD(project_id,6,5,4,3,2,1,7,8,...) list in getNFTsData() written as
+ * arithmetic. Spelling out fifty ids was there to stop FIELD() returning 0
+ * -- and sorting every unlisted project FIRST -- the moment a 51st was
+ * added. The IF cannot run out.
+ *
+ * GROUP BY names every selected column rather than leaning on c.id being a
+ * primary key: ONLY_FULL_GROUP_BY resolves that through a join on some
+ * servers and not others, and this has to run on whatever the host gives us.
+ */
+function mn_tree($conn, $uid) {
+	$uid = (int)$uid;
+	if ($uid <= 0) return array();
+	$sql = "SELECT p.id AS project_id, p.name AS project_name, p.currency AS currency,
+	               c.id AS collection_id, c.name AS collection_name, c.rate AS rate,
+	               COUNT(*) AS n
+	          FROM nfts n
+	          INNER JOIN collections c ON c.id = n.collection_id
+	          INNER JOIN projects    p ON p.id = c.project_id
+	         WHERE n.user_id = $uid
+	      GROUP BY p.id, p.name, p.currency, c.id, c.name, c.rate
+	      ORDER BY IF(p.id <= 6, 6 - p.id, 100 + p.id), c.name";
+	$res  = $conn->query($sql);
+	$rows = array();
+	if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
+	return mn_tree_build($rows);
+}
+
+/** The same rows as a project => collections tree. Pure. */
+function mn_tree_build($rows) {
+	$tree = array();
+	foreach ($rows as $r) {
+		$pid = (int)$r['project_id'];
+		$cid = (int)$r['collection_id'];
+		$n   = (int)$r['n'];
+		/* The rate is per NFT per night and lives on the COLLECTION, so a
+		   project's nightly yield is every collection's rate times how many
+		   of it they hold -- not a project rate, which does not exist. */
+		$night = $n * (float)$r['rate'];
+		if (!isset($tree[$pid])) {
+			$tree[$pid] = array(
+				'id'       => $pid,
+				'name'     => (string)$r['project_name'],
+				'currency' => (string)$r['currency'],
+				'n'        => 0,
+				'night'    => 0.0,
+				'colls'    => array(),
+			);
+		}
+		$tree[$pid]['n']     += $n;
+		$tree[$pid]['night'] += $night;
+		$tree[$pid]['colls'][$cid] = array(
+			'id'         => $cid,
+			'project_id' => $pid,
+			'name'     => (string)$r['collection_name'],
+			'rate'     => (float)$r['rate'],
+			'currency' => (string)$r['currency'],
+			'n'        => $n,
+			'night'    => $night,
+		);
+	}
+	return $tree;
+}
+
+/** Every NFT they hold, summed. */
+function mn_tree_total($tree) {
+	$n = 0;
+	foreach ($tree as $p) $n += (int)$p['n'];
+	return $n;
+}
+
+/**
+ * What the whole holding earns a night, by currency, biggest first.
+ *
+ * The masthead used to add up the 27 rows that happened to be on screen and
+ * label the answer "(page)", because a pager is all it had. Nothing is a
+ * page any more, so the figure can be the real one.
+ */
+function mn_tree_night($tree) {
+	$out = array();
+	foreach ($tree as $p) {
+		$c = $p['currency'];
+		$out[$c] = (isset($out[$c]) ? $out[$c] : 0) + $p['night'];
+	}
+	arsort($out);
+	return $out;
+}
+
+/**
+ * WHICH LEVEL ARE WE ON -- the only navigation decision this page makes.
+ *
+ * Takes the request as it arrives and returns where it actually lands:
+ *
+ *   projects     the folder grid
+ *   collections  one project's folders
+ *   nfts         the pictures, which is the only level that can page
+ *
+ * TWO RULES, and the second is the one worth having a function for.
+ *
+ * NOTHING IS OBEYED THAT THEY DO NOT HOLD. A project id typed into the
+ * address bar for a project they own nothing in, or a collection id from
+ * somebody else's shared link, drops back to the level above instead of
+ * drawing an empty grid with somebody else's name on it.
+ *
+ * A LEVEL WITH ONE CHILD IS SKIPPED. A folder you click to be shown one
+ * folder is a click that exists to be clicked. The old collection dropdown
+ * already refused to draw itself for a single collection -- "a select with
+ * one option is furniture" -- and this is the same rule for the same reason,
+ * applied at both levels: a staker in one project lands on its collections,
+ * and if that project holds one collection they land on the pictures.
+ *
+ * 'auto' says a level was skipped, so the crumbs can still show the whole
+ * path and the back link can go somewhere that is not where they are.
+ */
+function mn_level($filterby, $coll, $tree, $flat = false) {
+	$at = array('level' => 'projects', 'project' => 0, 'collection' => 0, 'auto' => false);
+	if (!$tree) return $at;
+
+	/* 'core' and 'None' are the shared project control's words for "more
+	   than one project", which is what the folder grid is. Only a number
+	   names a folder. */
+	$pid = (is_numeric($filterby) && (int)$filterby > 0) ? (int)$filterby : 0;
+	$cid = (int)$coll;
+
+	if ($flat) return array('level' => 'nfts', 'project' => 0, 'collection' => 0, 'auto' => false);
+
+	if ($pid && !isset($tree[$pid])) { $pid = 0; $cid = 0; }
+	if (!$pid) $cid = 0;                                   /* a collection is never loose */
+	if ($cid && !isset($tree[$pid]['colls'][$cid])) $cid = 0;
+
+	if (!$pid && count($tree) === 1) {
+		$pid = (int)key($tree);
+		$at['auto'] = true;
+	}
+	if ($pid && !$cid && count($tree[$pid]['colls']) === 1) {
+		$cids = array_keys($tree[$pid]['colls']);
+		$cid  = (int)$cids[0];
+		$at['auto'] = true;
+	}
+
+	$at['project']    = $pid;
+	$at['collection'] = $cid;
+	$at['level']      = $cid ? 'nfts' : ($pid ? 'collections' : 'projects');
+	return $at;
+}
+
+/**
+ * WRITE DOWN WHERE WE ARE, in one place.
+ *
+ * Every link on the page comes through here -- the folders, the trail, and
+ * every one of the pager's buttons. That last one is the reason it exists
+ * rather than being written out at each site: the old pager carried the
+ * project on Prev and Next and not on the NUMBERED links, so clicking "3"
+ * silently widened back out to the whole project. A link that cannot be
+ * written by hand cannot be written wrong by hand.
+ */
+function mn_url($project = 0, $collection = 0, $flat = false, $page = 0) {
+	$q = array();
+	if ($flat) {
+		$q[] = 'view=all';
+	} else {
+		if ((int)$project)    $q[] = 'filterby=' . (int)$project;
+		if ((int)$collection) $q[] = 'collection=' . (int)$collection;
+	}
+	if ((int)$page > 1) $q[] = 'page=' . (int)$page;
+	return 'my-nfts.php' . ($q ? '?' . implode('&', $q) : '');
+}
+
+/**
+ * UP TO FIVE PICTURES PER COLLECTION, for the fronts of the tiles.
+ *
+ * One query for every tile on the screen rather than one per tile: at the
+ * project level a screen can carry fifteen folders over forty collections,
+ * and forty round trips to fetch five rows each is forty round trips.
+ *
+ * It reads every row the staker holds and throws most of them away, which
+ * looks wasteful and is not: it is a single indexed scan of two small
+ * columns, against the alternative of a window function this MySQL may not
+ * have or a GROUP_CONCAT whose 1024-byte truncation would corrupt the first
+ * inline data: URI it met.
+ */
+function mn_thumbs($conn, $uid, $max = MN_STACK_MAX) {
+	$uid = (int)$uid;
+	$out = array();
+	if ($uid <= 0) return $out;
+	$res = $conn->query("SELECT collection_id, ipfs FROM nfts
+	                      WHERE user_id = $uid
+	                   ORDER BY collection_id, id");
+	if ($res) while ($r = $res->fetch_assoc()) {
+		$cid = (int)$r['collection_id'];
+		if (isset($out[$cid]) && count($out[$cid]) >= $max) continue;
+		$out[$cid][] = (string)$r['ipfs'];
+	}
+	return $out;
+}
+
+/**
+ * THE PILE ON THE FRONT OF A TILE.
+ *
+ * A collection folder shows its own first few. A PROJECT folder takes one
+ * from each collection in turn before it takes a second from any of them,
+ * so a project with five collections shows five different collections
+ * rather than five of whichever one sorts first -- the pile is a picture of
+ * what is inside the folder, and five near-identical pieces from one
+ * collection is a worse picture of that than five unlike ones.
+ *
+ * Returns the ids alongside the CID because resolving a picture to a local
+ * file needs the collection and project it belongs to.
+ */
+function mn_stack($node, $thumbs, $max = MN_STACK_MAX) {
+	$out = array();
+	if (isset($node['colls'])) {
+		$lists = array();
+		foreach ($node['colls'] as $cid => $c)
+			if (!empty($thumbs[$cid])) $lists[$cid] = $thumbs[$cid];
+		for ($i = 0; $i < $max && count($out) < $max; $i++) {
+			foreach ($lists as $cid => $list) {
+				if (!isset($list[$i])) continue;
+				$out[] = array('ipfs' => $list[$i], 'collection_id' => (int)$cid,
+				               'project_id' => (int)$node['id']);
+				if (count($out) >= $max) break;
+			}
+		}
+		return $out;
+	}
+	$cid  = (int)$node['id'];
+	$list = isset($thumbs[$cid]) ? array_slice($thumbs[$cid], 0, $max) : array();
+	foreach ($list as $ipfs)
+		$out[] = array('ipfs' => $ipfs, 'collection_id' => $cid,
+		               'project_id' => (int)$node['project_id']);
+	return $out;
+}
+
+/**
+ * ONE DIRECTORY LISTING INSTEAD OF A HUNDRED GLOBS.
+ *
+ * getIPFS() answers "is there a local copy" with a glob per NFT, and a glob
+ * whose only wildcard is the extension still reads the whole directory. At
+ * 27 rows a page that was 27 reads of a directory that can hold ten
+ * thousand files. A collection view is one directory, so reading it once
+ * and asking the array is the same answer for a fraction of the work.
+ *
+ * ONLY WHEN IT PAYS. Building the index costs the same read plus an array
+ * of every filename in there, so it is worth it for a page drawing a whole
+ * collection out of one directory and NOT for a tile taking one picture out
+ * of each of forty. mn_art()'s $bulk argument is which of those two the
+ * caller is -- see the single getIPFS() call below, which is still the only
+ * one on this page's side of the line.
+ */
+function mn_local_index($project_id, $collection_id) {
+	static $seen = array();
+	$key = (int)$project_id . '/' . (int)$collection_id;
+	if (isset($seen[$key])) return $seen[$key];
+	$out = array();
+	$dir = dirname(__DIR__) . '/images/nfts/' . (int)$project_id . '/' . (int)$collection_id;
+	$dh  = @opendir($dir);
+	if ($dh) {
+		while (($f = readdir($dh)) !== false) {
+			$dot = strrpos($f, '.');
+			if ($dot === false || $dot === 0) continue;
+			$stem = substr($f, 0, $dot);
+			/* glob() returns sorted, and two extensions can share a stem.
+			   Keeping the first alphabetically picks what glob picked. */
+			if (!isset($out[$stem]) || strcmp($f, $out[$stem]) < 0) $out[$stem] = $f;
+		}
+		closedir($dh);
+	}
+	return $seen[$key] = $out;
+}
+
+/**
+ * The URL for one picture: the local copy when there is one, and whatever
+ * getIPFS() says when there is not.
+ *
+ * The local branch is the only thing duplicated from getIPFS(), and it is
+ * the stable half: md5 of the CID, the extension on disk, and the mtime
+ * cache-buster that stops a re-uploaded image hiding behind a browser's old
+ * copy. Everything else -- an inline data: URI, a collection that hosts its
+ * own art over https, which gateway the fallback is this month -- is still
+ * answered in one place by the function that owns it.
+ */
+function mn_art($ipfs, $collection_id, $project_id, $bulk = false) {
+	if ($bulk && (int)$project_id > 0) {
+		$idx = mn_local_index($project_id, $collection_id);
+		$k   = md5((string)$ipfs);
+		if (isset($idx[$k])) {
+			/* The repo root IS /staking/, which is why the path on disk and
+			   the path in the URL share everything after it. */
+			$tail = (int)$project_id . '/' . (int)$collection_id . '/' . $idx[$k];
+			$mt   = @filemtime(dirname(__DIR__) . '/images/nfts/' . $tail);
+			return '/staking/images/nfts/' . $tail . ($mt ? '?v=' . $mt : '');
+		}
+	}
+	return getIPFS($ipfs, $collection_id, $project_id);
+}

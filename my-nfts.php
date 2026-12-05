@@ -1,6 +1,29 @@
 <?php
 /**
- * my-nfts.php — a staker's collection.
+ * my-nfts.php — a staker's collection, as folders.
+ *
+ * FOLDERS, NOT PAGES. This page used to be one flat grid of everything with
+ * a pager under it and two dropdowns over it. Page three of 1,483 NFTs is
+ * not a thing anybody was looking for: the rows are already a tree --
+ * nfts.collection_id -> collections.project_id -> projects, which is the
+ * sort order of every query that has ever listed them -- and paging cut an
+ * arbitrary line through it. So the page is that tree. Projects, then that
+ * project's collections, then the pictures.
+ *
+ * Both dropdowns are gone, and the levels they chose between are the three
+ * screens. The URL vocabulary they used is kept exactly:
+ *
+ *     my-nfts.php                              the projects
+ *     my-nfts.php?filterby=3                   that project's collections
+ *     my-nfts.php?filterby=3&collection=9      the NFTs
+ *     my-nfts.php?view=all                     everything, flat, as before
+ *
+ * so every level is a link somebody can send, and anything already pointing
+ * at ?filterby= lands on the right screen without being changed.
+ *
+ * WHAT DECIDES ANYTHING LIVES IN lib/my-nfts-lib.php, which is pure
+ * functions over arrays with a harness on them. This file asks where it is,
+ * and draws it.
  *
  * FIRST PAGE MIGRATED OFF db.php's RENDERERS. It used to be 120 lines that
  * showed almost nothing you could edit: getNFTs() built the query AND
@@ -11,7 +34,10 @@
  * getNFTs() is untouched. showcase.php and diamond-skulls.php still call
  * it and still render exactly as they did.
  *
- * EVERY JS HOOK THIS PAGE EVER EMITTED STILL EXISTS. Checked with
+ * EVERY JS HOOK THIS PAGE EVER EMITTED STILL EXISTS, with two deliberate
+ * exceptions that went with the controls they belonged to: #filterNFTs (the
+ * project select, which store.php and showcase.php still emit) and #mn-coll
+ * (the collection select, which only ever existed here). Checked with
  * ui-selectors.php --check against a snapshot taken before the rewrite,
  * which flags any removed id or class that JavaScript anywhere in the repo
  * still reaches for -- including the ones built by concatenation, which a
@@ -25,65 +51,91 @@ include 'message.php';
 // Verify includes Webhooks
 include 'verify.php';
 include 'skulliance.php';
+require_once __DIR__ . '/lib/my-nfts-lib.php';
 include 'header.php';
 
 $mn_user = isset($_SESSION['userData']['user_id']);
+$mn_uid  = $mn_user ? (int)$_SESSION['userData']['user_id'] : 0;
 $mn_page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 /*
- * 27 a page: three full rows of nine.
+ * 108 A PAGE, AND MOST SCREENS WILL NEVER SEE A PAGER AGAIN.
  *
- * 24 left a three-card hole in the last row on a wide screen, because the
- * grid is auto-fill at minmax(190px, 1fr) and lands on nine columns there --
- * 9 + 9 + 6. 27 divides by nine exactly.
- *
- * It only divides evenly at nine columns (and three), so a narrower window
- * still ends on a partial row; no single number fills every width when the
- * column count follows the viewport. This one is chosen for the wide case,
- * which is where the gap was conspicuous.
- *
- * It is also the ceiling on what the save-artwork button attempts in one
- * run, which is why the endpoint's rate-limit reply is treated as a pause
- * rather than a failure.
+ * It was 27 -- three rows of nine, chosen so a wide screen did not end on a
+ * three-card hole -- and that is still the property: 108 is twelve rows of
+ * nine, and divides by three, four and six as well. What changed is that it
+ * is now a CEILING rather than a page size. A collection is drawn whole, so
+ * the pager only appears for a holding big enough that drawing it whole
+ * would be a thousand pictures at once.
  */
-$mn_per  = 27;
+$mn_per = 108;
 /*
- * ?collection=N -- narrowing WITHIN the chosen project.
+ * AND THE BATCH STAYS AT 27 WHATEVER IS ON SCREEN.
  *
- * Only meaningful once a project is picked, which is also the only time the
- * control is offered: the list of collections for "all projects" would be
- * every collection on the platform, which is the thing paging already is.
- *
- * VALIDATED AGAINST WHAT THIS STAKER ACTUALLY HOLDS, not just against the
- * collections table. An id typed into the address bar for a collection they
- * own nothing in would otherwise produce an empty grid with a filter chip
- * naming somebody else's collection.
+ * The save-artwork button used to be bounded by the page size because the
+ * page size was 27. With four times as much on screen that coupling turns a
+ * known-safe run into one four times longer, against an endpoint whose
+ * rate limit is the thing that keeps it safe. The run is serial, stoppable
+ * and resumable, so a cap costs a second click and nothing else.
  */
-$mn_coll  = isset($_GET['collection']) ? (int)$_GET['collection'] : 0;
-$mn_colls = array();
-$mn_proj  = ($filterby !== "" && $filterby !== "None" && $filterby !== "core") ? (int)$filterby : 0;
-if ($mn_user && $mn_proj > 0) {
-	$uid = (int)$_SESSION['userData']['user_id'];
-	$res = $conn->query(
-		"SELECT c.id, c.name, COUNT(*) AS n
-		   FROM nfts n
-		   INNER JOIN collections c ON c.id = n.collection_id
-		  WHERE n.user_id = $uid AND c.project_id = $mn_proj
-		  GROUP BY c.id, c.name
-		  ORDER BY c.name");
-	if ($res) while ($r = $res->fetch_assoc()) $mn_colls[(int)$r['id']] = $r;
-}
-/* Anything not in that list is dropped rather than obeyed. */
-if ($mn_coll > 0 && !isset($mn_colls[$mn_coll])) $mn_coll = 0;
+$mn_batch = 27;
 
-$mn_total = $mn_user ? countNFTs($conn, $filterby, "", $mn_coll) : 0;
-$mn_pages = (int)ceil($mn_total / $mn_per);
-if ($mn_page > $mn_pages && $mn_pages > 0) $mn_page = $mn_pages;
-$mn_rows = $mn_user ? getNFTsData($conn, $filterby, "", $mn_page, $mn_per, $mn_coll) : array();
+/*
+ * WHERE ARE WE. $filterby is the shared project variable, set from GET or
+ * POST in skulliance.php; ?collection= narrows within it; ?view=all is the
+ * old flat grid, kept because a folder is worse than a wall when what you
+ * want is to look at everything you own at once.
+ */
+$mn_flat = (isset($_GET['view']) && $_GET['view'] === 'all');
+$mn_tree = $mn_user ? mn_tree($conn, $mn_uid) : array();
+$mn_at   = mn_level($filterby,
+                    isset($_GET['collection']) ? (int)$_GET['collection'] : 0,
+                    $mn_tree, $mn_flat);
+$mn_proj = $mn_at['project'];
+$mn_coll = $mn_at['collection'];
+$mn_view = $mn_at['level'];
+
+$mn_pnode = $mn_proj ? $mn_tree[$mn_proj] : null;
+$mn_cnode = $mn_coll ? $mn_tree[$mn_proj]['colls'][$mn_coll] : null;
+
+/*
+ * THE FIGURES ARE THE REAL ONES NOW.
+ *
+ * They came off the rows that happened to be on screen and were labelled
+ * "(page)", because a pager was all there was. The tree knows what a
+ * collection, a project and the whole holding each earn a night, so the
+ * masthead can say so at every level without a second query.
+ */
+if ($mn_cnode) {
+	$mn_total = (int)$mn_cnode['n'];
+	$mn_rate  = array($mn_cnode['currency'] => $mn_cnode['night']);
+} elseif ($mn_pnode) {
+	$mn_total = (int)$mn_pnode['n'];
+	$mn_rate  = array($mn_pnode['currency'] => $mn_pnode['night']);
+} else {
+	$mn_total = mn_tree_total($mn_tree);
+	$mn_rate  = mn_tree_night($mn_tree);
+}
+
+$mn_rows   = array();
+$mn_pages  = 0;
+$mn_thumbs = array();
+if ($mn_view === 'nfts') {
+	$mn_pages = (int)ceil($mn_total / $mn_per);
+	if ($mn_page > $mn_pages && $mn_pages > 0) $mn_page = $mn_pages;
+	/* The project is passed as the shared filter so getNFTsData() builds
+	   the same WHERE it always did; empty means every project, which is
+	   what the flat view is. */
+	$mn_filter = $mn_proj > 0 ? (string)$mn_proj : '';
+	$mn_rows   = getNFTsData($conn, $mn_filter, "", $mn_page, $mn_per, $mn_coll);
+} elseif ($mn_user) {
+	/* One query for every tile on the screen. See mn_thumbs(). */
+	$mn_thumbs = mn_thumbs($conn, $mn_uid);
+}
 
 /*
  * WHICH OF THESE HAVE A LOCAL COPY, settled before anything is drawn.
  *
- * getIPFS() globs the cache directory and returns a /staking/images/nfts/...
+ * mn_art() globs the cache directory and returns a /staking/images/nfts/...
  * path when there is a copy on disk and a gateway URL when there is not, so
  * it already answers the question -- the resolved URL is kept per row so the
  * render loop does not glob a second time.
@@ -91,12 +143,15 @@ $mn_rows = $mn_user ? getNFTsData($conn, $filterby, "", $mn_page, $mn_per, $mn_c
  * It is a PRE-PASS rather than something the loop accumulates because the
  * offer to fetch the missing ones belongs ABOVE the grid, and a count the
  * loop is still filling in cannot be printed before it.
+ *
+ * BULK, because a collection view is ONE directory: mn_art() reads it once
+ * and answers from an array rather than globbing it 108 times.
  */
 $mn_imgs     = array();
 $mn_uncached = array();
 foreach ($mn_rows as $r) {
 	$id  = (int)$r["nfts_id"];
-	$url = getIPFS($r["ipfs"], $r["collection_id"], $r["project_id"]);
+	$url = mn_art($r["ipfs"], $r["collection_id"], $r["project_id"], true);
 	$mn_imgs[$id] = $url;
 	if (strpos($url, '/staking/images/nfts/') === 0) continue;   // already local
 	/* An inline SVG data URI IS the picture -- there is no file to fetch and
@@ -105,15 +160,8 @@ foreach ($mn_rows as $r) {
 	if (strpos((string)$r["ipfs"], 'data:image') !== false) continue;
 	$mn_uncached[] = $id;
 }
-
-/* The daily yield of what is on screen, which the page never said before.
-   A collection view that cannot tell you what the collection earns is a
-   list of pictures. */
-$mn_rate = array();
-foreach ($mn_rows as $r) {
-	$c = $r['currency'];
-	$mn_rate[$c] = (isset($mn_rate[$c]) ? $mn_rate[$c] : 0) + (float)$r['rate'];
-}
+/* What one click will actually attempt, which is what the button says. */
+$mn_todo = array_slice($mn_uncached, 0, $mn_batch);
 
 /*
  * WHAT IS THE SAME ON EVERY CARD GETS SAID ONCE.
@@ -128,8 +176,13 @@ foreach ($mn_rows as $r) {
  * So each field is checked across the page. Uniform ones move to a single
  * context line under the title and come off the cards entirely; the cards
  * keep only what actually varies.
+ *
+ * AND NOT WHAT THE CRUMBS ALREADY SAY. Inside a project the trail above the
+ * title names it, and inside a collection it names both, so repeating them
+ * here is the same duplication one level up.
  */
 $mn_same = array('project' => true, 'collection' => true, 'rate' => true);
+$mn_ctx  = array();
 if ($mn_rows) {
 	$f = $mn_rows[0];
 	foreach ($mn_rows as $r) {
@@ -137,13 +190,33 @@ if ($mn_rows) {
 		if ($r['collection_name'] !== $f['collection_name']) $mn_same['collection'] = false;
 		if ($r['rate'].$r['currency'] !== $f['rate'].$f['currency']) $mn_same['rate'] = false;
 	}
-	$mn_ctx = array();
-	if ($mn_same['project'])    $mn_ctx[] = $f['project_name'];
-	if ($mn_same['collection'] && $f['collection_name'] !== $f['project_name']) $mn_ctx[] = $f['collection_name'];
-	if ($mn_same['rate'])       $mn_ctx[] = $f['rate'] . ' ' . $f['currency'] . ' per NFT, nightly';
-} else {
-	$mn_ctx = array();
+	if ($mn_same['project'] && $mn_proj === 0) $mn_ctx[] = $f['project_name'];
+	if ($mn_same['collection'] && $mn_coll === 0
+	    && $f['collection_name'] !== $f['project_name']) $mn_ctx[] = $f['collection_name'];
+	if ($mn_same['rate']) $mn_ctx[] = $f['rate'] . ' ' . $f['currency'] . ' per NFT, nightly';
 }
+
+/*
+ * THE TRAIL. Built here rather than in the markup because a skipped level
+ * still belongs in it: a staker whose whole holding is one collection is
+ * put straight on the pictures, and the trail is the only thing that then
+ * tells them what they are looking at.
+ */
+$mn_crumbs = array();
+if ($mn_user && $mn_tree) {
+	if ($mn_flat) {
+		$mn_crumbs[] = array('label' => 'All projects', 'href' => mn_url());
+		$mn_crumbs[] = array('label' => 'Every NFT',    'href' => '');
+	} elseif ($mn_proj) {
+		$mn_crumbs[] = array('label' => 'All projects', 'href' => count($mn_tree) > 1 ? mn_url() : '');
+		$mn_crumbs[] = array('label' => $mn_pnode['name'],
+		                     'href'  => $mn_coll ? mn_url($mn_proj) : '');
+		if ($mn_coll) $mn_crumbs[] = array('label' => $mn_cnode['name'], 'href' => '');
+	}
+}
+
+$mn_title = $mn_cnode ? $mn_cnode['name']
+          : ($mn_pnode ? $mn_pnode['name'] : ($mn_flat ? 'Every NFT' : 'Staked NFTs'));
 ?>
 
 <!-- Modal -->
@@ -178,8 +251,21 @@ if ($mn_rows) {
              sees is a number rather than a heading. */ ?>
     <div class="mn-head">
       <div class="mn-head-left">
+        <?php if ($mn_crumbs): ?>
+        <nav class="mn-crumbs" aria-label="Breadcrumb">
+          <?php foreach ($mn_crumbs as $i => $c): ?>
+            <?php if ($i): ?><span class="mn-sep" aria-hidden="true">/</span><?php endif; ?>
+            <?php if ($c['href'] !== ''): ?>
+              <a href="<?php echo htmlspecialchars($c['href']); ?>"><?php echo htmlspecialchars($c['label']); ?></a>
+            <?php else: ?>
+              <b><?php echo htmlspecialchars($c['label']); ?></b>
+            <?php endif; ?>
+          <?php endforeach; ?>
+        </nav>
+        <?php else: ?>
         <span class="mn-kick">Your collection</span>
-        <h2 class="mn-title">Staked NFTs</h2>
+        <?php endif; ?>
+        <h2 class="mn-title"><?php echo htmlspecialchars($mn_title); ?></h2>
         <?php if ($mn_ctx): ?>
         <?php /* Everything identical across the page, said once. */ ?>
         <p class="mn-ctx"><?php echo htmlspecialchars(implode(' · ', $mn_ctx)); ?></p>
@@ -201,84 +287,95 @@ if ($mn_rows) {
            * parallel requests saturated PHP-FPM and locked the site, so that
            * path was cut back to showing a skull (see healNFT in
            * skulliance.js). What makes this safe where that was not is that
-           * it is bounded by the page size, serial, and something a person
-           * asked for -- never a cascade that fires on its own.
+           * it is bounded, serial, and something a person asked for -- never
+           * a cascade that fires on its own.
            */
           if ($mn_uncached):
         ?>
         <p class="mn-cache-wrap">
           <button type="button" class="mn-btn ghost" id="mn-cache-go"
-                  data-ids="<?php echo htmlspecialchars(implode(',', $mn_uncached)); ?>">
-            Save <?php echo count($mn_uncached); ?> artwork<?php
-              echo count($mn_uncached) === 1 ? '' : 's'; ?> to Skulliance
+                  data-ids="<?php echo htmlspecialchars(implode(',', $mn_todo)); ?>">
+            Save <?php echo count($mn_todo); ?> artwork<?php
+              echo count($mn_todo) === 1 ? '' : 's'; ?> to Skulliance
           </button>
           <span class="mn-cache-note" id="mn-cache-note"><?php
             echo count($mn_uncached); ?> of <?php echo count($mn_rows); ?> on this page
             load from IPFS. Saving keeps a copy here, so they load faster and
-            survive a gateway going away.</span>
+            survive a gateway going away.<?php
+            if (count($mn_uncached) > count($mn_todo)) echo ' It takes ' . count($mn_todo)
+              . ' at a time; run it again for the rest.'; ?></span>
         </p>
         <?php endif; ?>
       </div>
       <div class="mn-head-right">
-        <?php /* THE FILTER LIVES IN THE MASTHEAD NOW. #filter-nfts carries
-                 `position:relative; top:-35px` so it could ride up beside
-                 the old bare <h2>; against a taller masthead that -35px
-                 dropped it straight on top of the figures and clipped
-                 them. Neutralised in this page's CSS and placed on
-                 purpose instead. */ ?>
-        <?php /* $filterby passed so the control shows what the page is
-                 actually filtered to, rather than always reading
-                 "Project" beside a collection dropdown that does. */ ?>
-        <?php filterNFTs("my-nfts", "", "get", $filterby); ?>
-        <?php
-          /*
-           * DRILL INTO ONE COLLECTION, once a project is chosen.
-           *
-           * Offered only then: the list for "all projects" is every
-           * collection on the platform, which is the thing paging already
-           * is. And only when there is more than one to choose between --
-           * a project where the staker holds a single collection has
-           * nothing to narrow, and a select with one option is furniture.
-           *
-           * Its own form rather than the shared one in filterNFTs(): that
-           * one posts a single `filterby` and is used by three pages, and
-           * widening it to carry a second field would change all of them
-           * to serve this one. A GET form keeps the result linkable.
-           */
-          if (count($mn_colls) > 1):
-        ?>
-        <div id="mn-collfilter">
-          <label for="mn-coll"><strong>Collection:</strong></label>
-          <form method="get" action="my-nfts.php#holdings" id="mn-collform">
-            <input type="hidden" name="filterby" value="<?php echo htmlspecialchars($filterby); ?>">
-            <select name="collection" id="mn-coll" onchange="this.form.submit()">
-              <option value="0">All <?php echo count($mn_colls); ?> collections</option>
-              <?php foreach ($mn_colls as $cid => $c): ?>
-                <option value="<?php echo (int)$cid; ?>" <?php
-                  echo $mn_coll === (int)$cid ? 'selected' : ''; ?>><?php
-                  echo htmlspecialchars($c['name']) . ' (' . (int)$c['n'] . ')'; ?></option>
-              <?php endforeach; ?>
-            </select>
-            <noscript><input type="submit" value="Go"></noscript>
-          </form>
-        </div>
-        <?php endif; ?>
         <?php if ($mn_user && $mn_total > 0): ?>
         <div class="mn-figures">
           <div class="mn-fig"><b><?php echo number_format($mn_total); ?></b><span>Staking</span></div>
           <?php foreach (array_slice($mn_rate, 0, 2, true) as $cur => $amt): ?>
           <div class="mn-fig">
             <b><?php echo number_format($amt, ($amt < 10 ? 2 : 0)); ?></b>
-            <span><?php echo htmlspecialchars($cur); ?> / night<?php echo $mn_pages > 1 ? ' (page)' : ''; ?></span>
+            <span><?php echo htmlspecialchars($cur); ?> / night</span>
           </div>
           <?php endforeach; ?>
         </div>
+        <?php endif; ?>
+        <?php /* The wall, for when a folder is the wrong shape for the
+                 question. Offered from the folder screens only -- it is
+                 where you already are once you are on one. */ ?>
+        <?php if ($mn_user && $mn_view !== 'nfts' && $mn_total > 0): ?>
+        <p class="mn-allwrap"><a class="mn-all" href="<?php echo mn_url(0, 0, true); ?>">View all <?php
+          echo number_format($mn_total); ?> as one grid &#8594;</a></p>
         <?php endif; ?>
       </div>
     </div>
 
     <a name="holdings" id="holdings"></a>
     <div class="content" id="filtered-content">
+
+      <?php if ($mn_user && $mn_tree && $mn_view !== 'nfts'): ?>
+      <?php
+        /*
+         * THE FOLDERS.
+         *
+         * Each tile is how many are inside, a pile of up to five of them,
+         * and what the folder is. The pile is the label: a project is
+         * recognised by its art long before its name is read, and neither
+         * projects nor collections have a picture of their own in the
+         * database -- so the picture is the staker's own, which is the one
+         * they will recognise fastest.
+         */
+        $mn_nodes = ($mn_view === 'projects') ? $mn_tree : $mn_pnode['colls'];
+      ?>
+      <div id="nfts" class="nfts mn-folders">
+      <?php foreach ($mn_nodes as $node):
+        $mn_stack = mn_stack($node, $mn_thumbs);
+        $mn_href  = ($mn_view === 'projects')
+                  ? mn_url((int)$node['id'])
+                  : mn_url($mn_proj, (int)$node['id']);
+        $mn_sub   = ($mn_view === 'projects')
+                  ? (count($node['colls']) . ' collection' . (count($node['colls']) === 1 ? '' : 's'))
+                  : (rtrim(rtrim(number_format($node['rate'], 2), '0'), '.') . ' per NFT');
+      ?>
+        <a class="mn-folder" href="<?php echo htmlspecialchars($mn_href); ?>">
+          <span class="mn-fcount"><?php echo number_format($node['n']); ?></span>
+          <span class="mn-stack" style="--n:<?php echo max(1, count($mn_stack)); ?>">
+            <?php /* Drawn back to front, so the one in front is the one the
+                     browser paints last and no z-index is needed. */ ?>
+            <?php foreach (array_reverse($mn_stack, true) as $i => $t): ?>
+            <img style="--i:<?php echo (int)$i; ?>" loading="lazy" alt=""
+                 onerror="this.onerror=null;this.src='/staking/icons/skull.png'"
+                 src="<?php echo htmlspecialchars(mn_art($t['ipfs'], $t['collection_id'], $t['project_id'])); ?>">
+            <?php endforeach; ?>
+            <?php if (!$mn_stack): ?><i class="mn-fempty"></i><?php endif; ?>
+          </span>
+          <span class="mn-fname"><?php echo htmlspecialchars($node['name']); ?></span>
+          <span class="mn-fmeta"><?php echo htmlspecialchars($mn_sub); ?> &middot; <?php
+            echo htmlspecialchars(rtrim(rtrim(number_format($node['night'], 2), '0'), '.')
+                 . ' ' . $node['currency'] . '/night'); ?></span>
+        </a>
+      <?php endforeach; ?>
+      </div>
+      <?php else: ?>
 
       <div id="nfts" class="nfts">
       <?php if (!$mn_user): ?>
@@ -292,8 +389,7 @@ if ($mn_rows) {
       <?php elseif (!$mn_rows): ?>
         <div class="mn-empty">
           <h3>No qualifying NFTs here</h3>
-          <p>Nothing in your connected wallets matches a registered collection<?php
-             echo ($filterby !== "" && $filterby !== "None") ? ' with this filter applied' : ''; ?>.</p>
+          <p>Nothing in your connected wallets matches a registered collection.</p>
           <p><a class="mn-btn ghost" href="collections.php">See what qualifies</a></p>
         </div>
       <?php else: foreach ($mn_rows as $row):
@@ -332,28 +428,30 @@ if ($mn_rows) {
       <?php endforeach; endif; ?>
       </div>
 
-      <?php if ($mn_pages > 1): $fb = urlencode($filterby);
-            /* The collection rides along, or page 2 silently widens back
-               out to the whole project. */
-            $cq = $mn_coll > 0 ? '&collection=' . $mn_coll : ''; ?>
+      <?php if ($mn_pages > 1):
+            /* Every link is built by mn_url(), which is what stops a pager
+               quietly widening back out to the whole project on page two --
+               it carries wherever you are, because it is the only thing that
+               knows how to write it down. */ ?>
       <div class="nft-pagination">
         <?php if ($mn_page > 1): ?>
-          <a class="page-btn" href="my-nfts.php?filterby=<?php echo $fb . $cq; ?>&page=<?php echo $mn_page-1; ?>">&#8592; Prev</a>
+          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page - 1); ?>#holdings">&#8592; Prev</a>
         <?php else: ?><span class="page-btn disabled">&#8592; Prev</span><?php endif; ?>
         <?php $prev = 0;
           for ($p = 1; $p <= $mn_pages; $p++):
             if ($p == 1 || $p == $mn_pages || ($p >= $mn_page - 2 && $p <= $mn_page + 2)):
               if ($prev && $p - $prev > 1) echo "<span class='page-ellipsis'>&#8230;</span>";
               if ($p == $mn_page): ?><span class="page-btn active"><?php echo $p; ?></span><?php
-              else: ?><a class="page-btn" href="my-nfts.php?filterby=<?php echo $fb . $cq; ?>&page=<?php echo $p; ?>"><?php echo $p; ?></a><?php endif;
+              else: ?><a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $p); ?>#holdings"><?php echo $p; ?></a><?php endif;
               $prev = $p;
             endif;
           endfor; ?>
         <?php if ($mn_page < $mn_pages): ?>
-          <a class="page-btn" href="my-nfts.php?filterby=<?php echo $fb . $cq; ?>&page=<?php echo $mn_page+1; ?>">Next &#8594;</a>
+          <a class="page-btn" href="<?php echo mn_url($mn_proj, $mn_coll, $mn_flat, $mn_page + 1); ?>#holdings">Next &#8594;</a>
         <?php else: ?><span class="page-btn disabled">Next &#8594;</span><?php endif; ?>
         <div class="page-info">Page <?php echo $mn_page; ?> of <?php echo $mn_pages; ?> &nbsp;(<?php echo number_format($mn_total); ?> NFTs)</div>
       </div>
+      <?php endif; ?>
       <?php endif; ?>
     </div>
   </div>
@@ -405,11 +503,12 @@ if ($mn_rows) {
 /*
  * NEGATIVE-OFFSET HACKS, NEUTRALISED. The platform claws back space with
  * `position: relative; top: -Npx` in at least eight places -- here
- * #filter-nfts is -35px and #filtered-content is -40px, both tuned to
- * close the gap under a bare <h2>. Give a page a taller masthead and
- * those offsets stop closing a gap and start landing content ON TOP of
- * something: the filter sat over the figures and clipped them, and the
- * content grid covered the context line.
+ * #filtered-content is -40px and #filter-nfts, the project select this
+ * page no longer draws, was -35px. Both were tuned to close the gap under
+ * a bare <h2>. Give a page a taller masthead and those offsets stop
+ * closing a gap and start landing content ON TOP of something: the filter
+ * sat over the figures and clipped them, and the content grid covered the
+ * context line.
  *
  * THIS IS THE FIRST THING TO CHECK ON EVERY REMAINING PAGE. Grep
  * `top: -` in flexbox.css before changing any page header; a layout that
@@ -422,47 +521,6 @@ if ($mn_rows) {
 /* Anything left over inside the page tree -- selects, the pagination, the
    platform's own panels. Scoped to this page, so nothing else moves. */
 .main .content, .main .content *, .mn-head * { border-radius: 0; }
-#filter-nfts { position: static; top: 0; text-align: left; font-size: 1rem; margin: 0; }
-#filter-nfts label { display: block; font-size: .64rem; letter-spacing: .05em;
-  text-transform: uppercase; color: #7a9eb0; margin-bottom: 4px; }
-#filter-nfts label strong { font-weight: inherit; }
-#filterNFTs { border-radius: 0; height: 38px; }
-
-/*
- * The collection drill-down. It sits beside #filterNFTs and must not look
- * like a different control -- which it did: left to the browser's defaults
- * it came out white with a blue focus ring next to a dark one.
- *
- * flexbox.css already had this exact note on #filterChainSel, which is the
- * chain filter on the Collections page and copies #filterNFTs property for
- * property for the same reason. Copied again here rather than shared,
- * because those two live in the platform stylesheet and this page owns its
- * own; the alternative is editing a global rule to serve one page.
- *
- * Wider than the 190px of #filterNFTs: a project is "Dead Pop Hell" and a
- * collection is a project name plus a tier plus a number.
- */
-#mn-collfilter { text-align: left; font-size: 1rem; margin: 0; }
-#mn-collfilter label { display: block; font-size: .64rem; letter-spacing: .05em;
-  text-transform: uppercase; color: #7a9eb0; margin-bottom: 4px; }
-#mn-collfilter label strong { font-weight: inherit; }
-#mn-collfilter form { margin: 0; }
-#mn-coll {
-  width: 240px;
-  max-width: 100%;
-  border-radius: 0;
-  /* 38px, not the platform's 30px: this page overrides #filterNFTs to 38
-     and a 30px control beside it reads as misaligned. */
-  height: 38px;
-  font-weight: bold;
-  background-color: #0d1e2e;
-  color: #D6DDDE;
-  text-align: left;
-  font-size: 20px;
-  border: 1px solid rgba(0,200,160,0.18);
-  font-family: Arial, sans-serif;
-}
-@media (max-width: 700px) { #mn-coll { font-size: 14px; width: auto; } }
 /* (.mn-head-right already wraps -- see above. A second rule saying so is a
    duplicate that reads as a dependency and is not one.) */
 
@@ -544,6 +602,97 @@ if ($mn_rows) {
 
 /* Pagination, squared to match. */
 #filtered-content .page-btn { border-radius: 0; }
+/* ==========================================================================
+   THE FOLDERS, and the pile on the front of one.
+
+   A FIVE-CARD STACK, pool.pm's, squared. Neither a project nor a collection
+   has a picture of its own anywhere in the database -- projects carry a
+   name, a currency and a divider, collections a name, a policy and a rate
+   -- so a folder has to be labelled with something, and the best something
+   is what is inside it: a staker recognises their own art long before they
+   read the word next to it.
+
+   DRAWN BACK TO FRONT in the markup, so paint order does the layering and
+   there is no z-index to keep in step with the offsets. --i is depth, 0 is
+   the one in front, and both offsets and the rotation come off it, so the
+   fan is one number per card and adding a sixth would need no new rule.
+
+   THE WHOLE PILE SHIFTS BACK toward the middle by --n, the number of cards
+   actually on it: the fan grows up and to the left, so a five-card tile
+   would otherwise sit visibly low and right of a two-card one beside it.
+   ========================================================================== */
+#filtered-content .mn-folders {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px;
+}
+.mn-folder {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 15px 12px 14px; background: #0a1929;
+  border: 1px solid rgba(0,200,160,.14); color: inherit;
+  text-decoration: none !important; transition: border-color .15s, background .15s;
+}
+.mn-folder:hover, .mn-folder:focus-visible { border-color: rgba(0,200,160,.5); background: #0b1d30; }
+.mn-fcount {
+  font-size: 1.05rem; font-weight: 700; color: #00c8a0; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.mn-stack {
+  position: relative; display: block; width: 100%; aspect-ratio: 1 / 1;
+  margin: 11px 0 12px;
+  transform: translate(calc((var(--n, 1) - 1) * 3%), calc((var(--n, 1) - 1) * 2.2%));
+}
+/* Percentage margins resolve against the container's WIDTH for top as well
+   as left, which is why -32% centres a 64% square on both axes. */
+.mn-stack img, .mn-fempty {
+  position: absolute; left: 50%; top: 50%; width: 64%; height: 64%;
+  margin: -32% 0 0 -32%; object-fit: contain; background: #07111d;
+  border: 1px solid rgba(0,200,160,.2); box-shadow: 0 3px 14px rgba(3,8,14,.6);
+  transform: translate(calc(var(--i, 0) * -6.5%), calc(var(--i, 0) * -5%))
+             rotate(calc(var(--i, 0) * -3deg));
+  transition: transform .2s ease;
+}
+/* contain, not cover, for the same reason the cards below use it: a folder
+   that crops the art to fit is lying about what is in it. */
+.mn-folder:hover .mn-stack img {
+  transform: translate(calc(var(--i, 0) * -8.5%), calc(var(--i, 0) * -6.5%))
+             rotate(calc(var(--i, 0) * -4.2deg));
+}
+/* A collection whose every picture failed to resolve still gets a tile. */
+.mn-fempty { display: block; border-style: dashed; opacity: .45; }
+.mn-fname {
+  font-size: .88rem; color: #e8eaed; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mn-fmeta { font-size: .68rem; color: #7a9eb0; margin-top: 4px; line-height: 1.35; }
+
+/* THE TRAIL, which is also the back button. It replaces the two selects:
+   where you are is a sentence you can read, and every step of it is a link
+   except the one you are standing on. */
+.mn-crumbs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  font-size: .7rem; letter-spacing: .14em; text-transform: uppercase;
+  color: #7a9eb0; line-height: 1.2;
+}
+.mn-crumbs a { color: #00c8a0; text-decoration: none !important; }
+.mn-crumbs a:hover { text-decoration: underline !important; }
+.mn-crumbs b { color: #e8eaed; font-weight: inherit; }
+.mn-crumbs .mn-sep { opacity: .45; }
+
+/* The wall. Full width so it drops under the figures rather than fighting
+   them for the top line, and right-aligned with them. */
+.mn-allwrap { margin: 0; width: 100%; }
+.mn-head .mn-allwrap { text-align: right; }
+.mn-all { font-size: .76rem; color: #7a9eb0; text-decoration: none !important; }
+.mn-all:hover { color: #00c8a0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mn-stack img { transition: none; }
+  .mn-folder:hover .mn-stack img {
+    transform: translate(calc(var(--i, 0) * -6.5%), calc(var(--i, 0) * -5%))
+               rotate(calc(var(--i, 0) * -3deg));
+  }
+}
+
 @media (max-width: 720px) {
   .mn-head { align-items: flex-start; }
   .mn-head-right { width: 100%; }
@@ -557,11 +706,6 @@ if ($mn_rows) {
 </div>
 </div>
 </body>
-<?php
-if ($filterby != "") {
-	echo "<script type='text/javascript'>document.getElementById('filterNFTs').value = '".$filterby."';</script>";
-}
-?>
 <?php if ($mn_uncached): ?>
 <?php
   /*
