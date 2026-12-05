@@ -136,14 +136,32 @@ function dhc_hero_open($art, $navAt, $guest = false) {
 }
 </style>
 <?php endif; ?>
-<?php /* The art, per page. Separate from the block above because that one
-         is printed once however many banners a request draws, and because
-         the small file has to be a RULE rather than an inline style: an
-         inline --hero would outrank the media query and every phone would
-         download the big one. */ ?>
+<?php
+	/*
+	 * The art, per page. Separate from the block above because that one is
+	 * printed once however many banners a request draws, and because the
+	 * small file has to be a RULE rather than an inline style: an inline
+	 * --hero would outrank the media query and every phone would download
+	 * the big one.
+	 *
+	 * STAMPED WITH THE FILE'S OWN mtime. These go up by FTP, under names
+	 * that do not change -- so replacing a header with a better one leaves
+	 * every browser that has seen the page showing the old picture, for as
+	 * long as it holds the cache, with nothing to say why. The mtime makes
+	 * a new upload a new URL. Statted on the server where the files are;
+	 * if there is no local copy the stem goes out bare, which is what a
+	 * missing file would do anyway.
+	 */
+	$dhch_bust = function ($file) {
+		$mt = @filemtime(__DIR__ . '/' . $file);
+		return $file . ($mt ? '?v=' . $mt : '');
+	};
+	$dhch_big = $dhch_bust('images/dhc/' . $art . '.webp');
+	$dhch_sm  = $dhch_bust('images/dhc/' . $art . '-sm.webp');
+?>
 <style>
-.dhc-hero{--hero:url('images/dhc/<?php echo $art; ?>.webp')}
-@media (max-width:1000px){.dhc-hero{--hero:url('images/dhc/<?php echo $art; ?>-sm.webp')}}
+.dhc-hero{--hero:url('<?php echo $dhch_big; ?>')}
+@media (max-width:1000px){.dhc-hero{--hero:url('<?php echo $dhch_sm; ?>')}}
 </style>
 <div class="dhc-hero">
   <div class="dhc-hero-top">
