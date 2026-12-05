@@ -24,6 +24,17 @@
    pair, few enough that the one in front is still clearly one picture. */
 if (!defined('MN_STACK_MAX')) define('MN_STACK_MAX', 5);
 
+/*
+ * WHERE THE SIX FOUNDING PROJECTS STOP.
+ *
+ * db.php has three answers to "what is core" -- getProjects('founding') is
+ * 1..6, getProjects('core') is <= 7, and getNFTsData()'s `filterby=core` is
+ * IN(1,2,3,4,5,6) -- so this file says which one it means rather than
+ * implying it with a bare 6. It is the founding six: the projects whose
+ * points are the platform's own.
+ */
+if (!defined('MN_FOUNDING_MAX')) define('MN_FOUNDING_MAX', 6);
+
 /**
  * WHAT THEY HOLD, one row per collection.
  *
@@ -32,11 +43,11 @@ if (!defined('MN_STACK_MAX')) define('MN_STACK_MAX', 5);
  * and nightly rates on the project tiles are these rows summed, and the
  * figures in the masthead are all of them summed.
  *
- * ORDER: core projects 6..1 first and then the rest ascending, which is the
- * FIELD(project_id,6,5,4,3,2,1,7,8,...) list in getNFTsData() written as
- * arithmetic. Spelling out fifty ids was there to stop FIELD() returning 0
- * -- and sorting every unlisted project FIRST -- the moment a 51st was
- * added. The IF cannot run out.
+ * ORDER COMES OUT OF mn_tree_sort(), not out of here. The query orders
+ * anyway, so a reader of the SQL is not told something untrue and the
+ * grouping is stable; but what the tiles are actually sorted by is a pure
+ * function with a harness on it, because "which folder is first" is a
+ * decision and not a side effect of a FIELD() list.
  *
  * GROUP BY names every selected column rather than leaning on c.id being a
  * primary key: ONLY_FULL_GROUP_BY resolves that through a join on some
@@ -53,7 +64,7 @@ function mn_tree($conn, $uid) {
 	          INNER JOIN projects    p ON p.id = c.project_id
 	         WHERE n.user_id = $uid
 	      GROUP BY p.id, p.name, p.currency, c.id, c.name, c.rate
-	      ORDER BY IF(p.id <= 6, 6 - p.id, 100 + p.id), c.name";
+	      ORDER BY IF(p.id <= " . MN_FOUNDING_MAX . ", " . MN_FOUNDING_MAX . " - p.id, 100 + p.id), c.name";
 	$res  = $conn->query($sql);
 	$rows = array();
 	if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
@@ -93,7 +104,47 @@ function mn_tree_build($rows) {
 			'night'    => $night,
 		);
 	}
+	return mn_tree_sort($tree);
+}
+
+/**
+ * FOUNDING FIRST, THEN ALPHABETICAL -- and the second half is the fix.
+ *
+ * The tail used to be id order, which is the order the projects were
+ * onboarded in: meaningless to a holder, and getting steadily more
+ * meaningless as the list grows past forty. Every other project list on the
+ * platform is already alphabetical -- getProjects() ends in ORDER BY name
+ * ASC whichever set you ask it for -- so this was the odd one out.
+ *
+ * The founding six keep 6..1, which is the order they are in everywhere
+ * else and is not alphabetical for a reason.
+ *
+ * ANYTHING THAT IS NEITHER goes in the alphabetical half, which is where
+ * ids 7 and 15 land -- db.php counts them as neither founding nor partner,
+ * so they have no order of their own to keep and name is the better answer
+ * for them too.
+ *
+ * COLLECTIONS ARE SORTED HERE AS WELL, so the whole shape of the tree is
+ * decided in one readable place rather than half here and half in an ORDER
+ * BY two functions away.
+ */
+function mn_tree_sort($tree) {
+	uasort($tree, 'mn_project_cmp');
+	foreach ($tree as $pid => $p) {
+		uasort($tree[$pid]['colls'], function ($a, $b) {
+			return strnatcasecmp($a['name'], $b['name']);
+		});
+	}
 	return $tree;
+}
+
+function mn_project_cmp($a, $b) {
+	$af = ((int)$a['id'] <= MN_FOUNDING_MAX);
+	$bf = ((int)$b['id'] <= MN_FOUNDING_MAX);
+	if ($af !== $bf) return $af ? -1 : 1;
+	if ($af) return (int)$b['id'] - (int)$a['id'];
+	/* strnatcasecmp, not strcasecmp: "Season 2" belongs before "Season 10". */
+	return strnatcasecmp($a['name'], $b['name']);
 }
 
 /** Every NFT they hold, summed. */
@@ -232,7 +283,8 @@ function mn_thumbs($conn, $uid, $max = MN_STACK_MAX) {
  * THE PILE ON THE FRONT OF A TILE.
  *
  * A collection folder shows its own first few. A PROJECT folder takes one
- * from each collection in turn before it takes a second from any of them,
+ * from each collection IN THE ORDER THOSE COLLECTIONS ARE SHOWN IN, which
+ * is by name, before it takes a second from any of them --
  * so a project with five collections shows five different collections
  * rather than five of whichever one sorts first -- the pile is a picture of
  * what is inside the folder, and five near-identical pieces from one

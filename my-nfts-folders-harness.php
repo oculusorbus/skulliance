@@ -52,6 +52,40 @@ $night = mn_tree_night($T);
 ok(array_keys($night) === array('CARBON', 'CRYPT'), 'nightly totals are per currency, biggest first');
 ok(abs($night['CARBON'] - 70) < 0.001 && abs($night['CRYPT'] - 7) < 0.001, 'and add up');
 
+echo "\n-- founding first, then alphabetical --\n";
+/*
+ * Fed in deliberately wrong order, and with an id-ordered tail that is the
+ * exact opposite of its alphabetical one, so a sort that quietly does
+ * nothing cannot pass.
+ */
+$ORDER = mn_tree_build(array(
+	array('project_id' => 31, 'project_name' => 'Zebra',      'currency' => 'ZEB',
+	      'collection_id' => 90, 'collection_name' => 'Season 10', 'rate' => 1, 'n' => 1),
+	array('project_id' => 31, 'project_name' => 'Zebra',      'currency' => 'ZEB',
+	      'collection_id' => 91, 'collection_name' => 'Season 2',  'rate' => 1, 'n' => 1),
+	array('project_id' => 1,  'project_name' => 'Aardvark',   'currency' => 'AARD',
+	      'collection_id' => 92, 'collection_name' => 'One',        'rate' => 1, 'n' => 1),
+	array('project_id' => 32, 'project_name' => 'apricot',    'currency' => 'APR',
+	      'collection_id' => 93, 'collection_name' => 'One',        'rate' => 1, 'n' => 1),
+	array('project_id' => 6,  'project_name' => 'Yakety',     'currency' => 'YAK',
+	      'collection_id' => 94, 'collection_name' => 'One',        'rate' => 1, 'n' => 1),
+	array('project_id' => 7,  'project_name' => 'Marmalade',  'currency' => 'MARM',
+	      'collection_id' => 95, 'collection_name' => 'One',        'rate' => 1, 'n' => 1),
+	array('project_id' => 15, 'project_name' => 'Banana',     'currency' => 'BAN',
+	      'collection_id' => 96, 'collection_name' => 'One',        'rate' => 1, 'n' => 1),
+));
+ok(array_keys($ORDER) === array(6, 1, 32, 15, 7, 31),
+   'the founding six lead, 6 before 1, and the rest are by name ('
+   . implode(',', array_keys($ORDER)) . ')');
+ok(array_column($ORDER, 'name') === array('Yakety', 'Aardvark', 'apricot', 'Banana', 'Marmalade', 'Zebra'),
+   'which puts apricot between Aardvark and Banana -- case is not a sort key');
+/* 7 and 15 are neither founding nor partner to db.php, so they have no
+   order of their own to keep; they sort by name with everything else. */
+ok(array_search(15, array_keys($ORDER)) < array_search(7, array_keys($ORDER)),
+   'and a project db.php counts as neither still sorts by name');
+ok(array_column($ORDER[31]['colls'], 'name') === array('Season 2', 'Season 10'),
+   'collections too, naturally: Season 2 before Season 10');
+
 echo "\n-- which screen a request lands on --\n";
 $at = mn_level('', 0, $T);
 ok($at['level'] === 'projects', 'nothing chosen is the folder grid');
@@ -114,9 +148,15 @@ ok(count($st) === MN_STACK_MAX, 'five cards when there are five to take (' . cou
  * of what is in the folder, and five near-identical pieces out of whichever
  * collection sorts first is a worse picture of that than five unlike ones.
  */
-ok(array_column($st, 'ipfs') === array('a1','b1','a2','b2','a3'),
+/*
+ * AND IN THE ORDER THE COLLECTIONS THEMSELVES ARE IN, which is by name --
+ * so Diamond Skulls (12) leads Skulls (11) here, the same order the tiles
+ * are in one level down. The pile is a preview of that screen; taking them
+ * in id order would make it a preview of nothing.
+ */
+ok(array_column($st, 'ipfs') === array('b1','a1','b2','a2','a3'),
    'taken round-robin across the collections (' . implode(',', array_column($st, 'ipfs')) . ')');
-ok($st[1]['collection_id'] === 12 && $st[1]['project_id'] === 6,
+ok($st[1]['collection_id'] === 11 && $st[1]['project_id'] === 6,
    'each one carries where it lives, which is how it is resolved');
 $st = mn_stack($T[6]['colls'][11], $TH);
 ok(array_column($st, 'ipfs') === array('a1','a2','a3','a4','a5'),

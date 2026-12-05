@@ -1121,17 +1121,22 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
  * because it is lifted off whatever is underneath it rather than replacing
  * it.
  *
- * IT SCALES UP AS WELL AS DOWN -- width and height at 100% with
- * object-fit:contain, not the max-width pair the panel uses. Those two
- * never enlarge anything, so a 600px mint would have opened full screen at
- * 600px in the middle of a 1400px window, which is not what "look at it
- * properly" means. Contain still shows all of it, whatever shape it is.
+ * IT NEVER ENLARGES PAST THE FILE. max-width/max-height rather than
+ * width/height, so the picture grows to whatever the window allows and
+ * stops at its own pixels.
+ *
+ * This went the other way first -- 100% with object-fit:contain, which
+ * fills the window whatever the source is -- and that was wrong for THIS
+ * library: the artwork cached on Skulliance is stored at a size, and a
+ * 600px mint blown up to a 1400px window is not a better look at it, just
+ * a softer one. The empty space around a small piece is the honest answer.
+ * Do not put it back.
  */
 .nftd-zoom{position:fixed;inset:0;z-index:9998;background:rgba(2,6,11,.95);
   display:flex;align-items:center;justify-content:center;cursor:zoom-out;
   padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}
 .nftd-zoom[hidden]{display:none!important}
-.nftd-zoom img{width:100%;height:100%;object-fit:contain;display:block}
+.nftd-zoom img{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
 /* Tapping anywhere closes it, but on a phone that is not something you can
    see; the x is the same one every other sheet on this page carries. */
 .nftd-zoom .nftd-x{top:calc(env(safe-area-inset-top,0px) + 6px);font-size:30px;z-index:1}
