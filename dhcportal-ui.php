@@ -30,11 +30,20 @@
 .dhcp-head p { margin: 0 0 18px; max-width: 70ch; color: var(--dhcp-dim);
   font-size: .9rem; line-height: 1.5; text-align: left; }
 .dhcp-note { color: var(--dhcp-dim); font-size: .88rem; text-align: left; }
-/* ON THE BANNER. --dhcp-dim over a drawing is not read however good the
-   scrim is, and the 18px gap under the paragraph is a gap the banner's own
-   padding already provides. Scoped to .dhc-hero so the page reads exactly
-   as it did anywhere this heading is not standing on artwork. */
-.dhc-hero .dhcp-head p { color: #cfd9e2; margin-bottom: 0; }
+/* ON THE BANNER, and matching what the Arena and Fighters do there rather
+   than what this page does on its own: 11.5px at 1.6 with no measure cap.
+   .9rem over a 70ch column beside an 11.5px full-width one reads as a
+   different typeface even though both are JetBrains Mono -- which is what
+   it was reported as. This file is included after dhc-hero.php, so its own
+   .dhcp-head p would otherwise win on order; the values are restated here
+   rather than left to the partial's default for that reason.
+
+   --dhcp-dim is also not read over a drawing however good the scrim is,
+   and the 18px gap under the paragraph is one the banner's padding already
+   provides. All of it scoped to .dhc-hero, so the page reads exactly as it
+   did anywhere this heading is not standing on artwork. */
+.dhc-hero .dhcp-head p { font-size: 11.5px; line-height: 1.6; max-width: none;
+  color: #e8eaed; opacity: .88; margin-bottom: 0; }
 .dhcp-warn { margin: 0 0 14px; padding: 9px 11px; font-size: .84rem; text-align: left;
   color: #ffd4d4; background-color: rgba(224,122,122,.1);
   background-image: var(--msp-lift-soft); border: 1px solid rgba(224,122,122,.35); }

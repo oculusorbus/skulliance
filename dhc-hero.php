@@ -105,6 +105,21 @@ function dhc_hero_open($art, $navAt, $guest = false) {
 /* Whatever the page's masthead row is called, it is already inside a
    padded frame and must not add another gap under itself. */
 .dhc-hero-in > :last-child{margin-bottom:0}
+/*
+ * WHAT A BLURB ON A BANNER LOOKS LIKE, as a default the pages can take.
+ *
+ * The Arena and Fighters both arrived at 11.5px at 1.6 and no measure cap
+ * -- the Fighters file says why in its own words: this is a masthead blurb
+ * read once, not body copy read for minutes, and a cap holds the text to a
+ * readable line while leaving the rest of the box blank. The Portal came in
+ * at 14.4px with a 70ch cap, which is right on a flat page and reads as a
+ * different font beside the other two.
+ *
+ * Lifted off its page colour too: dim prose over artwork is not read
+ * however good the scrim is.
+ */
+.dhc-hero-in p{font-size:11.5px;line-height:1.6;max-width:none;
+  color:#e8eaed;opacity:.88}
 @media (max-width:1000px){
   .dhc-hero-top{padding:9px 10px 20px}
   .dhc-hero-in{padding:26px 12px 12px}
