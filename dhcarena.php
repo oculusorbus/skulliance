@@ -100,11 +100,12 @@ $IS_BOSS  = ($DHC_MODE === 'bosses');
  * phone's small copy and a pair that can drift is a pair that will -- the
  * phone would quietly keep serving the Arena floor on a boss page.
  *
- * Both files live on the server, not in the repo. A missing one is an
- * empty bordered strip with the title on it, which is what the heading was
- * before there was any art at all.
+ * THE WHOLE PATH, not just the stem, for the same reason: the folder is
+ * said once. Both files live on the server, not in the repo -- a missing
+ * one is an empty bordered strip with the title on it, which is what the
+ * heading was before there was any art at all.
  */
-$a_hero   = $IS_BOSS ? 'dhcbosses-hero' : 'dhcarena-hero';
+$a_hero   = 'images/arena/' . ($IS_BOSS ? 'dhcbosses-hero' : 'dhcarena-hero');
 
 /*
  * SHAREABLE, which is the point of being public. Without these a link to the
@@ -626,7 +627,7 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
    56% DOWN, because the composition is a vault door over a lit floor and
    the middle of it is the part that reads at 200px tall.
    ========================================================================== */
-.arena-wrap .a-hero{--hero:url('images/<?php echo $a_hero; ?>.webp');
+.arena-wrap .a-hero{--hero:url('<?php echo $a_hero; ?>.webp');
   position:relative;display:flex;align-items:flex-end;overflow:hidden;
   height:clamp(116px,16vw,232px);margin:0 0 16px;
   border:1px solid var(--line);border-radius:3px;background-color:var(--panel);
@@ -2166,7 +2167,7 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
  */
 @media (max-width:1000px){
   /* A quarter of the pixels for a third of the width. */
-  .arena-wrap .a-hero{--hero:url('images/<?php echo $a_hero; ?>-sm.webp');height:clamp(96px,26vw,150px)}
+  .arena-wrap .a-hero{--hero:url('<?php echo $a_hero; ?>-sm.webp');height:clamp(96px,26vw,150px)}
   .arena-wrap .a-hero h1{padding:0 12px 10px}
 }
 </style>
