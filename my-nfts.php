@@ -1056,6 +1056,26 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     <div id="nftd-body"><p class="nftd-load">Loading&hellip;</p></div>
   </div>
 </div>
+<?php
+/*
+ * THE ART, AS BIG AS THE SCREEN GOES.
+ *
+ * The panel is a dossier: the picture shares the top of it with four stat
+ * tiles and has to leave room for them, which caps it at 58vh. That is the
+ * right size for reading a page ABOUT an NFT and the wrong size for looking
+ * at the NFT, and a holder wanting to examine what they own had nowhere to
+ * go -- the only other full-size copy is behind an explorer link on another
+ * site.
+ *
+ * ITS OWN LAYER, ABOVE THE PANEL, rather than swapping the panel's contents
+ * for a big picture: closing the picture has to put you back in the dossier
+ * you were reading, and a layer you lift off does that by existing.
+ */
+?>
+<div id="nftd-zoom" class="nftd-zoom" hidden>
+  <button type="button" class="nftd-x" id="nftd-zoom-x" aria-label="Close">&times;</button>
+  <img alt="">
+</div>
 <style>
 .nftd-veil{position:fixed;inset:0;z-index:9996;background:rgba(3,8,14,.88);
   display:flex;align-items:flex-start;justify-content:center;overflow:auto;
@@ -1073,7 +1093,26 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 .nftd-top{display:flex;flex-wrap:wrap;gap:20px}
 .nftd-art{flex:1 1 320px;min-width:0;display:flex;align-items:flex-start;justify-content:center}
 .nftd-art img{max-width:100%;max-height:58vh;width:auto;height:auto;display:block;
-  border-radius:4px;background:#07111d}
+  border-radius:4px;background:#07111d;cursor:zoom-in}
+/*
+ * THE FULL-SCREEN LAYER. Above the panel's 9996 and the rules panel's 9997,
+ * because it is lifted off whatever is underneath it rather than replacing
+ * it.
+ *
+ * IT SCALES UP AS WELL AS DOWN -- width and height at 100% with
+ * object-fit:contain, not the max-width pair the panel uses. Those two
+ * never enlarge anything, so a 600px mint would have opened full screen at
+ * 600px in the middle of a 1400px window, which is not what "look at it
+ * properly" means. Contain still shows all of it, whatever shape it is.
+ */
+.nftd-zoom{position:fixed;inset:0;z-index:9998;background:rgba(2,6,11,.95);
+  display:flex;align-items:center;justify-content:center;cursor:zoom-out;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}
+.nftd-zoom[hidden]{display:none!important}
+.nftd-zoom img{width:100%;height:100%;object-fit:contain;display:block}
+/* Tapping anywhere closes it, but on a phone that is not something you can
+   see; the x is the same one every other sheet on this page carries. */
+.nftd-zoom .nftd-x{top:calc(env(safe-area-inset-top,0px) + 6px);font-size:30px;z-index:1}
 .nftd-side{flex:1 1 300px;min-width:0}
 .nftd-side h2{margin:0 0 2px;font-size:18px;word-break:break-word}
 .nftd-sub{font-size:11px;color:#7a9eb0;margin:0 0 14px}
@@ -1157,11 +1196,54 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     return String(t == null ? '' : t)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function shut() { veil.hidden = true; body.innerHTML = '<p class="nftd-load">Loading\u2026</p>'; }
+  var zoom = document.getElementById('nftd-zoom');
+  var zoomImg = zoom ? zoom.querySelector('img') : null;
+
+  /* Dropping the src matters: a 4000px picture held in a hidden layer is
+     still a 4000px picture held in memory. */
+  function unzoom() {
+    if (!zoom || zoom.hidden) return;
+    zoom.hidden = true;
+    zoomImg.removeAttribute('src');
+  }
+  function shut() {
+    unzoom();
+    veil.hidden = true;
+    body.innerHTML = '<p class="nftd-load">Loading\u2026</p>';
+  }
   document.getElementById('nftd-close').addEventListener('click', shut);
   veil.addEventListener('click', function (e) { if (e.target === veil) shut(); });
+
+  /*
+   * CLICK THE ART TO FILL THE SCREEN WITH IT.
+   *
+   * Delegated, because the panel's contents are rebuilt on every open and a
+   * listener bound to the <img> would be bound to an image that no longer
+   * exists by the second NFT.
+   */
+  if (zoom) {
+    body.addEventListener('click', function (e) {
+      var img = e.target && e.target.closest ? e.target.closest('.nftd-art img') : null;
+      if (!img) return;
+      var src = img.getAttribute('src') || '';
+      /* The skull is what is shown when the art did not load. Opening it
+         full screen offers a close look at the fallback. */
+      if (!src || src.indexOf('/icons/skull.png') !== -1) return;
+      zoomImg.alt = img.getAttribute('alt') || '';
+      zoomImg.src = src;
+      zoom.hidden = false;
+    });
+    zoom.addEventListener('click', unzoom);
+  }
+
+  /*
+   * ESCAPE TAKES THE TOP LAYER OFF, one at a time. Closing both at once
+   * would throw away the dossier somebody opened the picture from.
+   */
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !veil.hidden) shut();
+    if (e.key !== 'Escape') return;
+    if (zoom && !zoom.hidden) { unzoom(); return; }
+    if (!veil.hidden) shut();
   });
 
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
