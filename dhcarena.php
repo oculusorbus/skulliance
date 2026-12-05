@@ -582,13 +582,51 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
   .arena-wrap .tok.act{animation:actSmall .34s}.arena-wrap .teamcol .tok{padding:4px}.arena-wrap .teamcol .tok .nm{font-size:9px}.arena-wrap .teamcol .tok .kitn{font-size:7.5px}.arena-wrap .coltag{margin-bottom:3px;padding-bottom:3px}/* Title and intro are one unit behind the ? -- a wall of rules plus a
      heading costs most of a screen on a phone, and neither is needed while
      you are playing. One tap brings both back. */
+  /* THE WHOLE BANNER GOES, not just the h1 inside it. Hiding the title on
+     its own leaves a strip of artwork with nothing on it, which is more of
+     the screen spent on decoration than the title it replaced. */
+  .arena-wrap.playing .a-hero,
   .arena-wrap.playing h1, .arena-wrap.playing .a-sub, .arena-wrap.playing .a-stats{display:none}
   /* and the DHC strip: mid-battle there is nowhere else to be, and a link out
      of a live turn is a link somebody will regret taking */
   .arena-wrap.playing .dhcnav{display:none}
+  .arena-wrap.playing.showintro .a-hero{display:flex}
   .arena-wrap.playing.showintro h1, .arena-wrap.playing.showintro .a-sub{display:block}
   .arena-wrap #howto{display:inline-block}
 }
+/* ==========================================================================
+   THE HEADER IMAGE.
+
+   A BANNER, NOT A BACKGROUND BEHIND THE WHOLE MASTHEAD. The blurb under
+   the title runs to four lines of 11.5px at 65% opacity, and small dim text
+   over a drawing of rubble and sparks is text nobody reads. The art takes
+   the strip, the words keep the flat ground below it.
+
+   THE URL IS A VARIABLE so the phone can swap the file and not the three
+   gradients stacked on top of it -- restating those in the media query is
+   how one of them ends up different from the other by accident.
+
+   TWO SCRIMS, doing different jobs: the horizontal one darkens the left
+   where the title sits, the vertical one lifts the bottom edge so a
+   descender never lands on a bright floor tile. Both stop well short of
+   the right, which is where the art is worth looking at.
+
+   56% DOWN, because the composition is a vault door over a lit floor and
+   the middle of it is the part that reads at 200px tall.
+   ========================================================================== */
+.arena-wrap .a-hero{--hero:url('images/dhcarena-hero.webp');
+  position:relative;display:flex;align-items:flex-end;overflow:hidden;
+  height:clamp(116px,16vw,232px);margin:0 0 16px;
+  border:1px solid var(--line);border-radius:3px;background-color:var(--panel);
+  background-image:
+    linear-gradient(90deg,rgba(5,10,16,.88) 0%,rgba(5,10,16,.46) 44%,rgba(5,10,16,.10) 74%),
+    linear-gradient(0deg,rgba(5,10,16,.72) 0%,rgba(5,10,16,0) 62%),
+    var(--hero);
+  background-size:cover;background-position:center 56%;background-repeat:no-repeat}
+.arena-wrap .a-hero h1{margin:0;padding:0 16px 13px;line-height:1;
+  font-size:clamp(21px,3.2vw,38px);letter-spacing:.02em;color:var(--bone);
+  text-shadow:0 2px 16px rgba(2,6,11,.95),0 1px 2px rgba(2,6,11,.9)}
+
 /* ---- teams ---- */
 .arena-wrap .tok{background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:5px;
   position:relative;transition:transform .16s,opacity .3s,border-color .15s}
@@ -1269,8 +1307,6 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 .arena-wrap .a-masthead{display:flex;flex-wrap:wrap;align-items:center;
   justify-content:space-between;gap:18px 32px;margin:0 0 16px}
 .arena-wrap .a-intro-txt{flex:1 1 420px;min-width:0}
-.arena-wrap .a-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 4px}
-.arena-wrap .a-head h1{font-size:22px;letter-spacing:.02em;margin:0}
 /*
  * EXPLANATIONS FOLD AWAY; NUMBERS AND CONTROLS DO NOT.
  *
@@ -2105,6 +2141,22 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
     background:rgba(122,158,176,.62);background-clip:padding-box;
     border:2px solid transparent}
 }
+
+/*
+ * THE BANNER ON A PHONE -- and it has to be DOWN HERE.
+ *
+ * It started in the stacking block at the top, which is a max-width media
+ * query ABOVE the rule it was overriding. A media query does not raise
+ * specificity: two rules of equal weight are settled by order, so the base
+ * .a-hero further down won on every phone and the small file was never
+ * served. The .playing rules can stay where they are because
+ * .arena-wrap.playing .a-hero outweighs .arena-wrap .a-hero on its own.
+ */
+@media (max-width:1000px){
+  /* A quarter of the pixels for a third of the width. */
+  .arena-wrap .a-hero{--hero:url('images/dhcarena-hero-sm.webp');height:clamp(96px,26vw,150px)}
+  .arena-wrap .a-hero h1{padding:0 12px 10px}
+}
 </style>
 <?php /* The gradient layer. It has to come after this page's inline
          stylesheet: a <link> cannot outrank one. One line to revert. */ ?>
@@ -2113,9 +2165,17 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
   <!-- One masthead row: the blurb takes what it needs and the counts sit hard
        right, the same shape DHC Fighters uses. Two sibling pages in one feature
        should not introduce themselves differently. -->
+  <?php /* THE HEADER. The art is the board these rules are about -- the
+           lit floor, the gem clusters, the damage -- so it introduces the
+           page better than a line of type can, and the blurb underneath
+           stays on flat ground where small text belongs. Hidden mid-battle
+           on a phone with the rest of the masthead: see .playing. */ ?>
+  <div class="a-hero">
+    <h1><?php echo $IS_BOSS ? 'DHC Bosses' : 'DHC Arena'; ?></h1>
+  </div>
+
   <div class="a-masthead">
     <div class="a-intro-txt">
-      <div class="a-head"><h1><?php echo $IS_BOSS ? 'DHC Bosses' : 'DHC Arena'; ?></h1></div>
       <?php if ($IS_BOSS): ?>
       <p class="a-sub">Three bosses with one health bar each, shared by every player and
          standing all week. Send a Crew of <?php echo DHCA_CREW_SIZE; ?> and chip the bar
