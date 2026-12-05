@@ -1,0 +1,135 @@
+<?php
+/**
+ * dhc-hero.php -- the header banner the DHC pages stand on.
+ *
+ * WHAT IT IS. A band of artwork at the top of a DHC page with the strip of
+ * page links in the top of it and that page's own masthead -- title, blurb,
+ * counts -- in the bottom. The Arena had it first; the pattern is here
+ * because the second page to want one is the point at which copying it
+ * becomes two things to keep in step, and there are six more pages in that
+ * strip.
+ *
+ * WHY A PARTIAL AND NOT A COMPONENT THAT DRAWS EVERYTHING. The mastheads
+ * genuinely differ -- the Arena's is a blurb and four counts, the
+ * Fighters' carries a collection link and an artist credit beside the
+ * title -- so this opens the frame, drops the nav into it and gets out of
+ * the way. The page writes its own masthead and calls dhc_hero_close().
+ *
+ *     dhc_hero_open('dhcarena-hero', 'arena', $is_guest);
+ *       ... the page's own <h1> and masthead ...
+ *     dhc_hero_close();
+ *
+ * THE ART LIVES IN images/dhc/ ON THE SERVER, not in the repo, in two
+ * sizes: <art>.webp and <art>-sm.webp. A missing file is an empty bordered
+ * strip with the masthead on it, which is what these pages looked like
+ * before there was any art at all -- so a page is never broken by one.
+ */
+
+/**
+ * Open the banner: structural CSS once, this page's art, then the frame
+ * with the nav in the top of it.
+ *
+ * $art   filename stem in images/dhc/, without .webp and without -sm
+ * $navAt which chip in the strip is the current page -- see dhc-nav.php
+ * $guest true on a page a signed-out visitor can reach, so the strip
+ *        points the gated entries at sign-in rather than at error.php
+ */
+function dhc_hero_open($art, $navAt, $guest = false) {
+	static $styled = false;
+	if (!$styled):
+		$styled = true;
+?>
+<style>
+/* ==========================================================================
+   THE BANNER.
+
+   THE BOX IS THE PICTURE'S OWN SHAPE. A fixed height with the art cropped
+   to fit means the top of the painting is only ever seen by whoever
+   happens to be at the right window size. 42.857% is 912/2128, which is
+   what these are drawn at.
+
+   WHICH COSTS A THIRD OF THE PAGE'S WIDTH IN HEIGHT -- around 1070px on a
+   2560 monitor. So everything that used to be stacked above and below it
+   stands ON it: the page strip in the top of the frame, the masthead in
+   the bottom. The page gets the whole painting and keeps the vertical
+   space those bands used to take on their own.
+
+   A SPACER IN A GRID, NOT aspect-ratio. A grid row is as tall as the
+   tallest thing in it, so the banner is the picture's full height when the
+   words fit inside it and as much as the words need when they do not --
+   which is a phone, where 390px of width buys 167px of picture and a blurb
+   alone wants more than that. aspect-ratio would have clipped the
+   overflow instead of growing.
+
+   THREE ROWS, AND ONE CELL WAS THE FIRST TRY. Both overlays in a single
+   cell is wrong for the mirror of that reason: a cell is as tall as the
+   TALLER of the things in it, not their sum, so three rows of wrapped nav
+   chips and a four-line blurb get drawn on top of each other on a phone.
+   The spacer spans all three rows; the middle 1fr absorbs the slack.
+
+   THE SCRIMS ARE ON THE WORDS, NOT THE FRAME. A gradient fixed to the
+   frame has to guess how much of it the text covers and is wrong at both
+   ends -- a four-line blurb on a phone and a one-line blurb on a desktop
+   are not the same band. On the blocks that hold the text they are exactly
+   as tall as the text is.
+
+   AND THE CHIPS AND TILES NEEDED FILLING IN. .dhcnav a and the count tiles
+   are a border and nothing else, which reads as a tile against a flat
+   panel and as floating rectangles against a drawing.
+
+   Written with its own colours rather than var(--bone) and var(--line):
+   this lands on pages that each declare their own, the same reason
+   dhc-nav.php gives for doing it that way.
+   ========================================================================== */
+.dhc-hero{display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;
+  margin:0 0 16px;border:1px solid #1b3346;border-radius:3px;
+  background-color:#0a1929;background-image:var(--hero);
+  background-size:cover;background-position:top center;background-repeat:no-repeat}
+.dhc-hero::before{content:'';grid-area:1 / 1 / 4 / 2;padding-top:42.857%}
+.dhc-hero-top{grid-row:1;grid-column:1;min-width:0;padding:11px 12px 26px;
+  background:linear-gradient(180deg,
+    rgba(5,10,16,.93) 0%,rgba(5,10,16,.62) 54%,rgba(5,10,16,0) 100%)}
+.dhc-hero-top .dhcnav{margin:0}
+.dhc-hero-top .dhcnav a{background:rgba(5,10,16,.74);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.dhc-hero-in{grid-row:3;grid-column:1;min-width:0;padding:34px 16px 14px;
+  background:linear-gradient(0deg,
+    rgba(5,10,16,.95) 0%,rgba(5,10,16,.88) 48%,rgba(5,10,16,.55) 80%,rgba(5,10,16,0) 100%)}
+.dhc-hero-in h1{margin:0 0 7px;line-height:1;
+  font-size:clamp(21px,3.2vw,38px);letter-spacing:.02em;color:#e8eaed;
+  text-shadow:0 2px 16px rgba(2,6,11,.95),0 1px 2px rgba(2,6,11,.9)}
+/* Whatever the page's masthead row is called, it is already inside a
+   padded frame and must not add another gap under itself. */
+.dhc-hero-in > :last-child{margin-bottom:0}
+@media (max-width:1000px){
+  .dhc-hero-top{padding:9px 10px 20px}
+  .dhc-hero-in{padding:26px 12px 12px}
+}
+</style>
+<?php endif; ?>
+<?php /* The art, per page. Separate from the block above because that one
+         is printed once however many banners a request draws, and because
+         the small file has to be a RULE rather than an inline style: an
+         inline --hero would outrank the media query and every phone would
+         download the big one. */ ?>
+<style>
+.dhc-hero{--hero:url('images/dhc/<?php echo $art; ?>.webp')}
+@media (max-width:1000px){.dhc-hero{--hero:url('images/dhc/<?php echo $art; ?>-sm.webp')}}
+</style>
+<div class="dhc-hero">
+  <div class="dhc-hero-top">
+<?php
+	/* dhc-nav.php reads these two out of its including scope, which is this
+	   function's -- it declares everything else it needs itself. */
+	$dhcnav_at    = $navAt;
+	$dhcnav_guest = $guest;
+	include __DIR__ . '/dhc-nav.php';
+?>
+  </div>
+  <div class="dhc-hero-in">
+<?php
+}
+
+function dhc_hero_close() {
+	echo "  </div>\n</div>\n";
+}

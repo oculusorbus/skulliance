@@ -181,6 +181,15 @@ $dhca_edit_id  = $dhcf_editing ? (int)$dhcf_editing['id'] : 0;
    copy read for minutes, and splitting it into columns chopped one paragraph
    into two that had to be read in order. */
 .dhcf-note{font-size:11.5px;opacity:.65;line-height:1.6;margin:0}
+/* On the banner: a border with nothing behind it reads as a tile against a
+   flat panel and as a floating rectangle against a drawing, and 65% dim
+   prose over artwork is not read however good the scrim is. Scoped to
+   .dhc-hero so nothing changes anywhere this masthead is not on one. */
+.dhc-hero .dhcf-masthead{margin:0}
+.dhc-hero .dhcf-note{opacity:.88}
+.dhc-hero .dhcf-head .sub{opacity:.9}
+.dhc-hero .dhcf-stat{background:rgba(5,10,16,.74);
+  border-color:rgba(232,234,237,.16);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .dhcf-note b{opacity:.95}
 .dhcf-note a{color:var(--ochre)}
 .dhcf-note p{margin:0}
@@ -473,7 +482,9 @@ a.dhcf-stat span{opacity:.85}
 
 <div class="dhcf-wrap">
 
-<?php $dhcnav_at = 'fighters'; include 'dhc-nav.php'; ?>
+<?php /* The banner, with the page strip in the top of it and this masthead
+         in the bottom -- see dhc-hero.php. */ ?>
+<?php require_once __DIR__ . '/dhc-hero.php'; dhc_hero_open('dhcfighters-hero', 'fighters'); ?>
 
   <div class="dhcf-masthead">
     <div class="dhcf-intro">
@@ -542,6 +553,7 @@ a.dhcf-stat span{opacity:.85}
               . ' staker' . ($dhcf_coll_u === 1 ? '' : 's'); ?>"><b><?php echo number_format($dhcf_coll_n); ?></b><span>Collection &rsaquo;</span></a>
     </div>
   </div>
+  <?php dhc_hero_close(); ?>
 
   <?php
   /*
