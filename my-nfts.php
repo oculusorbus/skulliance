@@ -476,7 +476,8 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.mn-fmeta { font-size: .68rem; color: #7a9eb0; margin-top: 4px; line-height: 1.35; }
+.mn-fmeta { font-size: .68rem; color: #7a9eb0; margin-top: 4px; line-height: 1.4; }
+.mn-fmeta i { display: block; font-style: normal; }
 
 /* THE TRAIL, which is also the back button. It replaces the two selects:
    where you are is a sentence you can read, and every step of it is a link
@@ -508,6 +509,23 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
 @media (max-width: 720px) {
   .mn-head { align-items: flex-start; }
   .mn-head-right { width: 100%; }
+}
+/*
+ * TWO FOLDERS ACROSS A PHONE, STATED, not left to auto-fill.
+ *
+ * A 390px phone leaves about 313px inside the page's gutters, and two
+ * 160px tracks plus the gap want 334 -- so auto-fill dropped to ONE column
+ * and made 42 projects a full-screen tile each, forty-two screens of
+ * scrolling to reach the bottom of a page whose whole job is to let you
+ * find something. Two of anything is the smallest grid that still reads as
+ * a grid.
+ *
+ * minmax(0,1fr) rather than a smaller minimum, because a minimum is what
+ * put us here: the track should take whatever the phone has, and a 146px
+ * folder is perfectly legible.
+ */
+@media (max-width: 560px) {
+  #filtered-content .mn-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
 
@@ -661,9 +679,13 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
             <?php if (!$mn_stack): ?><i class="mn-fempty"></i><?php endif; ?>
           </span>
           <span class="mn-fname"><?php echo htmlspecialchars($node['name']); ?></span>
-          <span class="mn-fmeta"><?php echo htmlspecialchars($mn_sub); ?> &middot; <?php
+          <?php /* Two lines on purpose. One line with a dot in the middle
+                   wrapped wherever the tile ran out -- "4 collections / 228"
+                   then "CRYPT/night" on the next -- which reads as a
+                   mistake rather than as two facts. */ ?>
+          <span class="mn-fmeta"><i><?php echo htmlspecialchars($mn_sub); ?></i><i><?php
             echo htmlspecialchars(rtrim(rtrim(number_format($node['night'], 2), '0'), '.')
-                 . ' ' . $node['currency'] . '/night'); ?></span>
+                 . ' ' . $node['currency'] . '/night'); ?></i></span>
         </a>
       <?php endforeach; ?>
       </div>
