@@ -101,11 +101,12 @@ $IS_BOSS  = ($DHC_MODE === 'bosses');
  * phone would quietly keep serving the Arena floor on a boss page.
  *
  * THE WHOLE PATH, not just the stem, for the same reason: the folder is
- * said once. Both files live on the server, not in the repo -- a missing
+ * said once. images/dhc/ is the home for DHC header art generally -- the
+ * other pages in the strip can take one without moving anything. Both files live on the server, not in the repo -- a missing
  * one is an empty bordered strip with the title on it, which is what the
  * heading was before there was any art at all.
  */
-$a_hero   = 'images/arena/' . ($IS_BOSS ? 'dhcbosses-hero' : 'dhcarena-hero');
+$a_hero   = 'images/dhc/' . ($IS_BOSS ? 'dhcbosses-hero' : 'dhcarena-hero');
 
 /*
  * SHAREABLE, which is the point of being public. Without these a link to the
