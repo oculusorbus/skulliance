@@ -82,6 +82,14 @@ images/dhc-fighters/
 dropship/sounds/
 dropship/images/
 
+# The NFT artwork cache and the thumbnails made from it. Same rule and the
+# same hazard: the live server has thousands of real files here, untracked,
+# so a probe image committed from a crashed harness run is a `git pull`
+# that fails on a file already sitting there. my-nfts-folders-harness.php
+# plants fixtures under project 999997 and sweeps them BEFORE and after,
+# which is the other half of not relying on a clean exit.
+images/nfts/
+
 # Secrets. Untracked was never the same as ignored: one `git add -A`
 # from anybody who has these locally commits every credential on the
 # platform, which is how a stray mp3 got in and broke git pull on the

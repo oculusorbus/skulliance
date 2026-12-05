@@ -46,8 +46,16 @@ ok(strpos($code, 'getIPFS(') === false,
    'the page does not call getIPFS itself (' . substr_count($code, 'getIPFS(') . ' call sites)');
 ok(substr_count($mnlib, 'getIPFS(') === 1,
    'mn_art() calls it exactly once (' . substr_count($mnlib, 'getIPFS(') . ')');
-ok(strpos($src, 'mn_art($r["ipfs"], $r["collection_id"], $r["project_id"], true)') !== false,
-   'and the grid asks for the bulk path -- one directory read, not one glob per card');
+ok(strpos($src, 'mn_thumb_art($r["ipfs"], $r["collection_id"], $r["project_id"], MN_GRID_PX)') !== false,
+   'and the grid draws from a thumbnail, through the bulk directory read');
+/*
+ * The uncached test still means what it meant. A thumbnail only ever
+ * exists when the original is already local, so a thumbnail URL is a local
+ * URL -- and a picture with no local copy still comes back as the gateway
+ * and is still counted.
+ */
+ok(strpos($mnlib, "if (!isset(\$idx[\$key])) return mn_art(\$ipfs, \$cid, \$pid);") !== false,
+   'because art with no local copy is handed straight back as the gateway URL');
 ok(strpos($src, "strpos((string)\$r[\"ipfs\"], 'data:image') !== false") !== false,
    'an inline data URI is not counted -- there is no file to fetch');
 

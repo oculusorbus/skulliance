@@ -146,12 +146,23 @@ if ($mn_view === 'nfts') {
  *
  * BULK, because a collection view is ONE directory: mn_art() reads it once
  * and answers from an array rather than globbing it 108 times.
+ *
+ * AND A THUMBNAIL HERE TOO, at MN_GRID_PX. This grid was left on the full
+ * artwork deliberately -- it is the artwork, and a card is the point of the
+ * page. Then a project holding a single collection turned out to BE the
+ * first screen for its holders, because that level is skipped straight
+ * past: twelve full-size GIFs, animating, which is what was reported. A
+ * card draws around 190px, so 640 is sharp at 2x, and the artwork at its
+ * own size is a click away in the dossier and the full-screen view.
+ *
+ * The uncached test below still works unchanged: a thumbnail only exists
+ * when the original is already local, so a thumbnail URL is a local URL.
  */
 $mn_imgs     = array();
 $mn_uncached = array();
 foreach ($mn_rows as $r) {
 	$id  = (int)$r["nfts_id"];
-	$url = mn_art($r["ipfs"], $r["collection_id"], $r["project_id"], true);
+	$url = mn_thumb_art($r["ipfs"], $r["collection_id"], $r["project_id"], MN_GRID_PX);
 	$mn_imgs[$id] = $url;
 	if (strpos($url, '/staking/images/nfts/') === 0) continue;   // already local
 	/* An inline SVG data URI IS the picture -- there is no file to fetch and
@@ -796,6 +807,49 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
         </a>
       <?php endforeach; ?>
       </div>
+      <?php
+        /*
+         * THE LAST RESORT, for a picture no library here can take a frame
+         * out of.
+         *
+         * Imagick handles animated WebP and GD does not; on a server with
+         * neither, those tiles keep the original and keep moving. Drawing
+         * one to a canvas and swapping in the result freezes it in the
+         * browser, which costs nothing on a server that did the job
+         * properly -- there is nothing left for this to find.
+         *
+         * SAME-ORIGIN ONLY, or the canvas is tainted and toDataURL()
+         * throws; and capped, because a data: URI of a 2000px picture is
+         * held in memory and eight of them is already generous for what
+         * should be a handful.
+         */
+      ?>
+      <script>
+      (function () {
+        var left = 8;
+        document.querySelectorAll('.mn-stack img').forEach(function (img) {
+          var src = img.getAttribute('src') || '';
+          if (src.indexOf('/staking/images/nfts/thumbs/') === 0) return;  /* already still */
+          if (src.charAt(0) !== '/') return;                             /* would taint */
+          function still() {
+            if (left <= 0) return;
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (!w || !h || w * h > 4000000) return;
+            try {
+              var c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0);
+              var frozen = c.toDataURL('image/png');
+              if (frozen && frozen.length > 'data:image/png;base64,'.length) {
+                left--;
+                img.src = frozen;
+              }
+            } catch (e) { /* tainted or out of memory: leave it moving */ }
+          }
+          if (img.complete) still(); else img.addEventListener('load', still, { once: true });
+        });
+      })();
+      </script>
       <?php else: ?>
 
       <div id="nfts" class="nfts">

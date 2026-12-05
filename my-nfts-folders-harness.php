@@ -247,7 +247,27 @@ ok(substr_count($ANIM, "\x21\xF9") === 3, 'the fixture really is animated (3 fra
 
 $P = 999997; $C = 999996;
 $dir  = __DIR__ . '/images/nfts/' . $P . '/' . $C;
-$tdir = __DIR__ . '/images/nfts/thumbs/' . $P . '/' . $C;
+$tdir = __DIR__ . '/images/nfts/thumbs/' . MN_THUMB_PX . '/' . $P . '/' . $C;
+
+/*
+ * SWEPT BEFORE, NOT ONLY AFTER.
+ *
+ * A run that dies partway leaves fixtures and thumbnails behind, and the
+ * next run then finds a thumbnail already made -- which silently skips the
+ * branch half of these assertions are about, and reports it as a pass or a
+ * fatal depending on luck. A harness that only tells the truth after a
+ * clean exit is not one.
+ */
+function mn_h_sweep($P, $C) {
+	foreach (glob(__DIR__ . '/images/nfts/thumbs/*/' . $P . '/' . $C . '/*') as $f) @unlink($f);
+	foreach (glob(__DIR__ . '/images/nfts/thumbs/*/' . $P . '/' . $C) as $d) { @rmdir($d); @rmdir(dirname($d)); }
+	foreach (glob(__DIR__ . '/images/nfts/thumbs/*') as $d) @rmdir($d);
+	@rmdir(__DIR__ . '/images/nfts/thumbs');
+	foreach (glob(__DIR__ . '/images/nfts/' . $P . '/' . $C . '/*') as $f) @unlink($f);
+	@rmdir(__DIR__ . '/images/nfts/' . $P . '/' . $C);
+	@rmdir(__DIR__ . '/images/nfts/' . $P);
+}
+mn_h_sweep($P, $C);
 @mkdir($dir, 0775, true);
 $cid_gif = 'QmAnimated';
 $gifPath = $dir . '/' . md5($cid_gif) . '.gif';
@@ -277,7 +297,7 @@ set_error_handler(function ($no, $str) use (&$warned) {
 
 if (is_file($gifPath)) {
 	$u = mn_thumb_art($cid_gif, $C, $P);
-	ok(strpos($u, '/staking/images/nfts/thumbs/' . $P . '/' . $C . '/') === 0,
+	ok(strpos($u, '/staking/images/nfts/thumbs/' . MN_THUMB_PX . '/' . $P . '/' . $C . '/') === 0,
 	   'an animated GIF comes back as a thumbnail (' . $u . ')');
 	$tf = __DIR__ . substr(strtok($u, '?'), strlen('/staking'));
 	$ti = @getimagesize($tf);
@@ -312,18 +332,87 @@ if (is_file($gifPath)) {
 	/* Nothing local, nothing to shrink: the gateway URL stands. */
 	ok(mn_thumb_art('QmNotHere', $C, $P) === 'GATEWAY:QmNotHere',
 	   'a picture with no local copy is left alone');
+
+	/*
+	 * TWO SCREENS, TWO SIZES, TWO FILES. The folder tiles want 320 and the
+	 * grid of actual NFTs wants 640; a cache with one name for both serves
+	 * whichever size was asked for first, and the mistake shows up as a
+	 * soft grid or a needlessly heavy tile, never as an error.
+	 */
+	$ug = mn_thumb_art('QmBig', $C, $P, MN_GRID_PX);
+	ok(strpos($ug, '/images/nfts/thumbs/' . MN_GRID_PX . '/') !== false,
+	   'the grid size is cached under its own size (' . $ug . ')');
+	ok($ug !== $ub, 'and is a different file from the tile size');
+	$gi = @getimagesize(__DIR__ . substr(strtok($ug, '?'), strlen('/staking')));
+	ok($gi && max($gi[0], $gi[1]) === MN_GRID_PX,
+	   'and capped at ' . MN_GRID_PX . ' rather than at the tile size ('
+	   . ($gi ? $gi[0] . 'x' . $gi[1] : '?') . ')');
+
+	/*
+	 * AND WHAT DOES NOT FIT IN THIS REQUEST IS COME BACK FOR.
+	 *
+	 * Eight a request is all a visitor should wait for, and a screen with
+	 * 184 pictures then needs twenty-three visits to settle -- during
+	 * which it is still the page somebody complained about. Out of budget
+	 * is the one failure worth queueing: the file is there and readable.
+	 */
+	ok(mn_thumb_defers('cli') === false,
+	   'a CLI run queues nothing -- there is no response to defer past');
+	ok(mn_thumb_defers('litespeed') === true, 'a web request does');
+	$GLOBALS['mn_thumb_cli'] = 1;                    /* the harness switch */
+	$GLOBALS['mn_thumb_made'] = MN_THUMB_MAX;        /* spend it */
+	unset($GLOBALS['mn_thumb_queue']);
+	ok(mn_thumb_budget_left() === false, 'the budget can run out');
+	$u2 = mn_thumb_art('QmBig', $C, $P, 123);
+	ok(strpos($u2, '/images/nfts/thumbs/') === false,
+	   'past it, the tile falls back to the original rather than waiting');
+	$q = isset($GLOBALS['mn_thumb_queue']) ? $GLOBALS['mn_thumb_queue'] : array();
+	ok(count($q) === 1,
+	   'and the one it could not make is queued for after the response (' . count($q) . ')');
+	/* Keyed on the destination: five tiles can want the same picture. */
+	mn_thumb_art('QmBig', $C, $P, 123);
+	$q = isset($GLOBALS['mn_thumb_queue']) ? $GLOBALS['mn_thumb_queue'] : array();
+	ok(count($q) === 1, 'queued once however many tiles ask (' . count($q) . ')');
+	$GLOBALS['mn_thumb_made'] = 0;
+	unset($GLOBALS['mn_thumb_queue'], $GLOBALS['mn_thumb_max'],
+	      $GLOBALS['mn_thumb_secs'], $GLOBALS['mn_thumb_cli']);
+
 	restore_error_handler();
 	ok(!$warned, 'and none of that raised a warning ('
 	   . ($warned ? implode(' | ', array_slice($warned, 0, 2)) : 'none') . ')');
 
-	array_map('unlink', glob($tdir . '/*'));
-	array_map('unlink', glob($dir . '/*'));
-	@rmdir($tdir); @rmdir(dirname($tdir)); @rmdir(dirname(dirname($tdir)));
-	@rmdir($dir);  @rmdir(dirname($dir));
+	mn_h_sweep($P, $C);
 } else {
 	restore_error_handler();
 	ok(false, 'could not write a fixture image to test thumbnails');
 }
+
+/*
+ * IMAGICK IS TRIED FIRST AND CANNOT BE EXECUTED HERE (this machine has no
+ * ext/imagick, and the server's extension list is not knowable from a
+ * harness), so what is checkable is the ORDER and the fallback -- which is
+ * the part that matters: GD returns false for an animated WebP, not a
+ * first frame, so a server without Imagick must still come out of this
+ * with a working page and a tile that keeps its original.
+ */
+/*
+ * READ WITH THE COMMENTS GONE. This file explains at length why it does
+ * NOT call imagedestroy(), and a search for the word found the sentence
+ * saying so -- which is an assertion that passes while the call is absent
+ * and goes on passing after somebody puts it back. harness-strip.php is
+ * the repo's stripper; it has caught this exact mistake before.
+ */
+require_once __DIR__ . '/harness-strip.php';
+$mnlib_src = harness_strip_comments(file_get_contents(__DIR__ . '/lib/my-nfts-lib.php'));
+ok(strpos($mnlib_src, '$ok = mn_thumb_imagick($src, $tmp, $px);') <
+   strpos($mnlib_src, 'if (!$ok) $ok = mn_thumb_gd($src, $tmp, $px);'),
+   'Imagick is tried before GD');
+ok(strpos($mnlib_src, "if (!class_exists('Imagick')) return false;") !== false,
+   'and simply declines when the extension is not there');
+ok(strpos($mnlib_src, 'readImage($src . \'[0]\')') !== false,
+   'reading frame zero only, so a 200-frame loop costs one frame of memory');
+ok(strpos($mnlib_src, 'imagedestroy') === false,
+   'and nothing calls imagedestroy(), which prints a deprecation in 8.5');
 
 echo "\n-- the page draws what the library decided --\n";
 $src = file_get_contents(__DIR__ . '/my-nfts.php');

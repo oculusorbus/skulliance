@@ -384,6 +384,17 @@ function mn_local_index($project_id, $collection_id) {
  */
 if (!defined('MN_THUMB_PX'))     define('MN_THUMB_PX', 320);
 /*
+ * AND A BIGGER ONE FOR THE GRID OF ACTUAL NFTs.
+ *
+ * That grid was left on the full artwork on purpose, and then a project
+ * with a single collection -- which is skipped straight past -- turned out
+ * to BE the first screen for its holders: twelve full-size GIFs, animating,
+ * exactly the thing that was reported. A card is drawn around 190px, so 640
+ * is sharp at 2x with room to spare, and the artwork at its own size is
+ * still one click away in the dossier and the full-screen view.
+ */
+if (!defined('MN_GRID_PX'))      define('MN_GRID_PX', 640);
+/*
  * MADE ON DEMAND AND STRICTLY RATIONED. A holder opening this page for the
  * first time would otherwise convert every picture they own in one request.
  * Whatever is not made this time falls back to the original and gets made
@@ -393,6 +404,17 @@ if (!defined('MN_THUMB_PX'))     define('MN_THUMB_PX', 320);
  */
 if (!defined('MN_THUMB_MAX'))    define('MN_THUMB_MAX', 8);
 if (!defined('MN_THUMB_SECS'))   define('MN_THUMB_SECS', 2.5);
+/*
+ * WHAT THE CATCH-UP PASS GETS, which is the same budget an order of
+ * magnitude bigger, because it runs AFTER the response has gone out.
+ *
+ * Eight a request looked prudent and was not: a screen with 184 pictures
+ * on it needed twenty-three visits to settle, and in the meantime the
+ * complaint stands. Nobody waits on these, so the only real limit is not
+ * tying up a worker.
+ */
+if (!defined('MN_THUMB_LATER_MAX'))  define('MN_THUMB_LATER_MAX', 120);
+if (!defined('MN_THUMB_LATER_SECS')) define('MN_THUMB_LATER_SECS', 25.0);
 /* An NFT minted at 6000x6000 is 144MB of truecolor before anything is
    drawn. Skipped rather than risking the whole request on it. */
 if (!defined('MN_THUMB_PIXELS')) define('MN_THUMB_PIXELS', 25000000);
@@ -404,8 +426,8 @@ if (!defined('MN_THUMB_PIXELS')) define('MN_THUMB_PIXELS', 25000000);
  * original to make one from, the budget spent, GD refusing the file. The
  * tile is never empty; it is just heavier until a later load catches up.
  */
-function mn_thumb_art($ipfs, $collection_id, $project_id) {
-	$pid = (int)$project_id; $cid = (int)$collection_id;
+function mn_thumb_art($ipfs, $collection_id, $project_id, $px = MN_THUMB_PX) {
+	$pid = (int)$project_id; $cid = (int)$collection_id; $px = (int)$px;
 	if ($pid <= 0) return mn_art($ipfs, $cid, $pid);
 	$idx = mn_local_index($pid, $cid);
 	$key = md5((string)$ipfs);
@@ -415,7 +437,10 @@ function mn_thumb_art($ipfs, $collection_id, $project_id) {
 
 	$root = dirname(__DIR__);
 	$src  = $root . '/images/nfts/' . $pid . '/' . $cid . '/' . $idx[$key];
-	$tail = 'images/nfts/thumbs/' . $pid . '/' . $cid . '/' . $key . '.jpg';
+	/* THE SIZE IS IN THE PATH. Two screens want two sizes of the same
+	   picture, and a cache with one name for both serves whichever was
+	   asked for first. */
+	$tail = 'images/nfts/thumbs/' . $px . '/' . $pid . '/' . $cid . '/' . $key . '.jpg';
 	$dst  = $root . '/' . $tail;
 
 	$have = @filemtime($dst);
@@ -423,11 +448,87 @@ function mn_thumb_art($ipfs, $collection_id, $project_id) {
 	   it would never be reconsidered without this. */
 	if ($have && $have >= (int)@filemtime($src)) return '/staking/' . $tail . '?v=' . $have;
 
-	if (mn_thumb_make($src, $dst)) {
-		$mt = @filemtime($dst);
-		return '/staking/' . $tail . ($mt ? '?v=' . $mt : '');
+	if (mn_thumb_budget_left()) {
+		if (mn_thumb_make($src, $dst, $px)) {
+			$mt = @filemtime($dst);
+			return '/staking/' . $tail . ($mt ? '?v=' . $mt : '');
+		}
+	} else {
+		/* Out of budget is the one failure worth coming back to: the file
+		   is there and readable, we simply ran out of this request. */
+		mn_thumb_defer($src, $dst, $px);
 	}
 	return mn_art($ipfs, $cid, $pid, true);
+}
+
+/** Is there room to make another one in this request? */
+function mn_thumb_budget_left() {
+	if (!isset($GLOBALS['mn_thumb_began'])) $GLOBALS['mn_thumb_began'] = microtime(true);
+	if (!isset($GLOBALS['mn_thumb_made']))  $GLOBALS['mn_thumb_made']  = 0;
+	$max  = isset($GLOBALS['mn_thumb_max'])  ? $GLOBALS['mn_thumb_max']  : MN_THUMB_MAX;
+	$secs = isset($GLOBALS['mn_thumb_secs']) ? $GLOBALS['mn_thumb_secs'] : MN_THUMB_SECS;
+	if ($GLOBALS['mn_thumb_made'] >= $max) return false;
+	if (microtime(true) - $GLOBALS['mn_thumb_began'] > $secs) return false;
+	return true;
+}
+
+/**
+ * MAKE THE REST AFTER THE PAGE HAS GONE OUT.
+ *
+ * Eight a request is all a visitor should ever wait for, and a screen with
+ * 184 pictures on it then needs twenty-three visits to settle -- during
+ * which it is still the slow, animating page somebody complained about.
+ *
+ * So the ones that did not fit are done in a shutdown pass, after
+ * litespeed_finish_request() has released the browser. That call is the
+ * one thing on this server that genuinely defers work past the response;
+ * the belief that nothing could is recorded in MAINTENANCE.md and was
+ * about fastcgi_finish_request(), which this SAPI does not have.
+ * webhooks.php owns the release and it is idempotent, so this borrows it
+ * rather than keeping a second copy of a thing that is easy to get wrong.
+ */
+function mn_thumb_defer($src, $dst, $px) {
+	if (!mn_thumb_defers(PHP_SAPI, !empty($GLOBALS['mn_thumb_cli']))) return;
+	if (!isset($GLOBALS['mn_thumb_queue'])) {
+		$GLOBALS['mn_thumb_queue'] = array();
+		register_shutdown_function('mn_thumb_catchup');
+	}
+	/* Keyed, because five tiles can want the same picture. */
+	$GLOBALS['mn_thumb_queue'][$dst] = array($src, $dst, (int)$px);
+}
+
+/**
+ * Should this one wait for the response, or is there no response to wait
+ * for? Pure, and separate from the queue, so a harness can put both answers
+ * through it -- the same shape as skl_discord_defers(), and for the same
+ * reason.
+ *
+ * ON CLI THERE IS NOTHING TO DEFER PAST: a cron that exits immediately
+ * would run its shutdown function straight away, which is not deferral, it
+ * is the same work in a worse place. $forced is how the harness asserts the
+ * queue fills, and nothing in the platform sets it.
+ */
+function mn_thumb_defers($sapi, $forced = false) {
+	if ($sapi !== 'cli') return true;
+	return (bool)$forced;
+}
+
+function mn_thumb_catchup() {
+	if (empty($GLOBALS['mn_thumb_queue'])) return;
+	$jobs = $GLOBALS['mn_thumb_queue'];
+	$GLOBALS['mn_thumb_queue'] = array();
+	if (function_exists('skl_discord_release')) skl_discord_release();
+	@set_time_limit((int)MN_THUMB_LATER_SECS + 30);
+	/* A fresh, much larger budget: nobody is waiting on these now. */
+	$GLOBALS['mn_thumb_began'] = microtime(true);
+	$GLOBALS['mn_thumb_made']  = 0;
+	$GLOBALS['mn_thumb_max']   = MN_THUMB_LATER_MAX;
+	$GLOBALS['mn_thumb_secs']  = MN_THUMB_LATER_SECS;
+	foreach ($jobs as $j) {
+		if (!mn_thumb_budget_left()) break;
+		try { mn_thumb_make($j[0], $j[1], $j[2]); }
+		catch (Throwable $e) { error_log('my-nfts thumb: ' . $e->getMessage()); }
+	}
 }
 
 /**
@@ -442,55 +543,22 @@ function mn_thumb_art($ipfs, $collection_id, $project_id) {
  * which is the colour of the card it will be drawn on, so a PNG with alpha
  * looks identical and costs a quarter as much as keeping the channel.
  */
-function mn_thumb_make($src, $dst) {
-	static $made = 0, $began = null;
-	if ($began === null) $began = microtime(true);
-	if ($made >= MN_THUMB_MAX) return false;
-	if (microtime(true) - $began > MN_THUMB_SECS) return false;
-	if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) return false;
-
-	$info = @getimagesize($src);
-	if (!$info || empty($info[0]) || empty($info[1])) return false;
-	$w = (int)$info[0]; $h = (int)$info[1];
-	if ($w * $h > MN_THUMB_PIXELS) return false;
-
-	switch ((int)$info[2]) {
-		case IMAGETYPE_GIF:  $im = function_exists('imagecreatefromgif')  ? @imagecreatefromgif($src)  : false; break;
-		case IMAGETYPE_JPEG: $im = function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($src) : false; break;
-		case IMAGETYPE_PNG:  $im = function_exists('imagecreatefrompng')  ? @imagecreatefrompng($src)  : false; break;
-		/* An ANIMATED webp makes this return false, which is the correct
-		   answer here -- there is no first frame to be had, so the tile
-		   keeps the original. */
-		case IMAGETYPE_WEBP: $im = function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($src) : false; break;
-		default: return false;
-	}
-	if (!$im) return false;
-	$made++;
-
-	/* Never enlarged. A 90px mint drawn at 320 is not a better thumbnail. */
-	$scale = MN_THUMB_PX / max($w, $h);
-	if ($scale > 1) $scale = 1;
-	$tw = max(1, (int)round($w * $scale));
-	$th = max(1, (int)round($h * $scale));
-
-	$out = @imagecreatetruecolor($tw, $th);
-	if (!$out) return false;
-	imagefilledrectangle($out, 0, 0, $tw, $th, imagecolorallocate($out, 7, 17, 29));
-	imagecopyresampled($out, $im, 0, 0, 0, 0, $tw, $th, $w, $h);
-	/* NO imagedestroy(). It has done nothing since PHP 8.0 and is deprecated
-	   in 8.5, where the notice prints in front of whatever is being written
-	   -- dropship-art.php learned that and dropship-share-harness.php pins
-	   it. The handles are freed when this function returns. */
-	$im = null;
+function mn_thumb_make($src, $dst, $px = MN_THUMB_PX) {
+	if (!mn_thumb_budget_left()) return false;
+	/* The ATTEMPT is what costs time, so a failure spends budget too. */
+	$GLOBALS['mn_thumb_made']++;
+	$px = max(1, (int)$px);
 
 	@mkdir(dirname($dst), 0775, true);
 	/* Written beside and renamed: a half-finished file under the name the
 	   page is already asking for is a broken picture served to somebody. */
 	$tmp = $dst . '.' . getmypid() . '.tmp';
-	$ok  = @imagejpeg($out, $tmp, 82);
-	$out = null;
+
+	$ok = mn_thumb_imagick($src, $tmp, $px);
+	if (!$ok) $ok = mn_thumb_gd($src, $tmp, $px);
 	if (!$ok) { @unlink($tmp); return false; }
 	if (!@rename($tmp, $dst)) { @unlink($tmp); return false; }
+
 	/*
 	 * THE THUMBNAIL WEARS THE ORIGINAL'S TIMESTAMP, and it has to.
 	 *
@@ -505,6 +573,87 @@ function mn_thumb_make($src, $dst) {
 	$mt = (int)@filemtime($src);
 	if ($mt) @touch($dst, $mt);
 	return true;
+}
+
+/**
+ * IMAGICK FIRST, WHERE THERE IS ONE, because GD cannot read an animated
+ * WebP at all -- not even its first frame. imagecreatefromwebp() simply
+ * returns false, so those tiles kept the original and kept moving, which
+ * is how this was reported.
+ *
+ * `[0]` is the whole trick: it decodes frame zero and never allocates the
+ * rest, so a 200-frame loop costs one frame of memory.
+ *
+ * Returns false rather than throwing when the extension is absent, and
+ * then GD has its turn. Nothing here depends on Imagick existing.
+ */
+function mn_thumb_imagick($src, $tmp, $px) {
+	if (!class_exists('Imagick')) return false;
+	try {
+		$im = new Imagick();
+		$im->readImage($src . '[0]');
+		$w = (int)$im->getImageWidth();
+		$h = (int)$im->getImageHeight();
+		if ($w < 1 || $h < 1) { $im->clear(); return false; }
+		/* Alpha onto the colour of the card it will be drawn on, so a JPEG
+		   of a transparent PNG looks the same and costs a quarter. */
+		$flat = new Imagick();
+		$flat->newImage($w, $h, new ImagickPixel('#07111d'));
+		$flat->compositeImage($im, Imagick::COMPOSITE_OVER, 0, 0);
+		$im->clear();
+		if ($w > $px || $h > $px) $flat->thumbnailImage($px, $px, true);
+		$flat->setImageFormat('jpeg');
+		$flat->setImageCompressionQuality(82);
+		$ok = (bool)$flat->writeImage($tmp);
+		$flat->clear();
+		return $ok;
+	} catch (Throwable $e) {
+		return false;
+	}
+}
+
+/** The same thing in GD, which is what the server is known to have. */
+function mn_thumb_gd($src, $tmp, $px) {
+	if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) return false;
+	$info = @getimagesize($src);
+	if (!$info || empty($info[0]) || empty($info[1])) return false;
+	$w = (int)$info[0]; $h = (int)$info[1];
+	/* An NFT minted at 6000x6000 is 144MB of truecolor before anything is
+	   drawn. Skipped rather than risking the whole request on it. */
+	if ($w * $h > MN_THUMB_PIXELS) return false;
+
+	switch ((int)$info[2]) {
+		/* imagecreatefromgif() reads ONE frame out of an animated GIF and
+		   knows nothing about the rest, which is why stopping the movement
+		   and stopping the weight are the same operation. */
+		case IMAGETYPE_GIF:  $im = function_exists('imagecreatefromgif')  ? @imagecreatefromgif($src)  : false; break;
+		case IMAGETYPE_JPEG: $im = function_exists('imagecreatefromjpeg') ? @imagecreatefromjpeg($src) : false; break;
+		case IMAGETYPE_PNG:  $im = function_exists('imagecreatefrompng')  ? @imagecreatefrompng($src)  : false; break;
+		/* An animated WebP lands here and GD returns false for it. That is
+		   what mn_thumb_imagick() is in front of this for. */
+		case IMAGETYPE_WEBP: $im = function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($src) : false; break;
+		default: return false;
+	}
+	if (!$im) return false;
+
+	/* Never enlarged. A 90px mint drawn at 320 is not a better thumbnail. */
+	$scale = $px / max($w, $h);
+	if ($scale > 1) $scale = 1;
+	$tw = max(1, (int)round($w * $scale));
+	$th = max(1, (int)round($h * $scale));
+
+	$out = @imagecreatetruecolor($tw, $th);
+	if (!$out) return false;
+	imagefilledrectangle($out, 0, 0, $tw, $th, imagecolorallocate($out, 7, 17, 29));
+	imagecopyresampled($out, $im, 0, 0, 0, 0, $tw, $th, $w, $h);
+	/* NO imagedestroy(). It has done nothing since PHP 8.0 and is deprecated
+	   in 8.5, where the notice prints in front of whatever is being written
+	   -- dropship-art.php learned that and dropship-share-harness.php pins
+	   it. The handles are freed when this function returns. */
+	$im = null;
+	$ok = @imagejpeg($out, $tmp, 82);
+	$out = null;
+	return (bool)$ok;
 }
 
 /**
