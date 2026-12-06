@@ -5988,7 +5988,23 @@ if (bossBtn) bossBtn.addEventListener('click', function(){
   $('aMsg').textContent = 'Sending…';
   post({do:'start', fighters:picked}, function(res){
     busy = false; bossBtn.disabled = false;
-    if (!res || !res.ok) { $('aMsg').textContent = (res && res.message) || 'Could not send.'; return; }
+    if (!res || !res.ok) {
+      $('aMsg').textContent = (res && res.message) || 'Could not send.';
+      /* THE RUN THEY ALREADY HAVE OUT THERE is the usual reason a send is
+         refused now, and the answer to it is one click away rather than a
+         reload: the same recovery the ranked side does in startFailed(). */
+      post({do:'resume'}, function(r2){
+        if (!r2 || !r2.ok) return;
+        $('aMsg').textContent = '';
+        bossRun = r2.run_id || 0;
+        bossWave(r2);
+        try {
+          openBattle({battle_id:0, state:r2.state}, !r2.state.moves);
+          logLine('sys','Picked up the run you already had out there.');
+        } catch (e) { bossRun = 0; }
+      }, function(){}, BOSS_URL);
+      return;
+    }
     $('aMsg').textContent = '';
     bossRun = res.run_id || 0;
     bossWave(res);

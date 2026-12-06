@@ -857,7 +857,31 @@ function dhcb_entry_block($conn, $user_id, $crew = null) {
 	 * truthful "try again shortly" beats a lie about tomorrow.
 	 */
 	if ($p['cleared']) return 'The crew is on its way back up. Try again in a moment.';
-	if (dhcb_open_run($conn, $user_id)) return '';          // resume is always allowed
+	/*
+	 * ONE CREW AT A TIME, AND THIS IS NOT TIDINESS. It said "resume is
+	 * always allowed" and returned '', which is the Arena's rule inverted --
+	 * dhca_entry_block() has carried the reasoning since the Arena shipped
+	 * and this is the same hole, found by a player and reported:
+	 *
+	 *   Send a Crew. Walk away before the last Fighter falls. The run never
+	 *   reaches dhcb_finish(), so nobody is benched, the Fighters who were
+	 *   about to be knocked out are rested and pickable, and -- because an
+	 *   open run short-circuited this function before it reached the cap --
+	 *   the NEXT send is allowed too. Repeat. The same three Fighters go in
+	 *   as many times as you like, including ones that died in a run that
+	 *   is still open, and DHCB_DAILY_RUNS stops meaning anything.
+	 *
+	 * Abandoning was strictly better than finishing, which makes the bench --
+	 * the only real cost in the game -- optional.
+	 *
+	 * NOBODY IS STUCK BY THIS. The board is kept exactly as it was left, the
+	 * page resumes an open run on load without being asked, and a run always
+	 * pays for the damage it has already landed, so there is never a reason
+	 * to prefer walking away. dhcb_sweep_stale() closes anything genuinely
+	 * abandoned after six hours.
+	 */
+	if (dhcb_open_run($conn, $user_id))
+		return 'You have a Crew out there already. Finish that run and the Bosses reopen.';
 	if (dhcb_runs_today($conn, $user_id) >= DHCB_DAILY_RUNS) {
 		/* NAME THE RESET, do not say "tomorrow". The allowance turns at 4pm
 		   CT, so for most of the afternoon "tomorrow" is wrong by hours and

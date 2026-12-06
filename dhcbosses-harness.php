@@ -1101,6 +1101,54 @@ ok(strpos($eb, '4pm CT') !== false && strpos($eb, 'dhcb_round($conn)') !== false
    'the capped message does not say when the next Crews land');
 
 /* ---------------------------------------------------------------- *
+ * ONE CREW AT A TIME
+ * ---------------------------------------------------------------- */
+echo "\none Crew out there at a time\n";
+/*
+ * THE EXPLOIT THIS EXISTS FOR, reported by a player who noticed "1 walked
+ * away" on the feed and worked out what had to have caused it.
+ *
+ * Send a Crew. Walk away before the last Fighter falls. The run never
+ * reaches dhcb_finish(), so nobody is benched and the Fighters who were
+ * about to be knocked out are rested and pickable again -- and because
+ * dhcb_entry_block() short-circuited on an open run, returning '' because
+ * "resume is always allowed", the NEXT send was allowed as well. Repeat:
+ * the same three Fighters go in as often as you like, including ones that
+ * died in a run that is still open, and DHCB_DAILY_RUNS stops meaning
+ * anything.
+ *
+ * Abandoning was strictly better than finishing, which makes the bench --
+ * the only real cost in the game -- optional. dhca_entry_block() has
+ * carried this exact reasoning since the Arena shipped; Bosses had it
+ * inverted.
+ *
+ * READ FROM THE FUNCTION, not the file: the phrase appears in the prose
+ * above it too, and a check that a comment exists is not a check.
+ */
+$ebCode = harness_strip_comments($eb);
+ok(strpos($ebCode, "dhcb_open_run(\$conn, \$user_id)) return '';") === false,
+   'an open run short-circuits the entry block again, which makes the daily cap optional');
+ok(preg_match('~if \(dhcb_open_run\(\$conn, \$user_id\)\)\s*\n?\s*return \x27[^\x27]+~', $ebCode),
+   'an open run no longer refuses entry, so a walked-away Crew can be sent again');
+/* ORDER IS THE WHOLE BUG. The cap check has to be reachable: an open run
+   returning early BEFORE it is what let the allowance be bypassed, and a
+   refusal placed after the cap would read the same and behave the same. */
+$iOpen = strpos($ebCode, 'dhcb_open_run(');
+$iCap  = strpos($ebCode, 'dhcb_runs_today(');
+ok($iOpen !== false && $iCap !== false && $iOpen < $iCap,
+   'the open-run refusal no longer sits before the cap check');
+/* And start() is gated by it rather than by a check of its own. */
+$st = substr($LIB, strpos($LIB, 'function dhcb_start('), 900);
+ok(strpos(harness_strip_comments($st), 'dhcb_entry_block($conn, $uid, $roster)') !== false,
+   'dhcb_start() no longer gates on dhcb_entry_block(), so the refusal above cannot reach it');
+/* NOBODY IS STUCK: the page resumes an open run without being asked, and
+   the sweep closes anything genuinely abandoned. */
+ok(strpos($ARE, "post({do:'resume'}") !== false,
+   'the page no longer resumes an open run on load, so the refusal is a dead end');
+ok(strpos($LIB, 'function dhcb_sweep_stale(') !== false,
+   'nothing closes an abandoned run, so the refusal could lock a player out for good');
+
+/* ---------------------------------------------------------------- *
  * THE BOSSES FIGHT SOMEWHERE
  * ---------------------------------------------------------------- */
 echo "\nthe boss crew brings its own ground, and it is real ground\n";
@@ -2657,10 +2705,14 @@ ok($ia !== false && $ib === $ia + 1,
    'the Bosses tab is not next to the Arena: ' . implode(',', $keys));
 /* AND THE TAB LIGHTS UP ON THE PAGE IT NAMES. Executed in both modes, because
    a page that hardcodes 'arena' leaves the strip pointing at the wrong tab
-   while you are standing on the Bosses. */
+   while you are standing on the Bosses.
+
+   The strip moved inside the header banner, so the mode is an argument to
+   dhc_hero_open() rather than a $dhcnav_at assignment -- read from wherever
+   it is said, and still EXECUTED, which is the half that matters. */
 $navExpr = '';
-if (preg_match('~\$dhcnav_at = (.*?); \$dhcnav_guest~', $ARE, $mm)) $navExpr = $mm[1];
-ok($navExpr !== '', 'dhcarena.php no longer sets $dhcnav_at in one statement');
+if (preg_match('~dhc_hero_open\([^,]+,\s*(.*?),\s*\$dhca_guest\)~', $ARE, $mm)) $navExpr = $mm[1];
+ok($navExpr !== '', 'dhcarena.php no longer tells the banner which tab it is on');
 foreach (array(false => 'arena', true => 'bosses') as $isb => $want) {
 	$IS_BOSS = (bool)$isb;
 	ok(@eval('return ' . $navExpr . ';') === $want,
