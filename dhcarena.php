@@ -2319,17 +2319,12 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
       <?php else: ?>
       <h2>Your Crew — pick <?php echo DHCA_CREW_SIZE; ?>, in order</h2>
       <div class="body">
-      <p class="a-sub" style="margin:0 0 9px">The order you pick sets the formation:
-         first is <b>front</b>, then <b>mid</b>, then <b>back</b>. A match of 3 only
-         reaches their front rank, 4 reaches mid, 5 or more reaches the back — so put
-         the Fighter you most want protected last.</p>
-      <?php if (!$crew): ?>
-        <p class="a-sub" style="margin:0">No Fighters yet.</p>
-      <?php else: ?>
       <?php
         /* Counted from the roster rather than guessed, so a filter that would
            show nothing is not offered at all. Up here because both the
-           sentence and the chips below are built from it. */
+           sentence and the chips below are built from it -- and now also
+           because the sentence folds away above the branch that used to
+           contain it, so the counting has to happen before either. */
         $pfCounts = array();
         foreach ($crew as $f) {
           $k = isset($f['profile']) ? $f['profile']['key'] : 'unproven';
@@ -2356,20 +2351,44 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
         foreach ($pfWhat as $k => $txt) if (!empty($pfCounts[$k])) $pfNote[] = $txt;
         $pfShow = (count($pfCounts) > 1);
       ?>
-      <?php /* Sorting and filtering happen in the browser, not through a
-               reload: a reload would throw away the Fighters already picked,
-               and picking is the whole reason this list exists.
-
-               ONE ROW, ONE EXPLANATION. Record arrived as a second row with
-               a note of its own, which made the panel read as two unrelated
-               tools stacked up. They are three ways of narrowing one list
-               and belong together, under a single sentence covering all of
-               them. */ ?>
-      <p class="a-sub" style="margin:0 0 7px">Sort the list, narrow it to one fighting
-         style, or narrow it by what a Fighter has actually done.<?php
-         if ($pfShow): ?> <?php echo implode('. ', $pfNote); ?>.
-         A Fighter at the front is hit far more often than one at the back, so read
-         the position in its tooltip alongside this.<?php endif; ?></p>
+      <?php /*
+             * FOLDED, like everything else on this page that explains rather
+             * than shows. Nine lines of prose stood between the heading and
+             * the Crew you came here to pick -- the same complaint, in the
+             * same words, that put the boss rules behind a summary: wading
+             * through a sea of text to get to UI elements.
+             *
+             * BOTH PARAGRAPHS, ONE DISCLOSURE. They are the formation and
+             * the list controls, which is one question -- how do I choose --
+             * and two "+ how it works" rows stacked up is worse than the
+             * prose was.
+             *
+             * Sorting and filtering happen in the browser, not through a
+             * reload: a reload would throw away the Fighters already picked,
+             * and picking is the whole reason this list exists.
+             *
+             * ONE ROW, ONE EXPLANATION. Record arrived as a second row with
+             * a note of its own, which made the panel read as two unrelated
+             * tools stacked up. They are three ways of narrowing one list
+             * and belong together, under a single sentence covering all of
+             * them.
+             */ ?>
+      <details class="a-note"><summary>How it works</summary>
+        <p class="a-sub" style="margin:0 0 9px">The order you pick sets the formation:
+           first is <b>front</b>, then <b>mid</b>, then <b>back</b>. A match of 3 only
+           reaches their front rank, 4 reaches mid, 5 or more reaches the back — so put
+           the Fighter you most want protected last.</p>
+        <?php if ($crew): ?>
+        <p class="a-sub" style="margin:0 0 9px">Sort the list, narrow it to one fighting
+           style, or narrow it by what a Fighter has actually done.<?php
+           if ($pfShow): ?> <?php echo implode('. ', $pfNote); ?>.
+           A Fighter at the front is hit far more often than one at the back, so read
+           the position in its tooltip alongside this.<?php endif; ?></p>
+        <?php endif; ?>
+      </details>
+      <?php if (!$crew): ?>
+        <p class="a-sub" style="margin:0">No Fighters yet.</p>
+      <?php else: ?>
       <div class="a-tools" id="aPfFilter">
         <span class="lbl">Sort</span>
         <button type="button" class="on" data-sort="might">Deadliest</button>
