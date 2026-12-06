@@ -586,6 +586,15 @@ a.dhcf-stat span{opacity:.85}
             <option value="commonest">Least rare</option>
             <option value="deadliest">Deadliest</option>
             <option value="toughest">Toughest</option>
+            <?php /* THE FOURTH AXIS, which this list was missing. dhcf_rank_axes()
+                     names four -- Rarest, Deadliest, Toughest, Hardest hitting --
+                     and the Collection offers all four; this offered three. It went
+                     unnoticed because Deadliest used to sort on POW alone, so the
+                     missing axis was the one quietly being served under the wrong
+                     name. Fixing that left the page with no way to sort on POW at
+                     all, which is what makes this the other half of the same
+                     change. */ ?>
+            <option value="hardest">Hardest hitting</option>
             <option value="name">Name</option>
           </select></label><?php endif; ?><a href="dhcgallery.php?mine=1">In the collection &rsaquo;</a></h2>
       <div class="body">
@@ -968,6 +977,9 @@ function dhcf_board_html($rows) {
           || tiebreak(a, b);
     },
     toughest:  function (a, b) { return rnum(b, 'hp') - rnum(a, 'hp') || tiebreak(a, b); },
+    /* POW alone -- the `power` axis in dhcf_rank_axes(). This is what
+       Deadliest used to do under the wrong label. */
+    hardest:   function (a, b) { return rnum(b, 'pow') - rnum(a, 'pow') || tiebreak(a, b); },
     name:      function (a, b) { return rname(a).localeCompare(rname(b)) || tiebreak(a, b); }
   };
 

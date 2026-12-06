@@ -142,6 +142,27 @@ $ranks = no_comments(file_get_contents(__DIR__ . '/dhc-ranks.php'));
 ok(strpos($ranks, '\'might\'  => $hp * $pow,') !== false,
    'dhc-ranks.php no longer defines might as hp * pow, so the roster sort below is '
  . 'checked against nothing');
+/*
+ * AND EVERY AXIS THE PLATFORM NAMES IS OFFERED HERE.
+ *
+ * Asked as "why isn't Hardest hitting on this list", and the answer was
+ * that nothing checked. dhcf_rank_axes() names four -- the Collection
+ * offers all four and this offered three, and the gap hid behind Deadliest
+ * sorting on POW: the missing axis was being served under the wrong name.
+ *
+ * Derived from dhcf_rank_axes() rather than from a list written out here,
+ * so a fifth axis added there fails until this dropdown carries it. By
+ * LABEL, because the roster's option values are its own adjectives
+ * (deadliest, toughest, hardest) while the axis slugs are might, tough and
+ * power -- the words on screen are what has to agree.
+ */
+require_once __DIR__ . '/dhcfighters-config.php';
+foreach (dhcf_rank_axes() as $slug => $label) {
+	ok(strpos($src, '>' . $label . '</option>') !== false,
+	   'the roster sort does not offer "' . $label . '", which dhcf_rank_axes() names '
+	 . 'and the Collection sorts by');
+}
+
 $dead = substr($orders_src, strpos($orders_src, 'deadliest:'));
 $dead = substr($dead, 0, strpos($dead, 'toughest:'));
 ok(strpos($dead, "rnum(b, 'hp')") !== false && strpos($dead, "rnum(b, 'pow')") !== false,

@@ -520,6 +520,7 @@ page. The **Sort** control is in that panel's header:
 | Least rare | **Lowest** score - the ones with the most to gain from an edit |
 | Deadliest | Highest **HP x POW** - the same measure the Collection and the Arena use |
 | Toughest | Highest **HP** |
+| Hardest hitting | Highest **POW** |
 | Name | A to Z |
 
 POW and HP are on every card, and they are the Arena's own numbers - derived
