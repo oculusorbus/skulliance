@@ -37,7 +37,34 @@ if (!defined('DHCM_RENDERED')) {
 	$dhcm_deeplink = !empty($dhcm_deeplink);
 ?>
 <style>
-#dhcg-veil{position:fixed;inset:0;z-index:9998;display:none;align-items:center;justify-content:center;
+/*
+ * CENTRED ONLY WHEN IT FITS, and this was reported from a phone: the panel
+ * opened with its top edge off the top of the screen, and the only way to
+ * read the name and the rank tiles was to scroll up to something that was
+ * not reachable.
+ *
+ * align-items:center centres the OVERFLOW too. A flex item taller than its
+ * line is centred on it, so half the excess goes above the container's top
+ * edge -- and there is nothing above a fixed element's top edge. Whatever
+ * made the panel outgrow the veil on that device (a tall phone's chrome,
+ * the second rank block that only appears once a Fighter has fought, a
+ * nested scroller that did not constrain), centring is what turned it into
+ * content nobody can get to.
+ *
+ * flex-start FIRST, then `safe center`: a browser that does not understand
+ * `safe` drops that declaration and keeps the top-aligned one, which is
+ * correct everywhere and merely less pretty on a wide screen. A browser
+ * that does understand it centres while the panel fits and falls back to
+ * the top edge the moment it does not. Nothing lands above the fold either
+ * way.
+ *
+ * AND THE VEIL SCROLLS. The panel scrolling inside a veil that cannot is
+ * one scroller depending on the other being sized right; this way the
+ * outer one is a backstop that needs nothing to be true. overscroll-behavior
+ * keeps that scroll off the page behind it.
+ */
+#dhcg-veil{position:fixed;inset:0;z-index:9998;display:none;justify-content:center;
+  align-items:flex-start;align-items:safe center;overflow:auto;overscroll-behavior:contain;
   background:rgba(4,12,22,.86);
   padding:calc(env(safe-area-inset-top,0px) + 20px) 20px calc(env(safe-area-inset-bottom,0px) + 20px)}
 #dhcg-veil.on{display:flex}
@@ -52,7 +79,16 @@ if (!defined('DHCM_RENDERED')) {
 #dhcg-panel{width:min(1180px,100%);max-height:100%;overflow:auto;background:var(--panel,#0a1929);
   border:1px solid var(--line,#1b3346);border-radius:4px;display:grid;
   grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);position:relative}
-@media (max-width:760px){#dhcg-panel{grid-template-columns:1fr}}
+/*
+ * ONE SCROLLER ON A PHONE, NOT TWO. Stacked to a single column the panel is
+ * a square of art with everything underneath it, so it is reliably taller
+ * than the screen -- and a capped, internally scrolling panel inside a
+ * scrolling veil is two nested scrollers on the platform where nested
+ * scrollers go wrong. The panel takes its natural height and the veil is
+ * the only thing that scrolls. #dhcg-close is already fixed to the viewport
+ * at this width, so the way out does not scroll away with it.
+ */
+@media (max-width:760px){#dhcg-panel{grid-template-columns:1fr;max-height:none;overflow:visible}}
 #dhcg-panel .big{position:relative;aspect-ratio:1;max-height:100%;background:var(--panel2,#0d1e2e)}
 #dhcg-panel .big img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 /* The close control. LEFT BEHIND when this panel was pulled out of

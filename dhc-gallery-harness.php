@@ -95,6 +95,41 @@ ok(preg_match("/dhcg_url\(array\('trait' => ''\)\)/", $gal) === 1,
    'the trait chip has no link that clears it');
 
 $modal = no_comments(file_get_contents(__DIR__ . '/dhc-fighter-modal.php'));
+
+/*
+ * THE PANEL MUST NOT CENTRE ITS OWN OVERFLOW, reported from a phone: the
+ * modal opened with its top edge off the top of the screen and the name,
+ * the download and the rank tiles could only be reached by scrolling up to
+ * somewhere that does not exist.
+ *
+ * align-items:center centres the excess as well, so half of it goes above
+ * the container's top edge -- and a fixed element has nothing above its top
+ * edge. Measured in a browser: a 1400px panel in an 844px veil lands at
+ * top:-278px under `center` and at 0 under `flex-start` or `safe center`.
+ *
+ * BOTH DECLARATIONS, IN THAT ORDER. A browser that does not understand
+ * `safe` drops the second and keeps the top-aligned first, which is correct
+ * everywhere; one that does understand it centres only while the panel
+ * fits. Dropping the flex-start line would leave those browsers back on the
+ * initial value -- stretch -- and the ordering is the whole mechanism.
+ */
+$veilRule = substr($modal, strpos($modal, '#dhcg-veil{'),
+                   strpos($modal, '}', strpos($modal, '#dhcg-veil{')) - strpos($modal, '#dhcg-veil{'));
+ok(strpos($veilRule, 'align-items:center') === false,
+   'the Fighter panel centres its overflow again, which puts its top edge above a fixed '
+ . 'element on any screen it does not fit');
+ok(strpos($veilRule, 'align-items:flex-start') !== false
+   && strpos($veilRule, 'align-items:safe center') !== false
+   && strpos($veilRule, 'align-items:flex-start') < strpos($veilRule, 'align-items:safe center'),
+   'the fallback pair is gone or out of order, so a browser without `safe` gets neither');
+ok(strpos($veilRule, 'overflow:auto') !== false,
+   'the veil cannot scroll, so a panel taller than it has nowhere to go');
+/* And on a phone the panel must not ALSO scroll: nested scrollers are the
+   platform's own speciality, and the close control is fixed at that width
+   precisely so the outer one can be the only one. */
+ok(preg_match('~@media \(max-width:760px\)\{#dhcg-panel\{[^}]*max-height:none~', $modal),
+   'the stacked panel still caps its own height, so a phone has two nested scrollers');
+
 ok(strpos($modal, "'dhcgallery.php?trait=' + encodeURIComponent(p.cat + ':' + p.slug)") !== false,
    'the panel does not build a cat:slug trait link -- either it stopped linking, or it '
  . 'went back to linking by slug alone');
