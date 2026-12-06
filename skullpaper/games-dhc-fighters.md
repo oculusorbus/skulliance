@@ -518,7 +518,7 @@ page. The **Sort** control is in that panel's header:
 | Newest / Oldest | When you saved it |
 | Rarest | Highest rarity score |
 | Least rare | **Lowest** score - the ones with the most to gain from an edit |
-| Deadliest | Highest **POW** |
+| Deadliest | Highest **HP x POW** - the same measure the Collection and the Arena use |
 | Toughest | Highest **HP** |
 | Name | A to Z |
 

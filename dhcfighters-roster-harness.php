@@ -123,6 +123,33 @@ foreach ($needed as $attr) {
 }
 printf("  reads: %s\n", implode(', ', $needed));
 
+/*
+ * AND "DEADLIEST" HAS TO MEAN WHAT IT MEANS EVERYWHERE ELSE.
+ *
+ * Reported as a discrepancy between this list and the Collection, and it
+ * was one: this sorted on POW alone while dhcf_rank_values() -- which the
+ * Collection, the Arena's Crew picker and the rank chips on the canvas all
+ * read -- defines might as maxHp * power. POW alone is the HARDEST HITTING
+ * axis, and this list does not offer that one, so nothing on screen
+ * contradicted the label.
+ *
+ * dhcfighters-config.php exists to stop precisely this, in its own words:
+ * "Deadliest" meaning one thing on the Collection and another on the canvas.
+ * Checked against the shared definition rather than against a copy of the
+ * formula, so moving might in dhc-ranks.php fails here too.
+ */
+$ranks = no_comments(file_get_contents(__DIR__ . '/dhc-ranks.php'));
+ok(strpos($ranks, '\'might\'  => $hp * $pow,') !== false,
+   'dhc-ranks.php no longer defines might as hp * pow, so the roster sort below is '
+ . 'checked against nothing');
+$dead = substr($orders_src, strpos($orders_src, 'deadliest:'));
+$dead = substr($dead, 0, strpos($dead, 'toughest:'));
+ok(strpos($dead, "rnum(b, 'hp')") !== false && strpos($dead, "rnum(b, 'pow')") !== false,
+   'the roster\'s Deadliest reads only one of hp and pow, so it means something this '
+ . 'platform does not call Deadliest anywhere else');
+ok(preg_match("~rnum\(b, '(hp|pow)'\) \* rnum\(b, '(hp|pow)'\)~", $dead),
+   'the roster\'s Deadliest does not multiply them, which is what hp * pow is');
+
 /* Sorting must return to page one. Sorting and staying on page 3 shows the
    player the same cards they were already looking at. */
 /* Slice the function out and look inside it, rather than trying to match

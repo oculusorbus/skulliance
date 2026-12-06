@@ -944,7 +944,29 @@ function dhcf_board_html($rows) {
     rarest:    function (a, b) { return rnum(b, 'score') - rnum(a, 'score') || tiebreak(a, b); },
     /* The one that answers "which should I work on": least rare FIRST. */
     commonest: function (a, b) { return rnum(a, 'score') - rnum(b, 'score') || tiebreak(a, b); },
-    deadliest: function (a, b) { return rnum(b, 'pow') - rnum(a, 'pow') || tiebreak(a, b); },
+    /*
+     * HP x POW, WHICH IS WHAT DEADLIEST MEANS EVERYWHERE ELSE.
+     *
+     * This sorted on POW alone, so a word meant one thing on this page and
+     * another on the Collection, in the Arena's Crew picker and in the rank
+     * chips on the canvas above -- all three of which read it from
+     * dhcf_rank_values(), where might = maxHp * power. POW alone is the
+     * HARDEST HITTING axis; this list does not offer that one, so the
+     * mislabelling had nothing to contradict it on screen.
+     *
+     * dhcfighters-config.php names the four axes in one place for exactly
+     * this reason, in as many words: "Deadliest" meaning one thing on the
+     * Collection and another on the canvas is the failure it prevents. The
+     * roster sort was the one that never went through it.
+     *
+     * Computed here rather than read from a data-might attribute because
+     * both halves are already on the card and a third attribute carrying
+     * their product is a third thing that can disagree with them.
+     */
+    deadliest: function (a, b) {
+      return (rnum(b, 'hp') * rnum(b, 'pow')) - (rnum(a, 'hp') * rnum(a, 'pow'))
+          || tiebreak(a, b);
+    },
     toughest:  function (a, b) { return rnum(b, 'hp') - rnum(a, 'hp') || tiebreak(a, b); },
     name:      function (a, b) { return rname(a).localeCompare(rname(b)) || tiebreak(a, b); }
   };
