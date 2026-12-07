@@ -3621,6 +3621,28 @@ function removeUsers($conn, $blockchain_id = 1){
  * night. Defaults to 1 so existing callers are unchanged.
  */
 function removeUser($conn, $user_id, $blockchain_id = 1){
+	/*
+	 * SAY THAT OWNERSHIP IS IN FLIGHT, here rather than at the call sites.
+	 *
+	 * Same hazard as the nightly pass and the same cost -- skulliance.php
+	 * reads this table on my-nfts.php and dashboard.php and deletes the
+	 * Discord roles it cannot justify, so anything reading between this
+	 * UPDATE and the verifyNFTs() that restores it decides from an empty
+	 * answer. Shorter than the cron's window and scoped to one person, but
+	 * it fires INTERACTIVELY: a wallet connect is slow enough that an
+	 * impatient refresh lands inside it, and the refresh is a second
+	 * request that reads what this one has just cleared.
+	 *
+	 * IN THE FUNCTION, because there are six call sites across five files
+	 * and the next one will not remember. skl_verify_window_open()
+	 * registers a shutdown close, so the window ends with the request even
+	 * if the restore throws -- and the three-hour expiry catches the rest.
+	 *
+	 * The callers that restore immediately close it explicitly, so the
+	 * window is a few seconds rather than the rest of the page.
+	 */
+	require_once __DIR__ . '/lib/verify-window.php';
+	skl_verify_window_open();
 	$sql = "UPDATE nfts set	user_id = 0 WHERE user_id = '".$user_id."'
 	        AND blockchain_id = '".(int)$blockchain_id."'";
 	

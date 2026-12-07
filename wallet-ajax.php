@@ -75,6 +75,8 @@ if (isset($_POST['stakeaddress'])) {
 	$asset_ids = getNFTAssetIDs($conn);
 	removeUser($conn, $_SESSION['userData']['user_id'], 1);   // Cardano: verifyNFTs() below restores only this chain
 	verifyNFTs($conn, $addresses, $policies, $asset_ids);
+	/* Ownership is back: stop suppressing role reconciliation. */
+	skl_verify_window_close();
 	assignRole($_SESSION['userData']['discord_id'], "1119732763956871199");
 	$completed = true;
 	ob_end_clean();
@@ -180,6 +182,11 @@ if (isset($_POST['refresh'])) {
 		removeUser($conn, $uid, 1);
 		verifyNFTs($conn, $cardano, getPolicies($conn), getNFTAssetIDs($conn));
 		$cardano_done = true;
+		/* Ownership is back: stop suppressing role reconciliation. The
+		   shutdown restore above covers the path where it is not, and that
+		   one leaves the window open for the request, which is correct --
+		   rows put back by hand are yesterday's answer, not a verified one. */
+		skl_verify_window_close();
 	}
 
 	$completed = true;

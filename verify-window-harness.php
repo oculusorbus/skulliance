@@ -84,5 +84,44 @@ foreach ($passes as $f) {
 	   $f . ' opens the window AFTER it clears ownership, which leaves the gap open');
 }
 
+echo "\n-- the interactive clear too --\n";
+/*
+ * THE WALLET CONNECT HAS THE SAME HAZARD AND FIRES WHILE SOMEBODY WATCHES.
+ * removeUser() zeroes one person's rows for one chain and verifyNFTs()
+ * restores them; a connect is slow enough that an impatient refresh lands
+ * inside it, and that refresh is a second request reading what the first
+ * has just cleared.
+ *
+ * Guarded INSIDE removeUser(), not at the call sites: there are six of
+ * them across five files and the next one will not remember.
+ */
+$db = harness_strip_comments(file_get_contents(__DIR__ . '/db.php'));
+$ru = substr($db, strpos($db, 'function removeUser($conn'), 600);
+ok(strpos($ru, 'skl_verify_window_open()') !== false,
+   'removeUser() clears ownership without opening the window, so a refresh during a '
+ . 'wallet connect can still strip roles');
+ok(strpos($ru, 'skl_verify_window_open()') < strpos($ru, 'UPDATE nfts'),
+   'removeUser() opens the window after its own UPDATE, which leaves the gap open');
+ok(strpos($ru, "require_once __DIR__ . '/lib/verify-window.php';") !== false,
+   'removeUser() calls into the library without loading it');
+/*
+ * AND THE CALL SITES THAT RESTORE IMMEDIATELY LET GO IMMEDIATELY. Without
+ * this the window lasts the rest of the request -- harmless, but it means
+ * the page that just connected a wallet cannot reconcile the roles it
+ * exists to grant.
+ */
+foreach (array('wallet-ajax.php', 'skulliance.php') as $f) {
+	$src = harness_strip_comments(file_get_contents(__DIR__ . '/' . $f));
+	if (strpos($src, 'removeUser($conn') === false) continue;
+	ok(substr_count($src, 'skl_verify_window_close()') >= substr_count($src, 'verifyNFTs($conn'),
+	   $f . ' restores ownership ' . substr_count($src, 'verifyNFTs($conn') . ' time(s) and closes '
+	 . 'the window ' . substr_count($src, 'skl_verify_window_close()') . ', so one path holds it '
+	 . 'for the rest of the request');
+}
+/* The shutdown close is what covers a restore that throws. */
+$lib = harness_strip_comments(file_get_contents(__DIR__ . '/lib/verify-window.php'));
+ok(strpos($lib, "register_shutdown_function('skl_verify_window_close')") !== false,
+   'nothing closes the window when a request dies mid-restore, leaving it to the cap');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

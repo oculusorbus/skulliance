@@ -599,6 +599,8 @@ if(isset($_POST['stakeaddress'])){
 	removeUser($conn, $_SESSION['userData']['user_id'], 1);
 	
 	verifyNFTs($conn, $addresses, $policies, $asset_ids);
+	/* Ownership is back: stop suppressing role reconciliation. */
+	skl_verify_window_close();
 	assignRole($_SESSION['userData']['discord_id'], "1119732763956871199");
 	alert("YOUR NFTs ARE NOW STAKED! Your wallet with stake address: ".$_POST['stakeaddress']." has been successfully connected. The qualifying NFTs in your wallet have now been verified and will automatically begin accruing rewards nightly. You can connect additional wallets as well. They will not replace the wallet you just connected. You have also been assigned the Staker role in the Skulliance discord. Enjoy Skulliance staking!");
 }
@@ -649,6 +651,8 @@ if(isset($_POST['refresh'])){
 		removeUser($conn, $_SESSION['userData']['user_id'], 1);   // Cardano: verifyNFTs() below restores only this chain
 		// Verify all NFTs from wallets in the DB for a specific user
 		verifyNFTs($conn, getAddresses($conn), getPolicies($conn), $asset_ids);
+		/* Ownership is back: stop suppressing role reconciliation. */
+		skl_verify_window_close();
 		alert("Your wallet(s) have been successfully refreshed. Any newly acquired qualifying NFTs have been accounted for in your wallet and will automatically begin accruing rewards nightly. You can connect additional wallets as well. They will not replace the wallets you have already connected. Enjoy Skulliance staking!");
 		}
 	}
