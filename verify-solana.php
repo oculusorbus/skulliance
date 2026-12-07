@@ -640,8 +640,21 @@ function sol_nightly($conn, $budget = 600) {
 				                              'https://api.mainnet-beta.solana.com'),
 				'gateway'  => getChainSetting($conn, SOLANA_CHAIN_ID, 'ipfs_gateway', ''),
 				'deadline' => time() + (int)$budget,
-				'clear'    => function() use ($conn) { removeUsers($conn, SOLANA_CHAIN_ID); },
+				/* OWNERSHIP IS IN FLIGHT FROM HERE. The clear zeroes every row this
+				   chain is about to re-verify, and skulliance.php reads that same
+				   table to decide Discord roles -- see lib/verify-window.php. The
+				   window closes when the pass returns, below. */
+				'clear'    => function() use ($conn) {
+					require_once __DIR__ . '/lib/verify-window.php';
+					skl_verify_window_open();
+					removeUsers($conn, SOLANA_CHAIN_ID);
+				},
 			));
+
+		/* Ownership is written back, whatever the pass concluded: the
+		   window closes on the failure path too, or a chain that could not
+		   read its API would leave roles frozen until the marker expired. */
+		skl_verify_window_close();
 
 		if (!$res['ok']) {
 			$msg = 'solana: SKIPPED WRITE — could not read ' . implode(', ', $res['failed'])

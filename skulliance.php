@@ -234,7 +234,28 @@ if(!empty($roles)){
 			break;
 		}
 	}
-	if(sizeof(getAddressesDiscord($conn)) != 0 && (str_contains($_SERVER['REQUEST_URI'], "my-nfts.php") || str_contains($_SERVER['REQUEST_URI'], "dashboard.php"))){
+	/*
+	 * NOT WHILE A VERIFICATION PASS IS REWRITING OWNERSHIP.
+	 *
+	 * Everything below reads the nfts table through verifyMembershipNFTs()
+	 * and deletes any Discord role the answer does not justify. The nightly
+	 * cron starts by setting nfts.user_id = 0 for everyone it is about to
+	 * re-verify and restores it one wallet at a time, so for the length of
+	 * that pass this reads an empty table -- and strips every membership
+	 * role from whoever happens to load the page.
+	 *
+	 * Reported by a player who had to re-verify to get back into Discord
+	 * after visiting at 3am, and invisible afterwards: ownership is back
+	 * minutes later, the page looks right, and only the roles are gone.
+	 *
+	 * Skipped entirely rather than made additive-only. The same empty read
+	 * is what would be deciding either way, and a role granted from it
+	 * would be as wrong as one taken. The next page load after the pass
+	 * reconciles normally. See lib/verify-window.php.
+	 */
+	require_once __DIR__ . '/lib/verify-window.php';
+	if(sizeof(getAddressesDiscord($conn)) != 0 && !skl_verify_window_active()
+	   && (str_contains($_SERVER['REQUEST_URI'], "my-nfts.php") || str_contains($_SERVER['REQUEST_URI'], "dashboard.php"))){
 		$status = array();
 		$status = verifyMembershipNFTs($conn, $roles);
 		// Member

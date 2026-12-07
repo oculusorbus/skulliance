@@ -465,6 +465,19 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify'])){
 
 	$policies = array();
 	$policies = getPolicies($conn);
+	/*
+	 * SAY THAT OWNERSHIP IS IN FLIGHT, before a single row is cleared.
+	 *
+	 * removeUsers() below zeroes nfts.user_id for everyone about to be
+	 * re-verified, and verifyNFTs() puts it back one wallet at a time. For
+	 * the length of that, a player who has not been reached yet owns
+	 * nothing -- and skulliance.php reads that same table on my-nfts.php
+	 * and dashboard.php and DELETES the Discord roles it cannot justify.
+	 * Reported by a player who had to re-verify to get back into Discord
+	 * after loading the platform at 3am. See lib/verify-window.php.
+	 */
+	require_once __DIR__ . '/lib/verify-window.php';
+	skl_verify_window_open();
 	// Remove all user ids from NFTs before running cron job verification
 	removeUsers($conn);
 	// Get all NFT asset IDs to determine whether to update DB records, saves on DB resources instead of individual DB calls to check NFT presence
@@ -474,6 +487,10 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify'])){
 	$nft_owners = verifyNFTs($conn, $addresses, $policies, $asset_ids);
 	// Zero out protected NFTs (Diamond Skulls + delegated) whose owner's wallet was processed but the NFT wasn't found
 	cleanupOrphanedProtectedNFTs($conn, $addresses, $nft_owners);
+	/* Ownership is written back and the protected rows are settled, so the
+	   table tells the truth again. Everything below this line is payouts,
+	   which read ownership but do not rewrite it. */
+	skl_verify_window_close();
 	// Deactivate soldiers whose NFT is no longer owned by the realm's user and return their gear to inventory
 	verifyRealmSoldiers($conn);
 	// Get project percentages for Diamond Skull delegations

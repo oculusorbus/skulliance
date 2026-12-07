@@ -679,8 +679,21 @@ function xrpl_nightly($conn, $budget = 600) {
 				'api_base' => getChainSetting($conn, XRPL_CHAIN_ID, 'api_base', 'https://xrplcluster.com'),
 				'gateway'  => getChainSetting($conn, XRPL_CHAIN_ID, 'ipfs_gateway', 'https://ipfs.io/ipfs/'),
 				'deadline' => time() + (int)$budget,
-				'clear'    => function() use ($conn) { removeUsers($conn, XRPL_CHAIN_ID); },
+				/* OWNERSHIP IS IN FLIGHT FROM HERE. The clear zeroes every row this
+				   chain is about to re-verify, and skulliance.php reads that same
+				   table to decide Discord roles -- see lib/verify-window.php. The
+				   window closes when the pass returns, below. */
+				'clear'    => function() use ($conn) {
+					require_once __DIR__ . '/lib/verify-window.php';
+					skl_verify_window_open();
+					removeUsers($conn, XRPL_CHAIN_ID);
+				},
 			));
+
+		/* Ownership is written back, whatever the pass concluded: the
+		   window closes on the failure path too, or a chain that could not
+		   read its API would leave roles frozen until the marker expired. */
+		skl_verify_window_close();
 
 		if (!$res['ok']) {
 			$msg = 'xrpl: SKIPPED WRITE — could not read ' . implode(', ', $res['failed'])
