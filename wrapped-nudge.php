@@ -227,16 +227,43 @@ function wrapped_nudge($conn) {
 	 * transaction row -- so their reward for joining would be being
 	 * yanked out of onboarding into a recap of nothing.
 	 *
-	 * DISTINCT DAYS, because that is what the opening card itself
-	 * reports ("you turned up on N separate days") and it cannot be
-	 * faked by a busy first hour. Seven is a week of showing up: low
+	 * DISTINCT DAYS THEY DID SOMETHING, because that is what the opening
+	 * card itself reports ("you turned up on N separate days") and it
+	 * cannot be faked by a busy first hour -- nor by holding NFTs and
+	 * never visiting, which is what it used to count. Seven is a week of showing up: low
 	 * enough that anyone with a real year clears it without thinking,
 	 * high enough that nobody meets it by accident on day one. A new
 	 * player is not marked as seen either, so they get the nudge later
 	 * in the year once they have earned one.
 	 */
+	/*
+	 * THE SAME "TURNED UP" THE CARD COUNTS, and it has to be: the nudge
+	 * exists so nobody is pulled into a recap of nothing, and the opening
+	 * card is the thing it would pull them into.
+	 *
+	 * Any transactions row was the wrong test for both. The staking cron
+	 * writes one per holder per night through logCredit(), so a player who
+	 * has never opened the site clears a seven-day bar on the eighth night
+	 * of holding. A nightly credit is type 'credit' with every reference
+	 * column and bonus at zero; everything else is something they did.
+	 *
+	 * SPELLED OUT RATHER THAN SHARED. wrapped_active_sql() in
+	 * lib/wrapped-lib.php is the definition, and this file deliberately has
+	 * no dependencies -- it is reached from skulliance.php, which a hundred
+	 * and five ajax endpoints include, and parsing the collector library to
+	 * answer "no" is the cost this file exists to avoid. The harness checks
+	 * the two agree.
+	 */
 	$r = @$conn->query("SELECT COUNT(DISTINCT DATE(date_created)) AS d FROM transactions
-	                     WHERE user_id = $uid AND YEAR(date_created) = $year");
+	                     WHERE user_id = $uid AND YEAR(date_created) = $year
+	                       AND NOT (type = 'credit'
+	                                AND COALESCE(bonus, 0) = 0
+	                                AND COALESCE(crafting, 0) = 0
+	                                AND COALESCE(mission_id, 0) = 0
+	                                AND COALESCE(location_id, 0) = 0
+	                                AND COALESCE(raid_id, 0) = 0
+	                                AND COALESCE(gauntlet_encounter_id, 0) = 0
+	                                AND COALESCE(item_id, 0) = 0)");
 	$days = ($r && ($row = $r->fetch_assoc())) ? (int)$row['d'] : 0;
 	if ($days < WRAPPED_NUDGE_MIN_DAYS) return;
 

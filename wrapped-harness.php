@@ -67,7 +67,12 @@ class WConn {
 function wfresh() {
 	$c = new WConn();
 	$c->schema = array(
-		'transactions'        => array('id','user_id','type','amount','project_id','date_created'),
+		/* The real column list, not a short one: wrapped_active_sql() asks
+		   which of these the table has, and a fake that is missing them
+		   quietly tests the lean-deployment path on every assertion. */
+		'transactions'        => array('id','user_id','type','amount','project_id','item_id',
+		                               'crafting','bonus','mission_id','location_id','raid_id',
+		                               'gauntlet_encounter_id','date_created'),
 		'dhc_trait_drops'     => array('id','user_id','slug','category','source','awarded_at'),
 		'dhc_fighters'        => array('id','user_id','serial','name','traits','rarity_score',
 		                               'created_at','disassembled_at'),
@@ -104,6 +109,75 @@ echo "\na missing table skips its card, it does not throw\n";
 	$names = array_map(function ($x) { return $x['card']; }, $deck);
 	ok(!in_array('bosses', $names, true), 'a card was built on a table that does not exist');
 	ok(!in_array('arena', $names, true), 'a card was built on a table that does not exist');
+}
+
+echo "\n\"turned up\" counts days they did something, not days the cron paid them\n";
+{
+	/*
+	 * REPORTED BY A PLAYER: 323 of 365, and "I'm doubting I'm that
+	 * consistent". They were right. Every night the staking cron writes a
+	 * transactions row per holder through logCredit(), so the opening card
+	 * was counting days the platform PAID them -- a holder who never opens
+	 * the site reads as a full year.
+	 *
+	 * The shape of a nightly credit is what identifies it, and that is the
+	 * only thing that can: a column added today would describe nothing
+	 * about a year already written.
+	 */
+	$c = wfresh();
+	$sql = wrapped_active_sql($c);
+	ok(strpos($sql, "type = 'credit'") !== false,
+	   'the active-day filter does not single out credits, so debits would be excluded too');
+	foreach (array('bonus', 'crafting', 'mission_id', 'location_id', 'raid_id') as $col) {
+		ok(strpos($sql, "`$col`") !== false,
+		   "a credit carrying $col is treated as automatic, so a day they played does not count");
+	}
+	ok(strpos($sql, 'NOT (') === 0,
+	   'the filter keeps automatic credits instead of dropping them, which inverts the card');
+	/*
+	 * bonus = 1 IS THE DAILY CLAIM -- per MAINTENANCE.md the only thing on
+	 * the platform that sets it, and the purest "turned up" there is. It
+	 * has to survive a filter whose whole job is dropping bare credits.
+	 */
+	ok(strpos($sql, 'COALESCE(`bonus`, 0) = 0') !== false,
+	   'the daily claim is not distinguished from a nightly payout, so the one day that '
+	 . 'always means somebody showed up is thrown away with the ones that never do');
+
+	/* A deployment missing a column must not fatal a year in review. */
+	$c2 = wfresh();
+	$c2->schema['transactions'] = array('id', 'user_id', 'type', 'amount', 'date_created');
+	$lean = wrapped_active_sql($c2);
+	ok(strpos($lean, 'mission_id') === false && strpos($lean, "type = 'credit'") !== false,
+	   'the filter names a column the table does not have, which is a fatal on somebody\'s year');
+
+	/* And the card actually uses it, for the count AND the calendar. */
+	$c3 = wfresh();
+	$c3->answers = array('FROM users' => array(array('username'=>'g','discord_id'=>'1','avatar'=>'a')));
+	wrapped_card_opening($c3, 7, 2026);
+	$days = array_values(array_filter($c3->log, function ($q) {
+		return strpos($q, 'COUNT(DISTINCT DATE') !== false && strpos($q, 'FROM transactions') !== false; }));
+	$cal  = array_values(array_filter($c3->log, function ($q) {
+		return strpos($q, 'SELECT DISTINCT DATE') !== false && strpos($q, 'FROM transactions') !== false; }));
+	ok($days && strpos($days[0], "NOT (type = 'credit'") !== false,
+	   'the headline count still counts every nightly payout as a day they turned up');
+	ok($cal && strpos($cal[0], "NOT (type = 'credit'") !== false,
+	   'the calendar still draws a skull on every night the cron paid them');
+
+	/*
+	 * AND THE NUDGE AGREES. It gates on the same idea -- do not pull
+	 * somebody into a recap of nothing -- and it cannot share the function,
+	 * because it is reached from skulliance.php and parsing the collector
+	 * library to answer "no" is the cost it exists to avoid. So the two are
+	 * checked against each other instead.
+	 */
+	$nudge = file_get_contents(__DIR__ . '/wrapped-nudge.php');
+	foreach (array('bonus', 'crafting', 'mission_id', 'location_id', 'raid_id') as $col) {
+		ok(strpos($nudge, "COALESCE($col, 0) = 0") !== false,
+		   "the nudge counts a $col credit as a day, so it disagrees with the card it opens");
+	}
+	ok(strpos($nudge, "NOT (type = 'credit'") !== false,
+	   'the nudge still counts any transaction, so a player who only holds gets sent to an '
+	 . 'empty recap');
 }
 
 echo "\na query that errors loses its card and nothing else\n";

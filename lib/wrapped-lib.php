@@ -50,11 +50,29 @@ function wrapped_num($conn, $sql) {
 /** Does this table exist, and which of these columns does it have? */
 function wrapped_cols($conn, $table) {
 	static $cache = array();
-	if (isset($cache[$table])) return $cache[$table];
+	/*
+	 * PER CONNECTION, NOT JUST PER TABLE. On the platform there is one
+	 * connection and this never mattered; anything holding two -- the
+	 * harness driving a lean schema past a full one, a tool reading a
+	 * second database -- got the first one's answer for the second one's
+	 * table, silently and with no way to tell it had.
+	 *
+	 * A WeakMap AND NOT spl_object_id(). That was the first attempt and it
+	 * is quietly wrong: an id is only unique among LIVE objects, so once a
+	 * connection is freed the next one can be handed the same number and
+	 * inherit a dead connection's schema. A WeakMap keys on the object
+	 * itself and drops the entry when it goes, which is the behaviour the
+	 * id was being used to approximate.
+	 */
+	if ($cache === array()) $cache = new WeakMap();
+	$seen = isset($cache[$conn]) ? $cache[$conn] : array();
+	if (isset($seen[$table])) return $seen[$table];
 	$out = array();
 	$r = @$conn->query("SHOW COLUMNS FROM `" . str_replace('`', '', $table) . "`");
 	if ($r) while ($c = $r->fetch_assoc()) $out[strtolower($c['Field'])] = true;
-	return $cache[$table] = $out;
+	$seen[$table] = $out;
+	$cache[$conn] = $seen;
+	return $out;
 }
 function wrapped_has($conn, $table, $col) {
 	$c = wrapped_cols($conn, $table);
@@ -223,6 +241,49 @@ function wrapped_nfts($conn, $uid, $limit = 24) {
 	return $out;
 }
 
+/**
+ * "TURNED UP" HAS TO MEAN THEY DID SOMETHING.
+ *
+ * The opening card counted distinct days with any transactions row, and
+ * every night the staking cron writes one per holder through logCredit()
+ * whether or not they opened the site. So the figure was days the platform
+ * PAID them, which for a steady holder is every night they held -- a
+ * player who holds and never logs in reads as a 365-day streak.
+ *
+ * Reported by a player seeing 323 of 365 and saying "I'm doubting I'm that
+ * consistent". They were right and the number was wrong.
+ *
+ * WHAT A NIGHTLY CREDIT LOOKS LIKE: type 'credit', every reference column
+ * zero, and bonus 0. logCredit()'s defaults are exactly that, so the shape
+ * identifies it without a new column and -- the part that matters for a
+ * recap -- it identifies it RETROSPECTIVELY, across a year already
+ * written. A flag added today would describe nothing before today.
+ *
+ * SO EVERYTHING ELSE COUNTS, which is the right way round: a debit is
+ * always something they spent, a credit carrying a mission, location, raid
+ * or gauntlet is something they played, crafting is something they made,
+ * and bonus = 1 is the daily claim -- per MAINTENANCE.md the only thing on
+ * the platform that sets it, and the purest "turned up" there is.
+ *
+ * The automatic credits this also excludes are correct to exclude: an
+ * auction refund when somebody outbids you, a monthly Monstrocity
+ * placement paid by cron. Neither is a day you were here. The bid and the
+ * run that earned them were, and both left their own rows.
+ *
+ * COLUMN BY COLUMN, because this table has grown over a decade and a
+ * recap must not fatal on a deployment that is missing one.
+ */
+function wrapped_active_sql($conn) {
+	$auto = array("type = 'credit'");
+	foreach (array('bonus', 'crafting', 'mission_id', 'location_id',
+	               'raid_id', 'gauntlet_encounter_id') as $c) {
+		if (wrapped_has($conn, 'transactions', $c)) $auto[] = "COALESCE(`$c`, 0) = 0";
+	}
+	/* Only credits carry no item; a debit is a purchase either way. */
+	if (wrapped_has($conn, 'transactions', 'item_id')) $auto[] = "COALESCE(`item_id`, 0) = 0";
+	return 'NOT (' . implode(' AND ', $auto) . ')';
+}
+
 /* ------------------------------------------------------------- cards */
 
 /** Who they are, and how much of the year they showed up for. */
@@ -232,7 +293,9 @@ function wrapped_card_opening($conn, $uid, $year) {
 	$col  = wrapped_when($conn, 'transactions', array('date_created'));
 	$days = 0; $first = ''; $last = '';
 	if ($col !== '') {
-		$w = wrapped_in_year($col, $year);
+		/* Days they DID something, not days the cron paid them -- see
+		   wrapped_active_sql(). */
+		$w = wrapped_in_year($col, $year) . ' AND ' . wrapped_active_sql($conn);
 		$r = wrapped_one($conn, "SELECT COUNT(DISTINCT DATE(`$col`)) AS d,
 		                                MIN(`$col`) AS f, MAX(`$col`) AS l
 		                           FROM transactions WHERE user_id = " . (int)$uid . " AND $w");
