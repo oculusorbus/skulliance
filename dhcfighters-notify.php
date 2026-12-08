@@ -158,7 +158,26 @@ function dhcf_notify_drop($conn, $user_id, $drop, $game_key) {
 			dhcf_tier_color($drop['tier']),
 			$author,
 			array('text' => 'Dropped from ' . $label),
-			$mention
+			$mention,
+			/*
+			 * THE PLAYER WHO EARNED IT, NOT WHOEVER'S REQUEST AWARDED IT.
+			 *
+			 * Activity feed only -- never sent to Discord. dhcf_commit_drop()
+			 * is called from everywhere a trait is granted, and several of
+			 * those run outside the recipient's own request: a raid pays BOTH
+			 * sides and resolves lazily on whichever side opens their list
+			 * first, boss settlement runs from cron with no session at all,
+			 * and the welcome-back package and the Portal's gifts are awarded
+			 * in whatever request happened to trigger them.
+			 *
+			 * With no actor passed, activity_actor() falls back to the
+			 * session: the trait lands in a bystander's day, or in nobody's.
+			 * The daily digest counts rows where user_id is you, so a player
+			 * earning traits all week can open it and read "I did 1 thing".
+			 * $user_id is already the recipient -- it is this function's
+			 * second parameter.
+			 */
+			$user_id
 		);
 	} catch (Throwable $e) {
 		error_log('dhcf_notify_drop: ' . $e->getMessage());
@@ -413,7 +432,9 @@ function dhcf_notify_fighter($conn, $user_id, $row) {
 			'00C8A0',
 			$author,
 			array('text' => 'DHC Fighters — not an NFT, cannot be minted'),
-			$mention
+			$mention,
+			/* The builder, for the same reason -- see dhcf_notify_drop(). */
+			$user_id
 		);
 	} catch (Throwable $e) {
 		error_log('dhcf_notify_fighter: ' . $e->getMessage());

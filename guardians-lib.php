@@ -407,6 +407,8 @@ function guardiansAnnounceDefeat($conn, $user_id, $result) {
 		'guardians',
 		$thumb,
 		'c0392b',
-		null, null, $content
+		null, null, $content,
+		/* The defender whose realm was run, for the activity feed only. */
+		$user_id
 	);
 }

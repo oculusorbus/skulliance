@@ -10967,7 +10967,23 @@ function endRaid($conn, $raid_id){
 		$raid_desc .= "🛡️ **Defender:** ".$def_mention." — ".$def_name;
 		$raid_desc .= $loot_line.$double_dmg_line.$items_line;
 		$author = array("name" => $off_username." · ".$off_name, "icon_url" => $off_avatar_url, "url" => "https://skulliance.io/staking/profile.php?username=".urlencode($off_username));
-		discordmsg("💀 Attacker Victory", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $off_avatar_url, "00C8A0", $author);
+		/*
+		 * THE ATTACKER DID THIS, NOT WHOEVER OPENED THE PAGE.
+		 *
+		 * endRaid() resolves lazily, from getRaids(), on whichever of the
+		 * two sides opens their raids list first -- so with no actor passed
+		 * activity_actor() reads THAT player's session and files the result
+		 * under them. A raid you won, resolved because the loser looked
+		 * first, is recorded as a thing the LOSER did and never appears in
+		 * your day at all. The daily digest counts rows where user_id is
+		 * you, which is why a busy player can open it and read "I did 1
+		 * thing".
+		 *
+		 * The winner is the actor and the other side is the counterparty,
+		 * which also puts it in their "involving" tab -- things done to me,
+		 * which is exactly what a raid resolved while you were away is.
+		 */
+		discordmsg("💀 Attacker Victory", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $off_avatar_url, "00C8A0", $author, null, "", $off_user_id, $def_user_id);
 	} else {
 		$raid_desc  = "The battle is over — the defender holds their ground!\n\n";
 		$raid_desc .= "⚔️ **Attacker:** ".$off_mention." — ".$off_name."\n";
@@ -10975,7 +10991,10 @@ function endRaid($conn, $raid_id){
 		$raid_desc .= "🏹 The attacker's forces were repelled and took damage.";
 		$raid_desc .= $items_line;
 		$author = array("name" => $def_username." · ".$def_name, "icon_url" => $def_avatar_url, "url" => "https://skulliance.io/staking/profile.php?username=".urlencode($def_username));
-		discordmsg("🛡️ Defense Holds", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $def_avatar_url, "4A90D9", $author);
+		/* THE DEFENDER held, so the defender is the actor and the attacker
+		   is the counterparty -- the reverse of the branch above, and the
+		   order is what decides whose "things I did" tab it lands in. */
+		discordmsg("🛡️ Defense Holds", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $def_avatar_url, "4A90D9", $author, null, "", $def_user_id, $off_user_id);
 	}
 	/*
 	 * DHC FIGHTERS -- a decided raid pays the winner a wildcard trait.

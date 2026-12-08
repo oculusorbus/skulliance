@@ -572,8 +572,12 @@ function obscuraAnnounceRunEnd($conn, $user_id, $streak, $solves, $best_streak, 
 	$footer = array("text" => "Obscura - name the collection from a sliver",
 	                "icon_url" => "https://skulliance.io/staking/icons/skulliance.png");
 
+	/* $user_id is the runner and is this function's second parameter. Passed
+	   for the activity feed only -- never sent to Discord -- so the run lands
+	   in THEIR day rather than in whoever's session happened to be open. */
 	discordmsg("🔍 Obscura Run Ended", $desc, $art,
-		"https://skulliance.io/staking/obscura.php", "obscura", $avatar_url, "FF4444", $author, $footer);
+		"https://skulliance.io/staking/obscura.php", "obscura", $avatar_url, "FF4444", $author, $footer,
+		"", $user_id);
 }
 
 // A player's view of the run -- never includes answer_id.
