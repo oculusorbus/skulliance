@@ -1064,4 +1064,53 @@ ok($mpgPhone !== '' && preg_match('~\.ms-proj-group \{[^}]*grid-column: 1 / -1~s
    'the group heading does not span the phone grid, so it sits in one cell beside a project');
 
 if ($fail) { echo "$fail check(s) FAILED\n"; exit(1); }
+
+/* ---------------------------------------------------------------- *
+ * LAUNCHING DOES NOT MOVE THE PAGE
+ * ---------------------------------------------------------------- */
+echo "\nlaunching a mission leaves you where you launched it from\n";
+/*
+ * REPORTED: start a mission from the flagged list at the top and the page
+ * drops you at the field section -- past the Start All buttons, and past
+ * the rest of the flagged list if more than one was waiting.
+ *
+ * The page runs daily, NEVER RUN, the batch buttons, then the field, so
+ * that scroll jumped over the two things a player is most likely to want
+ * next. Nothing was gained by it: refreshNews() repaints the flagged list
+ * in place and the nav count goes up, which is the confirmation.
+ *
+ * Read comment-stripped, because the note explaining the removal names
+ * both the element and the call.
+ */
+require_once __DIR__ . '/harness-strip.php';
+$msrc = harness_strip_comments(file_get_contents(__DIR__ . '/missions.php'));
+$launch = strpos($msrc, "navCount('ms-nav-field'");
+ok($launch !== false, 'the launch handler is gone -- this check is stale');
+if ($launch !== false) {
+	$after = substr($msrc, $launch, 600);
+	ok(strpos($after, 'scrollIntoView') === false,
+	   'launching a mission scrolls the page again, throwing the player past the batch '
+	 . 'buttons they were about to use');
+	/*
+	 * THE HANDLER'S OWN BODY, not a window around it. refreshNews() is
+	 * defined elsewhere in the file and called from other handlers, so a
+	 * loose search either side of the launch found one of those and stayed
+	 * green with the call removed from here -- confirmed by mutation.
+	 */
+	$hAt  = strpos($msrc, 'paintField(j.field');
+	$hEnd = strpos($msrc, '.catch(', $hAt);
+	$body = ($hAt !== false && $hEnd !== false) ? substr($msrc, $hAt, $hEnd - $hAt) : '';
+	ok($body !== '' && strpos($body, 'refreshNews()') !== false,
+	   'the launch handler no longer repaints the flagged list, so a launch has no visible '
+	 . 'effect where the player is standing -- which is what made the scroll feel necessary');
+	ok($body !== '' && strpos($body, 'scrollIntoView') === false,
+	   'the launch handler scrolls the page again');
+}
+/* The two scrolls that remain are ones the player asked for: a jump to a
+   project, and the phone-only ladder reveal. Neither fires on a launch. */
+ok(substr_count($msrc, 'scrollIntoView') === 3,
+   'the number of scrollIntoView calls changed (' . substr_count($msrc, 'scrollIntoView')
+ . '); if one was added to a handler the player did not trigger, it will move the page '
+ . 'under them');
+
 echo "all missions checks passed\n";

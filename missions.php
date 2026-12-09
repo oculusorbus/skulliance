@@ -2234,7 +2234,25 @@ function ms_e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 				   went is no longer idle anywhere else on the page. */
 				var sel = document.querySelector('.ms-proj.sel');
 				if (sel) msPickProject(sel.getAttribute('data-project'), sel);
-				document.getElementById('ms-field-section').scrollIntoView({behavior: 'smooth', block: 'start'});
+				/*
+				 * AND THE PAGE DOES NOT MOVE.
+				 *
+				 * This used to scroll to the field section, on the reasoning
+				 * that a player should see the mission they just deployed.
+				 * The page runs daily, then NEVER RUN, then the Start All
+				 * buttons, then the field -- so launching one of the flagged
+				 * missions threw you past the batch buttons you were most
+				 * likely to want next, and past the rest of the flagged list
+				 * if more than one was waiting. Reported exactly that way:
+				 * now you have to scroll back up to where you just were.
+				 *
+				 * Nothing is lost by staying. refreshNews() above repaints
+				 * the flagged list in place, so the mission you launched
+				 * drops off it under your cursor; the "In the field" count in
+				 * the nav goes up by one; and the field itself is repainted
+				 * for when you do go down. The confirmation was never the
+				 * scroll, it was the list changing.
+				 */
 			})
 			.catch(function () {
 				go.disabled = false; go.textContent = 'Launch mission';
