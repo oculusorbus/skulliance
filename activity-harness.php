@@ -107,12 +107,17 @@ ok('whitespace-only title and description -> no row',
    activity_log('missions', "  ", "\n\t ", '', '', '', '', null, null, 5) === false && $conn->sqls === array());
 
 $conn->sqls = array();
+/* ONE INSERT. activity_has_weight() also asks SHOW COLUMNS, which the stub
+   records -- so the test is that exactly one INSERT was issued, not that
+   exactly one query was. */
 ok('title alone IS enough',
-   activity_log('missions', 'Mission complete', '', '', '', '', '', null, null, 5) === true && count($conn->sqls) === 1);
+   activity_log('missions', 'Mission complete', '', '', '', '', '', null, null, 5) === true
+   && count(array_filter($conn->sqls, function ($q) { return stripos($q, 'INSERT') === 0; })) === 1);
 
 $conn->sqls = array();
 ok('description alone IS enough',
-   activity_log('missions', '', 'Somebody did a thing', '', '', '', '', null, null, 5) === true && count($conn->sqls) === 1);
+   activity_log('missions', '', 'Somebody did a thing', '', '', '', '', null, null, 5) === true
+   && count(array_filter($conn->sqls, function ($q) { return stripos($q, 'INSERT') === 0; })) === 1);
 
 $conn->sqls = array();
 $conn->ret = false;                 /* the table does not exist */
@@ -519,44 +524,74 @@ section('webhooks.php integration');
 
 $w = file_get_contents(__DIR__ . '/webhooks.php');
 
-ok('discordmsg takes the two actor params',
-   strpos($w, '$content="", $actor_id=null, $actor_id2=0) {') !== false);
+ok('discordmsg takes the actor params and the weight',
+   strpos($w, '$content="", $actor_id=null, $actor_id2=0, $weight=1) {') !== false);
 
-/* THE GATE. Brace-matched out of the file rather than string-searched, so
-   this fails if the call is ever moved out of the 2xx branch -- which is the
-   single thing that keeps rejected posts out of a feed that claims they were
-   announced. */
-$at = strpos($w, 'if ($status >= 200 && $status < 300');
-ok('the write is gated on a 2xx', $at !== false);
-if ($at !== false) {
-	$open = strpos($w, '{', $at);
-	$depth = 0; $end = $open;
-	for ($i = $open; $i < strlen($w); $i++) {
-		if ($w[$i] === '{') $depth++;
-		elseif ($w[$i] === '}') { $depth--; if ($depth === 0) { $end = $i; break; } }
+/*
+ * THE WRITE HAPPENS AT QUEUE TIME, AND THIS REPLACES THE 2xx GATE.
+ *
+ * It used to be written inside skl_discord_send(), on a 2xx from Discord.
+ * Posts are deferred to a shutdown function, so that code runs after the
+ * page has finished -- and 174 files here end with $conn->close().
+ * activity_log() does `global $conn`, finds a closed mysqli, query() throws
+ * "already closed", and its own catch swallows it. The post went out and
+ * the row was silently never written.
+ *
+ * Found from a player's screenshots: 41 missions, two raids and two boss
+ * defeats all posted to Discord, and a digest that said "2 things".
+ *
+ * So the row is written where the embed is built, while the connection and
+ * the session are both still alive -- and it no longer depends on Discord
+ * accepting the post, which was never a fact about what the player did.
+ */
+$qAt = strpos($w, "if (\$webhook != \"\" && !\$skl_ops && function_exists('activity_log'))");
+ok('the write happens at queue time, not after the post', $qAt !== false);
+/*
+ * BY FUNCTION BODY, not by file position: skl_discord_send() is DEFINED
+ * above skl_discordmsg(), so "before it in the file" proves nothing.
+ *
+ * AND COMMENT-STRIPPED. The note explaining why the call is no longer in
+ * skl_discord_send() names activity_log(), so searching the raw body found
+ * the sentence saying it is gone and reported it as present.
+ */
+require_once __DIR__ . '/harness-strip.php';
+$wstripped = harness_strip_comments($w);
+function ah_body($src, $sig) {
+	$at = strpos($src, $sig);
+	if ($at === false) return '';
+	$open = strpos($src, '{', $at);
+	$d = 0;
+	for ($i = $open; $i < strlen($src); $i++) {
+		if ($src[$i] === '{') $d++;
+		elseif ($src[$i] === '}') { $d--; if ($d === 0) return substr($src, $at, $i - $at + 1); }
 	}
-	$block = substr($w, $at, $end - $at + 1);
-	ok('activity_log is called inside that block', strpos($block, 'activity_log(') !== false);
-	ok('the block excludes alertAdmin re-entry (static flag)', strpos($block, '!$skl_alerting') !== false);
-	ok('the block excludes alertAdmin called from elsewhere',
-	   strpos($block, "empty(\$GLOBALS['skl_ops_alert'])") !== false);
-	ok('the block is a no-op when the lib is missing',
-	   strpos($block, "function_exists('activity_log')") !== false);
-	ok('null actor_id resolves from the session inside the block',
-	   strpos($block, 'activity_actor()') !== false);
-	ok('both actor ids are forwarded',
-	   preg_match('/activity_log\(.*\$aid,\s*\(int\)\s*\$actor_id2\)/s', $block) === 1);
-	/* The whole 2xx block must sit inside `if ($webhook != "")`, or an
-	   unconfigured channel would log a post that was never attempted. */
-	$hookAt = strpos($w, 'if($webhook != "")');
-	ok('the write sits inside the configured-webhook branch',
-	   $hookAt !== false && $hookAt < $at, "webhook branch at $hookAt, write at $at");
+	return '';
 }
+$sendBody = ah_body($wstripped, 'function skl_discord_send');
+$msgBody  = ah_body($wstripped, 'function skl_discordmsg');
+ok('skl_discord_send no longer writes a row -- it runs after $conn->close()',
+   $sendBody !== '' && strpos($sendBody, 'activity_log(') === false);
+ok('skl_discordmsg writes it instead, while the connection is still open',
+   $msgBody !== '' && strpos($msgBody, 'activity_log(') !== false);
+if ($qAt !== false) {
+	$block = substr($w, $qAt, 600);
+	ok('the actor resolved from the session is forwarded', strpos($block, '$skl_aid') !== false);
+	ok('both actor ids and the weight are forwarded',
+	   preg_match('/activity_log\(.*\$skl_aid,\s*\(int\)\s*\$actor_id2,\s*\(int\)\s*\$weight\)/s', $block) === 1);
+	/* Ops alerts are internal failure detail and must not reach a feed
+	   every member can read. */
+	ok('ops alerts are still excluded', strpos($block, '!$skl_ops') !== false);
+	/* An unconfigured channel must not log a post that was never attempted. */
+	ok('the write sits inside the configured-webhook test',
+	   strpos($block, '$webhook != ""') !== false);
+}
+ok('the ops flag is still decided at queue time',
+   strpos($w, "\$skl_ops = (\$skl_alerting || !empty(\$GLOBALS['skl_ops_alert'])) ? 1 : 0;") !== false);
 
-/* activity_log must not be reachable from anywhere ELSE in webhooks.php --
-   e.g. re-added next to the json_encode() as a "simplification". */
-ok('exactly one activity_log call site in webhooks.php', substr_count($w, 'activity_log(') === 1,
-   substr_count($w, 'activity_log('));
+/* activity_log must not be reachable from anywhere ELSE in webhooks.php. */
+$wc = $wstripped;
+ok('exactly one activity_log call site in webhooks.php', substr_count($wc, 'activity_log(') === 1,
+   substr_count($wc, 'activity_log('));
 
 ok('alertAdmin marks itself as an ops alert',
    strpos($w, "\$GLOBALS['skl_ops_alert'] = true;") !== false);

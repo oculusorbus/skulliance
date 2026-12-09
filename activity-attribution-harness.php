@@ -132,6 +132,57 @@ foreach ($calls as $c) {
 	}
 }
 
+/*
+ * THE BATCH BUTTONS SAY HOW MANY THEY LAUNCHED.
+ *
+ * "Start All Free" posts ONE embed for every ready mission -- 41 of them in
+ * the report that prompted this -- so counting posts told that player they
+ * had done one thing. The count is already in the sentence the embed
+ * builds; it is passed as the weight rather than parsed back out of prose,
+ * which would break the first time the wording changed.
+ */
+$batch = array('🚀 Start All Free' => '$sf_count',
+               '🤖 Start All Auto' => '$am_count',
+               '⚡ Start Max Maxi'  => '$mm_count');
+foreach ($batch as $needle => $var) {
+	$found = null;
+	foreach (aah_calls($db) as $c) if (strpos($c['args'][0], $needle) !== false) { $found = $c; break; }
+	if (!$found) { ok(false, "no announce matching \"$needle\" -- the check is stale"); continue; }
+	ok(count($found['args']) >= 13,
+	   "db.php:{$found['line']} passes " . count($found['args']) . ' arguments, so the batch has '
+	 . 'no weight and every mission in it counts as one thing');
+	if (count($found['args']) >= 13) {
+		ok(strpos($found['args'][12], $var) !== false,
+		   "db.php:{$found['line']} weighs the batch by " . trim($found['args'][12])
+		 . ', not ' . $var);
+	}
+}
+
+/*
+ * AND THE ROW IS WRITTEN WHILE THE CONNECTION IS STILL OPEN. It used to be
+ * written after the post, from a shutdown handler, by which point the page
+ * had usually called $conn->close() -- so the announce went out and the row
+ * did not. 174 files here close the connection.
+ */
+$wh = harness_strip_comments(file_get_contents(__DIR__ . '/webhooks.php'));
+$sendAt = strpos($wh, 'function skl_discord_send');
+$sendEnd = strpos($wh, 'function skl_discordmsg');
+ok($sendAt !== false && strpos(substr($wh, $sendAt, max(0, $sendEnd - $sendAt)), 'activity_log(') === false,
+   'the activity row is written again from skl_discord_send(), which runs after the page has '
+ . 'closed its database connection');
+
+/*
+ * AND THE DIGEST SUMS THE WEIGHT RATHER THAN COUNTING ROWS. Passing it at
+ * the announce is only half: a digest still doing COUNT(*) would store 41
+ * and report 1, which is the bug with extra steps.
+ */
+$alib = harness_strip_comments(file_get_contents(__DIR__ . '/activity-lib.php'));
+$pdAt = strpos($alib, 'function activity_player_digest');
+$pd   = $pdAt === false ? '' : substr($alib, $pdAt, 2500);
+ok($pd !== '' && strpos($pd, 'activity_weight_sql(') !== false,
+   'the player digest counts rows instead of summing what each one stands for, so a batch '
+ . 'of 41 missions still reads as 1');
+
 /* The digest reads what these write. If that ever stops being user_id,
    everything above is checking the wrong column. */
 $lib = harness_strip_comments(file_get_contents(__DIR__ . '/activity-lib.php'));

@@ -89,7 +89,7 @@ function activity_actor() {
  * perfectly normal outcome (no table yet, no $conn in this context). The
  * caller ignores it; the return exists so the harness can assert on it.
  */
-function activity_log($channel, $title, $description, $url, $imageurl, $thumbnail, $color, $author, $footer, $user_id = 0, $user_id2 = 0) {
+function activity_log($channel, $title, $description, $url, $imageurl, $thumbnail, $color, $author, $footer, $user_id = 0, $user_id2 = 0, $weight = 1) {
 	global $conn;
 
 	try {
@@ -143,14 +143,24 @@ function activity_log($channel, $title, $description, $url, $imageurl, $thumbnai
 		   "who else was involved" lie on the card. */
 		if ($uid2 === $uid) $uid2 = 0;
 
+		/* HOW MANY ACTIONS THIS ONE ROW STANDS FOR. At least one -- a row
+		   worth nothing is a row that should not have been written -- and
+		   capped, because the column is a SMALLINT and a runaway caller
+		   must not turn one announce into a five-figure day. */
+		$w = (int) $weight;
+		if ($w < 1)     $w = 1;
+		if ($w > 10000) $w = 10000;
+		$wcol = activity_has_weight($conn) ? ', weight'   : '';
+		$wval = activity_has_weight($conn) ? ', ' . $w    : '';
+
 		$sql = "INSERT INTO activity
 			(channel, title, description, url, image_url, thumbnail, color,
-			 author_name, author_icon, footer_text, user_id, user_id2, created_at)
+			 author_name, author_icon, footer_text, user_id, user_id2, created_at" . $wcol . ")
 			VALUES (
 			 '".$esc['channel']."', '".$esc['title']."', '".$esc['description']."',
 			 '".$esc['url']."', '".$esc['image_url']."', '".$esc['thumbnail']."',
 			 '".$esc['color']."', '".$esc['author_name']."', '".$esc['author_icon']."',
-			 '".$esc['footer_text']."', ".$uid.", ".$uid2.", NOW())";
+			 '".$esc['footer_text']."', ".$uid.", ".$uid2.", NOW()" . $wval . ")";
 
 		/* @ because the table may not exist yet: mysqli_report is OFF
 		   platform-wide so query() returns false rather than throwing, but
@@ -524,6 +534,44 @@ define('ACTIVITY_DIGEST_PLAYERS', 24);   // players offered for shout-outs
  * same exclusion and should not have to rediscover which channels are
  * private. See infiltration-design.md for why this one is.
  */
+/**
+ * DOES A ROW CARRY HOW MANY THINGS IT STANDS FOR?
+ *
+ * One announcement is not always one action. "Start All Free" launches
+ * every ready mission a player has and posts ONE embed -- the real one
+ * from yesterday read "launched 41 missions" and listed all 41 -- and the
+ * daily digest counted it as a single thing they did. A player who ran 41
+ * missions and two raids opened the card and read "I did 2 things".
+ *
+ * So the row records what it stands for. Not parsed back out of the
+ * sentence: the count is known at the moment the announce is built, and
+ * reading it back out of prose would break the first time somebody edits
+ * the wording.
+ *
+ * DETECTED, NOT ASSUMED, because nothing in the app creates tables or
+ * columns -- see the note at the top of activity-schema.md. Before the
+ * ALTER is run every row is worth one, which is exactly what the platform
+ * did before this existed; after it, batches count for what they are.
+ */
+function activity_has_weight($conn) {
+	static $has = null;
+	if ($has !== null) return $has;
+	if (!($conn instanceof mysqli)) return $has = false;
+	/* A stub connection -- the harness has one -- answers every query with
+	   true, and `true->num_rows` is a notice plus a wrong answer. Only a
+	   real result set counts as an answer. */
+	$r = @$conn->query("SHOW COLUMNS FROM `activity` LIKE 'weight'");
+	return $has = ($r instanceof mysqli_result && $r->num_rows > 0);
+}
+
+/** COUNT(*) or SUM(weight), depending on what the table can do. */
+function activity_weight_sql($conn, $alias = '') {
+	$a = $alias !== '' ? $alias . '.' : '';
+	return activity_has_weight($conn)
+		? "COALESCE(SUM({$a}weight), 0)"
+		: "COUNT(*)";
+}
+
 function activity_private_channels() {
 	return array('infiltrations');
 }
@@ -728,7 +776,10 @@ function activity_player_digest($conn, $user_id, $day) {
 	 */
 	$win .= " AND a.channel NOT IN (" . activity_private_channels_sql($conn) . ")";
 
-	$r = @$conn->query("SELECT a.channel, COUNT(*) AS n FROM activity a
+	/* SUM(weight), not COUNT(*): one "Start All Free" row stands for every
+	   mission it launched, and the player did all of them. */
+	$r = @$conn->query("SELECT a.channel, " . activity_weight_sql($conn, 'a') . " AS n
+	                      FROM activity a
 	                     WHERE $win GROUP BY a.channel ORDER BY n DESC");
 	if ($r) while ($row = $r->fetch_assoc()) {
 		$n = (int) $row['n'];

@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS activity (
 	footer_text VARCHAR(255)  DEFAULT NULL,
 	user_id     INT           NOT NULL DEFAULT 0,   -- users.id, 0 = cron / no session
 	user_id2    INT           NOT NULL DEFAULT 0,   -- the other player in a two-sided event
+	weight      SMALLINT      NOT NULL DEFAULT 1,   -- how many actions this one row stands for
 	created_at  DATETIME      NOT NULL,
 	INDEX idx_recent  (id),
 	INDEX idx_channel (channel, id),
@@ -98,6 +99,28 @@ CREATE TABLE IF NOT EXISTS activity (
 	INDEX idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
+
+### weight -- added later, run this on an existing table
+
+```sql
+ALTER TABLE activity ADD COLUMN weight SMALLINT NOT NULL DEFAULT 1 AFTER user_id2;
+```
+
+**Why it exists.** One announcement is not always one action. "Start All
+Free" launches every ready mission a player has and posts a single embed --
+the real one that prompted this read *"launched 41 missions"* and listed all
+41 -- and the daily digest counted it as one thing they did. A player who
+ran 41 missions and two raids opened the card and read "I did 2 things".
+
+**The count is passed at announce time, never parsed back out of the
+sentence.** discordmsg() takes it as its thirteenth argument and it reaches
+Discord nowhere; reading "41" back out of the prose would break the first
+time somebody edited the wording.
+
+**Until the ALTER is run, nothing changes.** activity_has_weight() asks the
+table once per request, and every row is worth one without the column --
+exactly what the platform did before this existed. Afterwards, batches count
+for what they are.
 
 `utf8mb4` is not optional — titles and descriptions across the platform are full
 of emoji (`⚔️`, `💀`, `🏆`), and on `utf8` the insert would either fail or mangle

@@ -304,19 +304,14 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
          * we are here the announced thing has already happened and been
          * paid for, so a logging problem must not reach the response.
          */
-        if ($status >= 200 && $status < 300
-            /* DECIDED AT QUEUE TIME, NOT HERE. Both of these said "the
-               post being made is itself an operational alert" and both
-               are request-scoped: the static resets between calls and
-               the global is long cleared by the time a queued job runs,
-               so read from here an alertAdmin() post would mirror
-               internal failure detail into a feed every member reads.
-               skl_discordmsg() records the answer in the job. */
-            && empty($J['ops'])
-            && function_exists('activity_log')) {
-            activity_log($J['channel'], $J['title'], $J['description'], $J['url'], $J['imageurl'],
-                         $J['thumbnail'], $J['color'], $J['author'], $J['footer'], $J['aid'], (int) $J['actor_id2']);
-        }
+        /*
+         * NO activity_log() HERE ANY MORE. It ran on a 2xx from this
+         * function, which is a shutdown handler -- by which point the page
+         * has usually called $conn->close() and the INSERT throws into
+         * activity_log()'s own catch. The row is written at queue time
+         * now, in skl_discordmsg(), where the connection is still open.
+         * Writing it in both places would double every row.
+         */
 
         if ($status < 200 || $status >= 300) {
             $where = ($J['channel'] !== "" ? $J['channel'] : "default");
@@ -340,7 +335,7 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
         }
     }
 
-    function skl_discordmsg($title, $description, $imageurl, $url="", $channel="", $thumbnail="", $color="000000", $author=null, $footer=null, $content="", $actor_id=null, $actor_id2=0) {
+    function skl_discordmsg($title, $description, $imageurl, $url="", $channel="", $thumbnail="", $color="000000", $author=null, $footer=null, $content="", $actor_id=null, $actor_id2=0, $weight=1) {
         /*
          * $actor_id / $actor_id2 exist ONLY for the Activity feed -- neither
          * touches the Discord payload. Both are optional and additive, so
@@ -356,6 +351,14 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
          * never be inferred -- see dhca_announce(), which holds both the
          * attacker and the defender and passes both, so an Arena result
          * appears in the defender's feed too.
+         *
+         * $weight is HOW MANY ACTIONS THIS ONE POST STANDS FOR, and it is
+         * 1 for almost everything. The exceptions are the mission batch
+         * buttons: "Start All Free" launches every ready mission and posts
+         * a single embed -- 41 of them in the case that prompted this --
+         * and a digest counting posts told that player they had done one
+         * thing. Known here, where the embed is built; never parsed back
+         * out of the sentence.
          */
         /*
          * RE-ENTRY GUARD. alertAdmin() reports a failure by calling THIS
@@ -576,6 +579,44 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
         $skl_aid = ($actor_id === null && function_exists('activity_actor'))
                  ? activity_actor() : (int) $actor_id;
 
+        $skl_ops = ($skl_alerting || !empty($GLOBALS['skl_ops_alert'])) ? 1 : 0;
+
+        /*
+         * THE ACTIVITY ROW IS WRITTEN HERE, NOT AFTER THE POST, AND THAT IS
+         * THE WHOLE BUG.
+         *
+         * It used to be written inside skl_discord_send(), on a 2xx from
+         * Discord. Since posts are deferred to a shutdown function, that
+         * code runs AFTER the page has finished -- and 174 files on this
+         * platform end with $conn->close(). activity_log() does `global
+         * $conn`, finds a closed mysqli, and query() throws "already
+         * closed"; the function catches Throwable and returns false. The
+         * announcement posts perfectly and the row is silently never
+         * written.
+         *
+         * That is exactly what was reported: a player showing Discord posts
+         * for 41 missions, two raids and two boss defeats, whose digest
+         * said he had done 2 things. ajax/save-boss-health.php closes the
+         * connection eight times; missions.php closes it at the end of the
+         * page. The posts went out; the record of them did not.
+         *
+         * At queue time the connection is open, the session is live, and
+         * the embed is already built -- everything the row needs.
+         *
+         * AND IT NO LONGER DEPENDS ON DISCORD ACCEPTING THE POST. A rate
+         * limit, a rotated webhook or a bad minute at Discord used to erase
+         * a player's day from their own history. Whether a third party
+         * accepted a message is not a fact about what the player did.
+         *
+         * Ops alerts are still excluded: those are internal failure detail
+         * and must not reach a feed every member can read.
+         */
+        if ($webhook != "" && !$skl_ops && function_exists('activity_log')) {
+            activity_log($channel, $title, $description, $url, $imageurl,
+                         $thumbnail, $color, $author, $footer,
+                         $skl_aid, (int) $actor_id2, (int) $weight);
+        }
+
         if ($webhook != "") {
             skl_discord_dispatch(array(
                 'webhook'     => $webhook,
@@ -592,9 +633,10 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
                 'footer'      => $footer,
                 'channel'     => $channel,
                 'aid'         => $skl_aid,
+                'weight'      => (int) $weight,
                 'actor_id2'   => (int) $actor_id2,
                 /* Request-scoped, so it cannot be read at send time. */
-                'ops'         => ($skl_alerting || !empty($GLOBALS['skl_ops_alert'])) ? 1 : 0,
+                'ops'         => $skl_ops,
             ));
         }
     }

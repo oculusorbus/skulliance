@@ -2100,7 +2100,11 @@ function startAllFreeEligibleMissions($conn){
 		}
 		if($sf_truncated) $sf_desc .= "*(and more...)*";
 		$sf_author = array("name" => $sf_username, "icon_url" => $sf_avatar_url, "url" => $sf_profile);
-		discordmsg("🚀 Start All Free", $sf_desc, "", "https://skulliance.io/staking/missions.php", "missions", $sf_avatar_url, "4A90D9", $sf_author);
+		discordmsg("🚀 Start All Free", $sf_desc, "", "https://skulliance.io/staking/missions.php", "missions", $sf_avatar_url, "4A90D9", $sf_author, null, "", null, 0,
+			/* WEIGHT: this one post stands for every mission the button
+			   launched -- 41 of them in the case that prompted it. Activity
+			   feed only; Discord never sees it. */
+			$sf_count);
 		$sf_titles = array();
 	}
 }
@@ -2395,7 +2399,11 @@ function startAutoMissions($conn) {
 		}
 		if($am_truncated) $am_desc .= "*(and more...)*";
 		$am_author = array("name" => $am_username, "icon_url" => $am_avatar_url, "url" => $am_profile);
-		discordmsg("🤖 Start All Auto", $am_desc, "", "https://skulliance.io/staking/missions.php", "missions", $am_avatar_url, "9B59B6", $am_author);
+		discordmsg("🤖 Start All Auto", $am_desc, "", "https://skulliance.io/staking/missions.php", "missions", $am_avatar_url, "9B59B6", $am_author, null, "", null, 0,
+			/* WEIGHT: this one post stands for every mission the button
+			   launched -- 41 of them in the case that prompted it. Activity
+			   feed only; Discord never sees it. */
+			$am_count);
 	}
 }
 
@@ -2629,7 +2637,11 @@ function startMaxMaxiMissions($conn) {
 	if ($mm_truncated) $mm_desc .= "*(and more...)*";
 	if ($short_cash) $mm_desc .= "\n*Some levels were skipped -- not enough points.*";
 	$mm_author = array("name" => $mm_username, "icon_url" => $mm_avatar_url, "url" => $mm_profile);
-	discordmsg("⚡ Start Max Maxi", $mm_desc, "", "https://skulliance.io/staking/missions.php", "missions", $mm_avatar_url, "F5A623", $mm_author);
+	discordmsg("⚡ Start Max Maxi", $mm_desc, "", "https://skulliance.io/staking/missions.php", "missions", $mm_avatar_url, "F5A623", $mm_author, null, "", null, 0,
+			/* WEIGHT: this one post stands for every mission the button
+			   launched -- 41 of them in the case that prompted it. Activity
+			   feed only; Discord never sees it. */
+			$mm_count);
 }
 
 function renderMaxMaxiMissionsButton($conn) {
@@ -10063,8 +10075,11 @@ function startRaid($conn, $defense_id, $duration, $consumables = array()){
 			$off_discord  = isset($_SESSION['userData']['discord_id']) ? $_SESSION['userData']['discord_id'] : '';
 			$off_avatar   = isset($_SESSION['userData']['avatar'])     ? $_SESSION['userData']['avatar']     : '';
 			$off_mention  = $off_discord ? "<@".$off_discord.">" : $off_username;
-			$def_info_res = $conn->query("SELECT r.name, r.theme_id, u.username, u.discord_id FROM realms r INNER JOIN users u ON u.id = r.user_id WHERE r.id='".$defense_id."'");
+			/* u.id as well, so the announce can name the defender as the
+			   counterparty -- see the discordmsg() below. */
+			$def_info_res = $conn->query("SELECT r.name, r.theme_id, u.id AS user_id, u.username, u.discord_id FROM realms r INNER JOIN users u ON u.id = r.user_id WHERE r.id='".$defense_id."'");
 			$def_info     = $def_info_res ? $def_info_res->fetch_assoc() : null;
+			$def_user_id  = $def_info ? (int)$def_info['user_id'] : 0;
 			$def_name     = $def_info ? $def_info['name']       : 'Unknown Realm';
 			$def_username = $def_info ? $def_info['username']   : 'Unknown';
 			$def_discord  = $def_info ? $def_info['discord_id'] : '';
@@ -10095,7 +10110,12 @@ function startRaid($conn, $defense_id, $duration, $consumables = array()){
 			$raid_desc .= "🛡️ **Target:** ".$def_mention." — ".$def_name."\n";
 			$raid_desc .= "⏱️ **Duration:** ".$display_duration." day(s)";
 			$raid_desc .= $items_line;
-			discordmsg("⚔️ Raid Launched", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $off_avatar_url, "FF6B35", $raid_author);
+			/* The defender as the counterparty, so a declaration of war
+			   reaches the person it was declared on -- their "involving"
+			   tab is things done TO them, and this is the definition of
+			   one. The attacker is the session, which is correct here:
+			   they are the one who clicked. */
+			discordmsg("⚔️ Raid Launched", $raid_desc, $def_image_url, "https://skulliance.io/staking/realms.php", "raids", $off_avatar_url, "FF6B35", $raid_author, null, "", null, $def_user_id);
 			echo "<strong>Raid Started</strong>";
 			return $raid_id;
 		} else {
