@@ -518,6 +518,20 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
 		}
 	    $timestamp = date("c", strtotime("now"));
 
+	    /* SITE-RELATIVE IMAGES MADE ABSOLUTE, before anything reads them.
+	       getIPFS() returns '/staking/images/nfts/...' for a locally cached
+	       NFT, which is right for a page and fatal here: skl_local_image_path()
+	       only recognised a full URL, so the file was not attached, and the
+	       relative path went to Discord as the embed's image url -- a 400
+	       {"embeds": ["0"]} and nothing posted (seen on a Diamond Skull
+	       removal). Absolute, the file is found locally
+	       and uploaded as an attachment like every other local image. */
+	    foreach (array('imageurl', 'thumbnail') as $v) {
+	        if (is_string($$v) && strpos($$v, '/staking/') === 0) {
+	            $$v = 'https://www.skulliance.io' . $$v;
+	        }
+	    }
+
 	    /* Trimmed HERE, once, rather than at ~40 call sites. */
 	    $title       = skl_embed_trim($title, SKL_EMBED_TITLE_MAX);
 	    $description = skl_embed_trim($description, SKL_EMBED_DESC_MAX);
