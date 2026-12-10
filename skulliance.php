@@ -1274,6 +1274,7 @@ function filterDiamondSkulls($page){
 			<option value="MY">My Diamond Skulls</option>
 			<option value="DELEGATED">My Delegated Diamond Skulls</option>
 			<option value="EMPTY">Empty Diamond Skulls</option>
+			<option value="OPEN">Diamond Skulls with Open Slots</option>
 			<option value="ALL DELEGATED">Delegated Diamond Skulls</option>
 			<option value="ALL">All Diamond Skulls</option>';
 		echo '

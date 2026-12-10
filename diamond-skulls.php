@@ -46,6 +46,8 @@ include 'header.php';
 	<h2>All Delegated Diamond Skulls</h2>
 	<?php }else if($filterbydiamond == "EMPTY"){ ?>
 	<h2>Empty Diamond Skulls</h2>
+	<?php }else if($filterbydiamond == "OPEN"){ ?>
+	<h2>Diamond Skulls with Open Slots</h2>
 	<?php } ?>
 	<a name="diamond-skulls" id="diamond-skulls"></a>
     <div class="content" id="filtered-content">
@@ -63,6 +65,8 @@ include 'header.php';
 					$advanced_filter = "all delegated";
 				}else if($filterbydiamond == "EMPTY"){
 					$advanced_filter = "empty";
+				}else if($filterbydiamond == "OPEN"){
+					$advanced_filter = "open";
 				}
 				if($diamond_skull_id != ""){
 					$_SESSION['userData']['diamond_skull_id'] = $diamond_skull_id;

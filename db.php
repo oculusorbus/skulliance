@@ -4465,6 +4465,17 @@ function getNFTs($conn, $filterby="", $advanced_filter="", $diamond_skull=false,
 			$user_filter = "nfts.id IN(SELECT diamond_skull_id FROM diamond_skulls)";
 		}else if($advanced_filter == "empty"){
 			$user_filter = "nfts.id NOT IN(SELECT diamond_skull_id FROM diamond_skulls)";
+		}else if($advanced_filter == "open"){
+			// Started but not full: at least one delegation, fewer than the
+			// skull's total slots. Empty skulls have their own filter above.
+			// The cap is the sum of the per-project slots in skulliance.php's
+			// $projects (1+2+3+4+4+5); a delegation past a project's own cap
+			// is refused by checkDiamondSkullProjectAvailability(), so a
+			// plain count against the total is exact.
+			$slot_total = 0;
+			foreach($projects AS $slots) if(is_int($slots)) $slot_total += $slots;
+			if($slot_total < 1) $slot_total = 19;
+			$user_filter = "nfts.id IN(SELECT diamond_skull_id FROM diamond_skulls GROUP BY diamond_skull_id HAVING COUNT(*) < ".$slot_total.")";
 		}else if($advanced_filter != ""){
 			$user_filter = "username = '".$advanced_filter."'";
 		}
