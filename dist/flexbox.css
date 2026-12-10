@@ -4162,8 +4162,11 @@ input[type="range"]#carbon::-moz-range-thumb, input[type="range"]#balance::-moz-
 }
 
 
-/* Diamond Skull slots you filled yourself, on your own skull. */
-.ds-mine {
+/* Diamond Skull slots you filled yourself, on your own skull.
+   Scoped under .nft so it outranks `.nft span { display:block; padding:3px }`,
+   which otherwise stacks each glowing skull on its own line. */
+.nft .ds-mine {
 	display: inline-block;
+	padding: 0;
 	filter: drop-shadow(0 0 3px rgba(0, 224, 180, .9)) drop-shadow(0 0 6px rgba(0, 224, 180, .5));
 }
