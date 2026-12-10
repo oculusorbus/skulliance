@@ -47,7 +47,7 @@ include 'header.php';
 	<?php }else if($filterbydiamond == "EMPTY"){ ?>
 	<h2>Empty Diamond Skulls</h2>
 	<?php }else if($filterbydiamond == "OPEN"){ ?>
-	<h2>Diamond Skulls with Open Slots</h2>
+	<h2>Open Slot Diamond Skulls</h2>
 	<?php } ?>
 	<a name="diamond-skulls" id="diamond-skulls"></a>
     <div class="content" id="filtered-content">
