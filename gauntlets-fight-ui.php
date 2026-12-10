@@ -112,9 +112,16 @@ define('GF_UI_DONE', 1);
 .gf-shield       { color: #4fa3d9; }
 
 /* ── the exchange log ──────────────────────────────────────────────── */
+/* A FIXED HEIGHT, not a max-height. Empty at the first turn and growing a
+   line per move, the log made .gf taller on each of the opening moves, and
+   .gf-has-bg's backdrop is `cover` over the whole of .gf -- so every new
+   line zoomed and re-cropped the picture and slid its fade down. Reported
+   as the screen moving around under the player. Reserving the full height
+   from turn one keeps the box, and the backdrop, still. */
 .gf-log          { list-style: none; margin: 0; padding: 10px 12px; background: #002f44;
                    border: 1px solid rgba(255,255,255,.07);
-                   max-height: 118px; overflow-y: auto; }
+                   height: 118px; box-sizing: border-box; overflow-y: auto; }
+.gf-li-empty     { font-size: .74rem; color: rgba(255,255,255,.35); margin: 3px 0; }
 .gf-li           { font-size: .78rem; color: rgba(255,255,255,.75); margin: 3px 0; }
 .gf-who          { display: inline-block; min-width: 42px; font-weight: 700;
                    text-transform: uppercase; font-size: .66rem; letter-spacing: .07em; }

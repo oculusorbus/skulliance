@@ -344,6 +344,9 @@ function gauntletRenderFight($enc, $fight, $loadout, $just = array(), $bg = '', 
            buttons down the page as it filled, and the thing a player
            reaches for every turn should not move. */ ?>
   <ul class="gf-log">
+    <?php if (empty($tail)): ?>
+      <li class="gf-li-empty">Moves will show up here as the fight goes.</li>
+    <?php endif; ?>
     <?php foreach (array_reverse($tail) as $e): ?>
       <li class="gf-li gf-<?php echo htmlspecialchars($e['who']); ?> gf-k-<?php echo htmlspecialchars($e['kind']); ?>">
         <span class="gf-who"><?php echo $e['who'] === 'you' ? 'You' : 'Them'; ?></span>
