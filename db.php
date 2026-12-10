@@ -4210,6 +4210,19 @@ function sendDiamondSkullNFTNotification($conn, $diamond_skull_id, $nft_id, $act
 	discordmsg($title, $description, $imageurl, "https://skulliance.io/staking", "delegations");
 }
 
+// The viewer's own NFTs delegated to each Diamond Skull, per project:
+// [diamond_skull_id][project_id] => count. Drives the glow on the slot skulls,
+// which marks the ones you filled yourself on your own skull.
+function getMyDiamondSkullDelegations($conn, $user_id){
+	$out = array();
+	$sql = "SELECT diamond_skull_id, project_id, COUNT(*) AS n FROM diamond_skulls INNER JOIN nfts ON nfts.id = diamond_skulls.nft_id INNER JOIN collections ON nfts.collection_id = collections.id WHERE nfts.user_id = '".(int)$user_id."' GROUP BY diamond_skull_id, project_id";
+	$result = $conn->query($sql);
+	if ($result) while ($row = $result->fetch_assoc()) {
+		$out[$row["diamond_skull_id"]][$row["project_id"]] = (int)$row["n"];
+	}
+	return $out;
+}
+
 // Get total delegations for Diamond Skulls
 function getDiamondSkullTotals($conn){
 	$sql = "SELECT diamond_skull_id, nft_id, project_id FROM diamond_skulls INNER JOIN nfts ON nfts.id = diamond_skulls.nft_id INNER JOIN collections ON nfts.collection_id = collections.id INNER JOIN projects ON projects.id = collections.project_id";
@@ -4491,6 +4504,7 @@ function getNFTs($conn, $filterby="", $advanced_filter="", $diamond_skull=false,
 		}
 		if($diamond_skull == true){
 			$delegator_rewards = getDiamondSkullsDelegationRewards($conn);
+			$my_delegations = getMyDiamondSkullDelegations($conn, $_SESSION['userData']['user_id']);
 		}
 		
 		$core_where = "";
@@ -4503,7 +4517,7 @@ function getNFTs($conn, $filterby="", $advanced_filter="", $diamond_skull=false,
 			$offset = ($page - 1) * $per_page;
 			$limit = " LIMIT " . $per_page . " OFFSET " . $offset;
 		}
-		$sql = "SELECT asset_id, asset_name, nfts.name AS nfts_name, ipfs, collection_id, nfts.blockchain_id AS blockchain_id, nfts.id AS nfts_id, collections.rate AS rate, projects.currency AS currency, projects.id AS project_id, projects.name AS project_name, collections.name AS collection_name, users.username AS username FROM nfts INNER JOIN users ON users.id = nfts.user_id INNER JOIN collections ON nfts.collection_id = collections.id INNER JOIN projects ON collections.project_id = projects.id WHERE ".$user_filter.$and.$filterby.$diamond_skull_filter.$core_where." ORDER BY FIELD(project_id,6,5,4,3,2,1,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50), collection_id".$limit;
+		$sql = "SELECT asset_id, asset_name, nfts.name AS nfts_name, ipfs, collection_id, nfts.blockchain_id AS blockchain_id, nfts.id AS nfts_id, collections.rate AS rate, projects.currency AS currency, projects.id AS project_id, projects.name AS project_name, collections.name AS collection_name, users.username AS username, nfts.user_id AS owner_id FROM nfts INNER JOIN users ON users.id = nfts.user_id INNER JOIN collections ON nfts.collection_id = collections.id INNER JOIN projects ON collections.project_id = projects.id WHERE ".$user_filter.$and.$filterby.$diamond_skull_filter.$core_where." ORDER BY FIELD(project_id,6,5,4,3,2,1,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50), collection_id".$limit;
 		$result = $conn->query($sql);
 
 		if ($result->num_rows > 0) {
@@ -4564,9 +4578,15 @@ function getNFTs($conn, $filterby="", $advanced_filter="", $diamond_skull=false,
 								}
 							}
 						}
+						// Your own delegations glow, but only on your own skull;
+						// a slot another staker filled stays plain.
+						$mine = 0;
+						if($row["owner_id"] == $_SESSION['userData']['user_id'] && isset($my_delegations[$row["nfts_id"]][$project_id])){
+							$mine = min($total, $my_delegations[$row["nfts_id"]][$project_id]);
+						}
 						$skulls = "";
 						for ($x = 0; $x < $total; $x++) {
-							$skulls = $skulls."💀";
+							$skulls = $skulls.($x < $mine ? "<span class='ds-mine'>💀</span>" : "💀");
 						}
 						$project_rows = $project_rows."<tr><td align='left'>".$project_names[$project_id]."</td><td align='right'>".$skulls."</td><td align='right'>".$status."</td></tr>";
 						$previous_project_id = $project_id;
