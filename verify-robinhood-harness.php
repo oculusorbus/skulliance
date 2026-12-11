@@ -117,5 +117,47 @@ ok(strpos($rh, 'skl_verify_window_close()') !== false,
 ok(substr_count($rh, 'catch (Throwable') >= 2,
    'a Robinhood failure can escape and take the nightly payout with it');
 
+echo "\n-- the connect modal offers it, through the same door --\n";
+/*
+ * ONE EVM WALLET, TWO DOORS. The tile exists so a PERPs holder looking for
+ * "Robinhood" finds it; it routes to the SAME step as Polygon because
+ * there is only one wallet to connect and one address to link. Two
+ * containers would mean two copies of the detection that fills #evm-btn,
+ * and they would drift.
+ *
+ * DERIVED, NOT LISTED. Every tile is read out of the markup and matched
+ * against the step registry and the containers, so a sixth chain added as
+ * a tile with no step -- a dead click, and nothing else would say so --
+ * fails here without this file being edited.
+ */
+$hdr = file_get_contents(__DIR__ . '/header.php');
+preg_match_all('~walletStep\(\'([a-z]+)\'\)"~', $hdr, $m);
+$tiles = array_values(array_unique($m[1]));
+preg_match('~var WALLET_STEPS = \{(.*?)\};~s', $hdr, $w);
+preg_match_all('~([a-z]+):\'([a-z-]+)\'~', isset($w[1]) ? $w[1] : '', $k);
+$steps = ($k && $k[1]) ? array_combine($k[1], $k[2]) : array();
+
+ok(in_array('robinhood', $tiles, true),
+   'the Connect Wallet modal has no Robinhood tile, so a PERPs holder has to know it '
+ . 'lives behind the Polygon one');
+ok(isset($steps['robinhood']) && isset($steps['polygon'])
+   && $steps['robinhood'] === $steps['polygon'],
+   'the Robinhood tile no longer shares Polygon\'s step -- either it is a dead click, or '
+ . 'the EVM detection has been duplicated into a second container');
+foreach ($tiles as $t) {
+	if ($t === 'chain') continue;
+	ok(isset($steps[$t]), "the $t tile has no entry in WALLET_STEPS, so clicking it does nothing");
+}
+foreach ($steps as $key => $cid) {
+	if ($key === 'chain') continue;
+	ok(strpos($hdr, 'id="' . $cid . '"') !== false,
+	   "WALLET_STEPS maps $key to #$cid, which is not in the markup");
+}
+ok(strpos($hdr, "step === 'robinhood' ? 'Robinhood Chain Wallets'") !== false,
+   'the shared step still titles itself Polygon when reached through the Robinhood tile');
+ok(strpos($hdr, 'id="evm-both-note"') !== false,
+   'nothing on the EVM step says one wallet covers both chains, so a holder who already '
+ . 'linked for Danketsu cannot tell they are already done');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

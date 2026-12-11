@@ -829,6 +829,19 @@
 					     onerror="walletMark(this,'POL')">
 					<span class="wallet-panel-name">Polygon<small>MetaMask, Rabby&hellip;</small></span>
 				</div>
+				<?php /* ROBINHOOD CHAIN, AND IT IS THE SAME DOOR AS POLYGON.
+				         Both are EVM, so one browser wallet reports one
+				         address that is valid on both -- walletStep() sends
+				         this tile to the same step, and the backend links it
+				         once and verifies both chains. The tile exists for
+				         findability, not because there is a second wallet to
+				         connect: a PERPs holder looking for "Robinhood" must
+				         not have to know that Polygon is where it lives. */ ?>
+				<div class="wallet-panel" onclick="walletStep('robinhood')" title="Robinhood Chain wallets">
+					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/robinhood.png" alt=""
+					     onerror="walletMark(this,'RH')">
+					<span class="wallet-panel-name">Robinhood<small>MetaMask, Rabby&hellip;</small></span>
+				</div>
 				<div class="wallet-panel" onclick="walletStep('xrpl')" title="XRPL wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/xrp.png" alt=""
 					     onerror="walletMark(this,'XRP')">
@@ -943,6 +956,16 @@
 				         -- eth_accounts grants it. Somebody weighing whether
 				         to connect their wallet deserves to know what we do
 				         with it while they are still deciding. */ ?>
+				<?php /* ONE WALLET, BOTH CHAINS, SAID WHERE IT MATTERS. An
+				         EVM address is the same string on Polygon and
+				         Robinhood Chain, so connecting once covers both and
+				         the backend verifies both. Without this a PERPs
+				         holder who already linked for Danketsu has no way to
+				         know they are done, and connects again -- or worse,
+				         waits. */ ?>
+				<p class="wallet-readonly-note" id="evm-both-note">One EVM wallet covers
+				<b>Polygon</b> and <b>Robinhood Chain</b>. Connect it once and both are
+				checked - there is nothing separate to link.</p>
 				<p class="wallet-readonly-note">Read-only. Skulliance never asks you to
 				sign or send anything, and hands the connection back as soon as your
 				address is linked.</p>
@@ -1673,8 +1696,13 @@
 			         exactly what that page did before any of this existed. */ ?>
 			<script>
 			var WALLET_MULTICHAIN = <?php echo $wallet_multichain ? 'true' : 'false'; ?>;
+			/* robinhood SHARES polygon's container on purpose: one EVM
+			   wallet, one address, one button to press. Two containers would
+			   mean two copies of the detection that fills #evm-btn, and they
+			   would drift. */
 			var WALLET_STEPS = {chain:'wallet-chain', cardano:'wallet-grid', xrpl:'wallet-xrpl-list',
-			                    solana:'wallet-solana-list', polygon:'wallet-polygon-list'};
+			                    solana:'wallet-solana-list', polygon:'wallet-polygon-list',
+			                    robinhood:'wallet-polygon-list'};
 			var walletStepCur = WALLET_MULTICHAIN ? 'chain' : 'cardano';
 
 			/* SAFETY NET, NOT THE EXPECTED STATE. All six logos are on the
@@ -1703,11 +1731,18 @@
 				var back = document.getElementById('wallet-back');
 				if (back) back.style.display = (WALLET_MULTICHAIN && step !== 'chain') ? '' : 'none';
 				var ttl = document.getElementById('wallet-modal-title');
-				if (ttl) ttl.textContent = step === 'cardano' ? 'Cardano Wallets'
-				                         : step === 'xrpl'    ? 'XRPL Wallets'
-				                         : step === 'solana'  ? 'Solana Wallets'
-				                         : step === 'polygon' ? 'Polygon Wallets'
-				                         :                      'Connect Wallet';
+				if (ttl) ttl.textContent = step === 'cardano'   ? 'Cardano Wallets'
+				                         : step === 'xrpl'      ? 'XRPL Wallets'
+				                         : step === 'solana'    ? 'Solana Wallets'
+				                         : step === 'polygon'   ? 'Polygon Wallets'
+				                         : step === 'robinhood' ? 'Robinhood Chain Wallets'
+				                         :                        'Connect Wallet';
+				/* THE SAME PANEL SAYS WHICH DOOR THEY CAME THROUGH. Reaching
+				   "Robinhood Chain Wallets" and reading only the word Polygon
+				   reads as the wrong screen, even though it is the right one. */
+				var evmNote = document.getElementById('evm-both-note');
+				if (evmNote) evmNote.style.display =
+					(step === 'polygon' || step === 'robinhood') ? '' : 'none';
 				var st = document.getElementById('wallet-status');
 				if (st) { st.style.display = 'none'; st.innerHTML = ''; }
 				var rf = document.querySelector('.wallet-modal-refresh');

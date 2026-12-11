@@ -75,9 +75,11 @@ function rh_check_schema($conn) {
  * cannot disagree about whose wallets count.
  */
 function rh_evm_chains() {
-	$ids = array(ROBINHOOD_CHAIN_ID);
-	if (defined('POLYGON_CHAIN_ID')) $ids[] = POLYGON_CHAIN_ID;
-	return $ids;
+	/* The list lives in verify-polygon.php, which this file already
+	   requires -- two copies of it would eventually disagree about whose
+	   wallets count, and the symptom is a holder who reads as empty on
+	   exactly one chain. */
+	return function_exists('evm_chains') ? evm_chains() : array(ROBINHOOD_CHAIN_ID);
 }
 
 /** The options every Robinhood pass shares. */

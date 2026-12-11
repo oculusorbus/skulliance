@@ -65,6 +65,26 @@ define('POLYGON_FETCH_CONCURRENCY', 8);
  * with "API key disabled, reason: tenant disabled" and a -32051, which
  * looks like a node problem and is an account problem.
  */
+/**
+ * EVERY EVM CHAIN THIS PLATFORM READS.
+ *
+ * One address is valid on all of them -- same keypair, same string, and a
+ * browser wallet reports it identically -- so each EVM pass asks for every
+ * EVM chain's wallets and stamps the rows it writes with its OWN chain.
+ * Lives here rather than in verify-robinhood.php because that file depends
+ * on this one and not the other way round, and because a list that exists
+ * in two places is a list that will disagree.
+ *
+ * THE ROWS STAY SEPARATE EVEN THOUGH THE WALLETS DO NOT. Each pass clears
+ * only its own chain -- see removeUsers($conn, <chain>) in both -- which is
+ * the hazard multichain.md 5a exists for.
+ */
+function evm_chains() {
+	$ids = array(POLYGON_CHAIN_ID);
+	if (defined('ROBINHOOD_CHAIN_ID')) $ids[] = ROBINHOOD_CHAIN_ID;
+	return $ids;
+}
+
 function poly_nodes() {
 	return array(
 		'https://polygon-bor-rpc.publicnode.com',
@@ -693,7 +713,10 @@ function poly_nightly($conn, $budget = 600) {
 		if ($schema !== '') return 'polygon: ' . $schema;
 
 		$collections = getCollectionIDs($conn, POLYGON_CHAIN_ID);
-		$addresses   = getAllAddresses($conn, POLYGON_CHAIN_ID);
+		/* Every EVM wallet, not just the ones linked under this chain's id:
+		   somebody who connected through the Robinhood door holds Danketsu
+		   at the same address. See evm_chains(). */
+		$addresses   = getAllAddresses($conn, evm_chains());
 		if (!$collections || !$addresses)
 			return sprintf('polygon: nothing to do (%d addresses, %d collections)',
 				count($addresses), count($collections));
