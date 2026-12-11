@@ -880,47 +880,38 @@
 			         wallet by its logo", and a second chain that behaved
 			         differently would make the platform feel like two sites.
 
-			         VISIBILITY IS NOT UNIFORM HERE, and cannot be. Xaman is a
-			         phone app, so it is always offered and works from any
-			         browser. Crossmark and GemWallet are extensions, revealed
-			         only once actually detected. Ledger needs WebHID, which is
-			         Chrome/Edge/Opera only.
-
-			         display:none RATHER THAN THE hidden ATTRIBUTE. `hidden` is
-			         a UA-stylesheet `display:none`, which .wallet-panel's
-			         `display:flex` outranks -- every tile would show, detected
-			         or not. The old list markup got away with it; a grid of
-			         .wallet-panel does not. */ ?>
+			         EVERY TILE IS ON SCREEN, DIMMED IF IT IS NOT INSTALLED.
+			         Detection decides which are live, not which exist -- see
+			         the note over .wallet-panel.is-off for why that changed.
+			         Xaman is a phone app and is always live from any browser;
+			         Crossmark and GemWallet are extensions; Ledger needs
+			         WebHID, which is Chrome/Edge/Opera only. */ ?>
 			<?php /* SOLANA. Every wallet here is an injected provider, so this
 			         is the Cardano shape rather than the XRPL one: no QR, no
 			         websocket, no server credentials, no vendored SDK. The
 			         page asks the extension for its pubkey and posts it.
 
-			         EVERY TILE IS HIDDEN UNTIL DETECTED, unlike the XRPL grid
-			         where Xaman is always offered because it is a phone app.
-			         There is no phone-app equivalent here: a Solana wallet is
-			         either injected into this page or it is not reachable
-			         from it at all, so showing a tile that cannot work would
-			         only produce "I clicked Solflare and nothing happened".
-
-			         display:none RATHER THAN THE hidden ATTRIBUTE, same trap
-			         as the XRPL grid -- `hidden` is a UA-stylesheet
-			         display:none and .wallet-panel's display:flex outranks
-			         it, so every tile would show regardless of detection. */ ?>
+			         ALL THREE TILES SHOW, DIMMED UNTIL DETECTED. Unlike XRPL
+			         there is no phone-app equivalent here: a Solana wallet is
+			         either injected into this page or not reachable from it
+			         at all. A dim tile has to be unclickable for that reason
+			         -- "I clicked Solflare and nothing happened" is the bug
+			         this grid used to hide the tile to avoid, and
+			         pointer-events:none is what prevents it now. */ ?>
 			<div id="wallet-solana-list" class="wallet-grid" style="display:none">
-				<div class="wallet-panel" id="solflare-btn" style="display:none"
+				<div class="wallet-panel is-off" id="solflare-btn"
 				     onclick="solanaConnect('solflare')" title="Connect with Solflare">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/solflare.png" alt=""
 					     onerror="walletMark(this,'SF')">
 					<span class="wallet-panel-name">Solflare<small>Browser extension</small></span>
 				</div>
-				<div class="wallet-panel" id="phantom-btn" style="display:none"
+				<div class="wallet-panel is-off" id="phantom-btn"
 				     onclick="solanaConnect('phantom')" title="Connect with Phantom">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/phantom.png" alt=""
 					     onerror="walletMark(this,'PH')">
 					<span class="wallet-panel-name">Phantom<small>Browser extension</small></span>
 				</div>
-				<div class="wallet-panel" id="backpack-btn" style="display:none"
+				<div class="wallet-panel is-off" id="backpack-btn"
 				     onclick="solanaConnect('backpack')" title="Connect with Backpack">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/backpack.png" alt=""
 					     onerror="walletMark(this,'BP')">
@@ -951,11 +942,12 @@
 			         that all do the same thing and two of them lying about
 			         which wallet is about to open.
 
-			         Hidden until detected, same as the Solana grid and for
-			         the same reason. */ ?>
+			         The tile is always on screen and names whichever
+			         provider answered, or lists a few to install when none
+			         did. */ ?>
 			<div id="wallet-polygon-list" class="wallet-grid" style="display:none">
-				<div class="wallet-panel" id="evm-btn" style="display:none"
-				     onclick="polygonConnect()" title="Connect your Polygon wallet">
+				<div class="wallet-panel is-off" id="evm-btn"
+				     onclick="polygonConnect()" title="Connect your EVM wallet">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/metamask.png" alt=""
 					     onerror="walletMark(this,'MM')">
 					<span class="wallet-panel-name" id="evm-btn-name">MetaMask<small>Browser extension</small></span>
@@ -992,13 +984,13 @@
 					     onerror="walletMark(this,'XA')">
 					<span class="wallet-panel-name">Xaman<small>Scan with your phone</small></span>
 				</div>
-				<div class="wallet-panel" id="crossmark-btn" style="display:none"
+				<div class="wallet-panel is-off" id="crossmark-btn"
 				     onclick="xrplExtConnect('crossmark')" title="Connect with Crossmark">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/crossmark.png" alt=""
 					     onerror="walletMark(this,'CM')">
 					<span class="wallet-panel-name">Crossmark<small>Browser extension</small></span>
 				</div>
-				<div class="wallet-panel" id="gemwallet-btn" style="display:none"
+				<div class="wallet-panel is-off" id="gemwallet-btn"
 				     onclick="xrplExtConnect('gemwallet')" title="Connect with GemWallet">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/gemwallet.png" alt=""
 					     onerror="walletMark(this,'GW')">
@@ -1191,20 +1183,19 @@
 			(function(){
 				var tries = 0;
 				var t = setInterval(function(){
-					var left = 0;
+					var found = 0, total = 0;
 					for (var k in XRPL_EXT) {
-						var e = document.getElementById(XRPL_EXT[k].el);
-						if (!e) continue;
-						/* Reveal by CLEARING the inline display, so the tile falls
-						   back to .wallet-panel's flex. Assigning 'flex' here would
-						   work too and would rot the moment the class changes. */
-						if (e.style.display === 'none' && XRPL_EXT[k].has()) e.style.display = '';
-						if (e.style.display === 'none') left++;
+						total++;
+						if (walletTile(XRPL_EXT[k].el, XRPL_EXT[k].has(), 'Not installed')) found++;
 					}
+					/* Xaman is not an extension and is always available -- it
+					   is a phone app and the tile is a QR code -- so it stays
+					   live and simply sorts with the rest. */
+					walletSortInstalled('wallet-xrpl-list');
 					/* ~10s. Must outlast the GemWallet probes, which can answer
 					   as late as ~5.4s -- a 5s loop would stop before the last
-					   one came back and hide a wallet that IS installed. */
-					if (!left || ++tries > 40) clearInterval(t);
+					   one came back and dim a wallet that IS installed. */
+					if (found === total || ++tries > 40) clearInterval(t);
 				}, 250);
 			})();
 
@@ -1258,19 +1249,18 @@
 			(function(){
 				var tries = 0;
 				var t = setInterval(function(){
-					var left = 0, found = 0;
-					for (var k in SOLANA_EXT) {
-						var e = document.getElementById(SOLANA_EXT[k].el);
-						if (!e) continue;
-						/* Reveal by CLEARING the inline display so the tile falls
-						   back to .wallet-panel's flex; assigning 'flex' would rot
-						   the moment that class changes. */
-						if (e.style.display === 'none' && SOLANA_EXT[k].get()) e.style.display = '';
-						if (e.style.display === 'none') left++; else found++;
-					}
+					/* EVERY TILE EVERY PASS, not "reveal once and stop". The
+					   tiles are all on screen from the start now, so this
+					   decides which are LIVE -- and an extension that injects
+					   late has to be able to turn its own tile on. */
+					var found = 0;
+					for (var k in SOLANA_EXT)
+						if (walletTile(SOLANA_EXT[k].el, !!SOLANA_EXT[k].get(), 'Not installed'))
+							found++;
+					walletSortInstalled('wallet-solana-list');
 					var note = document.getElementById('solana-note');
 					if (note) note.style.display = found ? 'none' : '';
-					if (!left || ++tries > 40) clearInterval(t);
+					if (found === 3 || ++tries > 40) clearInterval(t);
 				}, 250);
 			})();
 
@@ -1400,16 +1390,19 @@
 			(function(){
 				var tries = 0;
 				var t = setInterval(function(){
-					var btn = document.getElementById('evm-btn');
 					var note = document.getElementById('polygon-note');
 					var p = evmProvider();
-					if (btn && p) {
-						btn.style.display = '';
-						var nm = document.getElementById('evm-btn-name');
-						if (nm) nm.innerHTML = solEsc(evmName(p))
-						                     + '<small>Browser extension</small>';
-					}
-					if (note) note.style.display = (btn && btn.style.display !== 'none') ? 'none' : '';
+					/* ONE TILE ON AN EVM CHAIN, because every EVM wallet
+					   injects window.ethereum and the user's default is
+					   whichever answers -- there is nothing to choose
+					   between. So it is named for whatever IS there, and
+					   dimmed with the common options when nothing is. */
+					walletTile('evm-btn', !!p, 'Not installed');
+					var nm = document.getElementById('evm-btn-name');
+					if (nm) nm.innerHTML = p
+						? solEsc(evmName(p)) + '<small>Browser extension</small>'
+						: 'MetaMask<small>Rabby, Coinbase, any EVM wallet</small>';
+					if (note) note.style.display = p ? 'none' : '';
 					if (p || ++tries > 40) clearInterval(t);
 				}, 250);
 			})();
@@ -1773,6 +1766,37 @@
 				if (step !== 'xrpl' && typeof xamanCancel === 'function') xamanCancel();
 			};
 
+			/*
+			 * ONE TILE'S STATE, and the installed ones float to the front.
+			 *
+			 * Sorting matters as much as dimming: a chain with five
+			 * supported wallets and one installed should not make somebody
+			 * hunt for the only tile they can press. appendChild MOVES an
+			 * existing node, so re-appending the installed ones in order is
+			 * the whole sort.
+			 */
+			window.walletTile = function(id, installed, offText){
+				var el = document.getElementById(id);
+				if (!el) return false;
+				el.style.display = '';                     /* always shown now */
+				el.classList.toggle('is-off', !installed);
+				el.setAttribute('aria-disabled', installed ? 'false' : 'true');
+				var sm = el.querySelector('.wallet-panel-name small');
+				if (sm && !installed && offText) sm.textContent = offText;
+				return !!installed;
+			};
+			window.walletSortInstalled = function(containerId){
+				var box = document.getElementById(containerId);
+				if (!box) return;
+				var tiles = [].slice.call(box.querySelectorAll('.wallet-panel'));
+				/* Walked BACKWARDS. Each insertBefore puts a tile at the front,
+				   so visiting them in reverse leaves the installed ones in
+				   their original relative order rather than flipped. */
+				tiles.filter(function(t){ return !t.classList.contains('is-off'); })
+				     .reverse()
+				     .forEach(function(t){ box.insertBefore(t, box.firstChild); });
+			};
+
 			/* Used by wallet.js while a connect is in flight: every step hidden,
 			   status panel owns the modal. */
 			window.walletHideSteps = function(){
@@ -1793,6 +1817,21 @@
 			.wallet-panel-mark{display:flex;align-items:center;justify-content:center;
 			  background:#123049;color:#00c8a0;font-weight:700;font-size:.85rem;
 			  letter-spacing:.04em}
+			/*
+			 * EVERY SUPPORTED WALLET IS SHOWN; THE MISSING ONES ARE DIMMED.
+			 *
+			 * The steps used to render only what was detected, so somebody
+			 * with nothing installed reached a panel with no tiles and a
+			 * line of mobile advice -- no way to learn what would work.
+			 * Showing all of them turns the empty state into the answer:
+			 * these are the wallets, you have none of them, install one.
+			 *
+			 * pointer-events rather than a guard in every click handler.
+			 * There are five entry points across three chains and a sixth
+			 * would forget; the tile simply cannot be clicked.
+			 */
+			.wallet-panel.is-off{opacity:.38;pointer-events:none;filter:grayscale(1)}
+			.wallet-panel.is-off .wallet-panel-name small{color:#5a7888}
 			.wallet-readonly-note{grid-column:1/-1;margin:0 0 2px;font-size:.72rem;
 			  line-height:1.5;color:#5a7888}
 			#xrpl-note{font-size:.72rem;padding:4px 0 0;line-height:1.5}

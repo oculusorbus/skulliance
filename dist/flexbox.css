@@ -2411,19 +2411,40 @@ input[type="range"]#carbon::-moz-range-thumb, input[type="range"]#balance::-moz-
     display: none; position: fixed; inset: 0;
     background: rgba(0,0,0,0.65); z-index: 1000;
 }
+/*
+ * IT HAS TO BE ABLE TO SCROLL, now that the chain steps list every
+ * supported wallet rather than only the installed ones. Cardano is eight
+ * tiles -- four rows of about 128px, plus the header and the refresh bar --
+ * and a box centred with translate(-50%, -50%) that outgrows the viewport
+ * runs off the TOP as well as the bottom, so the content is unreachable.
+ * That exact failure was reported on the collection modal:
+ * "it appears off the top of the screen on click requiring a scroll up".
+ *
+ * dvh, with vh underneath it: on a phone browser vh is the TALLEST
+ * viewport, address bar hidden, so a vh cap is still slightly too tall
+ * while the bar is showing.
+ */
 #wallet-modal {
     display: none; position: fixed;
     top: 50%; left: 50%; transform: translate(-50%, -50%);
     background: #0d1e2e; border: 1px solid rgba(0,200,160,0.25);
     border-radius: 12px; z-index: 1001; width: 340px; max-width: 92vw;
     flex-direction: column; gap: 0;
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
 }
+/* Sticky, so the title and the close button stay reachable while the
+   wallet list scrolls under them. Opaque for the same reason. */
 .wallet-modal-header {
     display: flex; justify-content: space-between; align-items: center;
     padding: 16px 20px; border-bottom: 1px solid rgba(0,200,160,0.15);
     font-size: 0.85rem; font-weight: bold; letter-spacing: 0.08em;
     text-transform: uppercase; color: #00c8a0;
+    position: sticky; top: 0; z-index: 1; background: #0d1e2e;
+    border-top-left-radius: 12px; border-top-right-radius: 12px;
 }
 .wallet-modal-close {
     background: none; border: none; color: #5a7888; font-size: 1.4rem;

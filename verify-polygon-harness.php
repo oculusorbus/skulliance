@@ -557,6 +557,10 @@ function plift($src, $sig, $what) {
 $dsrc = file_get_contents(__DIR__ . '/db.php');
 if (!defined('XRPL_CHAIN_ID'))   define('XRPL_CHAIN_ID', 2);
 if (!defined('SOLANA_CHAIN_ID')) define('SOLANA_CHAIN_ID', 3);
+/* All three lifted functions name Robinhood Chain now -- it shares the
+   two-part asset id Polygon has. Without this the lift fatals, which is
+   how the gap was found. */
+if (!defined('ROBINHOOD_CHAIN_ID')) define('ROBINHOOD_CHAIN_ID', 5);
 eval(plift($dsrc, 'function collectionMarketUrl(', 'collectionMarketUrl()'));
 eval(plift($dsrc, 'function accountExplorerUrl(',  'accountExplorerUrl()'));
 eval(plift($dsrc, 'function nftExplorerUrl(',      'nftExplorerUrl()'));

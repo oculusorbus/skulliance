@@ -256,26 +256,55 @@ function capitalizeFirstLetter(string) {
 
 		grid.innerHTML = '';
 
-		if (wallets.length === 0) {
-			grid.innerHTML = '<div class="wallet-panel-empty">No Cardano wallets detected.<br><small>Install Lace, Eternl, Vespr, or Yoroi to connect.</small></div>';
-			return;
-		}
+		/*
+		 * EVERY SUPPORTED WALLET, WITH THE INSTALLED ONES FIRST.
+		 *
+		 * It used to render only what CIP-30 reported, so somebody with none
+		 * of them reached a line of text and no way to learn what would
+		 * work. Showing all of them makes the empty state the answer --
+		 * these are the wallets, you have none, install one -- and showing
+		 * the installed ones first means a holder with exactly one does not
+		 * hunt for the only tile they can press.
+		 *
+		 * fallbackIcons IS the supported list. It already exists because
+		 * some extensions report bad data: URIs, and keeping a second list
+		 * beside it is how the two come to disagree.
+		 */
+		const installed = new Set(wallets);
+		const keys = Object.keys(fallbackIcons)
+			.sort((a, b) => (installed.has(b) ? 1 : 0) - (installed.has(a) ? 1 : 0));
 
-		wallets.forEach((walletKey) => {
-			const info = window.cardano[walletKey];
+		keys.forEach((walletKey) => {
+			const have = installed.has(walletKey);
+			const info = have ? window.cardano[walletKey] : null;
+			/* capitalizeFirstLetter already special-cases the keys that are
+			   not names -- typhoncip30, gerowallet, nufi. A second lookup
+			   table beside it is how the two come to disagree, which is the
+			   same argument fallbackIcons wins above. */
 			const name = capitalizeFirstLetter(walletKey);
 			// Prefer local icons when defined (avoids bad data URIs from some extensions)
 			const icon = fallbackIcons[walletKey] || (info && info.icon) || 'icons/wallet.png';
 
 			const panel = document.createElement('div');
-			panel.className = 'wallet-panel';
-			panel.title = 'Connect ' + name;
+			panel.className = 'wallet-panel' + (have ? '' : ' is-off');
+			panel.title = have ? 'Connect ' + name : name + ' is not installed';
+			panel.setAttribute('aria-disabled', have ? 'false' : 'true');
+			/* .is-off is pointer-events:none, so this never fires while it is
+			   dimmed -- the guard is the stylesheet's, not a flag here. */
 			panel.onclick = function() { connectWallet(walletKey); };
 			panel.innerHTML =
 				'<img class="wallet-panel-icon" src="' + icon + '" alt="' + name + '">' +
-				'<span class="wallet-panel-name">' + name + '</span>';
+				'<span class="wallet-panel-name">' + name +
+				(have ? '' : '<small>Not installed</small>') + '</span>';
 			grid.appendChild(panel);
 		});
+
+		if (wallets.length === 0) {
+			const note = document.createElement('div');
+			note.className = 'wallet-panel-empty';
+			note.innerHTML = 'No Cardano wallet detected. Install any of the above to connect.';
+			grid.appendChild(note);
+		}
 	}
 
 	$(document).ready(() => {

@@ -44,6 +44,9 @@ eval(lift($dsrc, 'function getPoliciesListing(', 'getPoliciesListing()'));
 if (!defined('XRPL_CHAIN_ID'))    define('XRPL_CHAIN_ID', 2);
 if (!defined('SOLANA_CHAIN_ID'))  define('SOLANA_CHAIN_ID', 3);
 if (!defined('POLYGON_CHAIN_ID')) define('POLYGON_CHAIN_ID', 4);
+/* Lifted db.php code names Robinhood Chain now -- the EVM link functions
+   share the two-part asset id with Polygon. */
+if (!defined('ROBINHOOD_CHAIN_ID')) define('ROBINHOOD_CHAIN_ID', 5);
 eval(lift($dsrc, 'function collectionMarketUrl(', 'collectionMarketUrl()'));
 function getChainSetting($c, $b, $f, $d = '') { return $d; }
 

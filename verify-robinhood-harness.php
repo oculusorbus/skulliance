@@ -206,5 +206,77 @@ ok(strpos($hdr, 'id="evm-both-note"') !== false,
    'nothing on the EVM step says one wallet covers both chains, so a holder who already '
  . 'linked for Danketsu cannot tell they are already done');
 
+echo "\n-- the links point at Robinhood Chain, not at Cardano --\n";
+/*
+ * THE CHAIN ROW'S OWN TEMPLATE WAS WRONG AND NOTHING SAID SO.
+ * blockchains.explorer_nft for chain 5 is '.../token/%s', which is the
+ * COLLECTION page, and nfts.asset_id on an EVM chain is 'contract:tokenId'
+ * -- so every PERPs token linked to .../token/0xabc%3A12, a dead page made
+ * out of a URL-encoded colon. A one-placeholder column cannot address a
+ * two-part id at all, which is why the built-in now wins for both EVM
+ * chains rather than deferring to it.
+ *
+ * And accountExplorerUrl() had no branch for chain 5, so a holder's own
+ * wallet link went to pool.pm -- the Cardano fall-through that function's
+ * header warns about, which reads as the platform having lost the wallet.
+ *
+ * Lifted out of db.php rather than included, the same way
+ * verify-polygon-harness.php does it: db.php connects.
+ */
+function rhlift($src, $sig, $what) {
+	$at = strpos($src, $sig);
+	if ($at === false) { echo "FAIL  cannot find $what in db.php\n"; return 'function _x(){}'; }
+	$i = strpos($src, '{', $at); $depth = 0; $end = $i;
+	for ($n = strlen($src); $i < $n; $i++) {
+		if ($src[$i] === '{') $depth++;
+		elseif ($src[$i] === '}') { $depth--; if ($depth === 0) { $end = $i; break; } }
+	}
+	return substr($src, $at, $end - $at + 1);
+}
+$dsrc = file_get_contents(__DIR__ . '/db.php');
+if (!defined('XRPL_CHAIN_ID'))   define('XRPL_CHAIN_ID', 2);
+if (!defined('SOLANA_CHAIN_ID')) define('SOLANA_CHAIN_ID', 3);
+foreach (array('collectionMarketUrl(', 'accountExplorerUrl(', 'nftExplorerUrl(') as $fn) {
+	if (!function_exists(rtrim($fn, '('))) eval(rhlift($dsrc, 'function ' . $fn, $fn));
+}
+
+$PERPS = '0x1111111111111111111111111111111111111111';
+/* A fake conn whose query() answers the blockchains lookup with the row
+   that is really there -- the wrong-shaped template. The link must be
+   right DESPITE it, which is the whole point. */
+class RhFakeRes { private $n = 0;
+	public function fetch_assoc() {
+		return $this->n++ ? null
+			: array('id' => 5, 'explorer_nft' => 'https://robinhoodchain.blockscout.com/token/%s');
+	}
+}
+class RhFakeConn { public function query($q) { return new RhFakeRes(); } }
+$fc = new RhFakeConn();
+
+$tok = nftExplorerUrl($fc, $PERPS . ':4312', ROBINHOOD_CHAIN_ID);
+ok($tok === 'https://robinhoodchain.blockscout.com/token/' . $PERPS . '/instance/4312',
+   'a Robinhood token links to ' . ($tok === '' ? '(nothing)' : $tok) . ' -- it must be '
+ . "Blockscout's two-part instance URL, not the collection page with an encoded colon");
+ok(strpos($tok, '%3A') === false,
+   'the contract and token id are still being substituted into one placeholder');
+ok(nftExplorerUrl($fc, 'no-colon', ROBINHOOD_CHAIN_ID) === '',
+   'a malformed Robinhood asset id produces a link -- and the fall-through is pool.pm');
+
+$acct = accountExplorerUrl('0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', ROBINHOOD_CHAIN_ID);
+ok(strpos($acct, 'robinhoodchain.blockscout.com/address/') !== false,
+   'a Robinhood wallet links to ' . $acct . ' -- pool.pm given an EVM address renders '
+ . '"not found", which reads as the platform having lost the wallet');
+
+ok(collectionMarketUrl($PERPS, ROBINHOOD_CHAIN_ID, 'perps-test-mint')
+   === 'https://opensea.io/collection/perps-test-mint',
+   'a Robinhood collection with a slug no longer reaches OpenSea, which does list this '
+ . 'chain -- the PERPs test mint is there');
+ok(collectionMarketUrl($PERPS, ROBINHOOD_CHAIN_ID)
+   === 'https://robinhoodchain.blockscout.com/token/' . $PERPS,
+   'with no slug a Robinhood collection has no link at all -- Blockscout addresses one '
+ . 'by contract, and Rarible (the Polygon fallback) does not index this chain');
+ok(collectionMarketUrl('not-an-address', ROBINHOOD_CHAIN_ID) === '',
+   'a non-contract reaches Blockscout as if it were one');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

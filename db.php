@@ -3769,14 +3769,41 @@ function nftExplorerUrl($conn, $asset_id, $blockchain_id = 1) {
 	 * substituted. A template in blockchains.explorer_nft still wins, for
 	 * the reason that column exists.
 	 */
-	if ($bid === POLYGON_CHAIN_ID && !isset($tpl[$bid])) {
+	/*
+	 * EVERY EVM CHAIN HAS THE TWO-PART PROBLEM, not only Polygon, and
+	 * Robinhood Chain found that out the expensive way: its blockchains
+	 * row carries explorer_nft = '.../token/%s', which is the COLLECTION
+	 * page, so every PERPs token linked to
+	 * robinhoodchain.blockscout.com/token/0xabc%3A12 -- a dead page built
+	 * out of a URL-encoded colon.
+	 *
+	 * /item/polygon/, not /assets/matic/. The old shape still works by
+	 * redirect, but a redirect is a round trip and the canonical form is
+	 * what OpenSea serves today -- verified by loading the old one and
+	 * watching it land on the new. Blockscout's instance URL was read off
+	 * the live explorer for the PERPs test mint.
+	 */
+	$evm_item = array(
+		POLYGON_CHAIN_ID   => 'https://opensea.io/item/polygon/',
+		ROBINHOOD_CHAIN_ID => 'https://robinhoodchain.blockscout.com/token/',
+	);
+	/*
+	 * AND THE BUILT-IN WINS HERE, where it used to defer to the column.
+	 * A one-placeholder template cannot address a two-part id at all, so
+	 * deferring to it was never an override, only a broken link -- which
+	 * is exactly what chain 5 shipped with. The column still decides for
+	 * every chain whose asset id is one thing.
+	 */
+	if (isset($evm_item[$bid])) {
 		$p = explode(':', (string)$asset_id, 2);
-		/* /item/polygon/, not /assets/matic/. The old shape still works by
-		   redirect, but a redirect is a round trip and the canonical form
-		   is what OpenSea serves today -- verified by loading the old one
-		   and watching it land on the new. */
-		if (count($p) === 2 && $p[0] !== '' && $p[1] !== '')
-			return 'https://opensea.io/item/polygon/' . rawurlencode($p[0]) . '/' . rawurlencode($p[1]);
+		if (count($p) === 2 && $p[0] !== '' && $p[1] !== '') {
+			$mid = $bid === ROBINHOOD_CHAIN_ID ? '/instance/' : '/';
+			return $evm_item[$bid] . rawurlencode($p[0]) . $mid . rawurlencode($p[1]);
+		}
+		/* NOTHING, not a Cardano link. An asset id with no colon on an EVM
+		   chain is a bad row, and the fall-through below would send it to
+		   pool.pm. Gating this branch on the colon instead of the chain
+		   put it back there for one commit; the polygon harness caught it. */
 		return '';
 	}
 	$t = isset($tpl[$bid]) ? $tpl[$bid] : $tpl[1];
@@ -3844,6 +3871,12 @@ function collectionMarketUrl($policy, $blockchain_id = 1, $slug = null, $conn = 
 		   contract -- see the Polygon branch below for what happens
 		   without one. */
 		4 => 'https://opensea.io/collection/%s',
+		/* Robinhood Chain collections ARE on OpenSea -- the PERPs test
+		   mint is opensea.io/collection/perps-test-mint -- so the same
+		   slug template applies. The no-slug fallback below is
+		   Blockscout rather than Rarible, which does not index this
+		   chain. */
+		5 => 'https://opensea.io/collection/%s',
 	);
 	$bid    = (int)$blockchain_id;
 	$policy = trim((string)$policy);
@@ -3878,7 +3911,8 @@ function collectionMarketUrl($policy, $blockchain_id = 1, $slug = null, $conn = 
 	 * 56-hex policies), so it would sit latent until somebody filled the
 	 * field in and quietly broke that collection's link.
 	 */
-	$slug_chains = array(XRPL_CHAIN_ID => 1, SOLANA_CHAIN_ID => 1, POLYGON_CHAIN_ID => 1);
+	$slug_chains = array(XRPL_CHAIN_ID => 1, SOLANA_CHAIN_ID => 1, POLYGON_CHAIN_ID => 1,
+	                     ROBINHOOD_CHAIN_ID => 1);
 	if (isset($slug_chains[$bid]) && $slug !== ''
 	    && preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/i', $slug)) return $link($slug);
 
@@ -3904,6 +3938,15 @@ function collectionMarketUrl($policy, $blockchain_id = 1, $slug = null, $conn = 
 		return preg_match('/^0x[0-9a-f]{40}$/', $c)
 			? 'https://rarible.com/collection/polygon/' . rawurlencode($c) . '/items' : '';
 	}
+	if ($bid === ROBINHOOD_CHAIN_ID) {
+		/* No slug: Blockscout's token page, which is the collection, and
+		   the only place on this chain that addresses one by contract.
+		   Same choice as Polygon's Rarible fallback and for the same
+		   reason -- OpenSea knows a collection only by its own slug. */
+		$c = strtolower(trim($policy));
+		return preg_match('/^0x[0-9a-f]{40}$/', $c)
+			? 'https://robinhoodchain.blockscout.com/token/' . rawurlencode($c) : '';
+	}
 	if ($bid === SOLANA_CHAIN_ID) {
 		/* Validated by DECODING: base58 carries no checksum, so a
 		   truncated address is still legal-looking. */
@@ -3925,6 +3968,12 @@ function accountExplorerUrl($address, $blockchain_id = 1) {
 		return 'https://solscan.io/account/' . rawurlencode($address);
 	if ((int)$blockchain_id === POLYGON_CHAIN_ID)
 		return 'https://polygonscan.com/address/' . rawurlencode($address);
+	/* Robinhood Chain runs a Blockscout instance; there is no Etherscan
+	   for it. Without this branch a PERPs holder's own wallet link went to
+	   pool.pm -- the Cardano fall-through this function's header warns
+	   about, reading as the platform having lost their wallet. */
+	if ((int)$blockchain_id === ROBINHOOD_CHAIN_ID)
+		return 'https://robinhoodchain.blockscout.com/address/' . rawurlencode($address);
 	return ((int)$blockchain_id === XRPL_CHAIN_ID)
 		? 'https://bithomp.com/en/explorer/' . rawurlencode($address)
 		: 'https://pool.pm/' . rawurlencode($address);

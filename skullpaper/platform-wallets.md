@@ -1,6 +1,6 @@
 # Wallets
 
-Skulliance supports **multiple wallets** per account, across **four chains** - Cardano, Solana, Polygon and the XRP Ledger - so you can stake NFTs held anywhere under one profile.
+Skulliance supports **multiple wallets** per account, across **five chains** - Cardano, Solana, Polygon, Robinhood Chain and the XRP Ledger - so you can stake NFTs held anywhere under one profile.
 
 ## What connecting does, and what it does not
 
@@ -18,9 +18,14 @@ Older wallet versions do not all support being disconnected this way. If Skullia
   second wallet works exactly like the first - there is nothing to disconnect
   first.
 * Pick the **chain** first, then the wallet. Cardano offers Lace, Eternl,
-  Vespr and the rest; Solana offers Solflare, Phantom and Backpack; Polygon
-  offers whichever EVM wallet you have set as your browser default, usually
-  MetaMask; the XRP Ledger offers Xaman, Crossmark, GemWallet and Ledger.
+  Vespr, Typhon, Tokeo, Yoroi, Gero and NuFi; Solana offers Solflare, Phantom
+  and Backpack; Polygon and Robinhood Chain offer whichever EVM wallet you
+  have set as your browser default, usually MetaMask; the XRP Ledger offers
+  Xaman, Crossmark, GemWallet and Ledger.
+* **Every supported wallet is listed, whether you have it or not.** The ones
+  you do not have are greyed out and cannot be clicked, and the ones you do
+  are moved to the front of the list - so the window doubles as the answer to
+  "what would work here", rather than going empty when nothing is detected.
 * Use **Connect Another Wallet** on this page, or the wallet icon in the top
   navigation. Both open the same connect window.
 * Your staked NFTs are aggregated across all connected wallets.
@@ -29,12 +34,15 @@ Older wallet versions do not all support being disconnected this way. If Skullia
   site; the connect window will tell you which wallet it is waiting on.
 * **On Cardano** a wallet must be **delegated to a stake pool** before it can
   be connected - Skulliance identifies a Cardano wallet by its stake address.
-  The other three chains have no equivalent requirement; the account is the
+  The other four chains have no equivalent requirement; the account is the
   address.
-* **On Polygon**, your wallet may offer to switch networks when you connect.
-  You can decline it. An Ethereum-style address is the same on every chain and
-  Skulliance reads your Danketsu holdings from the Polygon network itself, so
-  the switch is only there to reassure you that you are in the right place.
+* **On Polygon and Robinhood Chain**, your wallet may offer to switch networks
+  when you connect. You can decline it. An Ethereum-style address is the same
+  on every chain and Skulliance reads your holdings from the network itself,
+  so the switch is only there to reassure you that you are in the right place.
+* **One EVM wallet covers both EVM chains.** If you have already connected a
+  wallet for Polygon, your Robinhood Chain holdings are read from that same
+  address - there is nothing to connect a second time.
 * Each wallet can belong to one Skulliance account. If a wallet is already
   connected somewhere else, you will be told rather than left guessing.
 * Reconnecting a wallet you have already added is safe: it re-verifies your NFTs
@@ -44,7 +52,7 @@ Older wallet versions do not all support being disconnected this way. If Skullia
 
 You designate **one primary wallet**. This is the address Skulliance uses for delivery of anything you win or claim that settles on-chain - for example [[marketplace-auctions]] and [[marketplace-raffles]] prizes. You can change your primary wallet at any time.
 
-Each wallet links out to a block explorer for its own chain - pool.pm, Solscan, PolygonScan or Bithomp - so you can verify the address and its holdings yourself.
+Each wallet links out to a block explorer for its own chain - pool.pm, Solscan, PolygonScan, Blockscout or Bithomp - so you can verify the address and its holdings yourself.
 
 ## When new NFTs are counted
 

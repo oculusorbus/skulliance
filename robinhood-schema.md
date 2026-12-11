@@ -21,6 +21,16 @@ VALUES (5, 'robinhood', 'Robinhood Chain',
         1);
 ```
 
+> **`explorer_nft` here is the COLLECTION page, not one token's.** Blockscout
+> addresses a single NFT as `/token/<contract>/instance/<tokenId>` -- two
+> parts, and `nfts.asset_id` on an EVM chain is `contract:tokenId`, so a
+> one-`%s` template cannot express it: substituting the whole id produced
+> `/token/0xabc%3A12`, a dead page. `nftExplorerUrl()` now BUILDS the EVM
+> item URL for both chain 4 and chain 5 and no longer defers to this column
+> for either. The row is left as it is because the template is still right
+> for the collection, which is what `collectionMarketUrl()` falls back to
+> when a collection has no OpenSea slug.
+
 > Columns taken from `multichain-schema.md`, the migration that was actually
 > run — not from `multichain.md` §3a, whose sketch carries an `address_re`
 > that was never created. `getChainSetting()` whitelists exactly `api_base`,
