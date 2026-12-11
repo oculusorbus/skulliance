@@ -110,12 +110,35 @@ if ($own && $own->num_rows) {
    come back tomorrow, and this chain can afford it: one owner-map read
    answers regardless of how much the wallet holds. */
 $v = poly_verify_user($conn, $user_id);
+$staked = (int)$v['staked'];
+
+/*
+ * AND EVERY OTHER EVM CHAIN, because this one address is all of them.
+ *
+ * The button says "Polygon" because that is the chain the row is written
+ * for, but the account the browser just reported is the same keypair on
+ * Robinhood Chain -- and from mint day that is where PERPs live. Verifying
+ * only Polygon here would link the wallet, report "nothing from a
+ * registered collection in it yet", and leave the holder to discover the
+ * rest tonight.
+ *
+ * Each chain reads its own collections and stamps its own rows; the only
+ * thing shared is the address. Failure is per chain and never fatal --
+ * rh_verify_user() has its own catch, exactly as the Polygon call above
+ * does, so a Robinhood outage costs the PERPs count and not the link.
+ */
+if (is_file(__DIR__ . '/../verify-robinhood.php')) {
+	require_once __DIR__ . '/../verify-robinhood.php';
+	$rv = rh_verify_user($conn, $user_id);
+	$staked += (int)$rv['staked'];
+	if (empty($v['message']) && !empty($rv['message'])) $v['message'] = $rv['message'];
+}
 
 if (!empty($v['message'])) $msg = 'Wallet linked. ' . $v['message'];
-elseif ($v['staked'] > 0)  $msg = 'Wallet linked - ' . (int)$v['staked'] . ' NFT'
-                                . ($v['staked'] === 1 ? '' : 's') . ' now staking.';
+elseif ($staked > 0)       $msg = 'Wallet linked - ' . $staked . ' NFT'
+                                . ($staked === 1 ? '' : 's') . ' now staking.';
 else                       $msg = 'Wallet linked. Nothing from a registered collection '
                                 . 'in it yet.';
 
-dhc_json(array('ok' => true, 'account' => $account, 'staked' => (int)$v['staked'],
+dhc_json(array('ok' => true, 'account' => $account, 'staked' => $staked,
 	'message' => $msg));

@@ -190,6 +190,11 @@ define('MERCH_ENCRYPT_CIPHER', 'AES-256-CBC');
 if (!defined('XRPL_CHAIN_ID')) define('XRPL_CHAIN_ID', 2);
 if (!defined('SOLANA_CHAIN_ID')) define('SOLANA_CHAIN_ID', 3);
 if (!defined('POLYGON_CHAIN_ID')) define('POLYGON_CHAIN_ID', 4);
+/* Robinhood Chain -- Arbitrum Orbit, EVM chain 4663. Verified against the
+   live node before this was written: eth_chainId 0x1237, and Multicall3 is
+   deployed at the canonical address, which is what lets verify-polygon.php's
+   owner map read it unchanged. See verify-robinhood.php. */
+if (!defined('ROBINHOOD_CHAIN_ID')) define('ROBINHOOD_CHAIN_ID', 5);
 
 /*
  * Gateway used for an NFT image that is not cached locally yet. See getIPFS().
@@ -3306,20 +3311,42 @@ function getAddressesDiscord($conn) {
  *
  * Defaults to 1 so the existing cron is unchanged.
  */
+/*
+ * $blockchain_id MAY BE A LIST, and that exists for the EVM chains.
+ *
+ * An address on Robinhood Chain IS an address on Polygon -- same keypair,
+ * same string, and a browser wallet reports it identically. A player who
+ * linked MetaMask for Danketsu has already given us the address that will
+ * hold their PERPs, so scoping the Robinhood pass strictly to its own
+ * blockchain_id would make every one of them connect the identical wallet
+ * a second time, on mint day, or read as holding nothing.
+ *
+ * So the EVM passes ask for every EVM chain's wallets and stamp the rows
+ * they write with their own chain -- see $chain_id in verifyNFTsPolygon().
+ * Nothing about the single-chain callers changes: an int still means one
+ * chain.
+ *
+ * NOT A UNION ACROSS ALL CHAINS. A Cardano stake address is not an EVM
+ * address and feeding one to an eth_call is a wasted round trip at best;
+ * the caller names the chains it can actually read.
+ */
 function getAllAddresses($conn, $blockchain_id = 1){
-	$bc = (int)$blockchain_id;
+	$ids = array();
+	foreach ((array)$blockchain_id as $one) { $one = (int)$one; if ($one > 0) $ids[$one] = 1; }
+	if (!$ids) $ids = array(1 => 1);
+	$bc = implode(',', array_keys($ids));
 	$sql = "
 		-- Active users: logged in within the last month
 		SELECT DISTINCT w.stake_address FROM wallets w
 		JOIN users u ON u.id = w.user_id
-		WHERE w.blockchain_id = $bc AND u.last_login >= NOW() - INTERVAL 1 MONTH
+		WHERE w.blockchain_id IN ($bc) AND u.last_login >= NOW() - INTERVAL 1 MONTH
 
 		UNION
 
 		-- Always include Diamond Skull owners (collection_id = 16) regardless of last login
 		SELECT DISTINCT w.stake_address FROM wallets w
 		JOIN nfts n ON n.user_id = w.user_id
-		WHERE w.blockchain_id = $bc AND n.collection_id = 16
+		WHERE w.blockchain_id IN ($bc) AND n.collection_id = 16
 
 		UNION
 
@@ -3329,7 +3356,7 @@ function getAllAddresses($conn, $blockchain_id = 1){
 		SELECT DISTINCT w.stake_address FROM wallets w
 		JOIN nfts n ON n.user_id = w.user_id
 		JOIN diamond_skulls ds ON ds.nft_id = n.id
-		WHERE w.blockchain_id = $bc
+		WHERE w.blockchain_id IN ($bc)
 	";
 	$result = $conn->query($sql);
 

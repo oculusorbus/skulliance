@@ -21,12 +21,25 @@ $src = file_get_contents(__DIR__ . '/verify.php');
 
 echo "every job block is behind both gates\n";
 
-/* Four blocks: solana, polygon, xrpl, and the main nightly pass. Counted
-   rather than spot-checked, because the one that gets forgotten when a
-   fifth chain is added is the one that matters. */
+/*
+ * EVERY job block, counted from the file rather than written down here.
+ *
+ * It used to assert four -- solana, polygon, xrpl and the main nightly
+ * pass -- with a comment saying "the one that gets forgotten when a fifth
+ * chain is added is the one that matters". A fifth was added (robinhood)
+ * and the thing that noticed was this number being wrong, which is the
+ * check doing its job and then demanding an edit to say so.
+ *
+ * Derived now: every `$_GET['verify'] === '<name>'` is a job block, and
+ * every one of them has to carry both gates. A sixth chain needs no edit
+ * here and still cannot slip through ungated.
+ */
+$blocks  = preg_match_all('/\$_GET\[\'verify\'\]\s*===\s*\'/', $src);
 $gated   = substr_count($src, '$verify_entry && verify_job_allowed() && isset($_GET[\'verify\'])');
 $ungated = preg_match_all('/(?<!&& )isset\(\$_GET\[\'verify\'\]\)\s*(?:&&|\))/', $src);
-ok($gated === 4, "only $gated of the 4 job blocks are gated");
+ok($blocks > 0, 'no job blocks found at all -- this check has gone stale');
+ok($gated === $blocks + 1,
+   "$blocks named job blocks plus the nightly pass, but only $gated gated entries");
 ok($ungated === 0, "$ungated block(s) still test \$_GET['verify'] without the entry-point gate");
 
 /* The payout block is the one that must never be reachable sideways. */

@@ -295,13 +295,28 @@ function poly_call($node, $to, $data, $fetch = 'poly_http') {
  * at a testnet answers every call perfectly and reports that nobody owns
  * anything -- which this pass would then write.
  */
-function poly_pick_node($preferred = '', $fetch = 'poly_http') {
-	$list = poly_nodes();
+function poly_pick_node($preferred = '', $fetch = 'poly_http', $expect = 137, $nodes = null) {
+	/*
+	 * $expect AND $nodes, so a second EVM chain can use this unchanged.
+	 *
+	 * Everything in this file below the node list is chain-agnostic --
+	 * selectors, ABI words, Multicall3, the owner map -- because EVM is
+	 * EVM. The only Polygon-specific facts are which nodes to ask and
+	 * which chain id proves you reached the right one, and both are now
+	 * arguments with Polygon's answers as the defaults. Nothing about an
+	 * existing caller changes.
+	 *
+	 * THE CHAIN ID CHECK IS NOT OPTIONAL and the reason is the same for
+	 * every chain: a node that answers for the wrong network returns
+	 * perfectly well-formed owners for contracts that do not exist here,
+	 * and this pass would write them.
+	 */
+	$list = is_array($nodes) ? $nodes : poly_nodes();
 	$preferred = trim((string)$preferred);
 	if ($preferred !== '') array_unshift($list, $preferred);
 	foreach (array_unique($list) as $node) {
 		$id = poly_rpc($node, 'eth_chainId', array(), $fetch);
-		if ($id !== null && hexdec(poly_strip($id)) === 137) return $node;
+		if ($id !== null && hexdec(poly_strip($id)) === (int)$expect) return $node;
 	}
 	return '';
 }
@@ -764,9 +779,30 @@ function verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids,
 		'ok' => false, 'failed' => array(), 'read' => 0, 'wrote' => 0,
 		'resolved' => 0, 'repaired' => 0);
 
+	/*
+	 * WHICH EVM CHAIN THIS PASS IS FOR, in both senses.
+	 *
+	 * $expect is the chain's own id, proved against the node. $chain_id is
+	 * OUR id for it -- the blockchains.id that rows get stamped with, and
+	 * the one that decides which rows the nightly clear is allowed to
+	 * zero. Both default to Polygon so every existing caller is unchanged.
+	 *
+	 * They are separate because they answer different questions and
+	 * confusing them writes Robinhood holdings as Polygon ones, which the
+	 * Polygon pass then zeroes the same night -- the exact failure
+	 * processNFT()'s header warns about for Cardano.
+	 */
+	$expect   = isset($opt['evm_chain']) ? (int)$opt['evm_chain'] : 137;
+	$chain_id = isset($opt['chain_id'])  ? (int)$opt['chain_id']  : POLYGON_CHAIN_ID;
+	$label  = isset($opt['chain_name']) ? (string)$opt['chain_name'] : 'Polygon';
+	$nodes  = isset($opt['nodes']) && is_array($opt['nodes']) ? $opt['nodes'] : null;
+
 	$node = isset($opt['node']) ? $opt['node']
-	      : poly_pick_node(isset($opt['api_base']) ? $opt['api_base'] : '', $fetch);
-	if ($node === '') { $empty['failed'] = array('no Polygon node answered on chain 137'); return $empty; }
+	      : poly_pick_node(isset($opt['api_base']) ? $opt['api_base'] : '', $fetch, $expect, $nodes);
+	if ($node === '') {
+		$empty['failed'] = array('no ' . $label . ' node answered on chain ' . $expect);
+		return $empty;
+	}
 
 	/* ---- phase one: read everything, write nothing ---- */
 	$held = array(); $failed = array(); $read = 0;
@@ -811,7 +847,7 @@ function verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids,
 	$repair = array();
 	if (is_object($conn)) {
 		$r = @$conn->query("SELECT asset_id FROM nfts
-		                     WHERE blockchain_id = " . POLYGON_CHAIN_ID . "
+		                     WHERE blockchain_id = " . $chain_id . "
 		                       AND (ipfs IS NULL OR ipfs = '')
 		                     LIMIT 500");
 		while ($r && $row = $r->fetch_assoc()) $repair[$row['asset_id']] = 1;
@@ -896,8 +932,11 @@ function verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids,
 			$h['owner'],
 			$asset_ids, $nft_owners, $collections,
 			/* Without this the row lands as Cardano and the Cardano pass
-			   zeroes it the same night. See processNFT()'s header. */
-			POLYGON_CHAIN_ID
+			   zeroes it the same night. See processNFT()'s header. And it
+			   is $chain_id rather than the constant because this same pass
+			   now runs for a second EVM chain -- stamping those rows as
+			   Polygon would hand them to Polygon's clear. */
+			$chain_id
 		);
 		/*
 		 * KEEP THE DOCUMENT. The parse above already decoded the whole thing

@@ -271,6 +271,58 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify']) && $_GET['ver
 }
 
 /*
+ * ROBINHOOD CHAIN, BY HAND.
+ *
+ *     php verify.php verify=robinhood
+ *     php verify.php verify=robinhood probe=1
+ *
+ * probe=1 proves the chain and the contracts WITHOUT touching the
+ * database, which is the thing worth having on a mint day: it answers
+ * "will tonight's pass read this collection" before tonight.
+ */
+if($verify_entry && verify_job_allowed() && isset($_GET['verify']) && $_GET['verify'] === 'robinhood'){
+	set_time_limit(0);
+	require_once __DIR__ . '/verify-robinhood.php';
+
+	if(!empty($_GET['probe'])){
+		$node = poly_pick_node(getChainSetting($conn, ROBINHOOD_CHAIN_ID, 'api_base', ''),
+		                       'poly_http', ROBINHOOD_EVM_CHAIN, rh_nodes());
+		if($node === ''){
+			echo "robinhood: no node answered on chain " . ROBINHOOD_EVM_CHAIN . ".\n";
+			exit(1);
+		}
+		echo "robinhood: node " . $node . " answers on chain " . ROBINHOOD_EVM_CHAIN . ".\n";
+		$cols = getCollectionIDs($conn, ROBINHOOD_CHAIN_ID);
+		if(!$cols){
+			echo "robinhood: no collections registered for chain " . ROBINHOOD_CHAIN_ID . ".\n";
+			echo "  Add one with the contract address as `policy`, then run this again.\n";
+			exit(1);
+		}
+		$bad = 0;
+		foreach($cols as $contract => $cid){
+			$map = poly_owner_map($node, $contract, 'poly_http', time() + 120, 0);
+			printf("  collection %d  %s\n", $cid, $contract);
+			if(empty($map['ok'])){
+				$bad++;
+				echo "    COULD NOT READ: " . implode(', ', $map['failed']) . "\n";
+				continue;
+			}
+			printf("    supply %d, %d tokens mapped, %d unique owners\n",
+				$map['supply'], count($map['owners']), count(array_unique($map['owners'])));
+			if(count($map['owners']) === 0){
+				echo "    NOBODY owns any of it, which for a live collection means the\n";
+				echo "    policy in the collections table is not this contract.\n";
+				$bad++;
+			}
+		}
+		exit($bad ? 1 : 0);
+	}
+
+	echo rh_nightly($conn) . "\n";
+	exit;
+}
+
+/*
  * THE XRPL PASS, BY HAND. Not a scheduled job -- see the note in the main
  * verify block below for why it runs inside that one instead.
  *
@@ -409,6 +461,27 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify'])){
 	 */
 	require_once __DIR__ . '/verify-polygon.php';
 	echo poly_nightly($conn) . "\n";
+
+	/*
+	 * ROBINHOOD CHAIN, and it is the same contract as Polygon in every
+	 * sense that matters here: rh_nightly() never throws, is bounded by a
+	 * wall-clock budget, and clears only removeUsers($conn,
+	 * ROBINHOOD_CHAIN_ID).
+	 *
+	 * It is the same CODE as Polygon too -- verify-robinhood.php supplies
+	 * the node list and the two chain ids and verify-polygon.php does the
+	 * reading, because EVM is EVM and Multicall3 is deployed at the
+	 * canonical address on both. Measured against the live chain before
+	 * this shipped: the PERPs test mint, 200 tokens, one call, 439ms.
+	 * 6,000 at mint is 24 calls on the same curve.
+	 *
+	 * AFTER POLYGON, DELIBERATELY. Both read the same EVM wallets, and
+	 * this one clears only its own chain's rows -- but running it second
+	 * means a shared address is already proven linkable by the time it
+	 * gets here, and a Robinhood outage cannot delay Polygon's payout.
+	 */
+	require_once __DIR__ . '/verify-robinhood.php';
+	echo rh_nightly($conn) . "\n";
 
 	/*
 	 * ACTIVITY FEED RETENTION. One DELETE on an indexed column, so it is
