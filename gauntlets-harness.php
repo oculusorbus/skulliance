@@ -347,6 +347,108 @@ echo "\n-------------------------------------------\n";
 	   'the trait cannot tell whether a chest opened, because the id is already gone');
 }
 
+section('the fight does not change height between turns');
+/*
+ * THE FIELD MOVING UNDER THE PLAYER, which was reported twice: once as a
+ * screen recording of the gameplay field shifting, and again as "the armor
+ * stats under the health bar is shifting the UI and creating background
+ * movement as well as shifting buttons down".
+ *
+ * Every turn replaces the whole of #gf-area with a fresh server render, so
+ * ANY element that renders conditionally on fight state changes the page's
+ * height the moment that state flips -- and .gf-has-bg paints its backdrop
+ * `cover` over all of .gf, so a height change re-crops and zooms the
+ * picture at the same time. The battle log had this and was fixed with a
+ * fixed height; the armour row had it too, because it only existed while
+ * armour was above zero and armour soaks damage every single turn.
+ *
+ * DRIVEN, NOT GREPPED. The claim is that two renders of the same fight
+ * differing ONLY in armour produce the same structure, and no source
+ * search can see that. The renderer is pure -- no $conn, by its own
+ * contract -- so it is included and called.
+ */
+require_once __DIR__ . '/gauntlets-fight-render.php';
+$_SESSION['userData'] = array('username' => 'Tester', 'discord_id' => '', 'avatar' => '');
+
+function gfh_fight($you_arm, $foe_arm) {
+	return array(
+		'you' => array('hp' => 84, 'max' => 120, 'arm' => $you_arm),
+		'foe' => array('hp' => 71, 'max' => 116, 'arm' => $foe_arm),
+		'wc'  => 50, 'over' => false, 'staked' => array(),
+		'log' => array(array('who' => 'you', 'kind' => 'hit', 'text' => 'swung', 'name' => 'Pistol')),
+	);
+}
+/* No discord_id/avatar on purpose: gf_owner() only reaches avatar_url()
+   when both are set, and db.php is not loaded here. */
+$gfh_enc = array('id' => 9, 'player_img' => 'a.png', 'player_nft_name' => 'Mine',
+	'opponent_img' => 'b.png', 'opponent_nft_name' => 'Theirs',
+	'opponent_username' => 'Rival', 'opponent_discord_id' => '', 'opponent_avatar' => '',
+	'player_flip' => 0, 'opponent_flip' => 0);
+$gfh_load = array(
+	'bare'    => array('type' => 'bare', 'name' => 'Bare hands', 'sfx' => 'fist', 'icon' => 'fist'),
+	'weapons' => array(array('type' => 'weapon', 'id' => 3, 'name' => 'Pistol', 'level' => 2,
+	                         'left' => 4, 'qty' => 1, 'slug' => 'pistol', 'sfx' => 'pistol')),
+	'armor'   => array(array('type' => 'armor', 'id' => 5, 'name' => 'Vest', 'level' => 1,
+	                         'left' => 2, 'qty' => 1, 'slug' => 'shield', 'sfx' => 'equip')),
+	'heals'   => array(array('type' => 'heal', 'id' => 7, 'pct' => 50, 'have' => 1,
+	                         'sfx' => 'heal', 'slug' => 'heal50')),
+	'stakes'  => array(),
+);
+function gfh_render($fight) {
+	global $gfh_enc, $gfh_load;
+	ob_start();
+	gauntletRenderFight($gfh_enc, $fight, $gfh_load, array(), 'bg.png');
+	return ob_get_clean();
+}
+/* The skeleton: every tag in order, with nothing but its class, so the
+   comparison is about what occupies layout and not about the numbers
+   printed inside it. is-none is dropped because that class is exactly
+   what the fix adds and is not a box of its own. */
+function gfh_skeleton($html) {
+	$out = array();
+	if (preg_match_all('~<([a-z][a-z0-9]*)\b([^>]*)>~i', $html, $m, PREG_SET_ORDER)) {
+		foreach ($m as $t) {
+			$cls = preg_match('~class="([^"]*)"~i', $t[2], $c) ? $c[1] : '';
+			$cls = trim(str_replace('is-none', '', $cls));
+			$out[] = strtolower($t[1]) . '.' . preg_replace('~\s+~', ' ', $cls);
+		}
+	}
+	return $out;
+}
+
+$gfh_with = gfh_render(gfh_fight(7, 4));
+$gfh_none = gfh_render(gfh_fight(0, 0));
+$gfh_one  = gfh_render(gfh_fight(7, 0));
+
+ok('armour at zero renders the same boxes as armour at seven',
+   gfh_skeleton($gfh_with) === gfh_skeleton($gfh_none),
+   'the two renders differ by ' . abs(count(gfh_skeleton($gfh_with)) - count(gfh_skeleton($gfh_none)))
+   . ' element(s) -- a box appearing or vanishing between turns changes the height of the '
+   . 'fight, which moves the buttons and re-crops the backdrop');
+ok('one side running out of armour does not change the boxes either',
+   gfh_skeleton($gfh_with) === gfh_skeleton($gfh_one),
+   'the two sides are grid items in one row, so the row is as tall as the taller of them');
+ok('both armour rows are always in the markup',
+   substr_count($gfh_none, 'class="gf-armour') === 2,
+   'found ' . substr_count($gfh_none, 'class="gf-armour') . ' of 2 with no armour on either side');
+ok('the empty armour row is marked, not dropped',
+   substr_count($gfh_none, 'gf-armour is-none') === 2 && strpos($gfh_with, 'is-none') === false,
+   'is-none is what the stylesheet hides, so it has to be on the row at zero and off it '
+   . 'when there is armour to show');
+/* AND HIDDEN BY visibility. display:none would reintroduce the whole bug
+   with the markup still present, which no structural check above can see. */
+$gfh_css = file_get_contents(__DIR__ . '/gauntlets-fight-ui.php');
+ok('the empty armour row is hidden with visibility, not display',
+   preg_match('~\.gf-armour\.is-none\s*\{[^}]*visibility:\s*hidden~', $gfh_css)
+   && !preg_match('~\.gf-armour\.is-none\s*\{[^}]*display:\s*none~', $gfh_css),
+   'display:none collapses the box and the fight shifts again, markup or no markup');
+/* The log's own fix, re-asserted here because it is the same property and
+   the same reported symptom. */
+ok('the battle log still reserves its full height',
+   preg_match('~\.gf-log\s*\{[^}]*height:\s*\d+px~', $gfh_css)
+   && !preg_match('~\.gf-log\s*\{[^}]*max-height~', $gfh_css),
+   'a max-height log grows a line per move and takes the backdrop with it');
+
 echo "pass: $pass   fail: $fail\n";
 if ($notices) { echo "NOTICES:\n"; foreach (array_unique($notices) as $n) echo "  $n\n"; }
 if ($fails) { echo "failed:\n"; foreach ($fails as $f) echo "  - $f\n"; }

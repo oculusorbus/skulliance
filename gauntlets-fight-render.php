@@ -184,11 +184,31 @@ function gauntletRenderFight($enc, $fight, $loadout, $just = array(), $bg = '', 
                           $_SESSION['userData']['discord_id'] ?? '',
                           $_SESSION['userData']['avatar'] ?? ''); ?>
       <?php echo gf_bar($fight['you']['hp'], $fight['you']['max'], 'you'); ?>
-      <?php if ((int)$fight['you']['arm'] > 0): ?>
-        <div class="gf-armour" title="Armour soak remaining">
-          <span class="gf-shield">&#9679;</span> <?php echo (int)$fight['you']['arm']; ?>
-        </div>
-      <?php endif; ?>
+      <?php
+      /*
+       * ALWAYS IN THE DOM, HIDDEN WHEN THERE IS NONE -- the same fix the
+       * log carries, and for the same reason.
+       *
+       * This row used to exist only while armour was above zero, and
+       * armour soaks damage every turn, so it appeared and vanished
+       * constantly. Every turn re-renders this whole area, so each
+       * transition changed .gf-side's height, which pushed the VS row,
+       * the matchup line and the entire action form up and down -- and
+       * .gf-has-bg's backdrop is `cover` over all of .gf, so it
+       * re-cropped the picture at the same time. REPORTED as the field
+       * shifting under the player and buttons moving out from under the
+       * tap, which in a game played fast is a misclick, not a wobble.
+       *
+       * visibility, not opacity or display: it holds the box exactly as
+       * display:none does not, and keeps the figure out of the
+       * accessibility tree as opacity:0 does not.
+       */
+      $gf_arm_you = (int)$fight['you']['arm'];
+      ?>
+      <div class="gf-armour<?php echo $gf_arm_you > 0 ? '' : ' is-none'; ?>"
+           <?php if ($gf_arm_you > 0) echo 'title="Armour soak remaining"'; ?>>
+        <span class="gf-shield">&#9679;</span> <?php echo $gf_arm_you; ?>
+      </div>
     </div>
 
     <div class="gf-vs">VS</div>
@@ -204,9 +224,14 @@ function gauntletRenderFight($enc, $fight, $loadout, $just = array(), $bg = '', 
       <?php echo gf_owner($enc['opponent_username'] ?? '', $enc['opponent_discord_id'] ?? '',
                           $enc['opponent_avatar'] ?? ''); ?>
       <?php echo gf_bar($fight['foe']['hp'], $fight['foe']['max'], 'foe'); ?>
-      <?php if ((int)$fight['foe']['arm'] > 0): ?>
-        <div class="gf-armour"><span class="gf-shield">&#9679;</span> <?php echo (int)$fight['foe']['arm']; ?></div>
-      <?php endif; ?>
+      <?php /* Reserved on this side too. The two sides are grid items in
+               one row, so the row is as tall as the taller of them --
+               holding only the player's would still let the opponent's
+               armour move everything below. */
+      $gf_arm_foe = (int)$fight['foe']['arm']; ?>
+      <div class="gf-armour<?php echo $gf_arm_foe > 0 ? '' : ' is-none'; ?>">
+        <span class="gf-shield">&#9679;</span> <?php echo $gf_arm_foe; ?>
+      </div>
     </div>
   </div>
 

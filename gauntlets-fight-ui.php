@@ -109,6 +109,11 @@ define('GF_UI_DONE', 1);
 .gf-ink-off      { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.8);
                    clip-path: inset(0 0 0 var(--hp-pct, 100%)); }
 .gf-armour       { font-size: .7rem; color: #9fd8ff; margin-top: 5px; text-align: center; }
+/* The row is rendered on every turn whether there is armour or not, so the
+   fight does not change height the moment a soak runs out -- see the note
+   in gauntlets-fight-render.php. visibility keeps the box; display:none is
+   what caused the shift. */
+.gf-armour.is-none { visibility: hidden; }
 .gf-shield       { color: #4fa3d9; }
 
 /* ── the exchange log ──────────────────────────────────────────────── */
