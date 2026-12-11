@@ -1724,9 +1724,19 @@
 				if (!WALLET_MULTICHAIN) step = 'cardano';
 				if (!WALLET_STEPS[step]) step = 'chain';
 				walletStepCur = step;
+				/*
+				 * COMPARED BY CONTAINER, NOT BY KEY, because two keys share
+				 * one container: polygon and robinhood are the same EVM list.
+				 * Keyed, this loop showed the container on the matching key
+				 * and then HID it again on the other one -- whichever came
+				 * later in the object won, so the Polygon step rendered
+				 * empty while Robinhood worked. Reported as "I don't see
+				 * MetaMask in Polygon anymore".
+				 */
+				var wantEl = WALLET_STEPS[step];
 				for (var k in WALLET_STEPS) {
 					var el = document.getElementById(WALLET_STEPS[k]);
-					if (el) el.style.display = (k === step) ? '' : 'none';
+					if (el) el.style.display = (WALLET_STEPS[k] === wantEl) ? '' : 'none';
 				}
 				var back = document.getElementById('wallet-back');
 				if (back) back.style.display = (WALLET_MULTICHAIN && step !== 'chain') ? '' : 'none';

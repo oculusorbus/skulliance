@@ -153,6 +153,36 @@ foreach ($steps as $key => $cid) {
 	ok(strpos($hdr, 'id="' . $cid . '"') !== false,
 	   "WALLET_STEPS maps $key to #$cid, which is not in the markup");
 }
+/*
+ * AND SHARING A CONTAINER MUST NOT MAKE THE TWO KEYS FIGHT.
+ *
+ * walletStep() loops every entry and shows or hides its container. Keyed
+ * -- (k === step) -- the matching key showed the shared element and the
+ * OTHER key hid it again, whichever came later in the object. Robinhood
+ * worked and Polygon rendered empty: no MetaMask button, no notes, just
+ * the refresh bar. Reported as "I don't see MetaMask in Polygon anymore",
+ * and it was mine.
+ *
+ * The comparison is on the container now, so every key pointing at the
+ * showing element agrees to show it.
+ */
+$stepFn = strpos($hdr, 'window.walletStep = function');
+$stepBody = $stepFn === false ? '' : substr($hdr, $stepFn, 1400);
+ok($stepBody !== '' && strpos($stepBody, "(WALLET_STEPS[k] === wantEl)") !== false,
+   'walletStep() decides by KEY again -- two keys sharing one container will hide each '
+ . 'other and one of the two steps renders empty');
+ok($stepBody !== '' && strpos($stepBody, "(k === step) ? '' : 'none'") === false,
+   'the keyed comparison is back in walletStep()');
+/* The property, not just the spelling: no two keys may be left unable to
+   show the container they both name. */
+$shared = array_count_values($steps);
+foreach ($shared as $cid => $n) {
+	if ($n < 2) continue;
+	ok(strpos($stepBody, 'wantEl') !== false,
+	   "$n keys share #$cid and walletStep() has no container comparison, so one of them "
+	 . 'blanks the other');
+}
+
 ok(strpos($hdr, "step === 'robinhood' ? 'Robinhood Chain Wallets'") !== false,
    'the shared step still titles itself Polygon when reached through the Robinhood tile');
 ok(strpos($hdr, 'id="evm-both-note"') !== false,
