@@ -829,7 +829,17 @@
 					     onerror="walletMark(this,'POL')">
 					<span class="wallet-panel-name">Polygon<small>MetaMask, Rabby&hellip;</small></span>
 				</div>
-				<?php /* ROBINHOOD CHAIN, AND IT IS THE SAME DOOR AS POLYGON.
+				<?php /* ROBINHOOD CHAIN -- the full name, and that is a brand
+				         requirement rather than a preference: the chain's own
+				         guidelines say to refer to the network exclusively as
+				         "Robinhood Chain", and prohibit the shorthand "Hood
+				         Chain". The icon is their published Feather Symbol,
+				         used unaltered -- not recoloured to match the other
+				         four, because the same guidelines forbid recolouring,
+				         cropping or combining it with other imagery.
+				         https://docs.robinhood.com/chain/brand-guidelines/
+
+				         AND IT IS THE SAME DOOR AS POLYGON.
 				         Both are EVM, so one browser wallet reports one
 				         address that is valid on both -- walletStep() sends
 				         this tile to the same step, and the backend links it
@@ -840,7 +850,7 @@
 				<div class="wallet-panel" onclick="walletStep('robinhood')" title="Robinhood Chain wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/robinhood.png" alt=""
 					     onerror="walletMark(this,'RH')">
-					<span class="wallet-panel-name">Robinhood<small>MetaMask, Rabby&hellip;</small></span>
+					<span class="wallet-panel-name">Robinhood Chain<small>MetaMask, Rabby&hellip;</small></span>
 				</div>
 				<div class="wallet-panel" onclick="walletStep('xrpl')" title="XRPL wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/xrp.png" alt=""

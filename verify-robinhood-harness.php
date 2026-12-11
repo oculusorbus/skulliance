@@ -185,6 +185,23 @@ foreach ($shared as $cid => $n) {
 
 ok(strpos($hdr, "step === 'robinhood' ? 'Robinhood Chain Wallets'") !== false,
    'the shared step still titles itself Polygon when reached through the Robinhood tile');
+/*
+ * THE NAME IS A BRAND REQUIREMENT, NOT A PREFERENCE.
+ *
+ * Robinhood Chain's own guidelines say to refer to the network exclusively
+ * as "Robinhood Chain" and prohibit the shorthand "Hood Chain". The tile
+ * shipped as plain "Robinhood" for a day before anybody read the terms.
+ * https://docs.robinhood.com/chain/brand-guidelines/
+ */
+ok(strpos($hdr, 'Robinhood Chain<small>') !== false,
+   'the chain tile no longer carries the full name "Robinhood Chain", which its brand '
+ . 'guidelines require');
+/* WORD BOUNDARY, or the needle matches inside the CORRECT name: "Robin-
+   hood Chain<" contains "hood Chain<", so a case-insensitive substring
+   search failed on the very string it is meant to approve. */
+ok(!preg_match('~(^|[^a-z])Hood Chain~i', strip_tags($hdr)),
+   'the prohibited shorthand "Hood Chain" is on the page');
+
 ok(strpos($hdr, 'id="evm-both-note"') !== false,
    'nothing on the EVM step says one wallet covers both chains, so a holder who already '
  . 'linked for Danketsu cannot tell they are already done');
