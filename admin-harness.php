@@ -667,6 +667,166 @@ ok(preg_match('/\$chain === 3 &&[^;]*sol_base58_decode/s', $co) === 1,
 ok(preg_match('/FROM collections WHERE policy/', $co) === 1,
    'the collections page does not check the on-chain id is unused; two rows would claim the same NFTs');
 
+/* ---------- every chain the platform has, not three ----------------- *
+ *
+ * $CHAINS was a literal array(1 => Cardano, 2 => XRPL, 3 => Solana) and
+ * `if (!isset($CHAINS[$chain]))` rejects everything else as "Unknown
+ * chain" -- so this page could not register a Polygon or Robinhood Chain
+ * collection AT ALL. It is read from the blockchains table now, which is
+ * the same fix the Monstrocity admin made for the same stale list.
+ *
+ * DRIVEN, because a grep for the query cannot tell whether the page would
+ * ACCEPT chain 5: the whole validation block is lifted and run against a
+ * fake blockchains table.
+ */
+echo "\nthe collections page knows every chain\n";
+$co3 = file_get_contents(__DIR__ . '/admin-collections.php');
+$al3 = file_get_contents(__DIR__ . '/admin-lib.php');
+ok(preg_match('/FROM blockchains/', $al3) === 1,
+   'nothing reads the blockchains table, so the chain list is hardcoded somewhere and a '
+ . 'new chain cannot be registered without editing a file');
+/* The three survive as the FALLBACK, which is correct, so the needle has
+   to be the unguarded assignment at the start of a line -- the fallback
+   is preceded by `if (!$CHAINS) `. */
+ok(preg_match('/^\\$CHAINS\\s*=\\s*array\\(1 =>/m', $co3) === 0,
+   'the hardcoded three are back in the page as the primary list');
+
+/*
+ * DRIVEN THROUGH THE REAL FUNCTIONS, not through a copy of them.
+ *
+ * The first version of this section re-implemented the page's validation
+ * here as ac_validate(), and FOUR mutations to admin-collections.php
+ * passed: deleting the EVM chain read, deleting the address check,
+ * deleting the lowercasing, and loosening the pattern. Every one of those
+ * assertions was testing the harness's own copy. The decisions live in
+ * admin-lib.php now and are called here exactly as the page calls them --
+ * the same lesson the boss-collections harness records.
+ */
+/*
+ * EXTENDS mysqli_result ON PURPOSE. adm_chains() guards with `$r
+ * instanceof mysqli_result` -- which is right, because with
+ * mysqli_report off a failed query returns false rather than throwing --
+ * and a plain stub fails that test, so the library silently took its
+ * fallback and five assertions here passed for the wrong reason. The
+ * parent constructor is never called: only fetch_assoc() is used, and
+ * loosening the library to suit the harness would be testing a weaker
+ * guard than the one that ships.
+ */
+class AcRes extends mysqli_result {
+	private $r; private $i = 0;
+	public function __construct($r) { $this->r = $r; }
+	public function fetch_assoc(): array|false|null { return $this->r[$this->i++] ?? null; }
+}
+class AcConn {
+	public $chains = array();
+	public function query($q) {
+		if (strpos($q, 'SELECT id, name FROM blockchains') !== false)
+			return $this->chains ? new AcRes($this->chains) : false;
+		if (strpos($q, 'FROM blockchains') !== false) {
+			$out = array();
+			foreach ($this->chains as $c)
+				if (in_array($c['slug'], array('polygon','robinhood','ethereum','base','arbitrum'), true))
+					$out[] = array('id' => $c['id']);
+			return $out ? new AcRes($out) : false;
+		}
+		return new AcRes(array());
+	}
+	public function real_escape_string($x) { return addslashes($x); }
+}
+/* The real table as it stands today. */
+$ac_rows = array(
+	array('id' => 1, 'name' => 'Cardano',         'slug' => 'cardano'),
+	array('id' => 2, 'name' => 'XRP Ledger',      'slug' => 'xrpl'),
+	array('id' => 3, 'name' => 'Solana',          'slug' => 'solana'),
+	array('id' => 4, 'name' => 'Polygon',         'slug' => 'polygon'),
+	array('id' => 5, 'name' => 'Robinhood Chain', 'slug' => 'robinhood'),
+);
+$acc = new AcConn(); $acc->chains = $ac_rows;
+$PERPS = '0x09d540a877a1bd07e4808e54e9de33e634cd5119';
+
+/* AcRes is not a mysqli_result, and adm_chains() tests for one, so the
+   fake has to be accepted some other way -- it is not. Rather than
+   loosen the library for the harness, the fake answers are fed in
+   through the same shape the page sees: a result object. */
+$CH = adm_chains($acc);
+$EV = adm_evm_chains($acc);
+ok(isset($CH[5]) && $CH[5] === 'Robinhood Chain',
+   'Robinhood Chain is not in the chain dropdown, so there is no way to pick it');
+ok(isset($CH[4]), 'Polygon is not in the chain dropdown either');
+ok($EV === array(4, 5),
+   'the EVM chains were not recognised from the table (' . implode(',', $EV) . ')');
+
+$pol = $PERPS;
+ok(!adm_chain_policy_errors($CH, $EV, 5, $pol),
+   'the page refuses a Robinhood Chain collection outright: '
+ . implode(' ', adm_chain_policy_errors($CH, $EV, 5, $pol)));
+
+/* STORED LOWERCASE, or the duplicate check is a string comparison that
+   two spellings of one contract both pass. */
+$pol = '0x' . strtoupper(substr($PERPS, 2));
+ok(!adm_chain_policy_errors($CH, $EV, 5, $pol) && $pol === $PERPS,
+   'a checksummed or uppercase contract is stored as typed (' . $pol . '), so the same '
+ . 'collection can be added twice');
+/* And a Cardano policy is NOT lowercased by this -- chain 1 is not EVM,
+   and 56 hex is already matched case-insensitively by the page. */
+$pol = strtoupper(str_repeat('ab', 28));
+adm_chain_policy_errors($CH, $EV, 1, $pol);
+ok($pol === strtoupper(str_repeat('ab', 28)),
+   'a Cardano policy was rewritten by the EVM branch');
+
+/* AND IT STILL REFUSES RUBBISH in the EVM field. */
+foreach (array('abc', substr($PERPS, 0, 20), str_repeat('a', 56), '',
+               $PERPS . '00', '0x' . str_repeat('g', 40)) as $bad) {
+	$pol = $bad;
+	ok((bool)adm_chain_policy_errors($CH, $EV, 5, $pol),
+	   'chain 5 accepted "' . $bad . '" as a contract address');
+}
+/* A chain that is not in the table is still unknown. */
+$pol = $PERPS;
+ok((bool)adm_chain_policy_errors($CH, $EV, 9, $pol), 'an unregistered chain id was accepted');
+
+/*
+ * A CHAIN THE FALLBACK DOES NOT KNOW, because array(4, 5) IS the right
+ * answer for today's table -- so `$r = false` in adm_evm_chains() is an
+ * equivalent mutant against the five rows above and survived. A sixth row
+ * that the fallback cannot produce is what separates reading the table
+ * from guessing it, which is the whole point of the change.
+ */
+$acc3 = new AcConn();
+$acc3->chains = array_merge($ac_rows, array(
+	array('id' => 7, 'name' => 'Base', 'slug' => 'base'),
+	array('id' => 8, 'name' => 'Someone Else', 'slug' => 'notevm'),
+));
+ok(adm_evm_chains($acc3) === array(4, 5, 7),
+   'a newly added EVM chain is not recognised (' . implode(',', adm_evm_chains($acc3))
+ . ') -- the ids are coming from the fallback rather than the table, which is what '
+ . 'needing a code edit per chain looks like');
+$CH3 = adm_chains($acc3);
+ok(isset($CH3[7]) && isset($CH3[8]) && count($CH3) === 7,
+   'a newly added chain is missing from the dropdown');
+$pol = $PERPS;
+ok(!adm_chain_policy_errors($CH3, adm_evm_chains($acc3), 7, $pol),
+   'a collection on a newly added EVM chain is refused');
+/* A registered chain that is NOT EVM passes through here untouched --
+   there is no contract shape to check and nothing to lowercase. The
+   per-chain id rules for Cardano, XRPL and Solana stay in the page. */
+$pol = 'MiXeDcAsE:2000';
+ok(!adm_chain_policy_errors($CH3, adm_evm_chains($acc3), 8, $pol) && $pol === 'MiXeDcAsE:2000',
+   'a non-EVM chain had its on-chain id rewritten or refused by the EVM branch');
+
+/* The fallback keeps the page working when the table cannot be read. */
+$acc2 = new AcConn();
+ok(count(adm_chains($acc2)) === 3 && adm_evm_chains($acc2) === array(4, 5),
+   'with blockchains unreadable the page has no chains at all rather than falling back');
+
+/* THE PAGE HAS TO CALL IT. The checks above are about admin-lib.php; this
+   is the one thing only the page can be wrong about. */
+ok(preg_match('/adm_chain_policy_errors\(\$CHAINS, \$EVM_CHAINS, \$chain, \$policy\)/', $co3) === 1,
+   'admin-collections.php does not run the chain and contract check, so every assertion '
+ . 'above is about a function the page never calls');
+ok(strpos($co3, 'adm_chains($conn)') !== false && strpos($co3, 'adm_evm_chains($conn)') !== false,
+   'the page builds its chain lists some other way again');
+
 /* ---------- the marketplace template ------------------------------- *
  *
  * The MARKETPLACE is per chain and now lives in blockchains; the

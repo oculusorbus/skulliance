@@ -49,11 +49,45 @@ One row per contract, with the **contract address as `policy`**, exactly as
 Polygon does it.
 
 ```sql
-INSERT INTO collections (blockchain_id, project_id, name, policy, rate)
-VALUES (5, <project_id>, 'PERPs', '0x<contract>', <rate>);
+INSERT INTO collections (blockchain_id, project_id, name, policy, rate, marketplace_slug)
+VALUES (5, <project_id>, 'PERPs',
+        '0x09d540a877a1bd07e4808e54e9de33e634cd5119', <rate>, 'perpsquad');
 ```
 
-`marketplace_slug` is optional and is the OpenSea slug if you want the link.
+**Or use the admin page**, which could not do this until the mint day itself:
+`admin-collections.php` carried its own `array(1 => 'Cardano', 2 => 'XRPL', 3
+=> 'Solana')` and refused every other chain as "Unknown chain", so no EVM
+collection had ever been registered through it. It reads `blockchains` now
+(`adm_chains()` / `adm_evm_chains()` in admin-lib.php) and validates an EVM
+contract as `0x` plus 40 hex, **stored lowercase** -- the duplicate check on
+`policy` is a string comparison, so two spellings of one contract would both
+be accepted and each row would claim the same NFTs.
+
+`marketplace_slug` is the OpenSea slug. It is worth setting on this chain:
+`collectionMarketUrl()` reaches OpenSea by slug for chain 5 and falls back to
+the Blockscout token page when there is none.
+
+### The official mint, read from the chain on the day it sold out
+
+| check | result |
+|---|---|
+| contract | `0x09d540a877a1bd07e4808e54e9de33e634cd5119` |
+| `eth_chainId` | `0x1237` = 4663 |
+| `supportsInterface(0x80ac58cd)` | 1 -- ERC-721 |
+| `supportsInterface(0xd9b67a26)` | 0 -- not ERC-1155 |
+| `name()` / `symbol()` | `PERPs` / `PERPS` |
+| `totalSupply()` | 6000 |
+| token ids | 1..6000 inclusive (`ownerOf(0)` and `ownerOf(6001)` both revert) |
+| `poly_owner_map()`, unmodified | 6000/6000 tokens, 2967 unique owners, 6.4s, 0 failed chunks |
+| OpenSea's own count | 2968 owners |
+
+**1-indexed, which is what `poly_owner_map()` assumes** -- it walks `1` to
+`totalSupply()`, so a 0-indexed collection would silently miss token 0 and
+ask for one that does not exist. Checked rather than assumed.
+
+The one-owner difference against OpenSea is index lag between two snapshots
+of a collection with 6,858 sales, not a reading fault; the test mint matched
+exactly at 189 when nothing was trading.
 
 ## 3. What was verified before any of this was written
 

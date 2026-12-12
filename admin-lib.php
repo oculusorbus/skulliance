@@ -1357,3 +1357,72 @@ function admin_project_picker($projects, $pid, $self) {
 	}
 	echo '</select><noscript><button type="submit">Open</button></noscript></form>';
 }
+
+/* ===================== CHAINS, FOR THE COLLECTION FORM ================ */
+
+/*
+ * WHICH CHAINS EXIST, READ FROM THE TABLE THAT HOLDS THEM.
+ *
+ * admin-collections.php carried `array(1 => 'Cardano', 2 => 'XRPL', 3 =>
+ * 'Solana')` and refused anything else as "Unknown chain", so the page
+ * could not register a Polygon or Robinhood Chain collection AT ALL --
+ * both were inserted by hand, the second of them on a mint day. The
+ * Monstrocity admin had the same stale list and fixed it the same way;
+ * MAINTENANCE.md records that a SECOND copy of the map is how the two came
+ * to disagree, which is why this lives in one place now.
+ *
+ * These are here rather than inline in the page so the harness can DRIVE
+ * them. The first version of those assertions re-implemented this logic
+ * beside the page's own copy, so four mutations to the page passed: the
+ * checks were testing the copy.
+ */
+function adm_chains($conn) {
+	$out = array();
+	$r = @$conn->query("SELECT id, name FROM blockchains ORDER BY id ASC");
+	if ($r instanceof mysqli_result) while ($row = $r->fetch_assoc())
+		$out[(int)$row['id']] = (string)$row['name'];
+	/* The three it always had, so an unreadable table leaves the page
+	   working rather than chainless. */
+	if (!$out) $out = array(1 => 'Cardano', 2 => 'XRPL', 3 => 'Solana');
+	return $out;
+}
+
+/*
+ * Which of them are addressed by an EVM contract. By SLUG, not by a pair
+ * of hardcoded ids: every EVM chain validates identically and the next one
+ * added should need no edit here.
+ */
+function adm_evm_chains($conn) {
+	$out = array();
+	$r = @$conn->query("SELECT id FROM blockchains
+	                     WHERE slug IN ('polygon','robinhood','ethereum','base','arbitrum')
+	                     ORDER BY id ASC");
+	if ($r instanceof mysqli_result) while ($row = $r->fetch_assoc()) $out[] = (int)$row['id'];
+	if (!$out) $out = array(4, 5);
+	return $out;
+}
+
+/*
+ * The chain and the on-chain id, checked together. Returns the messages;
+ * $policy is normalised in place.
+ *
+ * LOWERCASED, AND THAT IS NOT COSMETIC. The duplicate check in
+ * admin-collections.php is a string comparison against what is already in
+ * the table, so a checksummed address and a lowercase one are two
+ * different strings -- both would be accepted, and each row would claim
+ * the same NFTs. That collision is the thing the whole page exists to
+ * prevent. The verifier normalises before it reads, so the stored case
+ * never mattered on chain; it matters here.
+ */
+function adm_chain_policy_errors($chains, $evm_chains, $chain, &$policy) {
+	$err = array();
+	$chain = (int)$chain;
+	if (!isset($chains[$chain])) $err[] = 'Unknown chain.';
+	if (in_array($chain, $evm_chains, true)) {
+		if (!preg_match('/^0x[0-9a-fA-F]{40}$/', (string)$policy))
+			$err[] = 'An EVM collection is its contract address: 0x and 40 hex characters. '
+			       . 'Run `php verify.php verify=robinhood probe=1` after saving to prove it reads.';
+		else $policy = strtolower($policy);
+	}
+	return $err;
+}

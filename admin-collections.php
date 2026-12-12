@@ -16,7 +16,20 @@ $MSG = array('ok' => array(), 'err' => array());
 $pid = isset($_GET['project']) ? (int)$_GET['project'] : 0;
 $cid = isset($_GET['collection']) ? (int)$_GET['collection'] : 0;
 
-$CHAINS = array(1 => 'Cardano', 2 => 'XRPL', 3 => 'Solana');
+/*
+ * THE CHAINS COME FROM THE blockchains TABLE, not from a list in this file.
+ *
+ * This read `array(1 => 'Cardano', 2 => 'XRPL', 3 => 'Solana')`, and
+ * `adm_chain_policy_errors()` rejects anything not in it -- so this page
+ * could not register a Polygon or a Robinhood Chain collection AT ALL.
+ * Both exist; Danketsu was inserted by hand and so was PERPs, on a mint
+ * day, which is the worst time to need a database client.
+ *
+ * In admin-lib.php rather than inline, so the harness can drive the real
+ * decision instead of a copy of it.
+ */
+$CHAINS     = adm_chains($conn);
+$EVM_CHAINS = adm_evm_chains($conn);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	if (!adminIsSuper()) { http_response_code(403); exit; }
@@ -31,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 	if ($project <= 0)  $MSG['err'][] = 'Pick a project for this collection.';
 	if ($name === '')   $MSG['err'][] = 'A collection needs a name.';
-	if (!isset($CHAINS[$chain])) $MSG['err'][] = 'Unknown chain.';
+	foreach (adm_chain_policy_errors($CHAINS, $EVM_CHAINS, $chain, $policy) as $ce)
+		$MSG['err'][] = $ce;
 	if ($policy === '') $MSG['err'][] = 'A collection needs its on-chain id.';
 	else {
 		if ($chain === 1 && !preg_match('/^[0-9a-f]{56}$/i', $policy))
@@ -44,6 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		    ? strlen(sol_base58_decode($policy)) === 32
 		    : preg_match('/^[1-9A-HJ-NP-Za-km-z]{32,44}$/', $policy)))
 			$MSG['err'][] = 'That is not a 32-byte Solana address. verify-solana-probe.php prints the right one.';
+		/* The EVM contract shape, and the lowercasing that keeps the
+		   duplicate check below honest, are in adm_chain_policy_errors()
+		   above -- it runs before this block and has already normalised
+		   $policy by the time the duplicate query sees it. */
 	}
 	if ($rate < 0) $MSG['err'][] = 'Rate cannot be negative.';
 
@@ -136,15 +154,18 @@ $C = null; foreach ($COLS as $c) if ((int)$c['id'] === $cid) $C = $c;
         </select></label>
       <label>On-chain id
         <input type="text" name="policy" required value="<?php echo htmlspecialchars($C['policy'] ?? ''); ?>">
-        <small>Cardano: 56 hex. XRPL: issuer:taxon. Solana: the collection address.</small></label>
+        <small>Cardano: 56 hex. XRPL: issuer:taxon. Solana: the collection address.
+               Polygon and Robinhood Chain: the contract address, 0x and 40 hex.</small></label>
       <label>Rate <input type="number" name="rate" step="0.01" min="0"
                value="<?php echo htmlspecialchars($C['rate'] ?? '0'); ?>">
         <small>Points per NFT per day.</small></label>
       <label>Marketplace slug
         <input type="text" name="marketplace_slug" value="<?php echo htmlspecialchars($C['marketplace_slug'] ?? ''); ?>">
-        <small>XRPL and Solana only &mdash; xrp.cafe addresses a collection by an artist-chosen
-               slug, and Tensor takes either. Wayup addresses by policy, so a slug is ignored on
-               Cardano rather than producing a dead link.</small></label>
+        <small>Everything but Cardano &mdash; xrp.cafe addresses a collection by an
+               artist-chosen slug, Tensor takes either, and OpenSea knows an EVM collection
+               by its slug and nothing else. Wayup addresses by policy, so a slug is ignored
+               on Cardano rather than producing a dead link. Without one, an EVM collection
+               falls back to the contract on Rarible (Polygon) or Blockscout (Robinhood).</small></label>
     </div>
     <button type="submit"><?php echo $C ? 'Save collection' : 'Add collection'; ?></button>
     <?php if ($C): ?><p class="adm-note"><a href="admin-collections.php?project=<?php echo $pid; ?>">Cancel &mdash; add a new one instead</a></p><?php endif; ?>
