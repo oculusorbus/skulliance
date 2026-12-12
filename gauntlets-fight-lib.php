@@ -854,6 +854,17 @@ function gaunt_hand_hp($conn, $run_id, $cards) {
  *
  * The armour goes with the old fighter too -- a fresh body is not
  * wearing the vest someone else put on.
+ *
+ * AND THE MATCHUP MOVES WITH THE FIGHTER, which it did not for a while.
+ * The odds are the project matchup between YOUR card and theirs, so a
+ * different card is a different matchup -- that is the whole stated point
+ * of Fast Forward. This function rewrote the health and left `wc` as the
+ * old card's, so the percentage on screen never changed and neither did
+ * the opponent's health band, the only thing it controls. REPORTED:
+ * "swapping cards through the whole deck doesn't get you any better than
+ * 30% ... there's no point in using fast forward to try and get a better
+ * set of odds", which was exactly right. One project in six loses to any
+ * given opponent, so a whole deck reading 30% was never a draw.
  */
 function gaunt_fight_swap($conn, $enc_id, $run_id, $new_nft_id) {
 	$f = gaunt_fight_get($conn, (int)$enc_id);
@@ -865,6 +876,36 @@ function gaunt_fight_swap($conn, $enc_id, $run_id, $new_nft_id) {
 	$f['you']['armLevel'] = 0;
 	$f['log'][] = array('who' => 'you', 'kind' => 'swap', 'sfx' => 'equip',
 		'text' => 'Fresh fighter in');
+
+	/*
+	 * BOTH SIDES OF THE MATCHUP READ FRESH FROM THE DATABASE, never from
+	 * the fight blob: gauntletFastForward() has already rewritten
+	 * gauntlets_encounters.player_nft_id by the time this runs, and the
+	 * locked effective_project_id on gauntlets_nfts is what the rest of
+	 * the game computes odds from (gauntletGetPendingEncounter() joins
+	 * the same two rows). A swap into a card of the SAME project leaves
+	 * the number alone, which is correct and is why gaunt_rematch()
+	 * reports whether anything changed.
+	 */
+	$e   = (int)$enc_id;
+	$rid = (int)$run_id;
+	$nid = (int)$new_nft_id;
+	$pq  = @$conn->query("SELECT effective_project_id FROM gauntlets_nfts
+	                       WHERE run_id=$rid AND nft_id=$nid LIMIT 1");
+	$oq  = @$conn->query("SELECT opponent_effective_project_id FROM gauntlets_encounters
+	                       WHERE id=$e LIMIT 1");
+	if ($pq && $pq->num_rows && $oq && $oq->num_rows
+	    && function_exists('gauntletCalculateWinChance')) {
+		$wc = gauntletCalculateWinChance(
+			(int)$pq->fetch_assoc()['effective_project_id'],
+			(int)$oq->fetch_assoc()['opponent_effective_project_id']);
+		/* SAID IN THE LOG, or the only evidence an item was spent well is
+		   a percentage the player has to have memorised. */
+		if (gaunt_rematch($f, $wc))
+			$f['log'][] = array('who' => 'you', 'kind' => 'swap',
+				'text' => 'Matchup is now ' . (int)$wc . '%');
+	}
+
 	gaunt_fight_save($conn, (int)$enc_id, $f);
 	return true;
 }

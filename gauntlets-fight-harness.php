@@ -9,6 +9,9 @@
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/gauntlets-engine.php';
+/* Needles below are also written in the comments next to the code they
+   guard, which this repo has had match itself five times. */
+require_once __DIR__ . '/harness-strip.php';
 
 $fail = 0;
 function ok($c, $w) { global $fail; if (!$c) { $fail++; echo "  FAIL  $w\n"; } }
@@ -1507,6 +1510,240 @@ foreach (explode("\n", $self) as $ln => $line) {
 ok(count($bad) === 0,
    'these lines pass a double-quoted needle containing a live $variable, which PHP '
  . 'interpolates away before the search: line(s) ' . implode(', ', $bad));
+
+echo "\nFast Forward actually changes the odds\n";
+/*
+ * REPORTED: "swapping cards through the whole deck doesn't get you any
+ * better than 30% ... If it's not a proper rendering of the other card's
+ * odds, then there's no point in using fast forward to try and get a
+ * better set of odds."
+ *
+ * It was not a rendering fault and it was not chance. gauntletCalculateWinChance()
+ * is rock-paper-scissors over six projects, so against any one opponent
+ * exactly one project pays 30, one pays 70 and the other four pay 50 --
+ * a whole deck stuck on 30 cannot happen. gaunt_fight_swap() rewrote the
+ * incoming fighter's health and left `wc` as the outgoing card's, and `wc`
+ * is the only thing the matchup controls: it sets the opponent's health
+ * band through gaunt_foe_hp(). So the number on screen AND the advantage
+ * behind it both belonged to the card that had been swapped out.
+ *
+ * gaunt_rematch() is the pure half, driven here. The database half --
+ * reading both effective_project_id values fresh rather than from the
+ * blob -- is in gaunt_fight_swap().
+ */
+function ffs($wc, $foe_hp = null) {
+	$f = gaunt_begin(array('hp' => 120, 'max' => GAUNT_HP_BASE), $wc, kit(0), 1);
+	if ($foe_hp !== null) $f['foe']['hp'] = $foe_hp;
+	return $f;
+}
+
+/* THE BAD DRAW THE ITEM EXISTS FOR: 30% swapped into a 70% card. */
+$f = ffs(30);
+ok(gaunt_rematch($f, 70) === true, 'gaunt_rematch() reports no change on a real swap');
+ok($f['wc'] === 70,
+   'the fight still reads ' . $f['wc'] . '% after swapping into a 70% card, which is the '
+ . 'whole complaint -- Fast Forward would be pointless');
+ok($f['foe']['max'] === gaunt_foe_hp(70),
+   "the opponent's health band stayed on the old matchup (" . $f['foe']['max'] . ' vs '
+ . gaunt_foe_hp(70) . '), so the odds moved on screen and nothing moved in the fight');
+ok($f['foe']['max'] < gaunt_foe_hp(30),
+   'a better matchup did not produce a smaller opponent, which is how the matchup is '
+ . 'expressed at all');
+
+/* AND THE OTHER WAY. A player can swap into a worse matchup -- the deck is
+   what it is -- and that has to cost them, or Fast Forward is free upside. */
+$f = ffs(70);
+gaunt_rematch($f, 30);
+ok($f['foe']['max'] === gaunt_foe_hp(30) && $f['wc'] === 30,
+   'swapping into a worse card left the easier opponent in place');
+
+/* THE RULE gaunt_fight_swap() ALREADY STATED: the opponent keeps its
+   damage. Rebuilding the fight would heal them, which turns the item into
+   "reset the enemy" -- chip them down, swap, repeat. */
+$f = ffs(30, 40);                      /* 124-hp foe, chipped to 40 */
+$dealt = $f['foe']['max'] - 40;
+gaunt_rematch($f, 70);
+ok($f['foe']['max'] - $f['foe']['hp'] === $dealt,
+   'the damage already dealt was not carried across the re-band (' . $dealt . ' before, '
+ . ($f['foe']['max'] - $f['foe']['hp']) . ' after) -- healing the opponent makes Fast '
+ . 'Forward an enemy reset');
+ok($f['foe']['hp'] < 40,
+   'the better matchup did not shrink their remaining pool, so the swap bought nothing');
+
+/* A SWAP WITHIN THE SAME PROJECT IS NOT A CHANGE, and must not be logged
+   as one or pretend to re-band anything. */
+$f = ffs(50);
+$before = $f['foe'];
+ok(gaunt_rematch($f, 50) === false,
+   'an unchanged matchup reports as a change, so the log would claim the odds moved when '
+ . 'they did not');
+ok($f['foe'] === $before, 'an unchanged matchup still rewrote the opponent');
+
+/* NEVER LETHAL. Dealt 119 of 124 and swapping into a good matchup would
+   otherwise take them to -1 and hand over the fight for the price of an item. */
+$f = ffs(30, 1);
+gaunt_rematch($f, 70);
+ok($f['foe']['hp'] >= 1,
+   'a swap took the opponent to ' . $f['foe']['hp'] . ' -- an item that can finish a '
+ . 'fight outright is not a re-draw');
+
+/*
+ * AND THE LIVE SWAP, DRIVEN END TO END.
+ *
+ * Source checks were tried here first and are not good enough: the needle
+ * `gaunt_rematch(` still matches `if (false && gaunt_rematch(...))`, and
+ * `FROM gauntlets_nfts` still matches `FROM gauntlets_nftsX`. Both
+ * mutations survived. gauntlets-fight-lib.php requires nothing but the
+ * engine and reaches the database only through $conn->query(), so the
+ * whole path runs against a fake connection and the assertions are about
+ * behaviour instead of spelling.
+ *
+ * gauntletCalculateWinChance() is LIFTED out of db.php rather than
+ * stubbed -- a stub would let the swap read the wrong rows and still
+ * pass, which is the bug.
+ */
+require_once __DIR__ . '/gauntlets-fight-lib.php';
+$dbsrc = file_get_contents(__DIR__ . '/db.php');
+$wat   = strpos($dbsrc, 'function gauntletCalculateWinChance');
+if ($wat !== false && !function_exists('gauntletCalculateWinChance')) {
+	$i = strpos($dbsrc, '{', $wat); $d = 0; $end = $i;
+	for ($n = strlen($dbsrc); $i < $n; $i++) {
+		if ($dbsrc[$i] === '{') $d++;
+		elseif ($dbsrc[$i] === '}' && --$d === 0) { $end = $i; break; }
+	}
+	eval(substr($dbsrc, $wat, $end - $wat + 1));
+}
+ok(function_exists('gauntletCalculateWinChance'),
+   'gauntletCalculateWinChance() could not be lifted out of db.php');
+
+/* The two rows the swap has to consult, and the blob it rewrites. The
+   project ids are the real chain: $beats[6] === 1, so project 6 beats 1
+   (70%) and 1 loses to 6 (30%). */
+class FfRes {
+	private $rows; private $i = 0;
+	public function __construct($rows) { $this->rows = $rows; }
+	public function __get($k) { return $k === 'num_rows' ? count($this->rows) : null; }
+	public function fetch_assoc() { return $this->rows[$this->i++] ?? null; }
+}
+/*
+ * ROW-AWARE ON PURPOSE, and strict about the table.
+ *
+ * A fake that answers any query mentioning the right column cannot see the
+ * mistake that matters: reading the OUTGOING card's project instead of the
+ * incoming one leaves the odds exactly where they were, which IS the
+ * reported bug. So the WHERE is parsed and the answer depends on which
+ * card was asked about. An unknown table returns false the way mysqli
+ * does, because a query against a misspelled table degrades silently into
+ * the old behaviour rather than erroring -- both of those mutations
+ * survived a source-grep version of these checks.
+ */
+class FfConn {
+	/* 55 is the card being swapped OUT, 77 the one coming in. */
+	public $fight; public $eff = array(); public $opp_eff; public $hp;
+	public $saved = 0; public $asked = array();
+	public function query($q) {
+		$this->asked[] = $q;
+		$one = preg_replace('~\s+~', ' ', trim($q));
+		if (!preg_match('~\b(?:FROM|UPDATE) (gauntlets_nfts|gauntlets_encounters)\b~', $one, $t))
+			return false;
+		$tbl = $t[1];
+		$nft = preg_match('~\bnft_id=(\d+)~', $one, $m) ? (int)$m[1] : 0;
+		$run = preg_match('~\brun_id=(\d+)~', $one, $m) ? (int)$m[1] : 0;
+		$eid = preg_match('~\bid=(\d+)~', $one, $m) ? (int)$m[1] : 0;
+
+		if (strpos($one, 'UPDATE gauntlets_encounters SET fight=') === 0) {
+			if ($eid !== 9) return false;
+			$this->saved++;
+			preg_match("~fight='(.*)' WHERE~s", $one, $m);
+			/* real_escape_string only had to survive JSON, so the only
+			   thing to undo is its quoting of the quotes. */
+			$this->fight = json_decode(str_replace(array('\\"', "\\'"), array('"', "'"), $m[1]), true);
+			return true;
+		}
+		if (strpos($one, 'SELECT fight ') === 0)
+			return $eid === 9
+				? new FfRes(array(array('fight' => json_encode($this->fight))))
+				: new FfRes(array());
+		if ($tbl === 'gauntlets_nfts') {
+			/* Both reads on this table are scoped to one card in one run.
+			   Unscoped is not "the first row", it is a bug. */
+			if ($run !== 3 || !$nft || !array_key_exists($nft, $this->eff)) return new FfRes(array());
+			if (strpos($one, 'SELECT hp ') === 0)
+				return new FfRes(array(array('hp' => $this->hp)));
+			if (strpos($one, 'effective_project_id') !== false)
+				return $this->eff[$nft] === null ? new FfRes(array())
+					: new FfRes(array(array('effective_project_id' => $this->eff[$nft])));
+			return new FfRes(array());
+		}
+		if (strpos($one, 'opponent_effective_project_id') !== false)
+			return ($eid === 9 && $this->opp_eff !== null)
+				? new FfRes(array(array('opponent_effective_project_id' => $this->opp_eff)))
+				: new FfRes(array());
+		return new FfRes(array());
+	}
+	public function real_escape_string($s) { return addslashes($s); }
+}
+/* $old_eff is the project of the card being swapped OUT. It is in the same
+   table, and reading it instead of the new one is the failure mode -- so
+   the two are always different in the cases below. */
+function ffswap($opp_eff, $new_eff, $wc_now, $foe_hp = null, $hp = 95, $old_eff = 1) {
+	$c = new FfConn();
+	$c->fight = ffs($wc_now, $foe_hp);
+	$c->eff = array(55 => $old_eff, 77 => $new_eff);
+	$c->opp_eff = $opp_eff;
+	$c->hp = $hp;
+	gaunt_fight_swap($c, 9, 3, 77);
+	return $c;
+}
+
+/* THE REPORTED CASE. Opponent is project 6; you were dealt project 1,
+   which loses to it -- 30%. Swap to project 5, which 6 does not beat and
+   which does not beat 6: 50%. */
+$c = ffswap(6, 5, 30);
+ok((int)$c->fight['wc'] === 50,
+   'after the swap the fight still reads ' . (int)$c->fight['wc'] . '% -- the swap is not '
+ . "recomputing the matchup from the new card, which is the whole report");
+ok((int)$c->fight['foe']['max'] === gaunt_foe_hp(50),
+   "and the opponent's health band is still the old card's (" . (int)$c->fight['foe']['max']
+ . ' vs ' . gaunt_foe_hp(50) . ')');
+ok($c->saved === 1, 'the swap did not write the fight back exactly once');
+
+/* Swapping into the one project that BEATS theirs: 70%, the best the
+   deck can do, and the reason to spend the item. */
+$c = ffswap(1, 6, 30);
+ok((int)$c->fight['wc'] === 70 && (int)$c->fight['foe']['max'] === gaunt_foe_hp(70),
+   'swapping into the card that beats them did not reach 70% (' . (int)$c->fight['wc'] . ')');
+
+/* THE PLAYER'S SIDE IS STILL REPLACED -- the fix must not have cost the
+   earlier one. */
+ok((int)$c->fight['you']['hp'] === 95 && (int)$c->fight['you']['arm'] === 0,
+   "the incoming fighter did not take over the player's side");
+
+/* SAME PROJECT, SAME ODDS. Nothing is rewritten and nothing is claimed. */
+$c = ffswap(6, 1, 30, null, 95, 5);
+ok((int)$c->fight['wc'] === 30,
+   'a swap within the same matchup moved the odds to ' . (int)$c->fight['wc'] . '%');
+$swaplog = array_filter($c->fight['log'], function ($e) {
+	return strpos($e['text'] ?? '', 'Matchup') !== false; });
+ok(!$swaplog, 'the log claims the matchup moved when it did not');
+
+/* IT HAS TO READ BOTH ROWS. Either one missing and the fight must be left
+   alone rather than re-banded off a default. */
+$c = ffswap(null, 5, 30);
+ok((int)$c->fight['wc'] === 30,
+   'with the opponent row unreadable the swap re-banded anyway, to '
+ . (int)$c->fight['wc'] . '% -- a matchup guessed from a failed query is worse than a '
+ . 'stale one');
+$c = ffswap(6, null, 30);
+ok((int)$c->fight['wc'] === 30,
+   'with the new card row unreadable the swap re-banded anyway');
+
+/* A FINISHED FIGHT IS NOT SWAPPABLE, matchup or otherwise. */
+$c = new FfConn();
+$c->fight = ffs(30); $c->fight['over'] = true; $c->fight['win'] = 'foe';
+$c->eff = array(55 => 1, 77 => 6); $c->opp_eff = 1; $c->hp = 95;
+ok(gaunt_fight_swap($c, 9, 3, 77) === false && $c->saved === 0,
+   'a fight that is already over accepted a swap');
 
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all fight checks passed\n");
 

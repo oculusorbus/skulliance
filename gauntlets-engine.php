@@ -243,6 +243,41 @@ function gaunt_foe_hp($win_chance) {
 }
 
 /**
+ * THE MATCHUP CHANGED MID-ENCOUNTER, which is what Fast Forward is FOR.
+ *
+ * The Skull Paper has always said it: "Fast Forward swaps your chosen NFT
+ * for another card in your hand - worth most when that card is from a
+ * different project, since the odds are set by the project matchup."
+ * gaunt_fight_swap() replaced the fighter and left `wc` alone, so the odds
+ * on screen never moved and neither did the only thing they control.
+ * REPORTED as "swapping cards through the whole deck doesn't get you any
+ * better than 30%", and with one project in six losing to any given
+ * opponent, a whole deck stuck on 30% was never chance.
+ *
+ * THE OPPONENT KEEPS ITS DAMAGE, which is the rule gaunt_fight_swap()
+ * already states: rebuilding the fight would heal them and make Fast
+ * Forward an enemy reset. So the BAND moves and the damage dealt moves
+ * with it -- their pool becomes the new band less whatever they have
+ * already taken. The bands are 3% apart either side of 120, so this is
+ * four points of health, not a new fight.
+ *
+ * Never below 1: a swap must not be able to kill. Dealt 119 of 124 and
+ * swapping into a good matchup would otherwise finish them for the price
+ * of an item.
+ */
+function gaunt_rematch(&$f, $win_chance) {
+	$wc  = (int)$win_chance;
+	$was = (int)($f['wc'] ?? 50);
+	if ($wc === $was) return false;
+	$f['wc'] = $wc;
+	$newMax  = gaunt_foe_hp($wc);
+	$delta   = $newMax - (int)$f['foe']['max'];
+	$f['foe']['max'] = $newMax;
+	$f['foe']['hp']  = max(1, (int)$f['foe']['hp'] + $delta);
+	return true;
+}
+
+/**
  * Open a fight.
  *
  * $player  ['hp' => carried-over health, 'max' => its maximum]
