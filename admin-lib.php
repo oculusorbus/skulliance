@@ -1167,6 +1167,10 @@ function admin_tab_groups() {
 			'blockchains' => array('admin-blockchains.php', 'Chains'),
 			'projects'    => array('admin-projects.php',    'Projects'),
 			'collections' => array('admin-collections.php', 'Collections'),
+			/* Next to Collections, because it is the thing you do to one
+			   right after a reveal -- and an NFT first verified pre-reveal
+			   keeps its placeholder name and picture forever otherwise. */
+			'nftrefresh'  => array('admin-nft-refresh.php', 'Refresh Art'),
 			'missions'    => array('admin-missions.php',    'Missions'),
 		),
 		/* The games themselves, and the two boss screens side by side. */

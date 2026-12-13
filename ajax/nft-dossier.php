@@ -27,6 +27,7 @@ register_shutdown_function(function () {
 
 include '../db.php';
 require_once __DIR__ . '/../lib/nft-dossier.php';
+require_once __DIR__ . '/../lib/nft-refresh-lib.php';
 
 header('Content-Type: application/json');
 
@@ -87,6 +88,17 @@ echo json_encode(array(
 	'cached'   => $cached,
 	'explorer' => nftExplorerUrl($conn, $d['nft']['asset_id'],
 	                             (int)($d['nft']['blockchain_id'] ?: 1)),
+	/*
+	 * CAN THE ARTWORK EVEN CHANGE? Decided here rather than in the panel,
+	 * because it is a property of the CHAIN and the panel would have to
+	 * learn the chain numbers to answer it. False on Cardano and XRPL,
+	 * where the metadata is fixed at mint -- offering a refresh there is a
+	 * button that spends the gateways to write back what is already
+	 * stored. Only sent as true for the owner: nobody else may rewrite
+	 * the row, so nobody else should be shown the control.
+	 */
+	'canRefresh' => ($mine && function_exists('nft_refresh_supported')
+	                 && nft_refresh_supported((int)$d['nft']['blockchain_id'])),
 	'nft'      => $d['nft'],
 	'missions' => $d['missions'],
 	'missionsDone' => $d['missions_done'],

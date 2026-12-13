@@ -26,3 +26,15 @@ Note that **My NFTs** (the old `dashboard.php`) is a view of your staked NFTs, n
 It opens as folders. The first screen is one tile per project you hold - a pile of up to five of your own pieces from inside it, how many you hold, and what they earn a night. Open a project and you get its collections the same way. Open a collection and you get the NFTs.
 
 A level with only one thing in it is skipped, so you are never asked to click a folder to be shown one folder. Every screen is a link you can send or bookmark, and the trail above the title walks back out. If you would rather see the lot at once, "View all as one grid" sits beside the figures.
+
+Clicking an NFT opens a panel about that one piece: its traits, what it earns a night, what it is doing right now, and its record in missions, raids and Gauntlets. Click the picture to see the art full size.
+
+### Refreshing artwork
+
+**Refresh artwork** sits at the bottom of that panel on **Polygon** and **Robinhood Chain**. It re-reads the token's metadata from the contract and updates the name and picture we hold for it.
+
+You need it after a **reveal**. A collection that mints with placeholder art points every token at the same picture, and Skulliance records the name and the image the first time it verifies your NFT - so if that happened before the reveal, your card keeps the placeholder until something goes back for it. The button is that something.
+
+It is not on Cardano or the XRP Ledger, and that is not an omission: metadata on those two chains is fixed when the NFT is minted, so there is nothing new to read.
+
+If a whole collection reveals, you do not have to press it per NFT. Tell us and we will re-read the collection for every holder at once.

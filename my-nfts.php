@@ -1298,6 +1298,16 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
   padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}
 .nftd-zoom[hidden]{display:none!important}
 .nftd-zoom img{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
+/* Its own class, not .nftd-links a: flexbox.css makes a bare `button` a
+   2rem full-width slab, which would put a bar across the panel. */
+.nftd-refresh{background:none;border:1px solid #1b3346;color:#7a9eb0;font:inherit;
+  padding:2px 10px;border-radius:3px;cursor:pointer;width:auto;margin:0;
+  text-transform:none;letter-spacing:normal}
+.nftd-refresh:hover:enabled{border-color:#00c8a0;color:#00c8a0}
+.nftd-refresh:disabled{opacity:.55;cursor:default}
+.nftd-refresh-note{margin:8px 0 0;font-size:.82em;color:#7a9eb0;text-align:left}
+.nftd-refresh-note.is-bad{color:#ffae6b}
+.nftd-refresh-note[hidden]{display:none!important}
 /* Tapping anywhere closes it, but on a phone that is not something you can
    see; the x is the same one every other sheet on this page carries. */
 .nftd-zoom .nftd-x{top:calc(env(safe-area-inset-top,0px) + 6px);font-size:30px;z-index:1}
@@ -1595,10 +1605,83 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     if (d.missions.length || d.missionsDone) h += '<a href="missions.php">Missions &rsaquo;</a>';
     if (d.soldier) h += '<a href="realms.php">Realms &rsaquo;</a>';
     if (r.total) h += '<a href="raids.php">Raids &rsaquo;</a>';
+    /*
+     * REFRESH ARTWORK, where the artwork can actually change.
+     *
+     * canRefresh comes from the server and is only true for the OWNER on a
+     * chain whose metadata URI is mutable -- Polygon and Robinhood Chain.
+     * Cardano and XRPL metadata is fixed at mint, so a button there would
+     * spend the gateways to write back what is already stored, and the
+     * panel does not know the chain numbers to work that out for itself.
+     *
+     * A BUTTON, NOT A LINK, because it writes. It carries the nft id so the
+     * handler needs nothing from this closure.
+     */
+    if (d.canRefresh)
+      h += '<button type="button" class="nftd-refresh" data-nft-refresh="' + esc(n.id) + '">'
+         + 'Refresh artwork</button>';
     h += '</div>';
+    if (d.canRefresh)
+      h += '<p class="nftd-refresh-note" id="nftd-refresh-note" hidden></p>';
 
     body.innerHTML = h;
   }
+
+  /*
+   * THE REFRESH, in the same delegated style as the card opener: the panel
+   * is rebuilt on every open, so a listener bound to the button would have
+   * to be rebound with it.
+   */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-nft-refresh]') : null;
+    if (!b) return;
+    e.preventDefault();
+    if (b.disabled) return;
+    var id   = b.getAttribute('data-nft-refresh');
+    var note = document.getElementById('nftd-refresh-note');
+    var say  = function (msg, bad) {
+      if (!note) return;
+      note.hidden = false;
+      note.textContent = msg;
+      note.className = 'nftd-refresh-note' + (bad ? ' is-bad' : '');
+    };
+    b.disabled = true;
+    var was = b.textContent;
+    b.textContent = 'Reading the chain\u2026';
+    say('Asking the contract what this token points at now.');
+
+    var body2 = new URLSearchParams();
+    body2.append('nft_id', id);
+    fetch('ajax/nft-refresh.php', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body2.toString()
+    }).then(function (r2) { return r2.json(); })
+      .then(function (j) {
+        b.disabled = false;
+        b.textContent = was;
+        say(j.message || (j.success ? 'Done.' : 'That did not work.'), !j.success);
+        if (!j.success) return;
+        /* SWAP WHAT IS ON SCREEN. The response carries a cache-busted URL
+           because this NFT's own image URL is already in the browser's
+           cache showing the old picture. */
+        if (j.image) {
+          var img = body.querySelector('.nftd-art img');
+          if (img) { img.onerror = null; img.src = j.image; }
+          var z = zoom && zoom.querySelector('img');
+          if (z) z.src = j.image;
+        }
+        if (j.name) {
+          var hn = document.getElementById('nftd-name');
+          if (hn) hn.textContent = j.name;
+        }
+      })
+      .catch(function () {
+        b.disabled = false;
+        b.textContent = was;
+        say('The refresh could not be sent. Check your connection and try again.', true);
+      });
+  });
 
   /* ONE DELEGATED HANDLER. The grid is re-rendered by pagination, and a
      listener per card would have to be rebound with it. */
