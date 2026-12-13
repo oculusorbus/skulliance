@@ -37,4 +37,10 @@ You need it after a **reveal**. A collection that mints with placeholder art poi
 
 It is not on Cardano or the XRP Ledger, and that is not an omission: metadata on those two chains is fixed when the NFT is minted, so there is nothing new to read.
 
+### Artwork that moves
+
+Some collections mint video or animated artwork rather than a still picture. The panel plays it, and clicking it fills the screen the same way a still image does.
+
+**Saving it to Skulliance is not offered for those.** Saving keeps a copy here so the art loads faster and survives a gateway going away, and that only works for a picture - a video is left to load from IPFS each time. The save panel says "nothing to save" rather than reporting a failure, because nothing failed.
+
 If a whole collection reveals, you do not have to press it per NFT. Tell us and we will re-read the collection for every holder at once.

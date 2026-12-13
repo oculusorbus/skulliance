@@ -225,6 +225,13 @@ function _doCacheFetch(
         $tried_url    = $race['url'];
     }
 
+    /* The race answered, with something no <img> can render. Same outcome as
+       the [SKIP] below, which only ever saw mimes the race now filters out
+       before this function gets a body at all. */
+    if (!$race['ok'] && !empty($race['skipped'])) {
+        return ['status' => 'skipped', 'url' => null,
+                'message' => $race['message']];
+    }
     if ($body === false || $http_code === 0) {
         return ['status' => 'error', 'url' => null,
                 'message' => $emit("[ERROR] All gateways failed for $clean_ipfs")];
@@ -394,7 +401,10 @@ function _fetchRace(array $gateways, string $clean_ipfs, int $budget_seconds, ca
     }
 
     $start  = microtime(true);
-    $winner = null;
+    $winner  = null;
+    /* The first non-image mime any gateway answered with, so a video is
+       reported as a video rather than as a network failure. */
+    $skipped = '';
     $running = null;
 
     do {
@@ -421,6 +431,26 @@ function _fetchRace(array $gateways, string $clean_ipfs, int $budget_seconds, ca
                     $winner = ['body' => $body, 'mime' => $mime, 'url' => $h_info['url']];
                     break 2;
                 }
+                /*
+                 * A GATEWAY THAT ANSWERED IS NOT A GATEWAY THAT FAILED.
+                 *
+                 * A video answers perfectly well; it is simply not something
+                 * an <img> can show, and _doCacheFetch() further down has a
+                 * [SKIP] branch that says exactly that. But this race
+                 * discarded the response and kept going, every gateway did
+                 * the same, and the caller reported "All gateways failed" --
+                 * so a holder watching the save bar was told the network was
+                 * broken when the truth was that their artwork is an MP4.
+                 * Reported from the PERPs pre-reveal placeholder, which is a
+                 * 13MB video: filebase and pinata both served it with a 200.
+                 *
+                 * Remembered rather than returned immediately, because an
+                 * EARLIER gateway answering with a video must not stop a
+                 * later one from winning with a real image -- some gateways
+                 * transcode, and the skip is about this response, not about
+                 * the CID.
+                 */
+                if ($is_skip_mime && $skipped === '') $skipped = $mime;
             }
 
             // This handle is done with non-success — clean it up but keep racing
@@ -448,6 +478,12 @@ function _fetchRace(array $gateways, string $clean_ipfs, int $budget_seconds, ca
 
     if ($winner) {
         return ['ok' => true] + $winner;
+    }
+    /* Nothing an <img> can use, but something answered: the caller turns this
+       into the [SKIP] it already has for the non-raced path. */
+    if ($skipped !== '') {
+        return ['ok' => false, 'skipped' => $skipped,
+                'message' => $emit("[SKIP]   $clean_ipfs ($skipped)")];
     }
     return ['ok' => false,
             'message' => $emit("[ERROR] All gateways failed (raced) for $clean_ipfs")];

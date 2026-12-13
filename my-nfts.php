@@ -1297,7 +1297,10 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
   display:flex;align-items:center;justify-content:center;cursor:zoom-out;
   padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}
 .nftd-zoom[hidden]{display:none!important}
-.nftd-zoom img{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
+.nftd-zoom img,.nftd-zoom video{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
+.nftd-zoom img[hidden],.nftd-zoom video[hidden]{display:none!important}
+/* The panel's own art box, which may hold either. */
+.nftd-art video{width:100%;height:auto;display:block}
 /* Its own class, not .nftd-links a: flexbox.css makes a bare `button` a
    2rem full-width slab, which would put a bar across the panel. */
 .nftd-refresh{background:none;border:1px solid #1b3346;color:#7a9eb0;font:inherit;
@@ -1403,6 +1406,11 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     if (!zoom || zoom.hidden) return;
     zoom.hidden = true;
     zoomImg.removeAttribute('src');
+    zoomImg.hidden = false;
+    /* Same reason the image drops its src: a paused video still holds its
+       decoded frames. pause() first, or the pipeline stays alive. */
+    var zv = zoom.querySelector('video');
+    if (zv) { zv.pause(); zv.removeAttribute('src'); zv.load(); zv.hidden = true; }
   }
   function shut() {
     unzoom();
@@ -1421,14 +1429,36 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
    */
   if (zoom) {
     body.addEventListener('click', function (e) {
-      var img = e.target && e.target.closest ? e.target.closest('.nftd-art img') : null;
-      if (!img) return;
-      var src = img.getAttribute('src') || '';
+      /* VIDEO TOO. The art element is a <video> when the artwork is one,
+         and a selector that only knew about <img> meant the one kind of
+         artwork people most want to see full screen was the one kind that
+         would not open. */
+      var el = e.target && e.target.closest
+             ? e.target.closest('.nftd-art img, .nftd-art video') : null;
+      if (!el) return;
+      var src = el.getAttribute('src') || '';
       /* The skull is what is shown when the art did not load. Opening it
          full screen offers a close look at the fallback. */
       if (!src || src.indexOf('/icons/skull.png') !== -1) return;
-      zoomImg.alt = img.getAttribute('alt') || '';
-      zoomImg.src = src;
+      var isVideo = el.tagName === 'VIDEO';
+      zoomImg.hidden = isVideo;
+      if (isVideo) {
+        /* Built on demand and torn down by unzoom(): a decoded video held
+           in a hidden layer costs the same memory as a visible one, which
+           is the reason the still image drops its src too. */
+        var zv = zoom.querySelector('video');
+        if (!zv) {
+          zv = document.createElement('video');
+          zv.muted = true; zv.loop = true; zv.autoplay = true; zv.controls = true;
+          zv.setAttribute('playsinline', '');
+          zoom.appendChild(zv);
+        }
+        zv.hidden = false;
+        zv.src = src;
+      } else {
+        zoomImg.alt = el.getAttribute('alt') || '';
+        zoomImg.src = src;
+      }
       zoom.hidden = false;
     });
     zoom.addEventListener('click', unzoom);
@@ -1450,9 +1480,20 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     var n = d.nft;
     var h = '<div class="nftd-top">';
 
+    /*
+     * NOT EVERY NFT'S ARTWORK IS AN IMAGE, and an <img> showing a broken
+     * glyph says nothing about why. PERPs minted with a 13MB MP4 as its
+     * pre-reveal picture -- the gateways serve it perfectly, it is simply
+     * not something an <img> can render -- and the holder saw a broken
+     * image and reasonably assumed the platform could not reach it.
+     *
+     * The browser is the thing that knows: wire the fallback rather than
+     * guessing from the URL, which carries no extension on IPFS anyway.
+     * img -> video -> the skull, each step taken only when the one before
+     * it fails.
+     */
     h += '<div class="nftd-art">'
-       + '<img src="' + esc(d.image) + '" alt="' + esc(n.name) + '"'
-       + ' onerror="this.onerror=null;this.src=\'/staking/icons/skull.png\'">'
+       + '<img id="nftd-art-img" src="' + esc(d.image) + '" alt="' + esc(n.name) + '">'
        + '</div>';
 
     h += '<div class="nftd-side">'
@@ -1625,6 +1666,45 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
       h += '<p class="nftd-refresh-note" id="nftd-refresh-note" hidden></p>';
 
     body.innerHTML = h;
+    nftdArt(d.image, n.name);
+  }
+
+  /*
+   * THE ARTWORK, AND WHAT TO DO WHEN IT IS NOT A PICTURE.
+   *
+   * Three states, in order, each entered only when the previous one's own
+   * error fires -- so an ordinary image costs nothing and a video costs one
+   * failed image load. A separate function because the refresh button swaps
+   * the artwork too and must get the same treatment; doing it inline is how
+   * the refresh ended up clearing onerror and showing a broken glyph.
+   */
+  function nftdArt(url, name) {
+    var art = body.querySelector('.nftd-art');
+    if (!art) return;
+    var img = art.querySelector('img');
+    if (!img || !url) return;
+    img.onerror = function () {
+      img.onerror = null;
+      /* VIDEO, muted and looping: this is a picture that moves, not a
+         film. controls would put a scrub bar across a 300px tile. */
+      var v = document.createElement('video');
+      v.src = url;
+      v.muted = true; v.loop = true; v.autoplay = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('aria-label', name || '');
+      v.onerror = function () {
+        /* Not an image and not a video either: the skull, which is what
+           every other broken picture on the platform falls back to. */
+        var s2 = document.createElement('img');
+        s2.src = '/staking/icons/skull.png';
+        s2.alt = name || '';
+        if (v.parentNode) v.parentNode.replaceChild(s2, v);
+      };
+      if (img.parentNode) img.parentNode.replaceChild(v, img);
+    };
+    /* A cached image that is ALREADY broken fires no event, because the
+       load finished before this handler existed. */
+    if (img.complete && img.naturalWidth === 0 && img.onerror) img.onerror();
   }
 
   /*
@@ -1666,8 +1746,19 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
            because this NFT's own image URL is already in the browser's
            cache showing the old picture. */
         if (j.image) {
-          var img = body.querySelector('.nftd-art img');
-          if (img) { img.onerror = null; img.src = j.image; }
+          /*
+           * REBUILT, NOT RE-SRCed. The art element may be a <video> by now
+           * (see nftdArt), and setting .src on it with an image URL shows
+           * nothing. An earlier version also cleared onerror before
+           * swapping, which turned every unloadable refresh into a broken
+           * glyph with no fallback at all -- that was this handler's bug.
+           */
+          var art = body.querySelector('.nftd-art');
+          if (art) {
+            art.innerHTML = '<img id="nftd-art-img" alt="">';
+            art.querySelector('img').src = j.image;
+            nftdArt(j.image, j.name || '');
+          }
           var z = zoom && zoom.querySelector('img');
           if (z) z.src = j.image;
         }

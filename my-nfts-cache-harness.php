@@ -443,5 +443,72 @@ ok(strpos($src, 'count($mn_todo)') !== false, 'the number on it is what it will 
 ok(strpos($src, 'run it again for the rest') !== false,
    'and it says so when there are more than it will take');
 
+echo "\n-- artwork that is not a picture --\n";
+/*
+ * REPORTED FROM THE PERPs MINT. Its pre-reveal artwork is a 13MB MP4, which
+ * the gateways serve perfectly: filebase and pinata both answer 200 with
+ * video/mp4. The holder saw "[ERROR] All gateways failed" and a broken
+ * image, and concluded the platform could not reach IPFS.
+ *
+ * TWO SEPARATE FAULTS, one in the fetch and one in the panel.
+ */
+$cache = file_get_contents(__DIR__ . '/lib/image-cache-lib.php');
+
+/* 1. THE RACE DISCARDED THE RESPONSE AND CALLED IT A FAILURE. It skipped
+      video/audio/application mimes without recording that anything had
+      answered, so every gateway "failed" and the [SKIP] branch further
+      down -- which says exactly the right thing -- was unreachable for
+      any CID that only exists on a gateway. */
+ok(preg_match('/\$skipped\s*=\s*\$mime/', $cache) === 1,
+   '_fetchRace() still throws away a non-image response without remembering it, so a video '
+ . 'is reported as every gateway failing');
+ok(preg_match("/'skipped'\s*=>\s*\\\$skipped/", $cache) === 1,
+   'the race does not pass the skipped mime back, so the caller cannot tell the difference');
+ok(preg_match('/!\$race\[.ok.\]\s*&&\s*!empty\(\$race\[.skipped.\]\)/', $cache) === 1,
+   '_doCacheFetch() does not turn a raced skip into a skip, so it falls through to '
+ . '"All gateways failed"');
+/* The order matters: the skip test has to come BEFORE the generic failure. */
+$iskip = strpos($cache, "!empty(\$race['skipped'])");
+$ifail = strpos($cache, 'All gateways failed for');
+ok($iskip !== false && $ifail !== false && $iskip < $ifail,
+   'the generic failure is checked first, so the skip can never be reached');
+
+/* 2. THE PANEL HAD NOWHERE TO GO. An <img> cannot show an MP4 and the
+      browser is the only thing that knows -- an IPFS URL carries no
+      extension to guess from. */
+ok(strpos($src, 'function nftdArt(') !== false,
+   'there is no artwork fallback chain at all');
+$art = '';
+if (preg_match('/function nftdArt\(.*?\n  \}/s', $src, $am)) $art = $am[0];
+ok($art !== '', 'nftdArt() could not be read out of my-nfts.php');
+ok(strpos($art, "createElement('video')") !== false,
+   'the panel never tries a video, so every video NFT is a broken image');
+ok(strpos($art, 'icons/skull.png') !== false,
+   'and nothing catches the case where it is neither, so a broken video shows a broken glyph');
+ok(strpos($art, 'v.muted = true') !== false && strpos($art, 'v.loop = true') !== false,
+   'the artwork video is not muted and looping -- a tile that plays sound once is not artwork');
+ok(strpos($art, 'img.complete && img.naturalWidth === 0') !== false,
+   'an image that was ALREADY broken in cache fires no error event, so the fallback never '
+ . 'runs for the second look at the same NFT');
+
+/* 3. AND THE REFRESH BUTTON MUST NOT UNDO IT. Its first version set
+      img.onerror = null before swapping the src, which left a failing
+      refresh showing a broken glyph with no fallback at all. */
+ok(!preg_match('/img\.onerror = null;\s*img\.src = j\.image/', $src),
+   'the refresh clears onerror before swapping the artwork, which disables the fallback it '
+ . 'was just given');
+ok(preg_match('/nftdArt\(j\.image/', $src) === 1,
+   'the refresh does not re-wire the fallback after swapping, so a refreshed video shows '
+ . 'nothing');
+
+/* 4. THE ZOOM HAS TO OPEN IT TOO. A selector that only knew <img> meant
+      the one kind of artwork people most want full screen was the one
+      kind that would not open. */
+ok(strpos($src, ".nftd-art img, .nftd-art video") !== false,
+   'clicking a video artwork does not open it full screen');
+ok(preg_match('/zv\.pause\(\);\s*zv\.removeAttribute\(.src.\)/', $src) === 1,
+   'the zoomed video keeps its decoded frames after closing, which is the same memory leak '
+ . 'the still image drops its src to avoid');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
