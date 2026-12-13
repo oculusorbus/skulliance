@@ -203,8 +203,15 @@ function processNFT($conn, $policy, $asset_name, $name, $image, $fingerprint,
 	return array('asset_ids' => $asset_ids, 'nft_owners' => $nft_owners);
 }
 $REPAIRED = array();
-function updateNFTMetadata($conn, $aid, $name, $image) {
-	global $REPAIRED; $REPAIRED[] = array($aid, $name, $image);
+/*
+ * THE CHAIN IS THE FOURTH THING RECORDED, because it is what was missing.
+ * The real updateNFTMetadata() pinned its WHERE to XRPL while three crawls
+ * called it, so on Polygon, Robinhood and Solana it matched no row at all
+ * and the callers counted a repair anyway. A stub with the old 4-argument
+ * signature could not see that, which is why it did not catch it.
+ */
+function updateNFTMetadata($conn, $aid, $name, $image, $chain = null) {
+	global $REPAIRED; $REPAIRED[] = array($aid, $name, $image, $chain);
 }
 
 class PRes {
@@ -215,10 +222,13 @@ class PRes {
 class PConn {
 	public $blank = array();      // asset_ids with no image, for the repair path
 	public $metadata = array();   // asset_id => the stored document
+	public $nodoc = array();      // asset_ids whose metadata_at IS NULL
+	public $sql = array();        // every statement, so a WHERE can be asserted
 	/* A REAL CONNECTION CAN ESCAPE. Without this the stub was not modelling
 	   mysqli, and the first caller to need it took the whole pass down. */
 	function real_escape_string($s) { return addslashes((string)$s); }
 	function query($sql) {
+		$this->sql[] = preg_replace('~\s+~', ' ', trim($sql));
 		if (stripos(ltrim($sql), 'UPDATE nfts SET metadata') === 0) {
 			if (preg_match("~metadata = '(.*)', metadata_at = NOW\(\) WHERE asset_id = '([^']*)'~s", $sql, $m))
 				$this->metadata[stripslashes($m[2])] = stripslashes($m[1]);
@@ -230,6 +240,17 @@ class PConn {
 		if (strpos($sql, "ipfs = ''") !== false) {
 			$r = array();
 			foreach ($this->blank as $a) $r[] = array('asset_id' => $a);
+			return new PRes($r);
+		}
+		/* The rows that have no document yet, answered PER CHAIN -- the read
+		   was pinned to POLYGON_CHAIN_ID while $repair four lines above it
+		   used $chain_id, so a Robinhood pass asked about Polygon's rows. */
+		if (strpos($sql, 'metadata_at IS NULL') !== false) {
+			if (!preg_match('~blockchain_id = (\d+)~', preg_replace('~\s+~', ' ', $sql), $m))
+				return new PRes(array());
+			$r = array();
+			foreach ($this->nodoc as $a => $chain)
+				if ((int)$chain === (int)$m[1]) $r[] = array('asset_id' => $a);
 			return new PRes($r);
 		}
 		return new PRes(array());
@@ -320,7 +341,7 @@ $B  = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 function run_pass($conn, $addresses, $collections, $asset_ids = array(), $opt = array()) {
 	global $WROTE, $REPAIRED;
-	$WROTE = array(); $REPAIRED = array();
+	$WROTE = array(); $REPAIRED = array(); $conn->sql = array();
 	return verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids, array(),
 		array_merge(array('fetch' => 'pfake', 'node' => 'http://node.test'), $opt));
 }
@@ -441,7 +462,47 @@ foreach (ipfs_gateways() as $g)
 $r = run_pass($conn, array($A), array($C1 => 7), array());
 ok($r['repaired'] === 1, 'a row with no picture was not repaired when the document came back');
 ok($REPAIRED && $REPAIRED[0][0] === $C1 . ':1', 'the repair targeted the wrong asset');
+/*
+ * AND IT HAS TO CARRY THE CHAIN. updateNFTMetadata() defaults to XRPL, so a
+ * caller that does not pass one writes to no row on any other chain --
+ * which is what Polygon, Robinhood and Solana all did. The repair counter
+ * still said 1.
+ */
+ok($REPAIRED && (int)$REPAIRED[0][3] === POLYGON_CHAIN_ID,
+   'the repair did not name its chain (' . var_export($REPAIRED[0][3] ?? null, true)
+ . '), so updateNFTMetadata() falls back to XRPL and updates nothing');
+/* The same pass run as ROBINHOOD must repair against chain 5. */
+$r = run_pass($conn, array($A), array($C1 => 7), array(),
+              array('chain_id' => 5, 'expect' => 137));
+ok($REPAIRED && (int)$REPAIRED[0][3] === 5,
+   'a Robinhood pass repaired against chain ' . var_export($REPAIRED[0][3] ?? null, true)
+ . ' rather than 5, so the row it fetched a document for is never written');
 $conn->blank = array();
+
+echo "\nthe rows with no document yet are this chain's rows\n";
+/*
+ * $needmeta decides which held assets get their tokenURI fetched at all,
+ * and it was pinned to POLYGON_CHAIN_ID. On a Robinhood pass it therefore
+ * asked for Polygon's asset_ids -- which match nothing in a Robinhood
+ * queue -- so no PERPs token ever had its document read after the night it
+ * was created, and the set it did return was the wrong chain's.
+ */
+$conn->nodoc = array($C1 . ':1' => 5, $C1 . ':3' => POLYGON_CHAIN_ID);
+$r = run_pass($conn, array($A), array($C1 => 7), array($C1 . ':1', $C1 . ':3'),
+              array('chain_id' => 5, 'expect' => 137));
+$nd = '';
+foreach ($conn->sql as $q) if (strpos($q, 'metadata_at IS NULL') !== false) $nd = $q;
+ok($nd !== '', 'the pass never asks which rows have no document');
+ok(strpos($nd, 'blockchain_id = 5') !== false,
+   'a Robinhood pass asks for chain ' . (preg_match('~blockchain_id = (\d+)~', $nd, $m) ? $m[1] : '?')
+ . "'s rows: " . $nd);
+/* And a Polygon pass still asks for Polygon's. */
+$r = run_pass($conn, array($A), array($C1 => 7), array($C1 . ':1', $C1 . ':3'));
+$nd = '';
+foreach ($conn->sql as $q) if (strpos($q, 'metadata_at IS NULL') !== false) $nd = $q;
+ok(strpos($nd, 'blockchain_id = ' . POLYGON_CHAIN_ID) !== false,
+   'a Polygon pass no longer asks for Polygon rows: ' . $nd);
+$conn->nodoc = array();
 
 echo "\nthrough the real processNFT, into the column\n";
 

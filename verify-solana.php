@@ -817,7 +817,8 @@ function verifyNFTsSolana($conn, $addresses, $collections, $asset_ids,
 		   with nothing and burns the write. */
 		if ($q['fix'] && is_object($conn) && $meta['image'] !== ''
 		    && function_exists('updateNFTMetadata')) {
-			updateNFTMetadata($conn, $a['id'], $meta['name'], $meta['image']);
+			/* SOLANA'S chain, not XRPL's -- see updateNFTMetadata()'s header. */
+			updateNFTMetadata($conn, $a['id'], $meta['name'], $meta['image'], SOLANA_CHAIN_ID);
 			$repaired++;
 		}
 

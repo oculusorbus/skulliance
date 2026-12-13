@@ -897,8 +897,14 @@ function verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids,
 	 */
 	$needmeta = array();
 	if (is_object($conn)) {
+		/* $chain_id, NOT the constant. Pinned to Polygon this read nothing
+		   relevant on a Robinhood pass, so no held PERPs ever had its
+		   document fetched after the night it was created -- and the set it
+		   DID return was Polygon asset_ids, which match nothing in a
+		   Robinhood queue. The $repair read four lines up already used
+		   $chain_id; only this one was left behind. */
 		$r = @$conn->query("SELECT asset_id FROM nfts
-		                     WHERE blockchain_id = POLYGON_CHAIN_ID
+		                     WHERE blockchain_id = " . $chain_id . "
 		                       AND metadata_at IS NULL
 		                     LIMIT 500");
 		while ($r && $row = $r->fetch_assoc()) $needmeta[$row['asset_id']] = 1;
@@ -941,7 +947,10 @@ function verifyNFTsPolygon($conn, $addresses, $collections, $asset_ids,
 
 		if ($q['fix'] && is_object($conn) && $meta['image'] !== ''
 		    && function_exists('updateNFTMetadata')) {
-			updateNFTMetadata($conn, $q['asset_id'], $meta['name'], $meta['image']);
+			/* THE CHAIN, or the UPDATE matches nothing: this is shared with
+			   XRPL and defaulted to it, so for a whole release the Polygon
+			   and Robinhood repairs fetched the document and wrote no row. */
+			updateNFTMetadata($conn, $q['asset_id'], $meta['name'], $meta['image'], $chain_id);
 			$repaired++;
 		}
 

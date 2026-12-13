@@ -65,8 +65,11 @@ function processNFT($conn, $policy_id, $asset_name, $name, $image, $fingerprint,
 	return array('asset_ids' => $asset_ids, 'nft_owners' => $nft_owners);
 }
 $REPAIRED = array();
-function updateNFTMetadata($conn, $asset_id, $name, $image) {
-	global $REPAIRED; $REPAIRED[] = array($asset_id, $name, $image);
+/* THE CHAIN IS RECORDED, because it is what was missing: the real function
+   defaulted its WHERE to XRPL and this caller did not pass one, so the
+   Solana repair updated no row at all while still being counted. */
+function updateNFTMetadata($conn, $asset_id, $name, $image, $chain = null) {
+	global $REPAIRED; $REPAIRED[] = array($asset_id, $name, $image, $chain);
 }
 class SolRes {
 	private $rows; private $i = 0; public $num_rows;
@@ -452,6 +455,9 @@ verifyNFTsSolana($conn, array($OWNER),
 	array('fetch' => $all_ok, 'fetch_many' => $count_meta, 'clear' => function () {}));
 ok($ASKED === 1, 'a row with no image was not re-resolved, so its tile stays blank forever');
 ok(count($REPAIRED) === 1 && $REPAIRED[0][2] === 'https://x.test/a.jpg', 'the recovered image was not written back');
+ok(count($REPAIRED) === 1 && (int)$REPAIRED[0][3] === SOLANA_CHAIN_ID,
+   'the repair did not name Solana (' . var_export($REPAIRED[0][3] ?? null, true)
+ . '), so updateNFTMetadata() falls back to XRPL and the UPDATE matches no row');
 /* ...and must not overwrite with nothing when the retry also fails. */
 $REPAIRED = array();
 $meta_fail = function ($urls) { $o = array(); foreach ($urls as $k => $u) $o[$k] = ''; return $o; };
@@ -507,6 +513,92 @@ ok(preg_match('/\$gateways\s*=\s*\$is_url\s*\?\s*\[\s*\'\'\s*\]/', $csrc) === 1,
    'an absolute URL is no longer fetched as itself (one empty "gateway"), so it would be prefixed with a gateway');
 ok(preg_match('/\$clean_ipfs\s*=\s*\$is_url\s*\?\s*\$ipfs\s*:\s*str_replace/', $csrc) === 1,
    'the "ipfs/" strip still runs on absolute URLs, which rewrites any path containing it');
+
+/* 4. AND THE REPAIR, which is the fourth place and the one that was wrong.
+      updateNFTMetadata() goes back for a row whose image never resolved,
+      and it understood ONE of the four shapes above: it wrote the value
+      only when it began with "ipfs://" and silently wrote nothing
+      otherwise, so repairing an https-hosted or bare-CID image did
+      nothing on any chain. It shares nft_image_column() now; pn_image()
+      above is the authority it has to agree with. */
+require_once __DIR__ . '/lib/nft-metadata-lib.php';
+/* The lifted repair names all four chain constants, and an undefined
+   constant is a FATAL in PHP 8 -- the same reason the links section below
+   declares them. Guarded, so declaring them twice is not a conflict. */
+if (!defined('XRPL_CHAIN_ID'))      define('XRPL_CHAIN_ID', 2);
+if (!defined('POLYGON_CHAIN_ID'))   define('POLYGON_CHAIN_ID', 4);
+if (!defined('ROBINHOOD_CHAIN_ID')) define('ROBINHOOD_CHAIN_ID', 5);
+ok(function_exists('nft_image_column'), 'nft_image_column() is not defined');
+$img_cases = array(
+	'ipfs://' . $CID,
+	$CID,
+	'https://omenati.com/art/01998.jpg',
+	'http://omenati.com/a.jpg',
+	'data:image/svg+xml;base64,AAAA',
+	'ipfs://bafy/1.png',
+	/* MIXED CASE, because both sides use stripos and a mutation to strpos
+	   survived a table of lowercase inputs alone. CIP-25 does not promise
+	   a case and at least one mint in the wild shouts it. */
+	'IPFS://' . $CID,
+	'Ipfs://bafy/1.png',
+	'',
+);
+foreach ($img_cases as $case) {
+	ok(nft_image_column($case) === pn_image($case),
+	   'nft_image_column() and processNFT() disagree about ' . var_export($case, true)
+	 . ': ' . var_export(nft_image_column($case), true) . ' vs '
+	 . var_export(pn_image($case), true) . ' -- the repair would store a different '
+	 . 'value than the first write, for the same picture');
+}
+/* An array is processNFT()'s own case (it implodes), kept here so the two
+   cannot drift on it either. */
+ok(nft_image_column(array('ipfs://', $CID)) === $CID,
+   'an image split across array parts is no longer joined before the scheme is stripped');
+
+/* THE REPAIR'S SQL, driven. The chain was HARDCODED to XRPL while three
+   crawls called it -- verify-xrpl, verify-solana and verify-polygon (which
+   Robinhood reuses as chain 5) -- so on the other three the UPDATE matched
+   no row and the callers counted a repair anyway. */
+class UmConn {
+	public $sql = array();
+	public function query($q) { $this->sql[] = preg_replace('~\s+~', ' ', trim($q)); return true; }
+	public function real_escape_string($x) { return addslashes((string)$x); }
+}
+/* RENAMED ON THE WAY IN. The stub at the top of this file owns the real
+   name, and it has to -- the pass-level checks above need to observe the
+   call rather than execute it. This is the same source, under a name that
+   does not collide. */
+eval(str_replace('function updateNFTMetadata(', 'function um_real(',
+     lift($dsrc, 'function updateNFTMetadata(', 'updateNFTMetadata()')));
+ok(function_exists('um_real'), 'the real updateNFTMetadata() could not be lifted out of db.php');
+function um_run($chain, $image) {
+	$c = new UmConn();
+	um_real($c, 'asset-1', 'Name', $image, $chain);
+	return $c->sql ? $c->sql[0] : '';
+}
+ok(strpos(um_run(null, 'ipfs://' . $CID), 'blockchain_id = ' . XRPL_CHAIN_ID) !== false,
+   'the default chain is no longer XRPL, which changes the one caller that relies on it');
+foreach (array(SOLANA_CHAIN_ID, POLYGON_CHAIN_ID, ROBINHOOD_CHAIN_ID) as $ch) {
+	ok(strpos(um_run($ch, 'ipfs://' . $CID), 'blockchain_id = ' . $ch) !== false,
+	   "a repair on chain $ch still writes WHERE blockchain_id = " . XRPL_CHAIN_ID
+	 . ', so it matches no row: ' . um_run($ch, 'ipfs://' . $CID));
+}
+/* ALL FOUR SHAPES REACH THE COLUMN. Three of them did not. */
+foreach (array('ipfs://' . $CID => $CID,
+               'https://omenati.com/art/01998.jpg' => 'https://omenati.com/art/01998.jpg',
+               'data:image/svg+xml;base64,AAAA' => 'data:image/svg+xml;base64,AAAA') as $in => $want) {
+	$sql = um_run(POLYGON_CHAIN_ID, $in);
+	ok(strpos($sql, "ipfs = '" . addslashes($want) . "'") !== false,
+	   'a repair of ' . var_export($in, true) . ' writes no ipfs at all: ' . $sql);
+}
+$sql = um_run(POLYGON_CHAIN_ID, $CID);
+ok(strpos($sql, "ipfs = '" . $CID . "'") !== false,
+   'a repair of a bare CID writes no ipfs: ' . $sql);
+/* AND AN EMPTY IMAGE STILL ONLY MOVES THE NAME. Plenty of NFTs have no
+   picture, and blanking a good column would be worse than the bug. */
+$sql = um_run(POLYGON_CHAIN_ID, '');
+ok(strpos($sql, 'ipfs =') === false && strpos($sql, "name = 'Name'") !== false,
+   'an empty image now writes an empty ipfs over whatever was there: ' . $sql);
 
 /* ---------------------------------------------------------------- *
  * Where a Solana collection and a Solana wallet link to.

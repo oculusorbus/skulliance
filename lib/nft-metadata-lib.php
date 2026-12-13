@@ -274,3 +274,49 @@ function nft_metadata_is_uri($v) {
 }
 
 }
+
+/*
+ * THE IMAGE, AS nfts.ipfs WANTS IT.
+ *
+ * processNFT() in verify.php has these four branches inline, and each one is
+ * there because of a real poisoned column -- an https image mangled into
+ * "//omenati.com/art/01998.jpg", a bare CID with its first seven characters
+ * eaten. updateNFTMetadata() in db.php, which REPAIRS a row whose image
+ * never resolved, had only one of the four: it wrote the value only when it
+ * started with "ipfs://" and silently wrote nothing otherwise. So a repair
+ * of an https-hosted or bare-CID image did nothing at all, on every chain.
+ *
+ * Shared so the repair and the first write cannot disagree about what the
+ * column holds. processNFT() still has its own copy of the branches -- it is
+ * the hot path on every chain and was not worth rewriting on a mint day --
+ * so nft-metadata-harness.php asserts the two agree on a table of inputs,
+ * which is what catches the drift until processNFT() adopts this.
+ */
+if (!function_exists('nft_image_column')) {
+function nft_image_column($image) {
+	/* processNFT() implodes an image that arrived split across array
+	   parts, so a scheme in one part and a CID in the next is joined
+	   before anything looks at it. */
+	if (is_array($image)) $image = implode('', $image);
+	$image = (string)$image;
+	/*
+	 * ONE RULE: strip "ipfs://" when it is there, store everything else as
+	 * it came.
+	 *
+	 * processNFT() needs four branches because its LAST one used to be an
+	 * unconditional substr($image, 7) -- the data: and https: cases exist
+	 * there to escape that, and each was added after a real poisoned
+	 * column. There is no unconditional strip here, so those two branches
+	 * were written out, measured, and found to be unreachable
+	 * documentation: an https URL and a data: URI both come out of the
+	 * final return unchanged, which is exactly what they asked for. Two
+	 * mutations proved it by deleting them with nothing failing.
+	 *
+	 * The agreement with processNFT() is asserted case by case in
+	 * verify-solana-harness.php, which lifts that function's real branch
+	 * rather than restating it.
+	 */
+	if (stripos($image, 'ipfs://') === 0) return substr($image, 7);
+	return $image;
+}
+}

@@ -3476,19 +3476,47 @@ function createNFT($conn, $asset_id, $asset_name, $name, $ipfs, $collection_id, 
  * already refuses to call this with a fallback. The image is allowed to stay
  * empty, because plenty of NFTs legitimately have none.
  */
-function updateNFTMetadata($conn, $asset_id, $name, $ipfs) {
+/*
+ * TWO FAULTS MADE THIS A NO-OP FOR MOST OF WHAT CALLS IT, and neither one
+ * reported anything -- the callers count a repair and log the number.
+ *
+ *   1. THE CHAIN WAS HARDCODED. The WHERE pinned blockchain_id to XRPL
+ *      while THREE crawls call this: verify-xrpl.php, verify-solana.php and
+ *      verify-polygon.php (which Robinhood Chain reuses, as chain 5). On
+ *      those other three the UPDATE matched nothing at all, so every row
+ *      whose image failed to read on the night it first appeared kept an
+ *      empty ipfs forever and the repair written for it had never once
+ *      worked. The crawls had already SPENT the network calls to fetch the
+ *      document. $blockchain_id defaults to XRPL so the original caller is
+ *      unchanged.
+ *
+ *   2. IT ONLY UNDERSTOOD ipfs:// IMAGES. processNFT() handles four shapes
+ *      -- an inline SVG, an absolute https URL, an ipfs:// URI, a bare CID
+ *      -- each branch there because of a real poisoned column. This had
+ *      only the third, and wrote NOTHING for the other three, so repairing
+ *      an https-hosted image was a no-op even on XRPL. It shares
+ *      nft_image_column() with nothing else yet, but the harness pins the
+ *      two together.
+ *
+ * The name still only moves when there is something better to write; the
+ * caller already refuses to call this with a fallback. The image is allowed
+ * to stay empty, because plenty of NFTs legitimately have none.
+ */
+function updateNFTMetadata($conn, $asset_id, $name, $ipfs, $blockchain_id = null) {
+	if ($blockchain_id === null) $blockchain_id = XRPL_CHAIN_ID;
 	$asset_id = $conn->real_escape_string($asset_id);
 	$name     = $conn->real_escape_string($name);
-	/* Same 7-character strip processNFT() does, so a repaired row stores the
-	   bare CID the cache expects and not "ipfs://..." -- storing the scheme
-	   would make the cache build gateway."ipfs://..." and fail forever. */
-	$cid = ($ipfs !== '' && strpos($ipfs, 'ipfs://') === 0) ? substr($ipfs, 7) : '';
+	$cid = function_exists('nft_image_column')
+		? nft_image_column($ipfs)
+		/* lib/nft-metadata-lib.php is not loaded on every entry point, and a
+		   repair is not worth a fatal: the old single shape is the floor. */
+		: (($ipfs !== '' && strpos($ipfs, 'ipfs://') === 0) ? substr($ipfs, 7) : '');
 	$cid = $conn->real_escape_string($cid);
 	$set = "name = '".$name."'";
 	if ($cid !== '') $set .= ", ipfs = '".$cid."'";
-	$conn->query("UPDATE nfts SET ".$set."
+	return (bool)$conn->query("UPDATE nfts SET ".$set."
 	               WHERE asset_id = '".$asset_id."'
-	                 AND blockchain_id = ".XRPL_CHAIN_ID);
+	                 AND blockchain_id = ".(int)$blockchain_id);
 }
 
 // Update NFT for user
