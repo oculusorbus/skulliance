@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Skulliance platform news.
+
+  RSS 2.0 rather than a shape of our own, so this file IS the feed: it is
+  served straight from /staking/news.xml and any reader can subscribe to it.
+  A bespoke XML would have meant writing a parser here and giving the
+  community nothing they could follow elsewhere.
+
+  HOW AN ITEM GETS HERE. Every commit is judged for whether a player would
+  notice it; the ones that pass get an item, written for somebody who does
+  not read code. See the News section of CLAUDE.md, because that rule binds
+  whoever is committing rather than this file.
+
+  NEWEST FIRST. news.php and the Launchpad both take the first item as the
+  latest, so the order is meaning and not tidiness.
+
+  NO DOUBLE HYPHENS IN THESE COMMENTS. XML forbids them inside a comment,
+  and the house style uses them everywhere else, so the first draft of this
+  file would not parse. news-harness.php checks the whole feed loads.
+
+  AND THE WEEKDAY IN pubDate HAS TO BE THE RIGHT ONE. RFC 822 allows the
+  day name and PHP's strtotime BELIEVES it: "Sat, 13 Dec 2026" is read as
+  the Saturday after the 13th, so the first item on this page dated itself
+  six days into the future. The harness now checks every pubDate resolves
+  to the calendar date it names. Omit the day name if in any doubt.
+-->
+<rss version="2.0">
+  <channel>
+    <title>Skulliance News</title>
+    <link>https://www.skulliance.io/staking/news.php</link>
+    <description>Platform updates, in plain words.</description>
+    <language>en</language>
+
+    <item>
+      <title>There is a News page now</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-13-news-page</guid>
+      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Skulliance changes most days, and until now the only way to know what had changed was to notice it. This page is the running list: what was added, what was fixed, and what it means for you, written without the jargon. The newest item also shows on your Launchpad when you log in, so you will see it without going looking. If you would rather follow it in a feed reader, the address is skulliance.io/staking/news.xml.</description>
+    </item>
+
+  </channel>
+</rss>

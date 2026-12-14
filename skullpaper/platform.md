@@ -19,6 +19,12 @@ Logging in lands you on the **Launchpad** - the whole platform on one screen, gr
 
 New accounts also get a short **Start Here** list (connect a wallet, claim your daily reward, play a game). It disappears on its own once those are done - it is onboarding, not a permanent checklist.
 
+## News
+
+**News** is the running list of what has changed on the platform and what it means for you, in plain words rather than developer shorthand. The newest item also appears on your Launchpad when you log in, so you see it without going looking.
+
+The page is public, so any item is something you can link to. It is published as a normal feed at `skulliance.io/staking/news.xml` if you would rather follow it in a reader.
+
 ## My NFTs
 
 Note that **My NFTs** (the old `dashboard.php`) is a view of your staked NFTs, not a dashboard in the usual sense; the Launchpad is the page that role belongs to.

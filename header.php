@@ -507,6 +507,13 @@
 		       burying it in a menu would defeat the point of it existing. -->
 		  <a href="launchpad.php">Launchpad</a>
 
+		  <!-- News: top-level, straight after Launchpad, because it answers
+		       "what changed since I was last here" and the Launchpad puts
+		       the newest item in front of you on arrival. The page is
+		       PUBLIC, so this link is the member's route to it and
+		       site-header.php carries the public one. -->
+		  <a href="news.php">News</a>
+
 		  <!-- Activity and Feed: top-level alongside Launchpad for the same
 		       reason it is. Both answer "what is everyone doing", which is a
 		       question you ask on arrival rather than hunt through a menu for,

@@ -45,6 +45,7 @@ if (!isset($sh_links) || !is_array($sh_links)) {
 		array('Games',       '/#games'),
 		array('Staking',     '/staking/'),
 		array('Merch',       '/shop'),
+		array('News',        '/staking/news.php'),
 		array('Skull Paper', '/staking/skullpaper.php'),
 	);
 }

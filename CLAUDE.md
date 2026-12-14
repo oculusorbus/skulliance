@@ -29,6 +29,52 @@ A `pre-commit` hook (`skullpaper/hooks/pre-commit`) prints a reminder when you
 stage feature code without touching `skullpaper/`. It is a non-blocking nudge,
 not a gate. Install it with: `cp skullpaper/hooks/pre-commit .git/hooks/ && chmod +x .git/hooks/pre-commit`
 
+## News — judge every commit (IMPORTANT)
+
+`news.xml` is the platform's public feed, rendered by `news.php` and featured
+on the Launchpad. **After every commit, decide whether a player would notice
+the change. If they would, add an item.**
+
+Newsworthy: a new page or game, a new chain or collection, changed rewards,
+rates or rules, a fix for something players reported or could see, anything
+that changes what they can do or what they get.
+
+Not newsworthy: refactors, harnesses, comments, docs, schema that no one sees
+yet, internal tooling, work that only matters once a later change ships.
+
+Write it **for the community, not the commit log**:
+
+- Plain words. No function names, no table names, no "refactor", "regex",
+  "null", "harness", "SQL". If a term is unavoidable, say what it does.
+- Lead with what it means for them, not what was changed.
+- Two to four sentences. A one-line body is a changelog entry, not an
+  explanation; `news-harness.php` rejects anything under 80 characters.
+- Say it plainly in the owner's voice — the no-LLM-fluff rule applies.
+
+The shape, newest item first, directly under `<channel>`:
+
+```xml
+<item>
+  <title>Short, concrete, no jargon</title>
+  <link>https://www.skulliance.io/staking/news.php</link>
+  <guid isPermaLink="false">YYYY-MM-DD-a-short-slug</guid>
+  <pubDate>Day, DD Mon YYYY 00:00:00 +0000</pubDate>
+  <category>Platform</category>
+  <description>What changed and what it means for you.</description>
+</item>
+```
+
+Two traps, both of which make the whole feed go silent, and both checked by
+`news-harness.php`:
+
+- **No `--` inside an XML comment.** The house style uses it everywhere else;
+  XML forbids it and the file stops parsing.
+- **The weekday in `pubDate` must be the right one.** `strtotime` believes
+  the day name over the date, so `Sat, 13 Dec 2026` reads as 19 December.
+  Check the day, or leave the name off.
+
+Run `php news-harness.php` after editing the feed.
+
 ## Conventions
 
 - Commit code changes after completing them.

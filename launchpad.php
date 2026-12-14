@@ -48,6 +48,9 @@ require_once __DIR__ . '/lib/player-state.php';
 $lp_state = player_state($conn);
 
 require_once __DIR__ . '/lib/launchpad-stats.php';
+/* The news strip below the banner. Read-only and failure-tolerant: a bad
+   feed renders nothing rather than costing anyone their landing page. */
+require_once __DIR__ . '/lib/news-lib.php';
 
 $lp_wallets  = 0;
 $lp_streak   = 0;
@@ -324,6 +327,33 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	</div>
 	</div>
 
+	<?php
+	/*
+	 * THE LATEST NEWS, AS ONE LINE.
+	 *
+	 * A strip rather than a card, deliberately: this page's job is to get
+	 * you somewhere, and "what changed" must not outrank Start Here, which
+	 * is a list of things that are actually wrong. One line is enough to
+	 * notice on arrival and cheap to skip when you have read it.
+	 *
+	 * news_latest() returns null for a missing, unreadable or malformed
+	 * feed and this renders nothing -- which is the rule this whole file
+	 * is written to: the first page after login must never be the thing
+	 * that breaks.
+	 */
+	$lp_news = function_exists('news_latest') ? news_latest() : null;
+	?>
+	<?php if ($lp_news): ?>
+	<a class="lp-news" href="news.php">
+		<span class="lp-news-tag">News</span>
+		<?php $lp_nw = news_when($lp_news); if ($lp_nw !== ''): ?>
+		<span class="lp-news-when"><?php echo htmlspecialchars($lp_nw); ?></span>
+		<?php endif; ?>
+		<span class="lp-news-title"><?php echo htmlspecialchars($lp_news['title']); ?></span>
+		<span class="lp-news-all">All news &rarr;</span>
+	</a>
+	<?php endif; ?>
+
 	<?php if ($lp_nudge): ?>
 	<?php /* ITS OWN LOOK, not Start Here's teal. Start Here is a checklist
 	         of things that are wrong; this is an invitation, and a player
@@ -599,7 +629,23 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 			rgba(7,17,29,0) 260px);
 }
 /* Everything the page actually says sits on top of the picture. */
-.lp-banner, .lp-nudge, .lp-section { position: relative; z-index: 1; }
+.lp-banner, .lp-nudge, .lp-section, .lp-news { position: relative; z-index: 1; }
+
+/*
+ * ONE LINE, AND IT WRAPS RATHER THAN TRUNCATES. A headline cut off
+ * mid-word tells you less than no headline at all, so on a narrow screen
+ * the title takes a second line and "All news" drops below it.
+ */
+.lp-news { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;
+  margin: 0 0 22px; padding: 10px 14px; text-decoration: none;
+  border: 1px solid #1b3346; background: rgba(10,25,41,.72); text-align: left; }
+.lp-news:hover { border-color: #00c8a0; }
+.lp-news-tag { font-size: .62rem; letter-spacing: .18em; text-transform: uppercase;
+  color: #00c8a0; flex: 0 0 auto; }
+.lp-news-when { font-size: .68rem; color: #5a7888; flex: 0 0 auto; }
+.lp-news-title { color: #e8eaed; font-size: .86rem; flex: 1 1 220px; min-width: 0; }
+.lp-news-all { font-size: .7rem; color: #7a9eb0; flex: 0 0 auto; margin-left: auto; }
+.lp-news:hover .lp-news-all { color: #00c8a0; }
 /*
  * THE BANNER IS NOW A HOLE IN THE PAGE, not a panel: no background of
  * its own, so the stage's art shows through it. Its scrim stays, since
