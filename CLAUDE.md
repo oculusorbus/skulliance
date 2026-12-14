@@ -71,7 +71,11 @@ Two traps, both of which make the whole feed go silent, and both checked by
   XML forbids it and the file stops parsing.
 - **The weekday in `pubDate` must be the right one.** `strtotime` believes
   the day name over the date, so `Sat, 13 Dec 2026` reads as 19 December.
-  Check the day, or leave the name off.
+  Compute it rather than typing it, or leave the name off.
+- **Dates render in UTC** (`news_when()` / `news_iso()` use `gmdate`). Every
+  `pubDate` carries `+0000`, and the live server runs behind UTC, so `date()`
+  shows the day before. This was invisible on a UTC laptop and wrong on the
+  live page.
 
 Run `php news-harness.php` after editing the feed.
 

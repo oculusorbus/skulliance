@@ -86,6 +86,30 @@ foreach ($items as $n => $i) {
 	 . 'rather than an explanation');
 }
 
+echo "\n-- the date survives a server that is not in UTC --\n";
+/*
+ * DRIVEN UNDER A REAL TIMEZONE, because the bug was invisible on a UTC
+ * laptop and live on the server. Every pubDate carries +0000, so the date
+ * an item NAMES is the UTC one; date() renders in the server's zone, and
+ * the live box is in a negative offset where midnight UTC is the previous
+ * evening. The first item, written for the 13th, showed as 12 December.
+ */
+$tz_was = date_default_timezone_get();
+foreach (array('America/New_York', 'Pacific/Auckland') as $tz) {
+	date_default_timezone_set($tz);
+	foreach (news_items() as $i) {
+		if ($i['ts'] === null) continue;
+		if (!preg_match('~(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})~', $i['date'], $m)) continue;
+		$want = gmdate('j F Y', strtotime($m[1] . ' 00:00:00 +0000'));
+		ok(news_when($i) === $want,
+		   "under $tz the item dated '" . $m[1] . "' renders as '" . news_when($i)
+		 . "' -- a feed date is UTC, so rendering it in the server's zone moves it a day");
+		ok(news_iso($i) === gmdate('Y-m-d', strtotime($m[1] . ' 00:00:00 +0000')),
+		   "under $tz its machine-readable date is " . news_iso($i));
+	}
+}
+date_default_timezone_set($tz_was);
+
 echo "\n-- newest first, because both readers take item one --\n";
 $prev = null; $desc = true;
 foreach ($items as $i) {

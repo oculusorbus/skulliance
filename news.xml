@@ -41,5 +41,202 @@
       <description>Skulliance changes most days, and until now the only way to know what had changed was to notice it. This page is the running list: what was added, what was fixed, and what it means for you, written without the jargon. The newest item also shows on your Launchpad when you log in, so you will see it without going looking. If you would rather follow it in a feed reader, the address is skulliance.io/staking/news.xml.</description>
     </item>
 
+    <item>
+      <title>Gauntlets now deals characters, not posters</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-13-gauntlets-characters</guid>
+      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Gauntlets</category>
+      <description>Every collection you had staked was eligible for a Gauntlets hand, which meant posters, passes and art cards turned up as fighters, and as the opponents you were swinging at. Collections are now marked as character collections or not, and only the character ones are dealt. Your hand should look like a squad from here on out.</description>
+    </item>
+
+    <item>
+      <title>Fast Forward actually changes your odds again</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-13-gauntlets-fast-forward</guid>
+      <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Gauntlets</category>
+      <description>Fast Forward swaps the card you were dealt for another one in your hand, and the odds come from the project matchup between your card and your opponent's. The swap was changing the fighter but keeping the old card's odds, so trading through your whole deck never improved anything. It recalculates properly now, and the battle log tells you the new matchup when it moves.</description>
+    </item>
+
+    <item>
+      <title>PERPs and Robinhood Chain are supported</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-12-perps-robinhood</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Chains</category>
+      <description>PERPs sold out on Robinhood Chain, so Skulliance now reads that chain too. If you already connected a wallet for Danketsu there is nothing to do: an EVM address is the same address on both chains, so your PERPs are picked up by the wallet you have already linked. Robinhood Chain is the fifth chain the platform stakes from.</description>
+    </item>
+
+    <item>
+      <title>Connect Wallet shows every wallet it supports</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-11-wallet-list</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>The connect window only listed wallets it could already detect, so if you had none installed for a chain you got an empty panel and no idea what would work. Every supported wallet is now shown for each chain, with the ones you do not have greyed out and the ones you do have moved to the front. The window is now also the answer to what to install.</description>
+    </item>
+
+    <item>
+      <title>My NFTs is organised into folders</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-10-my-nfts-folders</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>My NFTs used to be one long page you paged through. It opens as folders now: your projects first, then the collections inside them, then the pieces, with a stack of your own art on each folder so you can tell them apart at a glance. Clicking a piece opens a panel with its traits, what it earns a night, and what it has been doing in missions, raids and Gauntlets. There is still a view-everything-at-once option if you prefer the old shape.</description>
+    </item>
+
+    <item>
+      <title>Your Yearly Recap is ready</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-02-yearly-recap</guid>
+      <pubDate>Wed, 02 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>A year of your Skulliance in one deck of cards: what you staked, what you played, the days you showed up and the runs that went well. It is built from your own activity and is meant to be shared, so there is a card you can post straight to X.</description>
+    </item>
+
+    <item>
+      <title>Gauntlets: send your NFTs into a roguelike</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-11-27-gauntlets-launch</guid>
+      <pubDate>Fri, 27 Nov 2026 00:00:00 +0000</pubDate>
+      <category>Gauntlets</category>
+      <description>Draw a hand of six of your NFTs, send them one at a time against other members' NFTs, and win three encounters for a sweep. Project matchups set how tough the opponent starts, your weapons and armour decide how the fight actually goes, and your fighters carry their health between encounters. Weekly leaderboard, with CARBON down the rankings.</description>
+    </item>
+
+    <item>
+      <title>The DHC Portal opened</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-11-10-dhc-portal</guid>
+      <pubDate>Tue, 10 Nov 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>A single place for everything Digital Hell Citizens: your traits, your Fighters, the Arena, the bosses and the gallery, instead of hunting for each one through the menus.</description>
+    </item>
+
+    <item>
+      <title>Siege shows how the week against the bosses is going</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-28-siege</guid>
+      <pubDate>Wed, 28 Oct 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>The boss health bar is shared by everybody, which makes "how is the week going, and who is carrying it" a question a normal leaderboard cannot answer. Siege draws it: the boss crew in the middle as the week's waves, and everyone who sent a Crew at them ringed around it, sized by how much they have put in.</description>
+    </item>
+
+    <item>
+      <title>DHC Boss Battles every Thursday</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-25-dhc-bosses</guid>
+      <pubDate>Sun, 25 Oct 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>Three bosses stand up every Thursday at 4pm CT with a health bar each, and everybody fights the same ones. Send a crew of your Fighters in, chip the bar down with whoever else turns up, and share in what drops when it falls.</description>
+    </item>
+
+    <item>
+      <title>The Feed brings Skull Bot onto the site</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-23-feed</guid>
+      <pubDate>Fri, 23 Oct 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Everything Skull Bot announces to Discord now reads on the site as well: missions launched, raids resolved, bosses knocked down, traits dropped. It sits next to Activity, which ranks the people rather than the events, because picking between the two only makes sense if you can see both.</description>
+    </item>
+
+    <item>
+      <title>Music videos have a home</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-19-music-videos</guid>
+      <pubDate>Mon, 19 Oct 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>The Skulliance videos are collected on one page instead of being links people passed around. Put one on while you play.</description>
+    </item>
+
+    <item>
+      <title>Rivalries draws who is actually going at it</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-17-rivalries</guid>
+      <pubDate>Sat, 17 Oct 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>The ladder tells you where you stand. Rivalries answers the other question: who is actually fighting whom in the Arena. Every active player is a cluster with their Crew drawn around them as real Fighter portraits, sized by how much they have fought, with a line to everyone they have traded battles with.</description>
+    </item>
+
+    <item>
+      <title>Activity ranks who is actually playing</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-07-activity</guid>
+      <pubDate>Wed, 07 Oct 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>A page that ranks members by how much they have done across the whole platform, not by what they hold. Staking, missions, raids, games, the lot.</description>
+    </item>
+
+    <item>
+      <title>Skulliance reads four chains now</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-10-05-multichain</guid>
+      <pubDate>Mon, 05 Oct 2026 00:00:00 +0000</pubDate>
+      <category>Chains</category>
+      <description>Over three weeks the platform learned to stake from the XRP Ledger, Solana and Polygon alongside Cardano. Whatever chain your NFTs live on, you connect that wallet and they are read and rewarded the same way. The Collections page shows which chain each collection is on.</description>
+    </item>
+
+    <item>
+      <title>DHC Arena: three of yours against three of theirs</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-09-24-dhc-arena</guid>
+      <pubDate>Thu, 24 Sep 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>A match-3 board where your Fighters and your opponent's trade blows on the same grid. Your Fighters' traits decide what they hit for, the board decides when, and the bench matters as much as who you lead with.</description>
+    </item>
+
+    <item>
+      <title>Earn traits, assemble Fighters</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-09-13-dhc-fighters</guid>
+      <pubDate>Sun, 13 Sep 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>Traits drop from playing anything on the platform. Assemble them into Fighters, and the rarest Fighter wins. The Gallery arrived alongside it so you can see what everybody else has built and how your own ranks.</description>
+    </item>
+
+    <item>
+      <title>Two new games: Obscura and Realm Guardians</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-09-09-obscura-guardians</guid>
+      <pubDate>Wed, 09 Sep 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>Obscura shows you a small crop of an NFT and asks which collection it came from, with a streak that carries between visits. Realm Guardians is a tower defence played on your own realm, with waves that come at what you have actually built.</description>
+    </item>
+
+    <item>
+      <title>The Launchpad became the front door</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-09-08-launchpad</guid>
+      <pubDate>Tue, 08 Sep 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Logging in used to drop you on your profile and leave you to find things through four dropdown menus. The Launchpad puts the whole platform on one screen, grouped, with a Start Here list while anything is still unfinished on your account.</description>
+    </item>
+
+    <item>
+      <title>Skull Racer</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-09-05-skull-racer</guid>
+      <pubDate>Sat, 05 Sep 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>A pseudo-3D endless highway. Press the gas, hold your line, and chase the board. Ghosts of other members' runs race alongside you.</description>
+    </item>
+
+    <item>
+      <title>Two solo card games: Crypt Crawl and Crypt Conquest</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-08-30-card-games</guid>
+      <pubDate>Sun, 30 Aug 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>Crypt Crawl is a Scoundrel-style dungeon crawl played from a single 44-card deck. Crypt Conquest is a Regicide-style fight against twelve face cards with no health bar and no dice. Both are solo, both are quick, and both pay into the leaderboards.</description>
+    </item>
+
+    <item>
+      <title>The Skull Paper replaced the old docs</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-06-06-skull-paper</guid>
+      <pubDate>Sat, 06 Jun 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Every rule, rate and formula the platform runs on, kept next to the code that implements it so it cannot quietly go out of date. It is public, so you can link anyone to the part you are arguing about.</description>
+    </item>
   </channel>
 </rss>

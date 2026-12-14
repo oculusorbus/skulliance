@@ -54,12 +54,28 @@ $sk_news_items = news_items();
                about it, so it says so once and plainly. */ ?>
       <p class="news-empty">No news just yet. Check back soon.</p>
     <?php else: ?>
+      <?php
+      /*
+       * GROUPED BY MONTH once there is a history to read. A flat list of
+       * two dozen items is a dump; the month headings give the eye
+       * somewhere to land and make the gaps meaningful. Undated items
+       * (which only happen when a pubDate cannot be read) fall through
+       * without a heading rather than inventing one.
+       */
+      $sk_month = null;
+      ?>
       <?php foreach ($sk_news_items as $i): ?>
+        <?php
+        $sk_m = empty($i['ts']) ? null : gmdate('F Y', $i['ts']);
+        if ($sk_m !== null && $sk_m !== $sk_month):
+          $sk_month = $sk_m; ?>
+          <h2 class="news-month"><?php echo htmlspecialchars($sk_month); ?></h2>
+        <?php endif; ?>
         <article class="news-item">
-          <h2><?php echo htmlspecialchars($i['title']); ?></h2>
+          <h3><?php echo htmlspecialchars($i['title']); ?></h3>
           <p class="news-meta">
             <?php $w = news_when($i); if ($w !== ''): ?>
-              <time datetime="<?php echo htmlspecialchars(date('Y-m-d', $i['ts'])); ?>"><?php
+              <time datetime="<?php echo htmlspecialchars(news_iso($i)); ?>"><?php
                 echo htmlspecialchars($w); ?></time>
             <?php endif; ?>
             <?php if ($i['category'] !== ''): ?>
@@ -86,7 +102,15 @@ $sk_news_items = news_items();
 .news-empty{color:#7a9eb0;text-align:left}
 .news-item{border-top:1px solid #1b3346;padding:18px 0 2px;text-align:left}
 .news-item:first-of-type{border-top:0;padding-top:0}
-.news-item h2{font-size:1.05rem;margin:0 0 6px;color:#e8eaed;text-align:left}
+.news-item h3{font-size:1.05rem;margin:0 0 6px;color:#e8eaed;text-align:left}
+/* The month a run of items belongs to. Quiet: it is a signpost, not a
+   headline, and it must not outweigh the items under it. */
+.news-month{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;
+  color:#5a7888;margin:30px 0 0;text-align:left}
+.news-month:first-of-type{margin-top:0}
+/* The item directly under a month heading keeps the heading's spacing and
+   drops its own rule, or the two draw a double line. */
+.news-month + .news-item{border-top:0;padding-top:10px}
 .news-meta{margin:0 0 8px;font-size:.72rem;letter-spacing:.1em;
   text-transform:uppercase;color:#5a7888;text-align:left}
 .news-tag{border:1px solid #1b3346;padding:2px 7px;margin-left:8px}

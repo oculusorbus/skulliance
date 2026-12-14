@@ -84,7 +84,21 @@ function news_latest($path = null) {
 	return $items ? $items[0] : null;
 }
 
-/** "13 December 2026", or '' when the item carries no usable date. */
+/**
+ * "13 December 2026", or '' when the item carries no usable date.
+ *
+ * gmdate, NOT date, and this is not pedantry. Every pubDate in the feed
+ * carries an explicit +0000, so the date it NAMES is the UTC one -- and the
+ * live server runs in a negative-offset timezone, where midnight UTC is the
+ * previous evening. The first item, written for the 13th, rendered as
+ * "12 December" on the live page while reading correctly on a UTC laptop:
+ * a wrong date that no local check could see.
+ */
 function news_when($item) {
-	return empty($item['ts']) ? '' : date('j F Y', $item['ts']);
+	return empty($item['ts']) ? '' : gmdate('j F Y', $item['ts']);
+}
+
+/** The same instant as YYYY-MM-DD, for a <time datetime>. UTC, as above. */
+function news_iso($item) {
+	return empty($item['ts']) ? '' : gmdate('Y-m-d', $item['ts']);
 }
