@@ -33,8 +33,35 @@ if (defined('DHC_DROPMODAL_LOADED')) return;
 define('DHC_DROPMODAL_LOADED', true);
 ?>
 <style>
-#dhcdrop-veil{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;
-  background:rgba(4,12,22,.88);backdrop-filter:blur(3px);padding:20px}
+/*
+ * CENTRED ONLY WHEN IT FITS, and reachable when it does not.
+ *
+ * `align-items:center` on a fixed, non-scrolling overlay distributes any
+ * overflow EQUALLY above and below -- and the half above the top edge is
+ * unreachable, because there is nothing to scroll. The box is 443px tall
+ * (measured), which clears every portrait phone and does NOT clear a
+ * landscape one at 390px, so this was already broken on its side. The
+ * collection modal and the wallet modal were both reported for exactly
+ * this; it is the third.
+ *
+ * TWO DECLARATIONS, IN THIS ORDER. `safe center` centres while the box
+ * fits and behaves as flex-start the moment it does not, which is the
+ * whole fix -- and a browser too old to parse it keeps the flex-start
+ * above, so the worst case is a modal pinned to the top of a scrollable
+ * veil rather than a modal with its head cut off. Order matters: the
+ * fallback has to come first or it wins.
+ *
+ * The safe-area padding is the veil's own. body carries insets for the
+ * document, but a position:fixed element is the viewport, notch included.
+ */
+#dhcdrop-veil{position:fixed;inset:0;z-index:99999;display:none;
+  align-items:flex-start;
+  align-items:safe center;
+  justify-content:center;
+  overflow-y:auto;overscroll-behavior:contain;
+  background:rgba(4,12,22,.88);backdrop-filter:blur(3px);
+  padding:calc(env(safe-area-inset-top,0px) + 20px) 20px
+          calc(env(safe-area-inset-bottom,0px) + 20px)}
 #dhcdrop-veil.on{display:flex}
 #dhcdrop-box{width:min(348px,100%);background:#0a1929;border:1px solid #1b3346;border-radius:4px;
   box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden;text-align:center;position:relative;
