@@ -82,6 +82,45 @@ $sk_one = isset($_GET['a']) ? news_find((string)$_GET['a']) : null;
           <p class="news-lede"><?php echo htmlspecialchars($sk_one['body']); ?></p>
         <?php endif; ?>
       </article>
+
+      <?php
+      /*
+       * NEWER AND OLDER, not previous and next: "previous" means the
+       * opposite thing depending on whether you are thinking about the
+       * file (which is newest-first) or about time. The reader is
+       * thinking about time.
+       *
+       * Laid out so newer is always on the left and older on the right,
+       * whichever of them exists -- the pair must not swap sides at the
+       * ends of the run, or the arrow you are reaching for moves.
+       */
+      $sk_nb = news_neighbours($sk_one['guid']);
+      ?>
+      <?php if ($sk_nb['newer'] || $sk_nb['older']): ?>
+      <nav class="news-nav" aria-label="More news">
+        <?php if ($sk_nb['newer']): ?>
+          <a class="news-nav-link is-newer" href="news.php?a=<?php
+             echo htmlspecialchars(urlencode($sk_nb['newer']['guid'])); ?>">
+            <span class="news-nav-dir">&larr; Newer</span>
+            <span class="news-nav-title"><?php
+              echo htmlspecialchars($sk_nb['newer']['title']); ?></span>
+          </a>
+        <?php else: ?>
+          <?php /* An empty cell, so the older link stays on the right at
+                   the top of the run instead of sliding left. */ ?>
+          <span class="news-nav-link is-empty" aria-hidden="true"></span>
+        <?php endif; ?>
+        <?php if ($sk_nb['older']): ?>
+          <a class="news-nav-link is-older" href="news.php?a=<?php
+             echo htmlspecialchars(urlencode($sk_nb['older']['guid'])); ?>">
+            <span class="news-nav-dir">Older &rarr;</span>
+            <span class="news-nav-title"><?php
+              echo htmlspecialchars($sk_nb['older']['title']); ?></span>
+          </a>
+        <?php endif; ?>
+      </nav>
+      <?php endif; ?>
+
       <p class="news-back"><a href="news.php">&larr; All news</a></p>
 
     <?php elseif (!$sk_news_items): ?>
@@ -192,6 +231,33 @@ $sk_one = isset($_GET['a']) ? news_find((string)$_GET['a']) : null;
 .news-more{display:inline-block;margin-top:11px;font-size:.72rem;
   letter-spacing:.12em;text-transform:uppercase;color:#00c8a0}
 .news-panel.is-link:hover .news-more{color:#fff}
+
+/*
+ * ---- newer / older ----
+ *
+ * Two columns that become two stacked panels on a phone, with the newer
+ * one first in both -- the reading order is the same as the visual one, so
+ * a screen reader and a thumb get the same answer.
+ */
+.news-nav{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 18px}
+.news-nav-link{display:block;background:#0a1929;border:1px solid #1b3346;
+  border-radius:4px;padding:12px 14px;text-decoration:none;color:inherit;
+  text-align:left;transition:border-color .15s,background .15s;min-width:0}
+.news-nav-link.is-older{text-align:right}
+.news-nav-link.is-empty{background:none;border:0;padding:0}
+.news-nav-link:hover{border-color:#00c8a0;background:#0c1f33}
+.news-nav-dir{display:block;font-size:.66rem;letter-spacing:.16em;
+  text-transform:uppercase;color:#5a7888;margin-bottom:5px}
+.news-nav-link:hover .news-nav-dir{color:#00c8a0}
+/* The title wraps rather than truncating: a headline cut mid-word tells
+   you less than a headline on two lines. */
+.news-nav-title{display:block;font-size:.82rem;color:#c8d8e8;line-height:1.4}
+.news-nav-link:hover .news-nav-title{color:#fff}
+@media (max-width:620px){
+  .news-nav{grid-template-columns:1fr}
+  .news-nav-link.is-older{text-align:left}
+  .news-nav-link.is-empty{display:none}
+}
 
 /* ---- one article ---- */
 .news-back{margin:0 0 14px;text-align:left;font-size:.8rem}

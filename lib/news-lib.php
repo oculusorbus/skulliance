@@ -111,6 +111,35 @@ function news_find($guid, $path = null) {
 	return null;
 }
 
+/**
+ * The items either side of this one, as array('newer' => …, 'older' => …).
+ *
+ * The feed is newest-first, so the NEWER item is the one BEFORE this in the
+ * list and the older one is after. That inversion is the only thing in here
+ * worth getting wrong, which is why the names are newer/older rather than
+ * prev/next: "previous" means the opposite thing depending on whether you
+ * are thinking about the file or about time.
+ *
+ * ACROSS EVERY ITEM, not only the ones with a long article. This is a
+ * record, and stepping through it should not silently skip the entries that
+ * were a sentence long -- an item with no article still has a page, which
+ * shows its summary.
+ */
+function news_neighbours($guid, $path = null) {
+	$out = array('newer' => null, 'older' => null);
+	$items = news_items(0, $path);
+	foreach ($items as $n => $i) {
+		if ($i['guid'] !== (string)$guid) continue;
+		/* The bounds are stated rather than relied on: `$items[$n - 1] ?? null`
+		   would be equally correct, which mutation confirmed, and says less
+		   about which end of the list each direction lives at. */
+		if ($n > 0)                    $out['newer'] = $items[$n - 1];
+		if ($n + 1 < count($items))    $out['older'] = $items[$n + 1];
+		break;
+	}
+	return $out;
+}
+
 /** Does this item have more to read than the summary? */
 function news_has_article($item) {
 	return !empty($item['article']);

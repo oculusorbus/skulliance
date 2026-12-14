@@ -205,6 +205,50 @@ ok(news_find('2026-12-13-news-page') !== null, 'news_find() cannot find a guid t
 ok(news_find('no-such-guid') === null, 'news_find() invents an item for an unknown guid');
 ok(news_find('') === null, 'news_find() answers an empty guid');
 
+echo "\n-- stepping through the record --\n";
+/*
+ * NEWER AND OLDER, not previous and next. "Previous" means the opposite
+ * thing depending on whether you are thinking about the file (newest
+ * first) or about time, and the reader is thinking about time. The feed's
+ * order means the NEWER item is the one BEFORE this in the list, which is
+ * the only thing in news_neighbours() worth getting wrong.
+ */
+$first = $items[0];
+$last  = $items[count($items) - 1];
+$nb_first = news_neighbours($first['guid']);
+$nb_last  = news_neighbours($last['guid']);
+ok($nb_first['newer'] === null, 'the newest item claims something newer than itself');
+ok($nb_first['older'] !== null && $nb_first['older']['guid'] === $items[1]['guid'],
+   'the newest item does not step to the second one');
+ok($nb_last['older'] === null, 'the oldest item claims something older than itself');
+ok($nb_last['newer'] !== null
+   && $nb_last['newer']['guid'] === $items[count($items) - 2]['guid'],
+   'the oldest item does not step back to the one above it');
+/* The direction, pinned by DATE rather than by position, because the two
+   agreeing is exactly what the inversion gets wrong. */
+foreach ($items as $n => $i) {
+	if ($i['ts'] === null) continue;
+	$nb = news_neighbours($i['guid']);
+	if ($nb['newer'] && $nb['newer']['ts'] !== null)
+		ok($nb['newer']['ts'] >= $i['ts'],
+		   '"' . $i['title'] . '" points at an OLDER item as newer -- the feed is '
+		 . 'newest-first, so newer is the one before it');
+	if ($nb['older'] && $nb['older']['ts'] !== null)
+		ok($nb['older']['ts'] <= $i['ts'],
+		   '"' . $i['title'] . '" points at a NEWER item as older');
+}
+ok(news_neighbours('no-such-guid') === array('newer' => null, 'older' => null),
+   'an unknown id invents neighbours');
+
+$np_nav = (string)@file_get_contents(__DIR__ . '/news.php');
+ok(strpos($np_nav, 'news_neighbours(') !== false, 'the article page has no navigation');
+/* THE MARKUP, not the stylesheet. `is-empty` appears in the CSS too, so
+   grepping the raw file for the bare class passed with the empty cell
+   deleted from the template. */
+ok(strpos($np_nav, 'class="news-nav-link is-empty"') !== false,
+   'with no newer item the older link slides to the left, so the control you are reaching '
+ . 'for moves at the ends of the run');
+
 echo "\n-- the page and the strip --\n";
 $np = harness_strip_comments((string)@file_get_contents(__DIR__ . '/news.php'));
 ok($np !== '', 'news.php is not there');

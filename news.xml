@@ -45,6 +45,8 @@ This page is the running record. Every change a member would actually notice get
 
 **How it works.** Each entry is a panel with a short summary. Where there is more worth saying, **Read more** opens the full article behind it, like this one: what was wrong, how it came up, what changed and what to expect. The newest entry also appears as a single line on your Launchpad when you log in, so you see it on arrival rather than having to come looking.
 
+**Every entry has the long version now**, and you can step straight from one to the next with the Newer and Older links at the foot of an article, so the whole record reads end to end without going back to the list each time.
+
 **It is a real feed.** The page is a view of `skulliance.io/staking/news.xml`, which is an ordinary RSS feed. If you would rather follow Skulliance updates in a reader alongside everything else you follow, point it at that address and you will get the same entries.
 
 **What gets written up.** New pages and games, new chains and collections, changed rewards or rules, and fixes for things members reported or could see for themselves. What does not: internal rearranging that changes nothing you can observe. The point is a record you can trust rather than a wall of noise.]]></content:encoded>
@@ -147,6 +149,13 @@ That is exactly backwards. The person who most needs to be told what works is th
       <pubDate>Wed, 02 Dec 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>A year of your Skulliance in one deck of cards: what you staked, what you played, the days you showed up and the runs that went well. It is built from your own activity and is meant to be shared, so there is a card you can post straight to X.</description>
+      <content:encoded><![CDATA[Your Yearly Recap is a deck of full-screen cards you move through, built entirely from what you actually did this year.
+
+**It is your year, not a template.** What you staked and what it paid, the games you played and the ones you did not, the days you turned up, the runs that went well and the ones that did not. If you did not do something, the card for it is not in your deck.
+
+**It is made to be shared.** There is a card you can post straight to X, so the point is not only to look at it once but to have something to put in front of people.
+
+**It is read-only.** Nothing in there changes your account or costs you anything, and it is built fresh when you open it, so it keeps up as the year closes out.]]></content:encoded>
     </item>
 
     <item>
@@ -170,12 +179,19 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
     </item>
 
     <item>
-      <title>The DHC Portal opened</title>
+      <title>The DHC Portal: feed in the traits you will never use</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-11-10-dhc-portal</guid>
       <pubDate>Tue, 10 Nov 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
-      <description>A single place for everything Digital Hell Citizens: your traits, your Fighters, the Arena, the bosses and the gallery, instead of hunting for each one through the menus.</description>
+      <description>Everybody ends up with traits they will never put on a Fighter: duplicates, mismatches, things that drag a Crew down in the Arena. The Portal takes a hopper of them and gives you back one trait. Fill more rows of the board and the one you get back comes from a better tier. What you feed in does not come back, and it goes to somebody else.</description>
+      <content:encoded><![CDATA[Play enough of Skulliance and you end up with traits you will never use. Duplicates. Pieces that clash with everything else you own. Things that would actively drag a Crew's deadliness down if you put them on. Until now nothing on the platform removed a trait from circulation, and nothing let you do anything with a pile of junk.
+
+**The Portal is a dump and gamble tool.** You feed unwanted traits onto a 4x4 board and it returns **one** trait. What you feed in never comes back to you, and it goes to somebody else.
+
+**The board is the odds.** Traits take up space on it, and how many rows you have filled is the tier you are rolling from. There is no percentage printed anywhere, because there does not need to be: the board is not a meter sitting next to the machine, it is the machine and the meter at once. You read your own odds by looking at how full it is.
+
+**It is deliberately not generous.** Cheap and fair, nothing more. It exists so a pile of dead traits has somewhere to go and so the pieces you fed in find their way to someone who wants them, not as a way to farm rarity.]]></content:encoded>
     </item>
 
     <item>
@@ -185,6 +201,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Wed, 28 Oct 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
       <description>The boss health bar is shared by everybody, which makes "how is the week going, and who is carrying it" a question a normal leaderboard cannot answer. Siege draws it: the boss crew in the middle as the week's waves, and everyone who sent a Crew at them ringed around it, sized by how much they have put in.</description>
+      <content:encoded><![CDATA[The DHC bosses have one health bar each, shared by everybody. That is the whole point of them, and it is also what makes a normal leaderboard useless for the question people actually ask during the week, which is "how is this going, and who is carrying it".
+
+A ladder tells you where you stand. It cannot tell you whether the bar is going to fall before Thursday.
+
+**Siege draws the week instead.** The boss crew sits in the middle as the week's waves. Everyone who sent a Crew at them is ringed around it, sized by how much they have put in, so one look tells you whether the damage is coming from twenty people chipping away or three people doing all of it.
+
+**It is a read, not a game.** Nothing on the page costs you anything or takes a turn. It is there so that during a week when the bar is close you can see who is still in it, and after the week ends you can see who did the work.]]></content:encoded>
     </item>
 
     <item>
@@ -194,6 +217,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sun, 25 Oct 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
       <description>Three bosses stand up every Thursday at 4pm CT with a health bar each, and everybody fights the same ones. Send a crew of your Fighters in, chip the bar down with whoever else turns up, and share in what drops when it falls.</description>
+      <content:encoded><![CDATA[Three bosses stand up every **Thursday at 4pm CT** with a health bar each, and everybody shares them. Every point of damage anyone lands comes off the same three bars, all week.
+
+**You get three Crews a round**, a round being 24 hours from 4pm CT. Send a Crew of your Fighters in, do what damage you can, and come back tomorrow.
+
+**Your damage lands immediately.** The bar everyone is looking at is current, not a nightly total, so if you knock a boss into the red at two in the morning the next person to open the page sees it in the red.
+
+**It is co-operative, not competitive.** You are not racing other members for the kill, you are all chipping at the same thing. What drops when a boss falls is shared out among the people who actually fought it.]]></content:encoded>
     </item>
 
     <item>
@@ -203,6 +233,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Fri, 23 Oct 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>Everything Skull Bot announces to Discord now reads on the site as well: missions launched, raids resolved, bosses knocked down, traits dropped. It sits next to Activity, which ranks the people rather than the events, because picking between the two only makes sense if you can see both.</description>
+      <content:encoded><![CDATA[Everything Skull Bot announces to Discord now reads on the site as well.
+
+**Missions launched and completed, raids resolved, bosses knocked down, traits dropped, store purchases, Arena battles, Gauntlets runs.** The same stream, on a page, without needing to be in Discord with the right channel open at the right moment.
+
+**It is the platform's own copy**, not a Discord embed, so it is there whether or not you use Discord at all and it does not disappear up the scrollback.
+
+**This page used to be called Activity.** The name moved when the new Activity page took it, because that one ranks people and this one is a commentary of events, and Feed is what this actually is. The two now sit side by side in the menu.]]></content:encoded>
     </item>
 
     <item>
@@ -212,6 +249,11 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Mon, 19 Oct 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>The Skulliance videos are collected on one page instead of being links people passed around. Put one on while you play.</description>
+      <content:encoded><![CDATA[The Skulliance music videos are collected on one page rather than being links people passed around in Discord and then lost.
+
+**All of them, in one place**, so you can put one on while you play or send somebody the whole set instead of hunting for the one you meant.
+
+It is a small thing. It is also the kind of small thing that stops existing work from quietly disappearing.]]></content:encoded>
     </item>
 
     <item>
@@ -221,6 +263,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sat, 17 Oct 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
       <description>The ladder tells you where you stand. Rivalries answers the other question: who is actually fighting whom in the Arena. Every active player is a cluster with their Crew drawn around them as real Fighter portraits, sized by how much they have fought, with a line to everyone they have traded battles with.</description>
+      <content:encoded><![CDATA[The Arena ladder answers one question: where do I stand. It is completely silent on the more interesting one, which is who is actually going at it with whom.
+
+**Rivalries draws that.** Every player active in the window is a cluster: their avatar in the middle, sized by how much they have fought, with their Crew drawn around it as real Fighter portraits rather than names. A line runs to everyone they have traded battles with.
+
+**What it shows you at a glance.** Who is fighting constantly and who turned up once. Which two people keep finding each other. Whether the activity is spread across the whole Arena or is really three players going back and forth while everyone watches.
+
+**Your own Crew is in there**, drawn the way you built it, which is a different thing from reading your name on a ladder.]]></content:encoded>
     </item>
 
     <item>
@@ -230,6 +279,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Wed, 07 Oct 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>A page that ranks members by how much they have done across the whole platform, not by what they hold. Staking, missions, raids, games, the lot.</description>
+      <content:encoded><![CDATA[Activity ranks members by how much they have actually done across the whole platform, rather than by what they hold.
+
+**Playing is the measure.** Staking, missions, raids, Arena battles, boss runs, card games, the lot. It is the answer to "who is actually here" as opposed to "who owns the most".
+
+**It used to be an admin page**, and it is not one any more, because nothing on it is private. Usernames, avatars and how much somebody has played are already on the leaderboards; profile visibility gates your holdings, not your identity.
+
+**It sits next to the Feed in the menu**, and the two answer the same question from opposite ends: Activity ranks the people, the Feed is the running commentary of the events. Picking between them only makes sense if you can see both, so they are adjacent.]]></content:encoded>
     </item>
 
     <item>
@@ -255,6 +311,15 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Thu, 24 Sep 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
       <description>A match-3 board where your Fighters and your opponent's trade blows on the same grid. Your Fighters' traits decide what they hit for, the board decides when, and the bench matters as much as who you lead with.</description>
+      <content:encoded><![CDATA[DHC Arena is where the Fighters you assemble actually fight.
+
+**Three of yours against three of theirs, on one shared board.** You pick a Crew of three, pick a rival, and the two Crews trade turns on a single 7x7 grid. Every gem on that board belongs to one side or the other: match it and that damage goes where its owner wants it.
+
+**One board for both of you is the whole design.** It means the move that is good for you is frequently the move that sets your opponent up, and the thing you leave on the board matters as much as the thing you take off it.
+
+**Your Fighters' traits decide what they hit for.** The board decides when. That split is deliberate: rarity gets you a better Fighter, not a guaranteed win, and someone who reads the board well can beat someone who out-rarities them.
+
+**The bench matters.** Three Fighters, not one, and the two you are not leading with are not spectators.]]></content:encoded>
     </item>
 
     <item>
@@ -264,6 +329,15 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sun, 13 Sep 2026 00:00:00 +0000</pubDate>
       <category>DHC</category>
       <description>Traits drop from playing anything on the platform. Assemble them into Fighters, and the rarest Fighter wins. The Gallery arrived alongside it so you can see what everybody else has built and how your own ranks.</description>
+      <content:encoded><![CDATA[DHC Fighters turns the whole platform into one game.
+
+**Earn traits by playing. Assemble them into Fighters. The rarest Fighter wins.**
+
+**Every game pays out a different part of a character**, which is the point: building a complete Fighter means playing across all of them rather than grinding the one you like. A head from one place, a weapon from another, and the pieces you are missing are a map of what you have not tried yet.
+
+**Assembling is yours to do.** What you have earned goes into the assembler and you decide what goes on which Fighter. Two people with identical traits can build differently and end up with Fighters that score differently.
+
+**The Gallery arrived alongside it** so you can see what everyone else has built, how yours ranks against theirs, and which traits are genuinely scarce rather than just scarce in your own pile.]]></content:encoded>
     </item>
 
     <item>
@@ -273,6 +347,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Wed, 09 Sep 2026 00:00:00 +0000</pubDate>
       <category>Games</category>
       <description>Obscura shows you a small crop of an NFT and asks which collection it came from, with a streak that carries between visits. Realm Guardians is a tower defence played on your own realm, with waves that come at what you have actually built.</description>
+      <content:encoded><![CDATA[Two games arrived the same week, and they have nothing in common except that neither one needs you to own anything in particular.
+
+**Obscura** shows you a small crop of an NFT and asks which collection it came from. Get it right and your streak grows and the crop gets tighter. Get it wrong and the crop widens, giving you more to work with, but it costs you one of your attempts. Run out and the run is over. The streak persists between visits, so it is a thing you come back to rather than a single sitting.
+
+**Realm Guardians** is tower defence played on your own realm. The locations you have actually built are what you are defending with, so no two players get the same baseline, and waves come at you on a clock. There is no saved progress: a run is a run, and a long one is around half an hour.
+
+**Neither is a side mode.** Both pay into the platform the same way everything else does, including trait drops toward your Fighters.]]></content:encoded>
     </item>
 
     <item>
@@ -282,6 +363,15 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Tue, 08 Sep 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>Logging in used to drop you on your profile and leave you to find things through four dropdown menus. The Launchpad puts the whole platform on one screen, grouped, with a Start Here list while anything is still unfinished on your account.</description>
+      <content:encoded><![CDATA[Logging in used to drop you on your profile and leave you to find everything else through four dropdown menus holding around twenty-six destinations. That works if you already know what you are looking for and is close to useless if you do not.
+
+**The Launchpad puts the whole platform on one screen.** Grouped, so a new member can see what there is to do without opening a single menu, and a regular can reach any of it in one click.
+
+**Start Here only appears while something is actually unfinished** on your account: no wallet connected, nothing staked, that kind of thing. Once you have done it, it goes away rather than sitting there as a permanent checklist of things you have already handled.
+
+**There is nothing on it that can break.** It is navigation plus a few cheap personal numbers, deliberately: it is the first thing that loads after you sign in, so it must never be the thing that fails.
+
+**Note that My NFTs is not this page**, despite its old name. It is a view of your staked NFTs, and it still is.]]></content:encoded>
     </item>
 
     <item>
@@ -291,6 +381,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sat, 05 Sep 2026 00:00:00 +0000</pubDate>
       <category>Games</category>
       <description>A pseudo-3D endless highway. Press the gas, hold your line, and chase the board. Ghosts of other members' runs race alongside you.</description>
+      <content:encoded><![CDATA[A pseudo-3D endless highway. Press the gas, hold your line through the curves, cross the line as fast as you can.
+
+**A race is three laps** of a fixed, curvy highway, sized against the game's own chiptune soundtrack so a run and the music finish together.
+
+**You are not racing alone.** Ghosts of other members' runs race alongside you, so the board is not an abstract number at the end but something you can watch yourself gaining on or losing to.
+
+**It is a time attack, not a brawler.** Nothing to collect, nothing to shoot. The whole game is whether you can hold a clean line at speed.]]></content:encoded>
     </item>
 
     <item>
@@ -300,6 +397,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sun, 30 Aug 2026 00:00:00 +0000</pubDate>
       <category>Games</category>
       <description>Crypt Crawl is a Scoundrel-style dungeon crawl played from a single 44-card deck. Crypt Conquest is a Regicide-style fight against twelve face cards with no health bar and no dice. Both are solo, both are quick, and both pay into the leaderboards.</description>
+      <content:encoded><![CDATA[Two solo card games arrived a day apart. Both are quick, both are played from an ordinary deck reskinned in Skulliance art, and both pay into the platform the way everything else does.
+
+**Crypt Crawl** is a Scoundrel-style dungeon crawl played from a single 44-card deck in Crypties art. No party, no dice. You work through the deck making choices about what to fight, what to run from, and when to heal, and running is never free.
+
+**Crypt Conquest** is a Regicide-style fight against twelve court cards, the Jack, Queen and King of all four suits, one at a time. No health bar and no dice at all: the cards in your hand are both your attack and your defence, and spending one to survive is spending the one you needed to win.
+
+**Both are solo and both are short.** They are meant to be a few minutes between other things rather than a sitting, and your runs land on the leaderboards like anything else.]]></content:encoded>
     </item>
 
     <item>
@@ -309,6 +413,13 @@ The weekly leaderboard ranks by sweeps first, then total wins, then fewest losse
       <pubDate>Sat, 06 Jun 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>Every rule, rate and formula the platform runs on, kept next to the code that implements it so it cannot quietly go out of date. It is public, so you can link anyone to the part you are arguing about.</description>
+      <content:encoded><![CDATA[The Skull Paper is the platform's documentation: every rule, rate and formula Skulliance actually runs on.
+
+**It replaced a GitBook that sat somewhere else.** Documentation kept apart from the thing it describes goes out of date silently, and it did. The Skull Paper lives next to the code, so changing how something works and writing down how it works are the same piece of work.
+
+**Numbers in it are cited from the code**, not remembered. Where a value could not be verified it is described in words rather than guessed at, because a confident wrong number is worse than an honest vague one.
+
+**It is public.** You can link anyone to the exact part you are arguing about, including people who are not members.]]></content:encoded>
     </item>
   </channel>
 </rss>
