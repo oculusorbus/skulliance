@@ -40,24 +40,66 @@ include 'header.php';
  * -named survives the include, so the feed is read on the far side of it.
  */
 $sk_news_items = news_items();
+/*
+ * ONE ARTICLE, BY GUID. Unknown or absent falls through to the list rather
+ * than to an error: a stale link somebody shared should land them on the
+ * news, not on an apology.
+ */
+$sk_one = isset($_GET['a']) ? news_find((string)$_GET['a']) : null;
 ?>
 <div class="row">
   <div class="col1of1 news-wrap">
 
-    <h1>News</h1>
-    <p class="news-sub">What has changed on Skulliance, and what it means for you.
-       <a href="<?php echo NEWS_FEED_URL; ?>">Follow it in a feed reader</a>.</p>
+    <?php if ($sk_one): ?>
+      <?php /* ---- ONE ARTICLE ---- */ ?>
+      <p class="news-back"><a href="news.php">&larr; All news</a></p>
+      <article class="news-panel news-full">
+        <h1><?php echo htmlspecialchars($sk_one['title']); ?></h1>
+        <p class="news-meta">
+          <?php $w = news_when($sk_one); if ($w !== ''): ?>
+            <time datetime="<?php echo htmlspecialchars(news_iso($sk_one)); ?>"><?php
+              echo htmlspecialchars($w); ?></time>
+          <?php endif; ?>
+          <?php if ($sk_one['category'] !== ''): ?>
+            <span class="news-tag"><?php echo htmlspecialchars($sk_one['category']); ?></span>
+          <?php endif; ?>
+        </p>
+        <?php if (news_has_article($sk_one)): ?>
+          <?php /*
+                 * THE SUMMARY IS NOT REPEATED HERE. It is written to
+                 * introduce the item in the list, and every article opens
+                 * by saying the same thing in longer form -- printing both
+                 * made the page stutter, with paragraph one restating the
+                 * line directly above it. The article stands on its own.
+                 *
+                 * Parsedown in safe mode, so this is the one place on the
+                 * page that prints markup rather than escaping it.
+                 */ ?>
+          <div class="news-article"><?php echo news_article_html($sk_one); ?></div>
+        <?php else: ?>
+          <?php /* No long version written: the summary IS the article, and
+                   a page with only a headline on it would be a dead end. */ ?>
+          <p class="news-lede"><?php echo htmlspecialchars($sk_one['body']); ?></p>
+        <?php endif; ?>
+      </article>
+      <p class="news-back"><a href="news.php">&larr; All news</a></p>
 
-    <?php if (!$sk_news_items): ?>
+    <?php elseif (!$sk_news_items): ?>
+      <h1>News</h1>
       <?php /* A feed that will not read is not an error page. Something has
                gone wrong behind the scenes and nothing a visitor can do
                about it, so it says so once and plainly. */ ?>
       <p class="news-empty">No news just yet. Check back soon.</p>
+
     <?php else: ?>
+      <h1>News</h1>
+      <p class="news-sub">What has changed on Skulliance, and what it means for you.
+         <a href="<?php echo NEWS_FEED_URL; ?>">Follow it in a feed reader</a>.</p>
+
       <?php
       /*
        * GROUPED BY MONTH once there is a history to read. A flat list of
-       * two dozen items is a dump; the month headings give the eye
+       * two dozen panels is a wall; the month headings give the eye
        * somewhere to land and make the gaps meaningful. Undated items
        * (which only happen when a pubDate cannot be read) fall through
        * without a heading rather than inventing one.
@@ -71,7 +113,18 @@ $sk_news_items = news_items();
           $sk_month = $sk_m; ?>
           <h2 class="news-month"><?php echo htmlspecialchars($sk_month); ?></h2>
         <?php endif; ?>
-        <article class="news-item">
+        <?php
+        /*
+         * THE WHOLE PANEL IS THE LINK when there is more to read, so the
+         * target is the panel rather than four words at the bottom of it.
+         * An item with no article is a plain panel: a link that goes
+         * nowhere new is worse than no link.
+         */
+        $sk_more = news_has_article($i);
+        $sk_href = 'news.php?a=' . urlencode($i['guid']);
+        ?>
+        <?php if ($sk_more): ?><a class="news-panel is-link" href="<?php echo htmlspecialchars($sk_href); ?>"><?php
+        else: ?><div class="news-panel"><?php endif; ?>
           <h3><?php echo htmlspecialchars($i['title']); ?></h3>
           <p class="news-meta">
             <?php $w = news_when($i); if ($w !== ''): ?>
@@ -83,7 +136,10 @@ $sk_news_items = news_items();
             <?php endif; ?>
           </p>
           <p class="news-body"><?php echo htmlspecialchars($i['body']); ?></p>
-        </article>
+          <?php if ($sk_more): ?>
+            <span class="news-more">Read more &rarr;</span>
+          <?php endif; ?>
+        <?php if ($sk_more): ?></a><?php else: ?></div><?php endif; ?>
       <?php endforeach; ?>
     <?php endif; ?>
 
@@ -92,32 +148,81 @@ $sk_news_items = news_items();
 
 <style>
 /* Scoped under .news-wrap. flexbox.css centres a bare `a` and every block
-   it can reach, so alignment is re-stated here rather than inherited. */
-.news-wrap{max-width:860px;margin:0 auto;padding:18px 16px 40px;text-align:left}
+   it can reach, and makes a bare button a full-width slab, so alignment is
+   re-stated here rather than inherited. */
+.news-wrap{max-width:820px;margin:0 auto;padding:18px 16px 44px;text-align:left}
 .news-wrap h1{font-size:1.5rem;letter-spacing:.06em;text-transform:uppercase;
-  margin:0 0 4px;text-align:left}
-.news-sub{margin:0 0 22px;color:#7a9eb0;font-size:.85rem;text-align:left}
+  margin:0 0 4px;text-align:left;color:#e8eaed}
+.news-sub{margin:0 0 20px;color:#7a9eb0;font-size:.85rem;text-align:left}
 .news-sub a{color:#00c8a0;text-decoration:none}
 .news-sub a:hover{text-decoration:underline}
 .news-empty{color:#7a9eb0;text-align:left}
-.news-item{border-top:1px solid #1b3346;padding:18px 0 2px;text-align:left}
-.news-item:first-of-type{border-top:0;padding-top:0}
-.news-item h3{font-size:1.05rem;margin:0 0 6px;color:#e8eaed;text-align:left}
-/* The month a run of items belongs to. Quiet: it is a signpost, not a
-   headline, and it must not outweigh the items under it. */
+
+/* The month a run of panels belongs to. Quiet: a signpost, not a headline,
+   and it must not outweigh the panels under it. */
 .news-month{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;
-  color:#5a7888;margin:30px 0 0;text-align:left}
+  color:#5a7888;margin:26px 0 10px;text-align:left}
 .news-month:first-of-type{margin-top:0}
-/* The item directly under a month heading keeps the heading's spacing and
-   drops its own rule, or the two draw a double line. */
-.news-month + .news-item{border-top:0;padding-top:10px}
-.news-meta{margin:0 0 8px;font-size:.72rem;letter-spacing:.1em;
+
+/*
+ * ONE PANEL PER ITEM. The same ink as every other panel on the platform so
+ * this page does not read as a different site: #0a1929 on the page ground,
+ * a #1b3346 rule, teal only on the thing you can act on.
+ *
+ * display:block on the anchor, because a panel that IS a link is still a
+ * panel -- and flexbox.css centres a bare `a`, which would centre every
+ * line inside it.
+ */
+.news-panel{display:block;background:#0a1929;border:1px solid #1b3346;
+  border-radius:4px;padding:16px 18px;margin:0 0 12px;text-align:left;
+  text-decoration:none;color:inherit;position:relative}
+.news-panel h3{font-size:1.02rem;margin:0 0 6px;color:#e8eaed;text-align:left;
+  line-height:1.35}
+/* Only the ones that go somewhere react to the pointer. A panel that lifts
+   under the cursor and then does nothing is a worse lie than a flat one. */
+.news-panel.is-link{transition:border-color .15s,background .15s}
+.news-panel.is-link:hover{border-color:#00c8a0;background:#0c1f33}
+.news-panel.is-link:hover h3{color:#fff}
+.news-panel.is-link:focus-visible{outline:2px solid #00c8a0;outline-offset:2px}
+
+.news-meta{margin:0 0 9px;font-size:.7rem;letter-spacing:.1em;
   text-transform:uppercase;color:#5a7888;text-align:left}
 .news-tag{border:1px solid #1b3346;padding:2px 7px;margin-left:8px}
-.news-body{margin:0;line-height:1.65;color:#c8d8e8;text-align:left}
+.news-body{margin:0;line-height:1.65;color:#c8d8e8;text-align:left;font-size:.9rem}
+.news-more{display:inline-block;margin-top:11px;font-size:.72rem;
+  letter-spacing:.12em;text-transform:uppercase;color:#00c8a0}
+.news-panel.is-link:hover .news-more{color:#fff}
+
+/* ---- one article ---- */
+.news-back{margin:0 0 14px;text-align:left;font-size:.8rem}
+.news-back a{color:#7a9eb0;text-decoration:none}
+.news-back a:hover{color:#00c8a0}
+.news-full{padding:22px 24px 26px}
+.news-full h1{font-size:1.35rem;letter-spacing:.02em;text-transform:none;
+  margin:0 0 8px;line-height:1.3}
+/* The summary, set apart from the article as the lede it is. */
+.news-lede{margin:0 0 4px;color:#e8eaed;font-size:.95rem;line-height:1.6;
+  text-align:left}
+.news-article{color:#c8d8e8;line-height:1.72;font-size:.92rem;text-align:left;
+  margin-top:4px}
+.news-article p{margin:14px 0;text-align:left}
+.news-article strong{color:#e8eaed}
+.news-article a{color:#00c8a0}
+.news-article ul,.news-article ol{margin:14px 0;padding-left:22px;text-align:left}
+.news-article li{margin:6px 0}
+.news-article code{background:#07111d;border:1px solid #1b3346;padding:1px 5px;
+  font-size:.86em}
+/* An article may quote a figure or a line of markup; neither may push the
+   page sideways. */
+.news-article pre{overflow-x:auto;background:#07111d;border:1px solid #1b3346;
+  padding:10px 12px}
+
 @media (max-width:700px){
-  .news-wrap{padding:14px 14px 32px}
-  .news-wrap h1{font-size:1.25rem}
+  .news-wrap{padding:14px 13px 34px}
+  .news-wrap h1{font-size:1.2rem}
+  .news-panel{padding:14px 15px}
+  .news-full{padding:18px 16px 22px}
+  .news-full h1{font-size:1.15rem}
 }
 </style>
 </body>

@@ -23,6 +23,8 @@ New accounts also get a short **Start Here** list (connect a wallet, claim your 
 
 **News** is the running list of what has changed on the platform and what it means for you, in plain words rather than developer shorthand. The newest item also appears on your Launchpad when you log in, so you see it without going looking.
 
+Each update is a panel with a short summary. Where there is more worth saying, **Read more** opens the full article: what was wrong, how it came up, and what changed.
+
 The page is public, so any item is something you can link to. It is published as a normal feed at `skulliance.io/staking/news.xml` if you would rather follow it in a reader.
 
 ## My NFTs

@@ -166,6 +166,45 @@ ok($ni && news_when($ni[0]) === '',
 ok(news_latest(__DIR__ . '/does-not-exist.xml') === null,
    'news_latest() returns something other than null for a feed that is not there');
 
+echo "\n-- the long version --\n";
+/*
+ * content:encoded is the field RSS already has for a full article, so a
+ * reader that wants the whole thing finds it where it expects. It holds
+ * MARKDOWN, rendered by Parsedown the way skullpaper.php renders its
+ * pages, which is why articles stay to paragraphs, bold and links: those
+ * are the same text in a feed reader as on the page.
+ */
+$withArticle = 0;
+foreach ($items as $i) if (news_has_article($i)) $withArticle++;
+ok($withArticle >= 1, 'no item has a long version, so Read more can never appear');
+ok(strpos($raw, 'xmlns:content="http://purl.org/rss/1.0/modules/content/"') !== false,
+   'the content namespace is not declared on <rss>, so every content:encoded element is '
+ . 'ignored and every article silently vanishes');
+
+foreach ($items as $i) {
+	if (!news_has_article($i)) continue;
+	$who = '"' . $i['title'] . '"';
+	ok(strlen($i['article']) > strlen($i['body']),
+	   "$who has a long version that is no longer than its summary, which is not a long "
+	 . 'version');
+	$h = news_article_html($i);
+	ok(strpos($h, '<p>') !== false, "$who renders to no paragraphs at all");
+	/* SAFE MODE IS ON. Trusted content, but a careless paste must never
+	   become markup on a public page -- the same call skullpaper.php makes. */
+	ok(strpos($h, '<script') === false, "$who rendered a script tag");
+}
+/* Markdown that tries to be markup comes back escaped, driven rather than
+   assumed: this is the whole reason safe mode is on. */
+$evil = news_article_html(array('article' => "hello <script>alert(1)</script> there\n\n<iframe src=x>"));
+ok(strpos($evil, '<script') === false && strpos($evil, '<iframe') === false,
+   'raw HTML in an article reaches the page as markup: ' . substr($evil, 0, 90));
+
+ok(news_article_html(array('article' => '')) === '',
+   'an item with no article still renders something');
+ok(news_find('2026-12-13-news-page') !== null, 'news_find() cannot find a guid that exists');
+ok(news_find('no-such-guid') === null, 'news_find() invents an item for an unknown guid');
+ok(news_find('') === null, 'news_find() answers an empty guid');
+
 echo "\n-- the page and the strip --\n";
 $np = harness_strip_comments((string)@file_get_contents(__DIR__ . '/news.php'));
 ok($np !== '', 'news.php is not there');
@@ -191,6 +230,39 @@ foreach (array('title', 'body', 'category') as $fld) {
 	   "news.php renders an item's $fld unescaped, and news.xml is a file somebody "
 	 . 'hand-edits');
 }
+
+/* ONE PANEL PER ITEM, and only the ones that go somewhere are links. A
+   panel that lifts under the cursor and then does nothing is a worse lie
+   than a flat one. */
+ok(substr_count($np, 'class="news-panel') >= 2, 'the items are not rendered as panels');
+/* The LINKED panels have to be distinguishable, or the hover state lands
+   on panels that go nowhere. */
+ok(strpos($np, 'class="news-panel is-link"') !== false,
+   'a panel with an article is not marked as a link, so nothing can style the one state '
+ . 'that is clickable differently from the one that is not');
+ok(strpos($np, "news.php?a=' . urlencode(\$i['guid'])") !== false,
+   'the panel does not link to the article by guid -- a title can repeat and an index '
+ . 'renumbers every link the next time something is inserted above it');
+ok(strpos($np, '$sk_more = news_has_article($i)') !== false,
+   'every panel is a link, including the ones with nothing more to read');
+ok(strpos($np, "isset(\$_GET['a']) ? news_find(") !== false,
+   'the page cannot show a single article');
+/* A stale shared link lands on the news, not on an apology. */
+ok(strpos($np, 'if ($sk_one):') !== false && strpos($np, 'elseif (!$sk_news_items):') !== false,
+   'an unknown article id does not fall through to the list');
+/* The summary is the lede for the LIST. Printing it above an article that
+   opens by saying the same thing made the page stutter. */
+/* STRUCTURE, NOT A COMMENT. The first version of this looked for the
+   explanation in the source, and $np is comment-stripped -- so it asserted
+   against text that had already been removed. The property is that the
+   lede is in the ELSE: the article renders, or the summary does, never
+   both. */
+$one_branch = substr($np, strpos($np, 'news_has_article($sk_one)'), 700);
+$i_art  = strpos($one_branch, 'news-article');
+$i_lede = strpos($one_branch, 'news-lede');
+ok($i_art !== false && $i_lede !== false && $i_art < $i_lede,
+   'the article view prints the summary above the article again, so paragraph one restates '
+ . 'the line directly above it');
 
 $lp = harness_strip_comments((string)@file_get_contents(__DIR__ . '/launchpad.php'));
 ok(strpos($lp, 'news_latest()') !== false, 'the Launchpad does not feature the latest item');

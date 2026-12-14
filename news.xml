@@ -25,7 +25,7 @@
   six days into the future. The harness now checks every pubDate resolves
   to the calendar date it names. Omit the day name if in any doubt.
 -->
-<rss version="2.0">
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
     <title>Skulliance News</title>
     <link>https://www.skulliance.io/staking/news.php</link>
@@ -39,6 +39,15 @@
       <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>Skulliance changes most days, and until now the only way to know what had changed was to notice it. This page is the running list: what was added, what was fixed, and what it means for you, written without the jargon. The newest item also shows on your Launchpad when you log in, so you will see it without going looking. If you would rather follow it in a feed reader, the address is skulliance.io/staking/news.xml.</description>
+      <content:encoded><![CDATA[Skulliance ships changes most days, and until this page existed the only way to know what had changed was to run into it. Something would be in a different place, or a number would move, and unless it was big enough for an announcement in Discord you were left to work out whether it was new or whether you had just never noticed.
+
+This page is the running record. Every change a member would actually notice gets written up here, in plain words, with enough detail to answer "what does that mean for me" without anybody needing to read a commit log.
+
+**How it works.** Each entry is a panel with a short summary. Where there is more worth saying, **Read more** opens the full article behind it, like this one: what was wrong, how it came up, what changed and what to expect. The newest entry also appears as a single line on your Launchpad when you log in, so you see it on arrival rather than having to come looking.
+
+**It is a real feed.** The page is a view of `skulliance.io/staking/news.xml`, which is an ordinary RSS feed. If you would rather follow Skulliance updates in a reader alongside everything else you follow, point it at that address and you will get the same entries.
+
+**What gets written up.** New pages and games, new chains and collections, changed rewards or rules, and fixes for things members reported or could see for themselves. What does not: internal rearranging that changes nothing you can observe. The point is a record you can trust rather than a wall of noise.]]></content:encoded>
     </item>
 
     <item>
@@ -48,6 +57,15 @@
       <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
       <category>Gauntlets</category>
       <description>Every collection you had staked was eligible for a Gauntlets hand, which meant posters, passes and art cards turned up as fighters, and as the opponents you were swinging at. Collections are now marked as character collections or not, and only the character ones are dealt. Your hand should look like a squad from here on out.</description>
+      <content:encoded><![CDATA[Gauntlets deals you a hand of six of your own NFTs and sends them into fights. That only makes sense for NFTs that are characters, and until now every collection you had staked was eligible.
+
+So posters turned up. Passes turned up. One-of-one art pieces turned up, got dealt into a hand, and were sent to fight somebody's skull. It was also happening on the other side of the board: the opponent you were swinging at was drawn from the same unrestricted pool, so you could spend a run fighting things that were never meant to be fighters.
+
+**What changed.** Collections are now individually marked as character collections or not, and Gauntlets only deals from the marked ones. That applies to your hand and to the opponents you face, because fixing one and not the other would only move the problem.
+
+**Why it is per collection and not per project.** A project can easily have both: a character collection and a poster collection, minted by the same people under the same name. Marking it at the project level would have forced a wrong answer on one or the other.
+
+**What you should see.** Hands that look like a squad. If something non-character still turns up, that collection has not been marked yet rather than the rule failing, and it is a one-line fix.]]></content:encoded>
     </item>
 
     <item>
@@ -57,6 +75,15 @@
       <pubDate>Sun, 13 Dec 2026 00:00:00 +0000</pubDate>
       <category>Gauntlets</category>
       <description>Fast Forward swaps the card you were dealt for another one in your hand, and the odds come from the project matchup between your card and your opponent's. The swap was changing the fighter but keeping the old card's odds, so trading through your whole deck never improved anything. It recalculates properly now, and the battle log tells you the new matchup when it moves.</description>
+      <content:encoded><![CDATA[Fast Forward swaps the card you were dealt for another one from your hand. The reason to spend one is the matchup: your odds come from the project weakness chain between your card's project and your opponent's, so swapping to a card from a different project is how you climb out of a bad draw.
+
+It was not doing that. The swap replaced the fighter and left the old card's odds behind, so you could trade through your entire deck and the number on screen never moved.
+
+**It was worse than a wrong number.** That percentage is not decoration. It sets how much health the opponent starts the fight with, so the stale value meant the fight itself was still being run on the matchup for a card that was no longer in it. You were paying an item for a fresh body and nothing else.
+
+**How it was spotted.** By a member noticing the number never changed: "swapping cards through the whole deck doesn't get you any better than 30%". That is worth saying because it was provably not chance. The weakness chain runs over six projects, so against any one opponent exactly one project pays 30%, one pays 70% and the other four pay 50%. A whole deck reading 30% cannot happen.
+
+**Now.** Both sides of the matchup are recalculated from the card that actually came in, the opponent's health band moves with it, and the battle log tells you the new percentage when it changes so you can see the item did something. The opponent keeps the damage you had already done to them, so this is still not a way to reset a fight you are losing.]]></content:encoded>
     </item>
 
     <item>
@@ -66,6 +93,13 @@
       <pubDate>Sat, 12 Dec 2026 00:00:00 +0000</pubDate>
       <category>Chains</category>
       <description>PERPs sold out on Robinhood Chain, so Skulliance now reads that chain too. If you already connected a wallet for Danketsu there is nothing to do: an EVM address is the same address on both chains, so your PERPs are picked up by the wallet you have already linked. Robinhood Chain is the fifth chain the platform stakes from.</description>
+      <content:encoded><![CDATA[PERPs minted and sold out on Robinhood Chain, which Skulliance did not read. It does now, and it is the fifth chain the platform stakes from, after Cardano, the XRP Ledger, Solana and Polygon.
+
+**If you already hold Danketsu, there is nothing to do.** An Ethereum-style address is the same address on every EVM chain, so the wallet you connected for Polygon is the same keypair that holds your PERPs. The nightly pass reads both chains from the wallets you have already linked. You do not need to connect anything again, and the Connect Wallet window says so rather than leaving you to guess.
+
+**On the artwork.** PERPs minted with placeholder art, and that placeholder is a video rather than a still image, which is why the pieces may show a plain skull in the grid for now. There is a Refresh artwork button on each NFT's panel for once the collection reveals, and we can re-read the whole collection for every holder in one pass when that happens, so you will not need to press anything.
+
+**What was checked before any of this shipped.** The contract was read off the chain rather than taken from the collection page: 6,000 tokens, ERC-721, token ids 1 to 6,000, and a full ownership read that matched the owner count the marketplace reports to within one address. A name on a listing is not proof of anything; the contract is.]]></content:encoded>
     </item>
 
     <item>
@@ -75,6 +109,15 @@
       <pubDate>Fri, 11 Dec 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>The connect window only listed wallets it could already detect, so if you had none installed for a chain you got an empty panel and no idea what would work. Every supported wallet is now shown for each chain, with the ones you do not have greyed out and the ones you do have moved to the front. The window is now also the answer to what to install.</description>
+      <content:encoded><![CDATA[The Connect Wallet window used to show only the wallets it could already detect in your browser. If you had none installed for the chain you picked, you got an empty panel.
+
+That is exactly backwards. The person who most needs to be told what works is the person who has nothing installed, and they were the one shown nothing.
+
+**Now every supported wallet is listed for every chain.** The ones you have are live and sorted to the front; the ones you do not have are greyed out, clearly marked, and cannot be clicked. The window answers "what can I use here" without you having to find out somewhere else first.
+
+**Cardano gained the full list**, which is Lace, Eternl, Vespr, Typhon, Tokeo, Yoroi, Gero and NuFi, rather than the four that used to be named in a line of text underneath.
+
+**Polygon and Robinhood Chain still show one tile.** That is not an oversight. Every browser wallet on an Ethereum-style chain answers on the same connection point, so whichever you have set as your default is the one that opens. Listing them separately would be several buttons that all do the same thing, and all but one of them lying about which wallet is about to appear.]]></content:encoded>
     </item>
 
     <item>
@@ -84,6 +127,17 @@
       <pubDate>Thu, 10 Dec 2026 00:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>My NFTs used to be one long page you paged through. It opens as folders now: your projects first, then the collections inside them, then the pieces, with a stack of your own art on each folder so you can tell them apart at a glance. Clicking a piece opens a panel with its traits, what it earns a night, and what it has been doing in missions, raids and Gauntlets. There is still a view-everything-at-once option if you prefer the old shape.</description>
+      <content:encoded><![CDATA[My NFTs was a single long page you paged through. If you hold a few hundred pieces across several projects that is a lot of paging, and no way to see at a glance what you actually hold.
+
+**It opens as folders now.** Projects first, then the collections inside them, then the pieces. Each folder shows a stack of up to five of your own pieces from inside it, so you can tell them apart without reading the label, along with how many you hold and what they earn a night.
+
+**A level with only one thing in it is skipped**, so you are never asked to click a folder to be shown one folder. Every screen has its own address, so you can bookmark or send a link to any level of it, and the trail above the title walks back out.
+
+**Clicking a piece opens a panel about that one NFT**: its traits, what it earns a night, what it is doing right now, and its record in missions, raids and Gauntlets. Click the artwork to see it full size. If the artwork is a video rather than a picture, it plays.
+
+**If you preferred the old shape**, "View all as one grid" is still there next to the figures and shows everything at once.
+
+**On loading.** Folder art is static rather than animated, deliberately: a page of animated pieces was both distracting and heavy to load. Saving artwork to Skulliance keeps a copy here so it loads faster and survives a gateway going away.]]></content:encoded>
     </item>
 
     <item>
@@ -102,6 +156,17 @@
       <pubDate>Fri, 27 Nov 2026 00:00:00 +0000</pubDate>
       <category>Gauntlets</category>
       <description>Draw a hand of six of your NFTs, send them one at a time against other members' NFTs, and win three encounters for a sweep. Project matchups set how tough the opponent starts, your weapons and armour decide how the fight actually goes, and your fighters carry their health between encounters. Weekly leaderboard, with CARBON down the rankings.</description>
+      <content:encoded><![CDATA[Gauntlets is an NFT roguelike. Each run deals you a hand of six of your own NFTs, spread across as many different collections as you hold, and you send them one at a time against other members' NFTs. Three wins is a sweep.
+
+**The matchup sets the opening, not the outcome.** The weakness chain between your card's project and theirs reads as 70%, 50% or 30%, and what that actually does is set how much health the opponent starts with. A favourable matchup is a smaller enemy. It used to be a single coin flip at those odds; now it is a fight over many exchanges, so your gear and your decisions move it.
+
+**What you bring matters.** Weapons, armour and healing come from your own inventory, and weapon uses are rationed across the whole run rather than per fight, so spending your best on the first encounter means not having it on the third. Armour is a pool that soaks damage and costs you the turn you put it on.
+
+**Health carries between encounters.** A fighter that comes out at 20 goes into the next fight at 20, and one that goes down is out of the run. A loss does not end the run: a card is spent by fighting either way, so a hand of six and three wins to sweep means you can afford three losses.
+
+**Beating a well-armed rival pays.** You salvage what they actually used against you, usable for the rest of that run.
+
+The weekly leaderboard ranks by sweeps first, then total wins, then fewest losses, and pays CARBON down the rankings.]]></content:encoded>
     </item>
 
     <item>
@@ -174,6 +239,13 @@
       <pubDate>Mon, 05 Oct 2026 00:00:00 +0000</pubDate>
       <category>Chains</category>
       <description>Over three weeks the platform learned to stake from the XRP Ledger, Solana and Polygon alongside Cardano. Whatever chain your NFTs live on, you connect that wallet and they are read and rewarded the same way. The Collections page shows which chain each collection is on.</description>
+      <content:encoded><![CDATA[Over three weeks the platform learned to read three more chains: the XRP Ledger in late September, Solana at the start of October, and Polygon a couple of days later.
+
+**What it means in practice.** Whatever chain your NFTs live on, you connect that wallet and they are read, staked and rewarded the same way as a Cardano wallet. You can hold wallets on several chains under the one Skulliance account, and your staked pieces are aggregated across all of them.
+
+**You keep one account.** This was never about running separate platforms per chain. The Collections page shows which chain each collection is on, as its logo, so a list spanning several chains can be read at a glance.
+
+**Each chain names collections differently**, which is why the Collections page sometimes shows what looks like the same collection twice: Cardano uses a policy id, the XRP Ledger an issuer and taxon, Solana a collection address, and an Ethereum-style chain a contract address. Two chains means two rows, because they are genuinely two collections.]]></content:encoded>
     </item>
 
     <item>

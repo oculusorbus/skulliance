@@ -51,6 +51,14 @@ Write it **for the community, not the commit log**:
   explanation; `news-harness.php` rejects anything under 80 characters.
 - Say it plainly in the owner's voice — the no-LLM-fluff rule applies.
 
+**Longer articles are optional and encouraged for anything with a story.**
+The summary is what the list shows; `<content:encoded>` holds the full
+article, which the page renders with Parsedown. Add one when there is more
+worth saying than four sentences: what was wrong, how it was spotted, what
+changed, what to expect. Keep articles to **paragraphs, bold and links** so
+the same text reads correctly in a feed reader as on the page, and do **not**
+open by restating the summary -- the article page does not print it.
+
 The shape, newest item first, directly under `<channel>`:
 
 ```xml
@@ -61,6 +69,9 @@ The shape, newest item first, directly under `<channel>`:
   <pubDate>Day, DD Mon YYYY 00:00:00 +0000</pubDate>
   <category>Platform</category>
   <description>What changed and what it means for you.</description>
+  <content:encoded><![CDATA[The long version, in Markdown. Optional.
+
+**A bolded lead-in** then the detail, as many paragraphs as it takes.]]></content:encoded>
 </item>
 ```
 

@@ -54,6 +54,21 @@ function news_items($limit = 0, $path = null) {
 		$title = trim((string)$it->title);
 		$body  = trim((string)$it->description);
 		if ($title === '' && $body === '') continue;   /* an empty item is not news */
+		/*
+		 * THE LONG VERSION, in content:encoded -- the field RSS already has
+		 * for exactly this, so a reader that wants the whole article finds
+		 * it where it expects to rather than in an element of our own.
+		 *
+		 * It holds MARKDOWN, rendered by Parsedown the way the Skull Paper
+		 * is. The spec says this field is HTML, and prose written as
+		 * paragraphs is the same text either way, which is why the rule in
+		 * CLAUDE.md keeps articles to paragraphs, bold and links: those
+		 * read correctly in a feed reader AND render properly here. A table
+		 * or a heading would be the one place the two disagree.
+		 */
+		$article = '';
+		$cns = $it->children('http://purl.org/rss/1.0/modules/content/');
+		if ($cns && isset($cns->encoded)) $article = trim((string)$cns->encoded);
 		$date = trim((string)$it->pubDate);
 		$ts   = $date !== '' ? strtotime($date) : false;
 		$out[] = array(
@@ -66,6 +81,7 @@ function news_items($limit = 0, $path = null) {
 			'category' => trim((string)$it->category),
 			'link'     => trim((string)$it->link),
 			'guid'     => trim((string)$it->guid),
+			'article'  => $article,
 		);
 	}
 	/*
@@ -76,6 +92,45 @@ function news_items($limit = 0, $path = null) {
 	 */
 	$cache[$file] = $out;
 	return $limit > 0 ? array_slice($out, 0, (int)$limit) : $out;
+}
+
+/**
+ * One item by its guid, or null.
+ *
+ * BY GUID, because it is the only thing in the feed that is required to be
+ * unique and is already written for every item. A title can repeat and an
+ * index would renumber every article's address the next time something is
+ * inserted above it.
+ */
+function news_find($guid, $path = null) {
+	$guid = (string)$guid;
+	/* Also a fast path: no item carries an empty guid, so the loop below
+	   already answers null for one. It states the precondition. */
+	if ($guid === '') return null;
+	foreach (news_items(0, $path) as $i) if ($i['guid'] === $guid) return $i;
+	return null;
+}
+
+/** Does this item have more to read than the summary? */
+function news_has_article($item) {
+	return !empty($item['article']);
+}
+
+/**
+ * The article as HTML.
+ *
+ * SAFE MODE, the same call skullpaper.php makes and for the same reason:
+ * the content is trusted, and escaping raw HTML anyway costs nothing and
+ * means a careless paste can never become markup on a public page.
+ */
+function news_article_html($item) {
+	/* A FAST PATH, not a guard: Parsedown answers '' for '' anyway, which
+	   mutation confirmed. It skips loading the parser for the common case. */
+	if (empty($item['article'])) return '';
+	require_once dirname(__DIR__) . '/lib/Parsedown.php';
+	$pd = new Parsedown();
+	$pd->setSafeMode(true);
+	return $pd->text($item['article']);
 }
 
 /** The newest item, or null. What the Launchpad features. */
