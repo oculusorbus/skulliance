@@ -4,7 +4,7 @@ Gauntlets is an **NFT roguelike**. Each run, you draw a hand of your NFTs and ba
 
 ## The Run
 
-* Each run draws a **hand of 6** eligible NFTs from your collection, **spread across as many different collections as you hold**. If you own hundreds of one collection and a few of several others, the hand no longer fills up with the big one - it deals you one card per collection before coming back round for a second. Hold fewer than six collections and the remaining slots are filled from what you do have, so a single-collection holder still draws a full hand.
+* Each run draws a **hand of 6** eligible NFTs from your collection, **spread across as many different collections as you hold**. Only collections whose NFTs are **characters** are dealt - posters, passes and art cards are not fighters, and neither are the opponents you are matched against. If you own hundreds of one collection and a few of several others, the hand no longer fills up with the big one - it deals you one card per collection before coming back round for a second. Hold fewer than six collections and the remaining slots are filled from what you do have, so a single-collection holder still draws a full hand.
 * Pick an NFT to send into each encounter against an opponent NFT.
 * Win and you continue; **3 wins = a sweep** (the best possible result).
 * **A loss does not end the run.** A card is spent by fighting, win or lose, so

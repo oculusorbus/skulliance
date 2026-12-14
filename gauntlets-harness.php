@@ -204,8 +204,12 @@ ok('gauntletStartRun draws through the spreader',
    strpos($src, '$rows = gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, $used);') !== false);
 ok('already-played NFTs are still excluded',
    strpos($src, '$used = gauntletGetUsedNFTIds($conn, $uid);') !== false);
+/* The claim is that the per-collection pick is RANDOM, so the needle ends
+   at ORDER BY RAND(). Pinning the whole WHERE made it break the day a
+   second filter was added to that clause -- the profile flag -- which is
+   an assertion failing for a change it has no opinion about. */
 ok('the per-collection draw is still random',
-   preg_match('/WHERE n\.user_id = \$uid AND n\.collection_id = \$cid \$exclude\s*\n\s*ORDER BY RAND\(\)/', $src) === 1);
+   preg_match('/WHERE n\.user_id = \$uid AND n\.collection_id = \$cid \$exclude[^\n]*\s*\n\s*ORDER BY RAND\(\)/', $src) === 1);
 ok('the exclusion is applied to BOTH queries, not just the inventory one',
    substr_count(lift('gauntletPickHandNFTs', $src), '$exclude') >= 3);
 ok('the inventory is shuffled before planning',

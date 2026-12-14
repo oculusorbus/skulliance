@@ -31,7 +31,60 @@ $cid = isset($_GET['collection']) ? (int)$_GET['collection'] : 0;
 $CHAINS     = adm_chains($conn);
 $EVM_CHAINS = adm_evm_chains($conn);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+/*
+ * THE PROFILE FLAG. Which collections hold CHARACTERS.
+ *
+ * Gauntlets sends an NFT into a fight, so a poster or a pass in the hand is
+ * nonsense -- and every staked collection was eligible. Reported as "too
+ * many non character NFTs showing up in gauntlets". This is the switch.
+ *
+ * Probed rather than assumed: the column is added by hand against the live
+ * database (gauntlets-schema.md), and mysqli_report is off, so naming a
+ * missing column returns false and the page would silently stop saving.
+ */
+$HAS_PROFILE = false;
+$pr = @$conn->query("SHOW COLUMNS FROM `collections` LIKE 'profile'");
+if ($pr instanceof mysqli_result && $pr->num_rows) $HAS_PROFILE = true;
+
+/* How many are flagged platform-wide, which decides whether the filter is
+   live at all -- see gauntletProfileReady() in db.php. */
+$PROFILE_N = 0; $PROFILE_TOTAL = 0;
+if ($HAS_PROFILE) {
+	$t = @$conn->query("SELECT COUNT(*) AS n, SUM(profile = 1) AS f FROM collections");
+	if ($t instanceof mysqli_result && ($row = $t->fetch_assoc())) {
+		$PROFILE_TOTAL = (int)$row['n'];
+		$PROFILE_N     = (int)$row['f'];
+	}
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['batch_profile'])) {
+	if (!adminIsSuper()) { http_response_code(403); exit; }
+	if (!$HAS_PROFILE) {
+		$MSG['err'][] = 'The profile column is not on this database yet.';
+	} else {
+		$want = ($_POST['batch_profile'] === 'on') ? 1 : 0;
+		$ids  = array();
+		foreach ((array)($_POST['pick'] ?? array()) as $x)
+			if ((int)$x > 0) $ids[] = (int)$x;
+		if (!$ids) {
+			$MSG['err'][] = 'Tick the collections to change first.';
+		} else {
+			/* Scoped to the collections actually posted. No "flag everything
+			   in this project" shortcut: the whole point is that some of a
+			   project's collections are characters and some are not. */
+			$ok = $conn->query("UPDATE collections SET profile = $want
+			                     WHERE id IN (" . implode(',', $ids) . ")");
+			if (!$ok) $MSG['err'][] = 'The database refused that write: '
+			                        . htmlspecialchars($conn->error);
+			else {
+				header('Location: admin-collections.php?project=' . $pid . '&flagged=1');
+				exit;
+			}
+		}
+	}
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['batch_profile'])) {
 	if (!adminIsSuper()) { http_response_code(403); exit; }
 
 	$id      = (int)($_POST['collection_id'] ?? 0);
@@ -92,7 +145,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		else { header('Location: admin-collections.php?project=' . $project . '&saved=1'); exit; }
 	}
 }
-if (isset($_GET['saved'])) $MSG['ok'][] = 'Saved.';
+if (isset($_GET['saved']))   $MSG['ok'][] = 'Saved.';
+if (isset($_GET['flagged'])) $MSG['ok'][] = 'Profile flags updated.';
 
 $PROJECTS = adm_projects($conn);
 if ($pid && !isset($PROJECTS[$pid])) $pid = 0;
@@ -116,14 +170,46 @@ $C = null; foreach ($COLS as $c) if ((int)$c['id'] === $cid) $C = $c;
   <h3><?php echo htmlspecialchars($PROJECTS[$pid]['name']); ?> &mdash;
       <?php echo count($COLS); ?> collection<?php echo count($COLS) === 1 ? '' : 's'; ?></h3>
   <?php if ($COLS): ?>
+  <?php if ($HAS_PROFILE): ?>
+    <?php /* WHICH STATE THE WHOLE PLATFORM IS IN, said on every load.
+             The filter only applies once SOMETHING is flagged, so the
+             difference between "nothing ticked yet" and "Gauntlets is now
+             restricted" is the single most important fact on this page. */ ?>
+    <p class="adm-note">
+      <?php if ($PROFILE_N < 1): ?>
+        <strong>No collection is flagged as profile yet</strong>, so Gauntlets is still
+        dealing from all <?php echo number_format($PROFILE_TOTAL); ?>. It starts honouring
+        the flag the moment you tick the first one.
+      <?php else: ?>
+        <strong><?php echo number_format($PROFILE_N); ?> of
+        <?php echo number_format($PROFILE_TOTAL); ?></strong> collections are flagged as
+        profile. Gauntlets deals hands and picks opponents from those only.
+      <?php endif; ?>
+    </p>
+  <?php else: ?>
+    <div class="flash error">
+      <strong>The profile flag needs a column that is not there yet.</strong>
+      Run this once, then reload:
+      <pre style="white-space:pre-wrap;margin:8px 0 0;font-size:.75rem;">ALTER TABLE collections ADD COLUMN profile TINYINT(1) NOT NULL DEFAULT 0 AFTER rate;
+ALTER TABLE collections ADD INDEX idx_profile (profile);</pre>
+    </div>
+  <?php endif; ?>
+  <form method="post" action="admin-collections.php?project=<?php echo $pid; ?>">
   <div class="adm-tablewrap"><table class="adm-table">
-    <thead><tr><th>Name</th><th>Chain</th><th>On-chain id</th><th>Rate</th><th>Staked</th><th></th></tr></thead>
+    <thead><tr>
+      <?php if ($HAS_PROFILE): ?><th style="width:1%"></th><th>Profile</th><?php endif; ?>
+      <th>Name</th><th>Chain</th><th>On-chain id</th><th>Rate</th><th>Staked</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($COLS as $c):
       $n = $conn->query("SELECT COUNT(*) AS n FROM nfts WHERE collection_id = " . (int)$c['id']);
       $n = ($n && $n->num_rows) ? (int)$n->fetch_assoc()['n'] : 0;
     ?>
       <tr>
+        <?php if ($HAS_PROFILE): ?>
+        <td><input type="checkbox" name="pick[]" value="<?php echo (int)$c['id']; ?>"
+                   aria-label="Select <?php echo htmlspecialchars($c['name']); ?>"></td>
+        <td class="mono"><?php echo !empty($c['profile']) ? 'yes' : '&mdash;'; ?></td>
+        <?php endif; ?>
         <td><?php echo htmlspecialchars($c['name']); ?></td>
         <td><?php echo $CHAINS[(int)$c['blockchain_id']] ?? (int)$c['blockchain_id']; ?></td>
         <td class="mono trunc" title="<?php echo htmlspecialchars($c['policy']); ?>"><?php echo htmlspecialchars($c['policy']); ?></td>
@@ -134,6 +220,16 @@ $C = null; foreach ($COLS as $c) if ((int)$c['id'] === $cid) $C = $c;
     <?php endforeach; ?>
     </tbody>
   </table></div>
+  <?php if ($HAS_PROFILE): ?>
+    <p class="adm-note">Tick the collections whose NFTs are <strong>characters</strong> and
+    mark them. Posters, passes and art cards are not characters, which is the whole
+    reason the flag exists.</p>
+    <p>
+      <button type="submit" name="batch_profile" value="on">Mark as profile</button>
+      <button type="submit" name="batch_profile" value="off">Clear profile</button>
+    </p>
+  <?php endif; ?>
+  </form>
   <?php else: ?>
     <p class="adm-note">No collections yet. Nothing from this project can be staked until one exists.</p>
   <?php endif; ?>

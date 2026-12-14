@@ -922,7 +922,20 @@ function adm_projects($conn) {
 }
 function adm_collections($conn, $project_id) {
 	$out = array(); $project_id = (int)$project_id;
-	$r = $conn->query("SELECT id, name, policy, rate, blockchain_id, marketplace_slug
+	/*
+	 * profile IS NAMED ONLY WHEN IT EXISTS. It is added by hand against the
+	 * live database, and with mysqli_report off a SELECT naming a missing
+	 * column returns FALSE -- which here is an empty list and a page saying
+	 * "No collections yet" for a project full of them. The probe is one
+	 * SHOW COLUMNS per request, cached.
+	 */
+	static $has = null;
+	if ($has === null) {
+		$p = @$conn->query("SHOW COLUMNS FROM `collections` LIKE 'profile'");
+		$has = ($p instanceof mysqli_result && $p->num_rows > 0);
+	}
+	$cols = "id, name, policy, rate, blockchain_id, marketplace_slug" . ($has ? ", profile" : "");
+	$r = $conn->query("SELECT $cols
 	                   FROM collections WHERE project_id = $project_id ORDER BY name ASC");
 	while ($r && $row = $r->fetch_assoc()) $out[] = $row;
 	return $out;

@@ -13556,17 +13556,71 @@ function gauntletPlanHand($inventory, $size) {
  * was the alternative, and the whole reason this function exists is players
  * holding hundreds of NFTs.
  */
+/*
+ * WHICH COLLECTIONS GAUNTLETS IS ALLOWED TO DEAL FROM.
+ *
+ * Gauntlets sends an NFT into a fight, so it only makes sense for
+ * collections whose pieces ARE characters. Everything staked was eligible,
+ * which put posters, passes and 1-of-1 art cards into the hand and against
+ * players as opponents. REPORTED: "there's too many non character NFTs
+ * showing up in gauntlets and it doesn't make sense."
+ *
+ * collections.profile is the flag, set in batches from admin-collections.php.
+ *
+ * TWO THINGS THIS REFUSES TO DO, both of which would be outages:
+ *
+ *   1. IT NEVER FILTERS ON A COLUMN THAT IS NOT THERE. mysqli_report is off,
+ *      so a query naming a missing column returns false rather than
+ *      throwing -- and a false here is an empty hand and a run that cannot
+ *      start, with nothing anywhere saying why. The column is probed once
+ *      per request.
+ *
+ *   2. IT NEVER FILTERS WHEN NOTHING IS FLAGGED. Between running the ALTER
+ *      and ticking the first box, every collection has profile = 0; applying
+ *      the filter then would take Gauntlets off the air for everyone. So an
+ *      empty flag set means "not configured yet" and the game behaves
+ *      exactly as it did. The moment the first collection is flagged the
+ *      filter is live, which is the moment somebody intended it to be.
+ *
+ *      The trade is that unflagging the LAST collection silently reopens
+ *      the game to everything. admin-collections.php says which state it is
+ *      in on every load, so that is visible rather than a surprise.
+ */
+function gauntletProfileReady($conn) {
+	static $ready = null;
+	if ($ready !== null) return $ready;
+	/* A FAST PATH, NOT A GUARD. Mutation testing proved the behaviour is
+	   identical without it: on a database with no such column the COUNT
+	   below returns false and the next line answers false anyway. It stays
+	   because it says what the function depends on, and because SHOW
+	   COLUMNS is cheaper than a failed query on a large table. */
+	$r = @$conn->query("SHOW COLUMNS FROM `collections` LIKE 'profile'");
+	if (!$r || !$r->num_rows) return $ready = false;
+	$n = @$conn->query("SELECT COUNT(*) AS n FROM collections WHERE profile = 1");
+	if (!$n || !$n->num_rows) return $ready = false;
+	return $ready = ((int)$n->fetch_assoc()['n'] > 0);
+}
+
+/** The AND clause, or '' when the flag is not in use. $alias is the
+    collections alias in the caller's query. */
+function gauntletProfileWhere($conn, $alias = 'c') {
+	if (!gauntletProfileReady($conn)) return '';
+	$a = preg_replace('~[^A-Za-z0-9_]~', '', (string)$alias);
+	return " AND $a.profile = 1";
+}
+
 function gauntletPickHandNFTs($conn, $user_id, $size, $exclude_ids = array()) {
 	$uid     = intval($user_id);
 	$ids     = array();
 	foreach ($exclude_ids as $x) $ids[] = intval($x);
 	$exclude = $ids ? 'AND n.id NOT IN (' . implode(',', $ids) . ')' : '';
 
+	$prof = gauntletProfileWhere($conn, 'c');
 	$r = $conn->query("
 		SELECT n.collection_id, c.project_id, COUNT(*) AS available
 		FROM nfts n
 		INNER JOIN collections c ON c.id = n.collection_id
-		WHERE n.user_id = $uid $exclude
+		WHERE n.user_id = $uid $exclude $prof
 		GROUP BY n.collection_id, c.project_id
 	");
 	if (!$r || !$r->num_rows) return array();
@@ -13582,11 +13636,15 @@ function gauntletPickHandNFTs($conn, $user_id, $size, $exclude_ids = array()) {
 		$cid  = intval($cid);
 		$take = intval($take);
 		if ($take < 1) continue;
+		/* THE SAME FILTER AGAIN, deliberately. The planner above only ever
+		   names collections the count returned, but this query is what
+		   actually puts rows in the hand and a filter applied in one place
+		   and not the other is how the two come to disagree. */
 		$q = $conn->query("
 			SELECT n.id, c.project_id
 			FROM nfts n
 			INNER JOIN collections c ON c.id = n.collection_id
-			WHERE n.user_id = $uid AND n.collection_id = $cid $exclude
+			WHERE n.user_id = $uid AND n.collection_id = $cid $exclude $prof
 			ORDER BY RAND()
 			LIMIT $take
 		");
@@ -13692,23 +13750,29 @@ function gauntletSelectOpponent($conn, $user_id, $run_id) {
 	");
 	if ($r) while ($row = $r->fetch_assoc()) $used_projects[] = intval($row['project_id']);
 	$proj_exclude = $used_projects ? 'AND c.project_id NOT IN (' . implode(',', $used_projects) . ')' : '';
+	/* THE OPPONENT IS AN NFT IN A FIGHT TOO. Filtering only the player's
+	   hand would leave them swinging at somebody's poster, which is the
+	   same complaint from the other side of the board. */
+	$prof = gauntletProfileWhere($conn, 'c');
 	// Try unique project first
 	$r = $conn->query("
 		SELECT n.id, n.user_id, n.name, n.ipfs, n.collection_id, c.project_id
 		FROM nfts n
 		INNER JOIN collections c ON c.id = n.collection_id
 		INNER JOIN users u       ON u.id = n.user_id
-		WHERE n.user_id != $uid AND n.user_id > 0 AND u.visibility = 2 $proj_exclude
+		WHERE n.user_id != $uid AND n.user_id > 0 AND u.visibility = 2 $proj_exclude $prof
 		ORDER BY RAND() LIMIT 1
 	");
 	if ($r && $r->num_rows) return $r->fetch_assoc();
-	// Fallback: any opponent with visibility
+	/* Fallback: any opponent with visibility -- but STILL a profile one.
+	   The fallback exists because every project may already be used in this
+	   run, not because the rules relax when the first try finds nothing. */
 	$r = $conn->query("
 		SELECT n.id, n.user_id, n.name, n.ipfs, n.collection_id, c.project_id
 		FROM nfts n
 		INNER JOIN collections c ON c.id = n.collection_id
 		INNER JOIN users u       ON u.id = n.user_id
-		WHERE n.user_id != $uid AND n.user_id > 0 AND u.visibility = 2
+		WHERE n.user_id != $uid AND n.user_id > 0 AND u.visibility = 2 $prof
 		ORDER BY RAND() LIMIT 1
 	");
 	if ($r && $r->num_rows) return $r->fetch_assoc();
