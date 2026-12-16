@@ -194,6 +194,43 @@ $SK_CHAINS = [
 			],
 		],
 	],
+	/*
+	 * ROBINHOOD CHAIN. Added when PERPs sold out on it and its holders
+	 * started arriving at the front door with no chain of their own to
+	 * pick -- which is the Polygon bug one chain later: claim a chain you
+	 * do not know, answer two questions about it, and on the Discord path
+	 * get ejected for guessing.
+	 *
+	 * THE GAS QUESTION IS ETH, FROM ROBINHOOD'S OWN DOCS: "Robinhood Chain
+	 * uses ETH as its native gas token." It is an Arbitrum Orbit chain, so
+	 * there is no chain token of its own.
+	 *
+	 * HOOD IS DELIBERATELY NOT OFFERED as a distractor. Robinhood's stock
+	 * ticker is a defensible wrong answer for somebody who knows the
+	 * company and not the chain, and marking it wrong would eject exactly
+	 * the person this entry exists to let in. The distractors are other
+	 * chains' tokens, which are unambiguous.
+	 */
+	'robinhood' => [
+		'label'     => 'Robinhood Chain',
+		'questions' => [
+			[
+				'prompt'  => 'Which company launched Robinhood Chain?',
+				'correct' => ['robinhood'],
+				'options' => [
+					'robinhood' => 'Robinhood',
+					'coinbase'  => 'Coinbase',
+					'kraken'    => 'Kraken',
+					'binance'   => 'Binance',
+				],
+			],
+			[
+				'prompt'  => 'What does Robinhood Chain use to pay for gas?',
+				'correct' => ['eth'],
+				'options' => ['eth' => 'ETH', 'ada' => 'ADA', 'sol' => 'SOL', 'xrp' => 'XRP'],
+			],
+		],
+	],
 	'ethereum' => [
 		'label'     => 'Ethereum',
 		'questions' => [
@@ -452,12 +489,24 @@ function sk_chain_payload() {
 			'custom_id' => 'sk_c:' . $key,
 		];
 	}
+	/*
+	 * FIVE BUTTONS TO A ROW, which is Discord's limit and not a style
+	 * choice: a sixth in one row renders NOTHING and the gate dead-ends
+	 * with no error anywhere. The chain list passed five when Robinhood
+	 * Chain was added, so the row is chunked rather than the list being
+	 * capped -- Discord allows five rows, so this holds 25 chains before
+	 * anybody has to think about it again.
+	 */
+	$rows = [];
+	foreach (array_chunk($buttons, 5) as $chunk) {
+		$rows[] = ['type' => 1, 'components' => $chunk];
+	}
 	return [
 		'content'    => "**Which blockchain do you know best?**\n"
 		              . 'Pick any one. There is no wrong answer here -- the next two '
 		              . 'questions will be about the chain you choose.',
 		'flags'      => SK_EPHEMERAL,
-		'components' => [['type' => 1, 'components' => $buttons]],
+		'components' => $rows,
 	];
 }
 

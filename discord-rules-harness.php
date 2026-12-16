@@ -53,19 +53,49 @@ $OWNED_BY = [
 	'sol'       => ['solana'],
 	'pol'       => ['polygon'],
 	'matic'     => ['polygon'],
-	'eth'       => ['ethereum'],
+	/* ETH IS BOTH. Robinhood Chain is an Arbitrum Orbit chain and uses ETH
+	   as its native gas token, per Robinhood's own docs, so ETH is a
+	   correct answer on two chains and a fair distractor on neither. This
+	   is the same multi-ownership the map was built for. */
+	'eth'       => ['ethereum', 'robinhood'],
+	'robinhood' => ['robinhood'],
+	/*
+	 * THE OTHER EXCHANGES, NAMED BY THE CHAIN THEY ACTUALLY LAUNCHED.
+	 *
+	 * An empty list was tried first and the harness refused it, correctly:
+	 * a key nothing can reason about is a key nobody can check. Naming the
+	 * real chain is both truthful and future-proof -- if Base is ever
+	 * added to this quiz, Coinbase stops being a fair distractor there and
+	 * this map is what notices.
+	 */
+	'coinbase'  => ['base'],
+	'kraken'    => ['ink'],
+	'binance'   => ['bnb'],
 ];
 
 echo "the chain picker\n";
 ok(count($SK_CHAINS) >= 2, 'fewer than two chains, so the pick is not a choice');
-/* Discord allows five buttons per action row and sk_chain_payload() emits one
-   row. A sixth chain renders nothing and the gate dead-ends. */
-ok(count($SK_CHAINS) <= 5,
-   'more than five chains, which overflows a Discord action row: sk_chain_payload() must '
- . 'split into a second row before another is added');
+/*
+ * Discord allows five buttons per action row AND five rows. The cap used to
+ * be on the number of chains, because sk_chain_payload() emitted a single
+ * row -- a sixth chain rendered nothing and the gate dead-ended with no
+ * error anywhere. It chunks into rows now, so the real limits are what is
+ * asserted: no row over five, and no more than five rows.
+ */
+$pick_rows = sk_chain_payload()['components'];
+ok(count($pick_rows) <= 5,
+   'the chain picker needs more than five action rows, which Discord refuses: ' . count($pick_rows));
+foreach ($pick_rows as $ri => $row) {
+	ok(count($row['components']) <= 5,
+	   'chain picker row ' . $ri . ' holds ' . count($row['components'])
+	 . ' buttons; Discord renders nothing for a row over five');
+}
 $pick = sk_chain_payload();
-ok(count($pick['components'][0]['components']) === count($SK_CHAINS),
-   'the picker does not offer every chain');
+$pick_n = 0;
+foreach ($pick['components'] as $row) $pick_n += count($row['components']);
+ok($pick_n === count($SK_CHAINS),
+   'the picker offers ' . $pick_n . ' of ' . count($SK_CHAINS) . ' chains -- a chain with '
+ . 'no button is a chain nobody can claim');
 ok(($pick['flags'] & SK_EPHEMERAL) === SK_EPHEMERAL, 'the picker is not ephemeral');
 /* No grading happens on the pick, so no pick can kick. Asserted on the
    endpoint, since that is where the kick lives. */

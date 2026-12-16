@@ -33,6 +33,26 @@
     <language>en</language>
 
     <item>
+      <title>Robinhood Chain holders have their own way in</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-15-frontdoor-robinhood</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Joining the Discord starts by picking the blockchain you know best, and then answering two quick questions about that one. Robinhood Chain was not on the list, so anyone arriving from the PERPs mint had to claim a chain they might know nothing about. It is on the list now, with its own two questions.</description>
+      <content:encoded><![CDATA[Getting into the Skulliance Discord means agreeing to the rules and answering a short quiz. It works in two steps, and the first step is the important one: **you pick the blockchain you know best, and that pick cannot be wrong.** The two questions that follow are about the chain you chose.
+
+That design exists because of a real incident. The quiz used to be two flat questions about "our blockchain", written when Cardano was the only chain Skulliance was on. Once the platform went multi-chain, the three wrong answers were Ethereum, Solana and Polygon, which are chains we actually run on, and a Polygon holder answering correctly about their own chain was ejected for it.
+
+**Robinhood Chain was about to repeat that.** PERPs sold out on Friday, its holders started arriving, and the chain picker offered Cardano, XRP Ledger, Solana, Polygon and Ethereum. Someone who bought PERPs in the Robinhood app and knows nothing else had to claim a chain that was not theirs and then answer questions about it.
+
+**It has its own entry now**, with two questions anybody holding PERPs can answer: which company launched the chain, and what it uses to pay for gas. The gas answer is **ETH**, because Robinhood Chain is an Arbitrum Orbit chain with no token of its own, which is straight from Robinhood's documentation.
+
+**HOOD is deliberately not offered as a wrong answer.** It is Robinhood's stock ticker and a perfectly defensible guess for somebody who knows the company but not the chain, and marking it wrong would eject exactly the person this change exists to let in. The wrong answers are other chains' tokens, which are unambiguous.
+
+**Worth knowing if you are helping somebody in:** the quiz runs on the website rather than inside Discord, and a wrong answer there does not remove anybody. They can go back and try again.]]></content:encoded>
+    </item>
+
+    <item>
       <title>There is a News page now</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-13-news-page</guid>

@@ -762,9 +762,34 @@ echo "\nthe diagnostic is read only, and is not a public page\n";
 		ok(strpos($src, 'Keep Calm and Have Fun') === false,
 		   "$who carries its own copy of the rules text, which will drift from the library's");
 	}
-	/* And the button on it must be the one the endpoint answers. */
-	ok(strpos($rules, "'custom_id' => SK_BTN_START") !== false,
-	   'the gate message no longer carries SK_BTN_START, so the endpoint will not answer it');
+	/*
+	 * THE GATE BUTTON IS A LINK NOW, AND THIS CHECK WAS LEFT BEHIND.
+	 *
+	 * It demanded 'custom_id' => SK_BTN_START on the gate message, which
+	 * was right while the quiz ran inside Discord. It does not: every
+	 * press had to be answered inside Discord's 3000ms interaction
+	 * deadline, the ones members reported as failures never arrived at
+	 * all, and the button was replaced by a style-5 LINK to join.php --
+	 * which is also why the agreement now happens there.
+	 *
+	 * So this failed on every run for as long as the link has existed,
+	 * guarding a design that had been deliberately removed. A permanently
+	 * red assertion is worse than no assertion: it teaches everyone to
+	 * read FAILED and shrug.
+	 *
+	 * What matters now is the opposite property. Discord REFUSES a button
+	 * carrying both a url and a custom_id, so a link button with one
+	 * rejects the whole message and the channel ends up with no gate at
+	 * all.
+	 */
+	ok(strpos($rules, "'style' => 5") !== false && strpos($rules, "'url'   => SK_WEB_JOIN_URL") !== false,
+	   'the gate message no longer carries a link button to join.php, so the rules post has '
+	 . 'nothing that leads anywhere');
+	$btn = strpos($rules, "'style' => 5");
+	$seg = $btn === false ? '' : substr($rules, $btn, 260);
+	ok($seg !== '' && strpos($seg, 'custom_id') === false,
+	   'the gate link button also carries a custom_id -- Discord rejects a button with both, '
+	 . 'so the whole rules message fails to post and the channel has no gate');
 
 	/* The gate, and BEFORE header.php -- admin_require() exits, and an exit
 	   after output has already drawn the page around the refusal. */
