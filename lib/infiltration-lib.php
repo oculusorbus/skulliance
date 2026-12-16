@@ -1289,6 +1289,44 @@ function infil_settle_due($conn, $now = null) {
  * ------------------------------------------------------------------ */
 
 /**
+ * The newest open target, for the Launchpad strip -- or null if there is
+ * nothing to ask this member to do.
+ *
+ * NULL ONCE THEY HAVE A VERIFIED OR PENDING REPLY on it: the strip exists to
+ * prompt participation, and a pending reply is already participation waiting
+ * on X. A REJECTED reply still shows, because infil_submit() lets it be
+ * retried and the strip is the nudge to do so.
+ *
+ * Only the newest. An older target the member skipped is not re-advertised:
+ * the point is the post that is live now.
+ *
+ * One query; a missing table makes it fail and return null, so the Launchpad
+ * never depends on the feature being installed.
+ */
+function infil_latest_open($conn, $user_id, $now = null) {
+	$user_id = (int) $user_id;
+	if ($user_id <= 0) return null;
+	$now = $now === null ? time() : (int) $now;
+	$r = @$conn->query("SELECT t.id, t.label, t.posted_at, t.early_mins, t.main_mins,
+	                           s.state AS sub_state
+	                      FROM infil_targets t
+	                      LEFT JOIN infil_submissions s
+	                             ON s.target_id = t.id AND s.user_id = $user_id
+	                     WHERE t.retired = 0
+	                     ORDER BY t.posted_at DESC LIMIT 1");
+	if (!$r || !($row = $r->fetch_assoc())) return null;
+	if ($row['sub_state'] === 'verified' || $row['sub_state'] === 'pending') return null;
+	$posted            = strtotime($row['posted_at']);
+	$row['early_ends'] = $posted + ((int) $row['early_mins'] * 60);
+	$row['main_ends']  = $posted + ((int) $row['main_mins'] * 60);
+	$row['window']     = $now <= $row['early_ends'] ? 'early'
+	                   : ($now <= $row['main_ends'] ? 'main' : 'late');
+	$row['left']       = $row['window'] === 'early' ? $row['early_ends'] - $now
+	                   : ($row['window'] === 'main' ? $row['main_ends'] - $now : 0);
+	return $row;
+}
+
+/**
  * Every target with this member's standing against it.
  *
  * One query rather than one per target: the page draws the whole list and an

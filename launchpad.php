@@ -354,6 +354,50 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	</a>
 	<?php endif; ?>
 
+	<?php
+	/*
+	 * THE LIVE INFILTRATION, ONLY UNTIL YOU HAVE ANSWERED IT.
+	 *
+	 * The newest open post on X, shown to a member with no verified or
+	 * pending reply on it -- the strip is a prompt to take part, so it goes
+	 * the moment they have. Same one-line shape as the news strip, in
+	 * Infiltration's purple so the two never read as one thing.
+	 *
+	 * Fine on this page and nowhere public: the Launchpad is behind the
+	 * login, and Infiltration is kept off every page an anonymous visitor
+	 * can reach (see the header of infiltration.php).
+	 *
+	 * The pitch is what replying is worth RIGHT NOW, from the same windows
+	 * and gains infil_submit() pays on. Every verified reply rolls a trait;
+	 * only the rungs depend on speed.
+	 */
+	$lp_infil = null;
+	if ($lp_user_id > 0) {
+		require_once __DIR__ . '/lib/infiltration-lib.php';
+		$lp_infil = infil_latest_open($conn, $lp_user_id);
+	}
+	if ($lp_infil):
+		$lp_il = (int) $lp_infil['left'];
+		$lp_il_s = $lp_il >= 3600 ? floor($lp_il / 3600) . 'h' : max(1, (int) ceil($lp_il / 60)) . 'm';
+		if ($lp_infil['sub_state'] === 'rejected') {
+			$lp_il_pitch = 'Your reply did not count. Try again for a trait.';
+		} elseif ($lp_infil['window'] === 'early') {
+			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_EARLY . ' rungs and a trait.';
+		} elseif ($lp_infil['window'] === 'main') {
+			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_MAIN . ' rung and a trait.';
+		} else {
+			$lp_il_pitch = 'Still open. A reply still earns a trait.';
+		}
+	?>
+	<a class="lp-news lp-infil" href="infiltration.php">
+		<span class="lp-news-tag">Infiltration</span>
+		<span class="lp-news-title"><?php echo htmlspecialchars(
+			$lp_infil['label'] !== '' ? $lp_infil['label'] : 'A new post is up on X'); ?></span>
+		<span class="lp-news-when"><?php echo htmlspecialchars($lp_il_pitch); ?></span>
+		<span class="lp-news-all">Reply &rarr;</span>
+	</a>
+	<?php endif; ?>
+
 	<?php if ($lp_nudge): ?>
 	<?php /* ITS OWN LOOK, not Start Here's teal. Start Here is a checklist
 	         of things that are wrong; this is an invitation, and a player
@@ -646,6 +690,14 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 .lp-news-title { color: #e8eaed; font-size: .86rem; flex: 1 1 220px; min-width: 0; }
 .lp-news-all { font-size: .7rem; color: #7a9eb0; flex: 0 0 auto; margin-left: auto; }
 .lp-news:hover .lp-news-all { color: #00c8a0; }
+/* The Infiltration strip: the news strip's shape in Infiltration's purple,
+   tucked under the news line when both show so they read as a pair. */
+.lp-infil { border-color: #3a2a5e; }
+.lp-infil:hover { border-color: #8a63d2; }
+.lp-infil .lp-news-tag { color: #9d78e0; }
+.lp-infil .lp-news-when { color: #b9aed6; }
+.lp-infil:hover .lp-news-all { color: #9d78e0; }
+.lp-news + .lp-infil { margin-top: -14px; }
 /*
  * THE BANNER IS NOW A HOLE IN THE PAGE, not a panel: no background of
  * its own, so the stage's art shows through it. Its scrim stays, since
