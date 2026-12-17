@@ -169,17 +169,47 @@ function visitor_ensure($discord_id, $member, $role_visitor, $guild_id, &$sessio
 
 	if ($what === 'grant') {
 		if (!assignRole($discord_id, $role, '', $guild_id)) return 'unknown';
-		/* The session is the thing sk_gate_bounce() reads, and nothing else
-		   re-reads it until the next login -- the same trap the quiz pass
-		   had. */
-		if (!isset($session['userData']['roles']) || !is_array($session['userData']['roles'])) {
-			$session['userData']['roles'] = array();
-		}
-		if (!in_array($role, $session['userData']['roles'], true)) {
-			$session['userData']['roles'][] = $role;
-		}
-		$session['userData']['roles_known'] = true;
+		visitor_session_roles($session, array($role));
+	} elseif ($what === 'has') {
+		/*
+		 * THE LOOP. A member holding Candidate reached this page, was
+		 * correctly told "you are already in", pressed Go to the Launchpad,
+		 * and arrived straight back here -- because the SESSION still held
+		 * the empty roles list it was given at login, and sk_gate_bounce()
+		 * reads the session. Reported as "Trapped here".
+		 *
+		 * We have just asked Discord what they hold. Using the answer costs
+		 * nothing and is the only thing in this request that actually knows.
+		 */
+		visitor_session_roles($session, $member['roles']);
 	}
 	$session['skj_visitor_checked'] = 1;
 	return $what;
+}
+
+/**
+ * Fold roles we have just confirmed into the session.
+ *
+ * MERGED, NEVER REPLACED. The session's list is the union of FOUR guilds
+ * (process-oauth.php), and $roles here is one guild's worth -- overwriting
+ * would strip somebody's Ritual roles the moment they opened the front
+ * door. Adding what we learned cannot remove what we did not ask about.
+ */
+function visitor_session_roles(&$session, $roles) {
+	if (!is_array($roles)) return;
+	if (!isset($session['userData']) || !is_array($session['userData'])) {
+		$session['userData'] = array();
+	}
+	if (!isset($session['userData']['roles']) || !is_array($session['userData']['roles'])) {
+		$session['userData']['roles'] = array();
+	}
+	foreach ($roles as $r) {
+		$r = (string)$r;
+		if ($r !== '' && !in_array($r, $session['userData']['roles'], true)) {
+			$session['userData']['roles'][] = $r;
+		}
+	}
+	/* Confirmed against Discord in this request, so it is right by
+	   construction whatever the lookup managed at login. */
+	$session['userData']['roles_known'] = true;
 }

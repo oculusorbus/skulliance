@@ -188,6 +188,33 @@ $r = visitor_ensure('902', array('roles' => array('999')), '555', '1', $s3);
 ok($r === 'has' && count($GLOBALS['vs_calls']) === 0, 'an existing member was granted Visitor');
 ok(!empty($s3['skj_visitor_checked']), 'a definite answer was not recorded');
 
+/*
+ * "TRAPPED HERE". A Candidate whose SESSION still holds the empty roles
+ * list it was given at login: join.php tells them they are already in, the
+ * Launchpad button goes through sk_gate_bounce(), and the empty session
+ * sends them straight back to join.php. We have just asked Discord what
+ * they hold -- not using the answer is what closed the loop.
+ */
+$GLOBALS['vs_calls'] = array();
+$trapped = array('userData' => array('discord_id' => '905', 'roles' => array(), 'roles_known' => true));
+$r = visitor_ensure('905', array('roles' => array('candidate-role')), '555', '1', $trapped);
+ok($r === 'has', "a Candidate was read as '$r'");
+ok(in_array('candidate-role', $trapped['userData']['roles'], true),
+   'THE SESSION STILL HOLDS NOTHING for a member Discord says holds a role. This is the '
+ . '"Trapped here" loop: the front door says you are already in, and the Launchpad sends '
+ . 'you back to the front door');
+ok(count($GLOBALS['vs_calls']) === 0,
+   'confirming an existing role made a Discord call -- it is in the member object already');
+
+/* MERGED, NOT REPLACED: the session list spans four guilds and this is one. */
+$multi = array('userData' => array('discord_id' => '906', 'roles' => array('ritual-role')));
+visitor_ensure('906', array('roles' => array('skulliance-role')), '555', '1', $multi);
+ok(in_array('ritual-role', $multi['userData']['roles'], true),
+   'a role from ANOTHER GUILD was stripped out of the session by the front door -- the '
+ . 'session list is the union of four guilds and this answer covers one');
+ok(in_array('skulliance-role', $multi['userData']['roles'], true),
+   'the role we just confirmed was not added');
+
 /* A REFUSED GRANT IS NOT RECORDED AS SUCCESS. */
 $GLOBALS['vs_fail'] = array('903' => true);
 $s4 = array('userData' => array('discord_id' => '903', 'roles' => array()));

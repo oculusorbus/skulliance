@@ -88,9 +88,26 @@ ok(!preg_match('~Location:\s*https?://[^\'"]*join\.php~', $gate_s),
 $decide = fr_block($gate_s, 'function sk_gate_bounce(');
 ok($decide !== '', 'sk_gate_bounce() could not be extracted, so nothing below ran '
  . 'against the code the site actually uses');
+/* The cap comes from the page too -- a hard-coded copy here would keep
+   passing after somebody changed the real one. */
+if (!preg_match("~define\('SK_GATE_MAX_BOUNCES',\s*\d+\);~", $gate_s, $mcap)) {
+	ok(false, 'SK_GATE_MAX_BOUNCES is not defined in skulliance.php, so the loop breaker '
+	 . 'has no limit to stop at');
+} else {
+	eval($mcap[0]);
+}
 if ($decide !== '') eval($decide);
+/* BY REFERENCE: the real one records bounces in the session it is given,
+   which is how the loop breaker counts. Passing a literal would be a fatal
+   and passing a copy would hide the counter entirely. */
 $runner = function (array $session) {
 	return function_exists('sk_gate_bounce') ? sk_gate_bounce($session) : 'NOT DEFINED';
+};
+/* Drives several calls against ONE session, so a loop can actually form. */
+$walk = function (array $session, $times) {
+	$out = array();
+	for ($i = 0; $i < $times; $i++) $out[] = sk_gate_bounce($session);
+	return $out;
 };
 
 $cases = array(
@@ -113,6 +130,24 @@ ok($runner(array('userData' => array('roles' => array(), 'roles_known' => false)
 ok($runner(array('userData' => array('roles' => 'nonsense'))) === 'join.php',
    'a roles value that is not an array is passed to empty() and decides the gate on '
  . 'whatever PHP makes of it');
+
+/*
+ * THE LOOP, which is the bug this breaker exists for: join.php tells a
+ * Candidate "you are already in" and offers the Launchpad, the Launchpad
+ * comes back through here, and if the session is still empty it goes
+ * straight back to join.php. Reported as "Trapped here".
+ */
+$seq = $walk(array('userData' => array('roles' => array(), 'roles_known' => true)), 5);
+ok(in_array('', $seq, true),
+   'THE GATE NEVER STOPS BOUNCING: ' . implode(',', array_map(function ($x) {
+	   return $x === '' ? 'through' : $x; }, $seq))
+ . ' -- two of our own pages sending somebody back and forth forever is worse than '
+ . 'letting them read the site as a non-member');
+ok($seq[0] === 'join.php' && $seq[1] === 'join.php',
+   'the breaker fires too early, so a first-time visitor never reaches the front door');
+ok($seq[2] === '' && $seq[4] === '',
+   'the gate resumed bouncing after letting them through, which is the loop again with '
+ . 'a longer period');
 
 echo "\n-- 2. the lookup can tell 'no roles' from 'no answer' --\n";
 

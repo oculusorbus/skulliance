@@ -58,9 +58,30 @@ that page has found their own way to the one route that still works.
 * **A lookup that failed is not an answer.** `unknown` grants nothing and
   records nothing, so the next page load tries again -- a rate limit must not
   mark somebody checked forever.
-* **It tells the session**, because `sk_gate_bounce()` reads the session and
-  nothing re-reads it until the next login. Same trap as the quiz pass.
+* **It writes the roles it just confirmed into the session**, whether it
+  granted anything or not. `sk_gate_bounce()` reads the session and nothing
+  re-reads it until the next login. Merged, never replaced: the session list
+  is the union of four guilds and this answer covers one.
 * Once per session, and only on a definite answer.
+
+### "Trapped here"
+
+A member holding Candidate reached `join.php`, was correctly told **"you are
+already in"**, pressed **Go to the Launchpad**, and arrived straight back at
+`join.php`. Their Discord roles were fine; their **session** still held the
+empty list it was handed at login, and the gate reads the session.
+
+The cause is fixed above -- `visitor_ensure()` writes the confirmed roles into
+the session on the `has` path, not only when it grants something. But note
+that this is the **second** time the same cause produced a loop: the quiz pass
+already updated the session, and that was not enough, because "already in" is
+a path that passes nothing. The next way for that list to go stale will be a
+third one.
+
+So `sk_gate_bounce()` also counts. After `SK_GATE_MAX_BOUNCES` (2) redirects
+in one session it stops redirecting and lets them through as a non-member --
+which is already what somebody holding a role but not the Member role gets. A
+loop between two of our own pages is worse than a page they can read.
 
 This covers the member who makes it to the front door. It does nothing for the
 member who joins, sees a locked server and leaves without ever getting there --

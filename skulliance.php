@@ -361,13 +361,38 @@ if(!empty($roles)){
 	 * the login cookie is host-only and an absolute link to one host is
 	 * what caused the earlier sign-in loop.
 	 */
-function sk_gate_bounce($session) {
+/** After this many bounces in one session, stop bouncing. */
+if (!defined('SK_GATE_MAX_BOUNCES')) define('SK_GATE_MAX_BOUNCES', 2);
+
+function sk_gate_bounce(&$session) {
 	$roles = isset($session['userData']['roles']) && is_array($session['userData']['roles'])
 	       ? $session['userData']['roles'] : array();
 	if (!empty($roles)) return '';
 	$known = !isset($session['userData']['roles_known'])
 	      || !empty($session['userData']['roles_known']);
-	return $known ? 'join.php' : '';
+	if (!$known) return '';
+	/*
+	 * A LOOP BETWEEN TWO OF OUR OWN PAGES IS WORSE THAN LETTING SOMEBODY IN.
+	 *
+	 * Reported as "Trapped here": a member holding Candidate was sent to
+	 * join.php, correctly told "you are already in", pressed Go to the
+	 * Launchpad and arrived back at join.php -- because this reads the
+	 * SESSION and the session's roles list was the empty one taken at
+	 * login. visitor_ensure() now writes what Discord actually says into
+	 * it, which fixes the cause.
+	 *
+	 * This is the backstop, and it exists because the cause had already
+	 * been fixed once: the quiz pass updates the session too, and that was
+	 * not enough, because "already in" is a path that passes nothing. The
+	 * next way for this list to go stale will be a third one. After two
+	 * bounces they fall through as a non-member -- which is exactly what
+	 * somebody holding a role but not the Member role already gets, and a
+	 * page they can read beats a door that will not stop closing.
+	 */
+	$n = isset($session['sk_gate_bounces']) ? (int)$session['sk_gate_bounces'] : 0;
+	if ($n >= SK_GATE_MAX_BOUNCES) return '';
+	$session['sk_gate_bounces'] = $n + 1;
+	return 'join.php';
 }
 $sk_bounce = sk_gate_bounce($_SESSION);
 if ($sk_bounce !== '') {
