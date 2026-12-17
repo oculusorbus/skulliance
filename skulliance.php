@@ -330,9 +330,51 @@ if(!empty($roles)){
 			assignRole($_SESSION['userData']['discord_id'], "1259251384998690866", "delete", "1235869893664964608");
 		}
 	}
-}else{
-	// Redirect non-members to the splash page for membership information
-	header("Location: http://discord.gg/JqqBZBrph2");	
+}
+/*
+ * THE WHOLE RULE, IN ONE PLACE AND IN ONE PIECE.
+ *
+ * It used to be the `else` of the role switch above, which made it an
+ * ANY-ROLE check wearing a membership check's comment. Pulled out here
+ * because the branch it lived in is a hundred lines of Discord calls that
+ * cannot be run from a harness, and "who gets turned away" is exactly the
+ * part that needed testing -- see frontdoor-roles-harness.php.
+ *
+ * NO ROLES AT ALL. Three reports of the same thing, the last one worded
+	 * "why am I redirected here instead of the staking website?" -- because
+	 * this used to send them to discord.gg, which on a phone opens the
+	 * Discord app, in a server they are very often already in. They were
+	 * thrown off the site with no explanation and nothing to do next.
+	 *
+	 * AN EMPTY ROLES ARRAY IS NOT A VERDICT. It is what process-oauth.php
+	 * returns for a brand new member who has not been through the front
+	 * door yet, for somebody not in the guild, AND for a lookup that failed
+	 * -- a rate limit during a mint rush looks exactly like "not a member".
+	 * So a list we could not read never turns anybody away: they fall
+	 * through as a non-member, which is already what somebody holding a
+	 * role but not the Member role gets. This branch is an any-role check,
+	 * not a membership check; membership is $member, decided below.
+	 *
+	 * AND THE DESTINATION IS ON THIS SITE. join.php is the front door --
+	 * the thing a new member actually needs to do -- and it works out for
+	 * itself whether they need the invite or the quiz. RELATIVE, because
+	 * the login cookie is host-only and an absolute link to one host is
+	 * what caused the earlier sign-in loop.
+	 */
+function sk_gate_bounce($session) {
+	$roles = isset($session['userData']['roles']) && is_array($session['userData']['roles'])
+	       ? $session['userData']['roles'] : array();
+	if (!empty($roles)) return '';
+	$known = !isset($session['userData']['roles_known'])
+	      || !empty($session['userData']['roles_known']);
+	return $known ? 'join.php' : '';
+}
+$sk_bounce = sk_gate_bounce($_SESSION);
+if ($sk_bounce !== '') {
+	/* exit(), which was missing: this file is INCLUDED, so without it the
+	   whole page carried on rendering behind the redirect. */
+	header('Location: ' . $sk_bounce);
+	exit();
 }
 
 function member($status, $message, $roles=array()){

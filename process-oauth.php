@@ -117,8 +117,26 @@ function getUsersGuilds($auth_token){
 
 
 
-// Get multiple guild roles
-function getUsersGuildsRoles($discord_ID,$auth_token,$guild_IDs){
+/*
+ * EVERY GUILD'S ROLES, AND WHETHER WE ACTUALLY GOT AN ANSWER.
+ *
+ * `$known` comes back false when ANY of these calls did not give a
+ * definitive answer -- a rate limit, a 5xx, a timeout, a connection that
+ * never opened. It matters because an empty roles array is what this
+ * returns in THREE different situations that are not the same thing:
+ *
+ *   1. the member is in the guild and holds no roles yet (a brand new
+ *      member who has not been through the front door),
+ *   2. they are not in that guild at all (404), and
+ *   3. we could not ask.
+ *
+ * The gate in skulliance.php used to treat all three as "not a member" and
+ * send them to the Discord invite, so a Discord hiccup during a mint rush
+ * bounced real members off the site with no explanation. The roles are the
+ * same; what changes is that the caller can now tell case 3 apart.
+ */
+function getUsersGuildsRoles($discord_ID,$auth_token,$guild_IDs,&$known=null){
+	$known = true;
 	$final_result = array();
 	$final_result["roles"] = array();
 	foreach($guild_IDs AS $index => $guild_ID){
@@ -135,8 +153,22 @@ function getUsersGuildsRoles($discord_ID,$auth_token,$guild_IDs){
 	    curl_setopt($ch,CURLOPT_RETURNTRANSFER, true);
 	    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
 	    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+	    /* Bounded, because this runs inline on the login redirect: without a
+	       timeout a Discord stall holds the whole sign-in open until PHP's
+	       own limit, and four guilds are asked one after another. */
+	    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+	    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
 	    $result = curl_exec($ch);
-		
+	    $code   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	    curl_close($ch);
+
+		/* 200 is an answer and so is 404 -- "not in this guild" is a fact,
+		   and three of the four guilds below are 404 for most members.
+		   ANYTHING ELSE means we did not find out: 429 (rate limited, which
+		   is exactly what a mint rush produces), a 5xx, or 0 for a request
+		   that never completed. */
+		if ($result === false || ($code !== 200 && $code !== 404)) $known = false;
+
 		$result = json_decode($result,true);
 		if(isset($result['roles'])){
 	    	$final_result['roles'] = array_merge($result['roles'], $final_result['roles']);
@@ -197,7 +229,10 @@ $_SESSION['userData'] = [
 	// Get single guild role
     //'roles'=>getUsersGuildRoles($result['id'],$access_token,$guild_ID)
 	// Get multiple guild roles
-	'roles'=>getUsersGuildsRoles($result['id'],$access_token,$guild_IDs)
+	'roles'=>getUsersGuildsRoles($result['id'],$access_token,$guild_IDs,$roles_known),
+	/* Whether that list can be TRUSTED to be complete. The gate refuses to
+	   turn anybody away on a list it could not read -- see skulliance.php. */
+	'roles_known'=>$roles_known
 /*	'guilds'=>getUsersGuilds($access_token)*/
 ];
 

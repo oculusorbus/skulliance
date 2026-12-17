@@ -171,6 +171,32 @@ if ($skj_step !== 'broken') {
 						if (defined('SK_REQUIRE_VISITOR') && $role_visitor !== '') {
 							assignRole($skj_discord_id, $role_visitor, 'delete', $discord_guild_id);
 						}
+						/*
+						 * TELL THE SESSION, or passing the quiz sends them
+						 * straight back here.
+						 *
+						 * The role is now on their Discord account, but
+						 * $_SESSION['userData']['roles'] was read once at
+						 * login and nothing re-reads it. skulliance.php
+						 * turns away a session with no roles at all and
+						 * sends it HERE -- so without this line somebody
+						 * who has just passed bounces between the front
+						 * door and the quiz until they sign out and back
+						 * in. The grant succeeded; the session is simply
+						 * the last thing that does not know it.
+						 */
+						if (isset($_SESSION['userData'])) {
+							if (!isset($_SESSION['userData']['roles'])
+							 || !is_array($_SESSION['userData']['roles'])) {
+								$_SESSION['userData']['roles'] = array();
+							}
+							if (!in_array($role_candidate, $_SESSION['userData']['roles'], true)) {
+								$_SESSION['userData']['roles'][] = (string) $role_candidate;
+							}
+							/* The list is now right by construction, whatever
+							   the lookup managed at login. */
+							$_SESSION['userData']['roles_known'] = true;
+						}
 						unset($_SESSION['skj_chain']);
 						$skj_step = 'passed';
 					}
