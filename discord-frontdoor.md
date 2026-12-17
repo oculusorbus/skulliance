@@ -44,6 +44,30 @@ brand new member, for somebody not in that guild, **and for a lookup that
 failed**, so it is never grounds for turning anybody away. Members whose roles
 could not be read fall through as non-members; the rest go to `join.php`.
 
+## A wrong answer refuses, it does not kick
+
+`SK_KICK_ON_WRONG` is **false**. It was true for years because that is what
+BotGhost did, and it survived the quiz overhaul by accident: `join.php` was
+written with `SKJ_KICK_ON_WRONG = false` and the reasoning stated, but nobody
+carried the same decision across to the Discord button. **Two routes through
+the same quiz disagreed about whether a wrong answer costs you the server.**
+
+It also explains a symptom that looked like something else: members welcomed
+by the bot who later held **no roles at all**. A kick removes every role there
+is, and a member who rejoins through the invite comes back with nothing -- so
+with the Visitor grant broken as well, it was a dead end they did not come
+back from twice.
+
+> **If you are looking for a role-stripper, it is not in the platform code.**
+> Every `assignRole(..., 'delete')` was audited: Candidate is never removed
+> anywhere; Visitor is removed only as the add-Candidate-then-remove-Visitor
+> swap, ordered so a failed grant leaves the member untouched (`sk_replace()`
+> exits, so the removal below it is unreachable); and the Member / Elite /
+> Inner Circle removals are each guarded by `in_array()` against a role the
+> session says is already held. The **Staker** role
+> (`1119732763956871199`) is granted in two places and removed in none.
+> The kick was the only thing that took everything.
+
 ## The fallback at the door
 
 `join.php` grants Visitor itself when somebody turns up holding **no roles at

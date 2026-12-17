@@ -222,5 +222,29 @@ if ($grant !== '') {
 	 . 'half-built login');
 }
 
+echo "\n-- 4. a wrong answer does not cost somebody the server --\n";
+/*
+ * THE SAME QUIZ, TWO ROUTES, AND THEY DISAGREED. join.php was written with
+ * kicking off and the reason stated; the Discord button kept BotGhost's
+ * behaviour, so a wrong answer there removed the member from the server --
+ * which removes EVERY role they hold. Welcomed by the bot, holding nothing
+ * later, and a rejoin through the invite brings back nothing either.
+ */
+$rules = harness_strip_comments((string)@file_get_contents(__DIR__ . '/discord-rules-lib.php'));
+$joinc = harness_strip_comments((string)@file_get_contents(__DIR__ . '/join.php'));
+ok(preg_match("~define\('SK_KICK_ON_WRONG',\s*false\)~", $rules),
+   'the Discord rules button KICKS on a wrong answer, which strips every role the member '
+ . 'holds -- and a rejoin brings back none of them');
+ok(preg_match("~define\('SKJ_KICK_ON_WRONG',\s*false\)~", $joinc),
+   'the web quiz kicks on a wrong answer');
+ok(preg_match("~define\('SK_KICK_ON_WRONG',\s*false\)~", $rules)
+   === preg_match("~define\('SKJ_KICK_ON_WRONG',\s*false\)~", $joinc),
+   'THE TWO ROUTES THROUGH THE SAME QUIZ DISAGREE about whether a wrong answer costs you '
+ . 'the server. That is how this survived the overhaul: it was turned off in one place');
+ok(strpos(harness_strip_comments((string)@file_get_contents(__DIR__ . '/discord-interactions.php')),
+   'SK_KICK_ON_WRONG') !== false,
+   'the kick path was deleted rather than switched off, so the decision can no longer be '
+ . 'reversed by flipping the flag');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

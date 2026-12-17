@@ -256,11 +256,33 @@ $SK_CHAINS = [
 
 $SK_WELCOME = 'Welcome to the Skulliance.';
 
-// Kick on a wrong answer -- what BotGhost does today, so it is the default.
-// Flip to false to simply refuse (no role granted, not removed from the
-// server) if that ever turns out to be too sharp an edge; nothing else in
-// the flow has to change.
-define('SK_KICK_ON_WRONG', true);
+/*
+ * A WRONG ANSWER REFUSES. IT DOES NOT KICK.
+ *
+ * This was true because that is what BotGhost did, and it survived the quiz
+ * overhaul by accident: join.php was written with SKJ_KICK_ON_WRONG = false
+ * and the reasoning stated plainly -- kicking somebody out of a server from
+ * a page they opened is a baffling experience, and the whole reason that
+ * page exists is that we are losing people at the door. Nobody carried the
+ * same decision across to the button, so the two routes through the SAME
+ * quiz disagreed about whether a wrong answer costs you the server. The
+ * owner believed it had been turned off everywhere; it had been turned off
+ * in one place.
+ *
+ * It also explains a symptom that looked like something else entirely:
+ * members who had been welcomed by the bot and later held no roles at all.
+ * A kick removes every role there is, and a member who rejoins through the
+ * invite comes back with nothing -- which, with the Visitor grant broken,
+ * is a dead end they do not come back from twice.
+ *
+ * The quiz is a speed bump, not a security boundary. Anybody willing to
+ * guess four options twice was never the problem, and the cost of a false
+ * positive is somebody who never returns.
+ *
+ * Flip to true to restore the old behaviour; nothing else in the flow has
+ * to change, and discord-interactions.php still has the whole kick path.
+ */
+define('SK_KICK_ON_WRONG', false);
 
 // Only members holding the Visitor role can take the quiz.
 //
