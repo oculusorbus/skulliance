@@ -33,6 +33,24 @@
     <language>en</language>
 
     <item>
+      <title>Phantom, Rabby and the rest now have their own buttons</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-17-evm-wallet-grid</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Connecting on Polygon or Robinhood Chain used to offer one button, and it opened whichever wallet your browser treated as the default. If that was not the wallet you wanted, there was no way to say so. Every EVM wallet you have installed now gets its own tile, Phantom included, and you pick the one that opens.</description>
+      <content:encoded><![CDATA[A PERPs holder asked when Phantom would be added for Robinhood Chain. The honest answer turned out to be that Phantom already worked, and there was no way to tell it to.
+
+**Here is what was happening.** Browser wallets all hand themselves to a website through the same single slot. Install two and they both reach for it, and the one the site can see is whichever got there first. Our connect window had one button because of that, and when two wallets were installed it quietly preferred MetaMask. If MetaMask got there first and you wanted Phantom, nothing you could press would change it.
+
+**Now every wallet announces itself properly and gets its own tile.** MetaMask, Phantom, Rabby, Coinbase Wallet, Trust, Brave - whichever you actually have shows up with its own name and its own icon, installed ones first, and the rest greyed out so you can see what would work. You press the one you want and that is the one that opens.
+
+**It does not matter which network your wallet is on.** Your address is the same on Polygon and on Robinhood Chain, and we read what you hold from the chain itself rather than from your wallet. So a wallet that has never heard of Robinhood Chain will link your PERPs perfectly well, and connecting once covers both chains.
+
+**Nothing about what we ask for has changed.** We still only ever read your address, we still never ask you to sign or send anything, and we still hand the connection back the moment your address is recorded.]]></content:encoded>
+    </item>
+
+    <item>
       <title>News now comes a page at a time</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-16-news-pagination</guid>

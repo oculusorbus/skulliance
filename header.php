@@ -834,7 +834,7 @@
 				<div class="wallet-panel" onclick="walletStep('polygon')" title="Polygon wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/polygon.png" alt=""
 					     onerror="walletMark(this,'POL')">
-					<span class="wallet-panel-name">Polygon<small>MetaMask, Rabby&hellip;</small></span>
+					<span class="wallet-panel-name">Polygon<small>MetaMask, Phantom, Rabby&hellip;</small></span>
 				</div>
 				<?php /* ROBINHOOD CHAIN -- the full name, and that is a brand
 				         requirement rather than a preference: the chain's own
@@ -857,7 +857,7 @@
 				<div class="wallet-panel" onclick="walletStep('robinhood')" title="Robinhood Chain wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/robinhood.png" alt=""
 					     onerror="walletMark(this,'RH')">
-					<span class="wallet-panel-name">Robinhood Chain<small>MetaMask, Rabby&hellip;</small></span>
+					<span class="wallet-panel-name">Robinhood Chain<small>MetaMask, Phantom, Rabby&hellip;</small></span>
 				</div>
 				<div class="wallet-panel" onclick="walletStep('xrpl')" title="XRPL wallets">
 					<img class="wallet-panel-icon" loading="lazy" decoding="async" src="icons/xrp.png" alt=""
@@ -941,17 +941,21 @@
 					browser &mdash; there are no wallet extensions on mobile.
 				</div>
 			</div>
-			<?php /* POLYGON. One tile, because on an EVM chain there is only
-			         ever one provider to talk to: every browser wallet
-			         injects window.ethereum, and whichever the user has set
-			         as default is the one that answers. Listing MetaMask,
-			         Rabby and Coinbase separately would be three buttons
-			         that all do the same thing and two of them lying about
-			         which wallet is about to open.
+			<?php /* POLYGON AND ROBINHOOD CHAIN. A GRID, built at runtime
+			         from EIP-6963 announcements -- one tile per wallet that
+			         actually announced itself, then the rest dimmed.
 
-			         The tile is always on screen and names whichever
-			         provider answered, or lists a few to install when none
-			         did. */ ?>
+			         It used to be a single tile, on the reasoning that every
+			         EVM wallet injects window.ethereum so there is only ever
+			         one provider to talk to. That is exactly the problem
+			         EIP-6963 exists to fix: window.ethereum is ONE slot, and
+			         with two wallets installed the one a site can reach is
+			         whichever won the race. A PERPs holder asked for Phantom
+			         and could not get it, because MetaMask had the slot.
+
+			         The tile below is the FALLBACK, for a wallet too old to
+			         announce; evmRender() hides it the moment anything
+			         announces. Keep it: it is the whole no-EIP-6963 path. */ ?>
 			<div id="wallet-polygon-list" class="wallet-grid" style="display:none">
 				<div class="wallet-panel is-off" id="evm-btn"
 				     onclick="polygonConnect()" title="Connect your EVM wallet">
@@ -981,8 +985,8 @@
 				<div class="wallet-panel-empty" id="polygon-note">
 					No wallet detected. On a phone, open
 					<strong>skulliance.io/staking</strong> inside the
-					<strong>MetaMask</strong> app's own browser &mdash; there are
-					no wallet extensions on mobile.
+					<strong>MetaMask</strong> or <strong>Phantom</strong> app's own
+					browser &mdash; there are no wallet extensions on mobile.
 				</div>
 			</div>
 			<div id="wallet-xrpl-list" class="wallet-grid" style="display:none">
@@ -1322,19 +1326,109 @@
 			   on Ethereum, sees no mention of Polygon and stakes nothing
 			   will blame the network. Which is exactly why a DECLINED
 			   switch must still link the wallet. */
+			/* THE WALLETS WE NAME WHEN THEY ARE NOT THERE, by EIP-6963
+			   rdns. A wallet that announces itself is rendered from what IT
+			   sent -- its own name and its own icon -- so this list is only
+			   what fills the dimmed slots, and adding one here never
+			   affects a holder who actually has it installed. */
+			var EVM_KNOWN = [
+				['io.metamask',        'MetaMask'],
+				['app.phantom',        'Phantom'],
+				['io.rabby',           'Rabby'],
+				['com.coinbase.wallet','Coinbase Wallet'],
+				['com.trustwallet.app','Trust Wallet'],
+				['com.brave.wallet',   'Brave Wallet']
+			];
+			/* The legacy flags, for a wallet too old to announce. Phantom is
+			   deliberately FIRST: it sets isMetaMask on its EVM provider for
+			   compatibility with sites that sniff for the fox, so a check
+			   that reached isMetaMask first would call it MetaMask. */
 			var EVM_WALLETS = [
+				['isPhantom',        'Phantom'],
 				['isRabby',          'Rabby'],
 				['isCoinbaseWallet', 'Coinbase Wallet'],
 				['isBraveWallet',    'Brave Wallet'],
 				['isTrust',          'Trust Wallet'],
 				['isMetaMask',       'MetaMask']
 			];
+			/*
+			 * WHAT ANNOUNCED ITSELF, keyed by rdns.
+			 *
+			 * EIP-6963 exists because window.ethereum is ONE slot and every
+			 * extension writes to it: with two installed, whichever won the
+			 * race is the one a site can reach, and the holder has no say.
+			 * That is what a PERPs holder hit asking for Phantom -- Phantom
+			 * was installed, MetaMask had the slot, and the old code here
+			 * then PREFERRED MetaMask out of .providers because the tile
+			 * showed a fox. Discovery makes every installed wallet
+			 * reachable, and the holder picks.
+			 */
+			var EVM_FOUND = {};
+			/*
+			 * LISTEN FIRST, THEN ASK, AND KEEP LISTENING. A wallet announces
+			 * on its own at load and again on request, and an extension can
+			 * inject after this script runs -- so the listener is attached
+			 * before the request goes out and is never removed.
+			 */
+			function evmDiscover(){
+				if (!window.addEventListener || typeof CustomEvent !== 'function') return;
+				window.addEventListener('eip6963:announceProvider', function(ev){
+					var d = ev && ev.detail;
+					if (!d || !d.info || !d.provider) return;
+					var rdns = String(d.info.rdns || d.info.uuid || '');
+					/* `EVM_FOUND[rdns]` is a FAST PATH, not a guard: the
+					   record is KEYED by rdns, so a wallet announcing twice
+					   overwrites its own entry and the grid is identical
+					   either way -- mutation confirmed it. It stays because
+					   it says that a repeat announcement is expected, and
+					   because it skips a rebuild of the whole grid. */
+					if (rdns === '' || EVM_FOUND[rdns]) return;
+					EVM_FOUND[rdns] = {
+						name:     String(d.info.name || 'Wallet'),
+						/* The spec REQUIRES a data URI here. Anything else is
+						   not rendered -- an announced icon is third-party
+						   content and a remote src would phone home from
+						   inside the wallet modal. */
+						icon:     evmSafeIcon(d.info.icon),
+						provider: d.provider
+					};
+					evmRender();
+				});
+				try { window.dispatchEvent(new CustomEvent('eip6963:requestProvider')); } catch (e) {}
+			}
+			/* Named rather than inlined so the harness can run the real
+			   discovery against a stub window -- "the listener is attached
+			   before the request goes out" is a question about ORDER, and
+			   nothing in the source says it. */
+			evmDiscover();
+			/*
+			 * AN ANNOUNCED ICON IS ONLY EVER A data: URI.
+			 *
+			 * EIP-6963 requires one, and the reason to enforce it rather
+			 * than trust it is that this string comes from an extension:
+			 * anything remote here would be a third-party URL fetched from
+			 * inside the wallet modal, which is a beacon that fires for
+			 * every holder who opens Connect Wallet.
+			 *
+			 * indexOf, not a regex, and that is not style. harness-strip's
+			 * comment stripper reads the `//` inside /^data:image\//i as the
+			 * start of a line comment and truncates the function, so the
+			 * harness ran against source that would not parse.
+			 */
+			function evmSafeIcon(ic){
+				ic = String(ic || '');
+				return ic.toLowerCase().indexOf('data:image' + '/') === 0 ? ic : '';
+			}
+			function evmDiscovered(){
+				for (var k in EVM_FOUND) if (EVM_FOUND.hasOwnProperty(k)) return true;
+				return false;
+			}
 			function evmProvider(){
+				/* A named wallet wins. Only with nothing announced does this
+				   fall back to the single shared slot. */
+				for (var k in EVM_FOUND) if (EVM_FOUND.hasOwnProperty(k)) return EVM_FOUND[k].provider;
 				var p = window.ethereum;
 				if (!p) return null;
-				/* Several wallets installed: EIP-5749 puts them all on
-				   .providers and window.ethereum is whichever won the race.
-				   Prefer MetaMask there, since that is the tile's logo. */
 				if (p.providers && p.providers.length) {
 					for (var i = 0; i < p.providers.length; i++)
 						if (p.providers[i] && p.providers[i].isMetaMask) return p.providers[i];
@@ -1347,6 +1441,96 @@
 				for (var i = 0; i < EVM_WALLETS.length; i++)
 					if (p[EVM_WALLETS[i][0]]) return EVM_WALLETS[i][1];
 				return 'Your wallet';
+			}
+			/* Two letters for a wallet whose icon did not render. */
+			function evmInitials(n){
+				n = String(n || '?').trim();
+				var parts = n.split(/\s+/);
+				return (parts.length > 1 ? parts[0].charAt(0) + parts[1].charAt(0)
+				                         : n.slice(0, 2)).toUpperCase();
+			}
+			/*
+			 * `via` IS THE WALLET, LOWER CASED AND FIRST WORD ONLY --
+			 * "Coinbase Wallet" is recorded as `coinbase`. The endpoint
+			 * whitelists it anyway and writes `evm` for anything it does not
+			 * know, so an unexpected name here is a less specific record,
+			 * never a bad one.
+			 */
+			function evmVia(name){
+				return String(name || '').toLowerCase().split(/\s+/)[0] || 'evm';
+			}
+			function evmTile(key, rec, installed){
+				var tile = document.createElement('div');
+				tile.className = 'wallet-panel evm-disc' + (installed ? '' : ' is-off');
+				tile.setAttribute('title', installed ? 'Connect ' + rec.name : rec.name + ' is not installed');
+				if (!installed) tile.setAttribute('aria-disabled', 'true');
+				if (rec.icon) {
+					var img = document.createElement('img');
+					img.className = 'wallet-panel-icon';
+					img.loading = 'lazy'; img.decoding = 'async';
+					img.alt = ''; img.src = rec.icon;
+					img.onerror = function(){ walletMark(img, evmInitials(rec.name)); };
+					tile.appendChild(img);
+				} else {
+					var mark = document.createElement('span');
+					mark.className = 'wallet-panel-icon wallet-panel-mark';
+					mark.textContent = evmInitials(rec.name);
+					tile.appendChild(mark);
+				}
+				/* BUILT AS NODES, NOT MARKUP. The name comes from the
+				   extension, so it is third-party text and never goes
+				   through innerHTML. */
+				var nm = document.createElement('span');
+				nm.className = 'wallet-panel-name';
+				nm.appendChild(document.createTextNode(rec.name));
+				var sm = document.createElement('small');
+				sm.textContent = installed ? 'Browser extension' : 'Not installed';
+				nm.appendChild(sm);
+				tile.appendChild(nm);
+				if (installed) tile.onclick = function(){ polygonConnect(key); };
+				return tile;
+			}
+			/*
+			 * INSTALLED FIRST, THEN THE REST, DIMMED. The same rule the
+			 * Cardano grid follows: showing only what is detected leaves
+			 * somebody who has none of them staring at an empty box with no
+			 * idea what would fix it.
+			 */
+			function evmRender(){
+				var box = document.getElementById('wallet-polygon-list');
+				if (!box) return;
+				var legacy = document.getElementById('evm-btn');
+				var note   = document.getElementById('polygon-note');
+				var anchor = document.getElementById('evm-both-note');
+				var old = box.querySelectorAll('.evm-disc');
+				for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+
+				if (!evmDiscovered()) {
+					/* NOTHING ANNOUNCED: the old single tile, named for
+					   whatever holds window.ethereum. A wallet that predates
+					   EIP-6963 still connects exactly as it did. */
+					var p = evmProvider();
+					walletTile('evm-btn', !!p, 'Not installed');
+					var nm = document.getElementById('evm-btn-name');
+					if (nm) nm.innerHTML = p
+						? solEsc(evmName(p)) + '<small>Browser extension</small>'
+						: 'MetaMask<small>Rabby, Phantom, any EVM wallet</small>';
+					if (note) note.style.display = p ? 'none' : '';
+					return;
+				}
+
+				if (legacy) legacy.style.display = 'none';
+				if (note)   note.style.display   = 'none';
+				var seen = {}, tiles = [], k, i2;
+				for (k in EVM_FOUND) if (EVM_FOUND.hasOwnProperty(k)) {
+					seen[k] = 1;
+					tiles.push(evmTile(k, EVM_FOUND[k], true));
+				}
+				for (i2 = 0; i2 < EVM_KNOWN.length; i2++) {
+					if (seen[EVM_KNOWN[i2][0]]) continue;
+					tiles.push(evmTile(EVM_KNOWN[i2][0], {name: EVM_KNOWN[i2][1], icon: ''}, false));
+				}
+				for (i2 = 0; i2 < tiles.length; i2++) box.insertBefore(tiles[i2], anchor || null);
 			}
 			/*
 			 * HAND THE PERMISSION BACK THE MOMENT WE ARE DONE WITH IT.
@@ -1393,31 +1577,30 @@
 			}
 
 			/* Polled for the same reason the Solana probe is: an extension's
-			   injection can land after this script does. */
+			   injection can land after this script does. An announcement
+			   re-renders on its own, so this is the floor rather than the
+			   mechanism -- it is what paints the dimmed grid for somebody
+			   with no EVM wallet at all, and what catches a wallet that
+			   never announces. */
 			(function(){
 				var tries = 0;
 				var t = setInterval(function(){
-					var note = document.getElementById('polygon-note');
-					var p = evmProvider();
-					/* ONE TILE ON AN EVM CHAIN, because every EVM wallet
-					   injects window.ethereum and the user's default is
-					   whichever answers -- there is nothing to choose
-					   between. So it is named for whatever IS there, and
-					   dimmed with the common options when nothing is. */
-					walletTile('evm-btn', !!p, 'Not installed');
-					var nm = document.getElementById('evm-btn-name');
-					if (nm) nm.innerHTML = p
-						? solEsc(evmName(p)) + '<small>Browser extension</small>'
-						: 'MetaMask<small>Rabby, Coinbase, any EVM wallet</small>';
-					if (note) note.style.display = p ? 'none' : '';
-					if (p || ++tries > 40) clearInterval(t);
+					evmRender();
+					if (evmDiscovered() || window.ethereum || ++tries > 40) clearInterval(t);
 				}, 250);
 			})();
 
-			function polygonConnect(){
-				var provider = evmProvider();
+			/*
+			 * THE WALLET THE HOLDER PRESSED, not whichever one holds the
+			 * shared slot. `key` is an rdns from the discovery grid; with
+			 * no key (the legacy single tile) it falls back to whatever
+			 * answered, exactly as before.
+			 */
+			function polygonConnect(key){
+				var rec = (key && EVM_FOUND[key]) ? EVM_FOUND[key] : null;
+				var provider = rec ? rec.provider : evmProvider();
 				if (!provider) { polyResult(false, 'No Ethereum wallet is available on this page.'); return; }
-				var label = evmName(provider);
+				var label = rec ? rec.name : evmName(provider);
 				solSay('Waiting for ' + label + '\u2026 approve the connection in your wallet.');
 
 				Promise.resolve(provider.request({method: 'eth_requestAccounts'}))
@@ -1440,7 +1623,7 @@
 						solSay('Linking\u2026 reading what you hold.');
 						var fd = new FormData();
 						fd.append('address', addr);
-						fd.append('via', 'metamask');
+						fd.append('via', evmVia(label));
 						return fetch('ajax/polygon-link.php',
 							{method:'POST', body:fd, credentials:'same-origin'});
 					})

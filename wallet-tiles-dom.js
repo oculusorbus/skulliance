@@ -70,6 +70,30 @@ El.prototype.insertBefore = function (n, ref) {
 	this.children.splice(i, 0, n);
 	return n;
 };
+El.prototype.removeChild = function (n) {
+	this._detach(n);
+	n.parentNode = null;
+	return n;
+};
+El.prototype.replaceChild = function (fresh, old) {
+	var i = this.children.indexOf(old);
+	if (i < 0) return old;
+	this.children.splice(i, 1, fresh);
+	fresh.parentNode = this;
+	old.parentNode = null;
+	return old;
+};
+/* textContent reads the tree, because an EVM tile's NAME is built from a
+   text node and a <small> and the whole point of building it that way is
+   that it never goes near innerHTML. Reading only this node's own text
+   would make the name check pass on an empty string. */
+Object.defineProperty(El.prototype, 'textContent', {
+	get: function () {
+		if (this._text !== undefined) return this._text;
+		return this.children.map(function (c) { return c.textContent; }).join('');
+	},
+	set: function (v) { this._text = String(v); this.children = []; }
+});
 El.prototype.querySelectorAll = function (sel) {
 	var c = sel.replace(/^\./, '');
 	return this.children.filter(function (n) { return n.classList.contains(c); });
@@ -79,9 +103,43 @@ El.prototype.querySelector = function () { return this._small; };
 var registry = {};
 global.document = {
 	getElementById: function (id) { return registry[id] || null; },
-	createElement: function (t) { return new El(t); }
+	createElement: function (t) { return new El(t); },
+	/* A text node is an El that is only text. The EVM tile builds its name
+	   this way on purpose -- the name comes from a browser extension -- so
+	   the stub has to support it or the check for "never innerHTML" cannot
+	   run at all. */
+	createTextNode: function (t) {
+		var n = new El('#text');
+		n.textContent = String(t);
+		return n;
+	}
 };
-global.window = { cardano: {} };
+/* A window that really dispatches, so "listen first, then ask" is tested
+   rather than assumed: a requestProvider sent before the listener exists
+   reaches nobody, and that is exactly the bug this shape prevents. */
+var listeners = {};
+global.CustomEvent = function (type, init) {
+	this.type = type;
+	this.detail = init && init.detail;
+};
+global.window = {
+	cardano: {},
+	addEventListener: function (type, fn) {
+		(listeners[type] = listeners[type] || []).push(fn);
+	},
+	dispatchEvent: function (ev) {
+		(listeners[ev.type] || []).forEach(function (fn) { fn(ev); });
+		return true;
+	}
+};
+/* What the wallets would announce when asked. Set by a test before it calls
+   evmDiscover(); each entry is announced in response to requestProvider. */
+global.__announce = [];
+listeners['eip6963:requestProvider'] = [function () {
+	global.__announce.forEach(function (d) {
+		global.window.dispatchEvent({type: 'eip6963:announceProvider', detail: d});
+	});
+}];
 
 function tile(id, cls) {
 	var e = new El('div');
@@ -202,4 +260,162 @@ function runChecks(populateWalletGrid, fallbackIcons) {
 	 + 'than the name the wallet actually goes by');
 	ok(/>Typhon</.test(html) && /Gero/.test(html) && /NuFi/.test(html),
 	   'Typhon, Gero or NuFi is missing from the grid');
+}
+
+/*
+ * ---- the EVM grid (EIP-6963) ----
+ *
+ * WHY THIS IS RUN AND NOT GREPPED. The bug a PERPs holder reported is a
+ * question about WHICH OBJECT a click reaches: Phantom was installed,
+ * MetaMask held window.ethereum, and the old code preferred MetaMask out of
+ * .providers. No substring match can see that the Phantom tile ends up
+ * calling Phantom. So the real discovery, the real render and the real tile
+ * handler are executed here, and the check follows the provider identity
+ * through the click.
+ */
+function runEvmChecks(api) {
+	var box = new El('div');
+	box.id = 'wallet-polygon-list';
+	registry['wallet-polygon-list'] = box;
+	var legacy = tile('evm-btn', 'wallet-panel is-off');
+	registry['evm-btn-name'] = new El('span');
+	var note = new El('div');
+	note.id = 'polygon-note';
+	registry['polygon-note'] = note;
+	var anchor = new El('p');
+	anchor.id = 'evm-both-note';
+	registry['evm-both-note'] = anchor;
+	box.appendChild(legacy);
+	box.appendChild(anchor);
+
+	var mm      = {isMetaMask: true,  __id: 'mm'};
+	var phantom = {isPhantom: true, isMetaMask: true, __id: 'ph'};
+
+	/* ---- nothing announced: the pre-6963 path must still work ---- */
+	api.evmRender();
+	ok(!api.evmDiscovered(), 'evmDiscovered() reports a wallet before anything announced');
+	ok(legacy.style.display !== 'none',
+	   'with nothing announced the fallback tile is hidden, so a wallet too old for '
+	 + 'EIP-6963 has nothing to click at all');
+
+	/* ---- two wallets announce ---- */
+	global.__announce = [
+		{info: {rdns: 'io.metamask', name: 'MetaMask', icon: 'data:image/png;base64,AA'},
+		 provider: mm},
+		{info: {rdns: 'app.phantom', name: 'Phantom', icon: 'data:image/svg+xml;base64,BB'},
+		 provider: phantom},
+		/* A REMOTE ICON, which the spec forbids and an extension can send
+		   anyway. Nothing here may end up in a src. */
+		{info: {rdns: 'com.example.sneaky', name: 'Sneaky Wallet',
+		        icon: 'https://example.invalid/track.png'}, provider: {__id: 'sn'}}
+	];
+	api.evmDiscover();
+	ok(api.evmDiscovered(), 'nothing was captured from the announcements -- either the '
+	 + 'listener is attached AFTER requestProvider is dispatched, or the detail is '
+	 + 'being read from the wrong place');
+
+	var panels = box.querySelectorAll('.wallet-panel').filter(function (p) {
+		return p.classList.contains('evm-disc');
+	});
+	ok(legacy.style.display === 'none',
+	   'the fallback tile is still showing next to the discovered ones, so the grid '
+	 + 'offers the same wallet twice');
+	var live = panels.filter(function (p) { return !p.classList.contains('is-off'); });
+	ok(live.length === 3,
+	   'the grid shows ' + live.length + ' live tiles for three announced wallets');
+	ok(panels[0] === live[0] && panels[1] === live[1] && panels[2] === live[2],
+	   'the installed wallets are not the first two tiles, so the only pressable ones '
+	 + 'are buried among the dimmed');
+
+	var names = panels.map(function (p) { return p.textContent; });
+	ok(/Phantom/.test(names.join(' ')),
+	   'Phantom announced itself and still has no tile -- this is the reported bug');
+	ok(panels.filter(function (p) { return p.classList.contains('is-off'); }).length
+	   === api.EVM_KNOWN.length - 2,
+	   'the wallets that did NOT announce are missing from the grid, so nobody is told '
+	 + 'what they could install');
+	ok(panels.filter(function (p) { return /Not installed/.test(p.textContent); }).length
+	   === api.EVM_KNOWN.length - 2, 'a dimmed EVM tile does not say it is not installed');
+
+	/* THE FIX ITSELF: the Phantom tile must reach Phantom's provider. */
+	var picked = null;
+	global.polygonConnect = function (k) { picked = k; };
+	var ph = panels.filter(function (p) { return /Phantom/.test(p.textContent); })[0];
+	ok(ph && typeof ph.onclick === 'function', 'the Phantom tile has no click handler');
+	if (ph && ph.onclick) ph.onclick();
+	ok(picked === 'app.phantom',
+	   'clicking Phantom asked for "' + picked + '" instead of app.phantom');
+	ok(picked && api.EVM_FOUND[picked] && api.EVM_FOUND[picked].provider === phantom,
+	   'the Phantom tile resolves to a provider that is not Phantom -- which is exactly '
+	 + 'the window.ethereum race EIP-6963 exists to end');
+	ok(api.EVM_FOUND['io.metamask'].provider === mm,
+	   'MetaMask no longer resolves to MetaMask');
+
+	/* A dimmed tile must not be clickable: pointer-events is a stylesheet
+	   rule and the node check cannot see it, so the handler must be absent. */
+	var dim = panels.filter(function (p) { return p.classList.contains('is-off'); })[0];
+	ok(dim && typeof dim.onclick !== 'function',
+	   'a wallet that is not installed still has a connect handler bound');
+
+	/* ---- THE SAME WALLET ANNOUNCING TWICE ---- a wallet re-announces
+	   every time anything on the page asks, and the page is not the only
+	   thing that can ask. */
+	var wasFound = Object.keys(api.EVM_FOUND).length;
+	global.window.dispatchEvent({type: 'eip6963:announceProvider', detail: {
+		info: {rdns: 'app.phantom', name: 'Phantom', icon: 'data:image/svg+xml;base64,BB'},
+		provider: phantom
+	}});
+	ok(Object.keys(api.EVM_FOUND).length === wasFound,
+	   'a repeated announcement added another entry -- the grid then shows the same '
+	 + 'wallet twice');
+	ok(box.querySelectorAll('.wallet-panel').filter(function (p) {
+		return /Phantom/.test(p.textContent);
+	}).length === 1, 'Phantom has more than one tile after announcing twice');
+
+	/* ---- announced twice: the grid rebuilds, it does not accumulate ---- */
+	panels = box.querySelectorAll('.wallet-panel').filter(function (p) {
+		return p.classList.contains('evm-disc');
+	});
+	var before = panels.length;
+	api.evmRender();
+	api.evmRender();
+	var after = box.querySelectorAll('.wallet-panel').filter(function (p) {
+		return p.classList.contains('evm-disc');
+	}).length;
+	ok(after === before,
+	   'two renders left ' + after + ' tiles against ' + before + ' -- the grid is '
+	 + 'appending, and it renders on every announcement and every poll pass');
+	ok(box.children[box.children.length - 1] === anchor,
+	   'the tiles were built AFTER the notes, so the advice sits above the wallets');
+
+	/* ---- a remote icon is not rendered ---- */
+	var sneaky = panels.filter(function (p) { return /Sneaky/.test(p.textContent); })[0];
+	var simg = sneaky && sneaky.children[0];
+	ok(simg && simg.tag !== 'img',
+	   'an announced icon that is not a data URI was put in a src -- that is a '
+	 + 'third-party URL fetched from inside the wallet modal, for every holder who '
+	 + 'opens Connect Wallet');
+	ok(simg && simg.textContent === 'SW',
+	   'a wallet whose icon was refused shows no mark at all, so the tile is blank');
+	var pimg = ph.children[0];
+	ok(pimg.tag === 'img' && String(pimg.src).indexOf('data:') === 0,
+	   'a legitimate data: icon was thrown away with the remote ones');
+
+	/* ---- the name is a text node, never markup ---- */
+	ok(ph.innerHTML === '',
+	   'the EVM tile builds its name through innerHTML, and that name comes from a '
+	 + 'browser extension');
+
+	/* ---- Phantom sets isMetaMask, so order in EVM_WALLETS is load-bearing ---- */
+	ok(api.evmName(phantom) === 'Phantom',
+	   'evmName() called Phantom "' + api.evmName(phantom) + '" -- Phantom sets '
+	 + 'isMetaMask on its EVM provider for compatibility, so a check that reaches '
+	 + 'isMetaMask first renames it');
+	ok(api.evmName(mm) === 'MetaMask', 'evmName() no longer recognises MetaMask');
+
+	/* ---- what gets recorded against the wallet row ---- */
+	ok(api.evmVia('Phantom') === 'phantom',
+	   'a Phantom link would be recorded as "' + api.evmVia('Phantom') + '"');
+	ok(api.evmVia('Coinbase Wallet') === 'coinbase',
+	   'a two-word wallet name is sent whole, and the endpoint whitelist holds one word');
 }

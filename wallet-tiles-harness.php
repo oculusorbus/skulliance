@@ -151,12 +151,38 @@ if ($node === '') {
 	/* Named one by one, because `substr_count($src, 'function')` passed with
 	   one of them missing -- the inner callbacks make the count meet any
 	   threshold on their own. */
+	/* The EVM discovery grid. Extracted by name for the same reason the
+	   others are: a count of `function` is met by the inner callbacks. */
+	function wt_var($src, $needle) {
+		$i = strpos($src, $needle);
+		if ($i === false) return '';
+		$j = strpos($src, '];', $i);
+		return $j === false ? '' : substr($src, $i, $j - $i + 2) . "\n";
+	}
 	$parts = array(
 		'walletTile'            => wt_fn($hdr, 'window.walletTile = function'),
 		'walletSortInstalled'   => wt_fn($hdr, 'window.walletSortInstalled = function'),
+		'walletMark'            => wt_fn($hdr, 'function walletMark'),
 		'capitalizeFirstLetter' => wt_fn($js, 'function capitalizeFirstLetter'),
 		'fallbackIcons'         => $icons,
 		'populateWalletGrid'    => $grid,
+		'EVM_KNOWN'             => wt_var($hdr, 'var EVM_KNOWN = ['),
+		'EVM_WALLETS'           => wt_var($hdr, 'var EVM_WALLETS = ['),
+		/* An OBJECT, so wt_var() is the wrong tool -- it cuts at the next
+		   `];` and swallowed half the file, which node then rejected as a
+		   stray brace. Matched whole instead, so renaming it fails
+		   extraction loudly rather than quietly testing a local. */
+		'EVM_FOUND'             => strpos($hdr, 'var EVM_FOUND = {};') !== false
+		                           ? "var EVM_FOUND = {};\n" : '',
+		'evmDiscover'           => wt_fn($hdr, 'function evmDiscover'),
+		'evmDiscovered'         => wt_fn($hdr, 'function evmDiscovered'),
+		'evmProvider'           => wt_fn($hdr, 'function evmProvider'),
+		'evmName'               => wt_fn($hdr, 'function evmName'),
+		'evmSafeIcon'           => wt_fn($hdr, 'function evmSafeIcon'),
+		'evmInitials'           => wt_fn($hdr, 'function evmInitials'),
+		'evmVia'                => wt_fn($hdr, 'function evmVia'),
+		'evmTile'               => wt_fn($hdr, 'function evmTile'),
+		'evmRender'             => wt_fn($hdr, 'function evmRender'),
 	);
 	foreach ($parts as $name => $code) {
 		ok($code !== '',
@@ -167,7 +193,21 @@ if ($node === '') {
 
 	$stub = file_get_contents(__DIR__ . '/wallet-tiles-dom.js');
 	$f = tempnam(sys_get_temp_dir(), 'wt') . '.js';
-	file_put_contents($f, $stub . "\n(function(){\n" . $src . "\nrunChecks(populateWalletGrid, fallbackIcons);\n})();\n");
+	/* solEsc is the page's own escaper, used by the fallback tile's caption.
+	   Stubbed rather than extracted: it is not what these checks are about,
+	   and a missing one would fail the whole run for the wrong reason. */
+	/* The page assigns these onto `window`, which on a real page IS the
+	   global object, so evmRender() can call walletTile() unqualified.
+	   Under node it is a plain object, so the binding is made by hand --
+	   otherwise the whole EVM run dies on a ReferenceError that says
+	   nothing about the code under test. */
+	$drive = "\nvar walletTile = window.walletTile;\n"
+	       . "function solEsc(s){ return String(s); }\n"
+	       . "runChecks(populateWalletGrid, fallbackIcons);\n"
+	       . "runEvmChecks({evmDiscover: evmDiscover, evmDiscovered: evmDiscovered,\n"
+	       . "  evmRender: evmRender, evmName: evmName, evmVia: evmVia,\n"
+	       . "  EVM_FOUND: EVM_FOUND, EVM_KNOWN: EVM_KNOWN});\n";
+	file_put_contents($f, $stub . "\n(function(){\n" . $src . $drive . "})();\n");
 	$out = (string) shell_exec('node ' . escapeshellarg($f) . ' 2>&1');
 	@unlink($f);
 	foreach (explode("\n", trim($out)) as $line) {

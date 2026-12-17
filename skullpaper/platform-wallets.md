@@ -19,9 +19,11 @@ Older wallet versions do not all support being disconnected this way. If Skullia
   first.
 * Pick the **chain** first, then the wallet. Cardano offers Lace, Eternl,
   Vespr, Typhon, Tokeo, Yoroi, Gero and NuFi; Solana offers Solflare, Phantom
-  and Backpack; Polygon and Robinhood Chain offer whichever EVM wallet you
-  have set as your browser default, usually MetaMask; the XRP Ledger offers
-  Xaman, Crossmark, GemWallet and Ledger.
+  and Backpack; Polygon and Robinhood Chain offer **every EVM wallet you have
+  installed** - MetaMask, Phantom, Rabby, Coinbase Wallet, Trust, Brave - each
+  as its own tile, so you choose which one opens rather than getting whichever
+  your browser treats as the default; the XRP Ledger offers Xaman, Crossmark,
+  GemWallet and Ledger.
 * **Every supported wallet is listed, whether you have it or not.** The ones
   you do not have are greyed out and cannot be clicked, and the ones you do
   are moved to the front of the list - so the window doubles as the answer to
@@ -32,6 +34,11 @@ Older wallet versions do not all support being disconnected this way. If Skullia
 * Pick a wallet and approve the connection in that wallet's own popup. If the
   popup does not appear, the extension is usually locked or not enabled for this
   site; the connect window will tell you which wallet it is waiting on.
+* **One EVM wallet covers both EVM chains.** Your address is the same string
+  on Polygon and on Robinhood Chain, so connecting once links both and there
+  is nothing separate to do for a PERPs NFT. The network your wallet happens
+  to be switched to does not matter either - your holdings are read from the
+  chain itself, not from your wallet.
 * **On Cardano** a wallet must be **delegated to a stake pool** before it can
   be connected - Skulliance identifies a Cardano wallet by its stake address.
   The other four chains have no equivalent requirement; the account is the

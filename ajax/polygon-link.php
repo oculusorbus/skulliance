@@ -82,7 +82,8 @@ if ($account === '')
 /* Whitelisted, not trusted: `via` is written to the row that records how
    this address was proved, so a client must not be able to label itself
    with a method implying more checking than actually happened. */
-$allowed = array('metamask' => 1, 'rabby' => 1, 'coinbase' => 1, 'brave' => 1, 'trust' => 1);
+$allowed = array('metamask' => 1, 'rabby' => 1, 'coinbase' => 1, 'brave' => 1, 'trust' => 1,
+                 'phantom' => 1);
 $via = isset($_POST['via']) ? strtolower(trim((string)$_POST['via'])) : '';
 if (!isset($allowed[$via])) $via = 'evm';
 
