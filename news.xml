@@ -33,6 +33,26 @@
     <language>en</language>
 
     <item>
+      <title>Signing in no longer sends you round in a circle</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-16-signin-loop</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>Some people arriving from the PERPs mint got stuck in a loop: sign in, press Continue, and end up back in Discord. Two separate faults caused it, both fixed. If it happened to you, it will not happen again, and nothing was wrong with your account.</description>
+      <content:encoded><![CDATA[Several people arriving from the PERPs mint hit the same wall this week. They signed in, pressed **Continue to your dashboard**, and were taken to a Discord screen that reopened the app and dropped them back in the server. One of them put it exactly right: "it keeps taking me back here."
+
+Nothing was wrong with their accounts. Two separate faults lined up to produce one loop.
+
+**The site answered to two addresses.** `www.skulliance.io` and `skulliance.io` are different origins as far as a browser is concerned, and a login on one is invisible on the other. Signing in with Discord always finished on the address without the www. The mint was promoted with a www link, so new arrivals signed in on one address and then went back to the other, where they were signed out again. There is now one address for the staking site, and anyone arriving on the www link is moved to it before they sign in.
+
+**And the homepage was offering a button it could not honour.** It decided you were signed in by a slightly different test than the page behind the button used. A part-formed session passed the first test and failed the second, so you were shown **Continue to your dashboard**, and pressing it bounced you. The two now ask the same question, and when there is any doubt you are shown **Login with Discord** instead, which always works.
+
+**Why it looked like Discord's fault.** Once bounced, the next thing on screen is the Discord login button, and on a phone the Discord app intercepts that link, shows "open app", and lands you in the server rather than completing the sign-in. That is the step that made it feel like a loop rather than a failure.
+
+**If you are helping somebody who is stuck right now**, pressing "Sign in with Discord again" underneath the main button still clears it, which is what two members found for themselves before either fault was understood. Thank you to both of them for describing exactly what they saw. That is what made it findable.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Robinhood Chain holders have their own way in</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-15-frontdoor-robinhood</guid>

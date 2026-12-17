@@ -52,10 +52,32 @@ $e = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); 
    none of it is ours to tidy. */
 $ix_oauth = 'https://discord.com/api/oauth2/authorize?client_id=1007909434141462588&permissions=268437504&redirect_uri=https%3A%2F%2Fskulliance.io%2Fstaking%2Fprocess-oauth.php&response_type=code&scope=identify%20guilds%20guilds.members.read';
 
-/* Already signed in? Then this page is not advertising to them. The sign-in
-   link stays underneath regardless, because a SessionCookie can be stale and
-   the only recovery is the same button. */
-$ix_signed_in = !empty($_SESSION['userData']['user_id']);
+/*
+ * Already signed in? Then this page is not advertising to them. The sign-in
+ * link stays underneath regardless, because a SessionCookie can be stale and
+ * the only recovery is the same button.
+ *
+ * THE SAME QUESTION THE GATE ASKS, which it was not.
+ *
+ * This tested userData.user_id; skulliance.php tests `logged_in` and, when
+ * that is absent, tries to restore from the SessionCookie and sends the
+ * visitor to error.php when it cannot. A session carrying userData without
+ * `logged_in` therefore got "Continue to your dashboard" here and was
+ * bounced the moment they pressed it -- offered a button that could not
+ * work. REPORTED by two members arriving from the PERPs mint: "click it and
+ * it brings me to discord screen that says open app, that brings me here".
+ *
+ * The restore below is the gate's own, read-only and merging rather than
+ * assigning -- see skulliance.php for why a bare assignment wiped whole
+ * sessions. Deliberately CONSERVATIVE afterwards: showing "Login with
+ * Discord" to somebody who is in fact signed in costs them one tap, while
+ * showing "Continue" to somebody who is not is the loop above.
+ */
+if (!isset($_SESSION['logged_in']) && isset($_COOKIE['SessionCookie'])) {
+	$ix_restore = json_decode($_COOKIE['SessionCookie'], true);
+	if (is_array($ix_restore)) $_SESSION = array_merge((array)$_SESSION, $ix_restore);
+}
+$ix_signed_in = isset($_SESSION['logged_in']) && !empty($_SESSION['userData']['user_id']);
 
 /*
  * X SIGN-IN IS A SECOND DOOR TO AN EXISTING ACCOUNT, never a way to

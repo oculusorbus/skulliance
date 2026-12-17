@@ -1,3 +1,35 @@
+# ---------------------------------------------------------------------------
+# ONE HOST FOR /staking/, BECAUSE A LOGIN LIVES HERE.
+#
+# www.skulliance.io and skulliance.io are two different origins and the
+# login cookie is host-only -- it carries no domain, so a session made on
+# one is invisible on the other. The OAuth redirect_uri registered with
+# Discord is the BARE host:
+#
+#     https://skulliance.io/staking/process-oauth.php
+#
+# So a visitor who starts on www signs in, Discord returns them to the bare
+# host, and the moment they go back to the www link they came from they are
+# signed out again. The PERPs launch was promoted with a www link, so every
+# new arrival hit exactly that: "it keeps taking me back here". Pressing
+# "Sign in with Discord again" fixed it for them, because that finishes on
+# the bare host.
+#
+# Redirecting TO the bare host rather than away from it is deliberate: it
+# matches the redirect_uri Discord already has registered, so this needs no
+# change in the Developer Portal and cannot break the OAuth round trip.
+#
+# 302, NOT 301. A 301 is cached by the browser forever, and if the canonical
+# host is ever meant to be www instead, every visitor who has been here
+# keeps redirecting the wrong way with no way to tell them otherwise. Make
+# it 301 once the direction is settled.
+# ---------------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteCond %{HTTP_HOST} ^www\.skulliance\.io$ [NC]
+	RewriteRule ^(.*)$ https://skulliance.io/staking/$1 [R=302,L,QSA]
+</IfModule>
+
 # Debug sinks are not content.
 #
 # There was no .htaccess under /staking at all; the 403 on error_log comes
