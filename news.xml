@@ -33,6 +33,26 @@
     <language>en</language>
 
     <item>
+      <title>Your first daily reward now builds you a Fighter</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-16-starter-traits</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>A Fighter needs a background, a torso and a head. New members were getting one trait on their first claim, which assembles nothing, so the first trip to the assembler ended in finding out you were two pieces short. The first claim now hands over all three, and points you at the assembler.</description>
+      <content:encoded><![CDATA[Every daily reward claim pays a DHC Fighters trait. That is fine on day forty and useless on day one, because a Fighter needs three specific pieces before it can be saved at all: a **background**, a **torso** and a **head**. Everything else is decoration.
+
+So a new member claimed their first reward, got one trait, went to the assembler to use it, and found out they could not build anything. Which is the worst possible first impression of a system that otherwise rewards turning up.
+
+**The first claim now hands over all three.** A background, a torso and a head, on top of the trait the claim already pays. You can open the assembler immediately and save a Fighter, and the claim itself tells you so and gives you a button to go and do it.
+
+**They are commons on purpose.** This is a floor, not a windfall. The rarity you build with should still come from playing, and three commons is exactly enough to make the assembler usable without making the first day the best day.
+
+**It happens once.** The test is whether you have ever received a trait before, so it fires on a genuinely new account and cannot be claimed twice. If you have been here a while, nothing changes for you.
+
+**It is not the welcome-back package.** Members returning after a long absence get one trait of every category, which is a whole Fighter with the decoration included. That one is deliberately better; it is for people the platform wants back, where this is for people who have just arrived.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Signing in no longer sends you round in a circle</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-16-signin-loop</guid>

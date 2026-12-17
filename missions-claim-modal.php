@@ -532,6 +532,18 @@ foreach ($mcm_src as $mcm_d) {
   background-color: rgba(0,200,160,.08); background-image: var(--msp-lift-soft);
   border: 1px solid rgba(0,200,160,.22);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+/*
+ * The first-claim call to action, sitting under the note it belongs to.
+ * Its own class rather than a bare `a`, because flexbox.css centres every
+ * bare anchor it can reach and this one is a button-shaped thing in a
+ * left-aligned block.
+ */
+#mcm-cta { display: block; margin: 8px 0 0; padding: 9px 10px; text-align: center;
+  font-size: .78rem; letter-spacing: .08em; text-transform: uppercase;
+  text-decoration: none; color: #07111d; background: #00c8a0;
+  border: 1px solid #00c8a0; }
+#mcm-cta:hover { background: #00e0b4; border-color: #00e0b4; }
+#mcm-cta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 #mcm-actions { margin-top: 16px; }
 /* flexbox.css styles bare buttons and anchors globally, so everything the
@@ -761,6 +773,17 @@ foreach ($mcm_src as $mcm_d) {
 		}
 
 		var drop = (obj.dhc_drop && window.DHC_SHOW_DROP) ? obj.dhc_drop : null;
+		/*
+		 * THE STARTER PACK, ON A FIRST CLAIM ONLY.
+		 *
+		 * Three required pieces -- background, torso, head -- land with
+		 * this claim so a new member can actually build something. Their
+		 * reveals come through the held queue like any other package, so
+		 * all this does is SAY SO and point at the assembler, which is
+		 * the part that stops somebody claiming a reward and forgetting
+		 * the whole thing exists.
+		 */
+		var starter = (obj.dhc_starter && obj.dhc_starter.length) ? obj.dhc_starter.length : 0;
 
 		reveal({
 			kicker: day ? 'Day ' + day + ' of 7' : 'Daily reward',
@@ -777,9 +800,20 @@ foreach ($mcm_src as $mcm_d) {
 			 * is that the player can see it climbing. Day seven says so
 			 * outright; the others say what is coming.
 			 */
-			note:   !drop ? '' : (day >= 7
-				? 'Full streak. Your trait is drawn from the best table on the platform.'
-				: 'A DHC Fighters trait is yours. Day ' + (day + 1) + ' draws from a better table.'),
+			/*
+			 * The starter line WINS over the ladder line. On a first
+			 * claim the useful thing to say is "you can build a Fighter
+			 * now", not "tomorrow draws from a better table" -- there is
+			 * no tomorrow yet for somebody deciding whether to come back.
+			 */
+			note:   starter
+				? ('Plus a head, a torso and a background to start with. That is everything a '
+				   + 'Fighter needs, so you can assemble one now.')
+				: (!drop ? '' : (day >= 7
+					? 'Full streak. Your trait is drawn from the best table on the platform.'
+					: 'A DHC Fighters trait is yours. Day ' + (day + 1) + ' draws from a better table.')),
+			/* One link, and only when there is something to do with it. */
+			cta:    starter ? { label: 'Open the assembler', href: 'dhcfighters.php' } : null,
 			/* Deferred, never called here -- see close(). */
 			onClose: drop ? function () { DHC_SHOW_DROP(drop); } : null
 		});
@@ -818,6 +852,26 @@ foreach ($mcm_src as $mcm_d) {
 		var note = p.note || '';
 		tr.hidden = (note === '');
 		if (note !== '') tr.textContent = note;
+
+		/*
+		 * AN OPTIONAL WAY OUT OF THE MODAL, used by the first-claim
+		 * starter pack: telling a new member they can build a Fighter is
+		 * only half of it if the next step is a menu hunt.
+		 *
+		 * Built here rather than left in the markup so a claim with no
+		 * cta renders exactly as it always did, and REPLACED on every
+		 * reveal rather than appended -- this dialog is reused.
+		 */
+		var cta = document.getElementById('mcm-cta');
+		if (cta) cta.remove();
+		if (p.cta && p.cta.href) {
+			cta = document.createElement('a');
+			cta.id = 'mcm-cta';
+			cta.className = 'mcm-cta';
+			cta.href = p.cta.href;
+			cta.textContent = p.cta.label || 'Open';
+			tr.parentNode.insertBefore(cta, tr.nextSibling);
+		}
 
 		veil.classList.add('on');
 		veil.setAttribute('aria-hidden', 'false');

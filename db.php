@@ -1031,6 +1031,40 @@ function getRandomReward($conn){
 		 * other drop: this function's JSON reply must survive a Discord
 		 * outage, a missing webhook or a notice from the notifier.
 		 */
+		/*
+		 * THE STARTER PACK, AND IT RUNS FIRST.
+		 *
+		 * A new member's first claim pays one trait, and one trait
+		 * assembles nothing -- DHCF_REQUIRED is background, torso and
+		 * head. So a member with NO trait ledger at all also gets those
+		 * three, and can go straight to the assembler and save a Fighter
+		 * instead of finding out they cannot.
+		 *
+		 * BEFORE the streak award below, not after: the test for "brand
+		 * new" is an empty dhc_trait_drops, and the streak trait awarded
+		 * in this same claim would fill it. Read afterwards, nobody is
+		 * ever new.
+		 *
+		 * Buffered and guarded exactly like the award beneath it: this
+		 * function's JSON reply must survive a missing file, a Discord
+		 * outage or a notice from the notifier.
+		 */
+		$dhc_starter = array();
+		if (is_file(__DIR__ . '/lib/starter-traits.php')
+		    && !empty($_SESSION['userData']['discord_id'])) {
+			ob_start();
+			require_once __DIR__ . '/dhcfighters-lib.php';
+			require_once __DIR__ . '/lib/starter-traits.php';
+			$dhc_starter = starter_grant($conn,
+				(int)$_SESSION['userData']['user_id'],
+				$_SESSION['userData']['discord_id']);
+			ob_end_clean();
+			/* Handed back with the claim so the three reveal immediately,
+			   which is the whole point: the prompt to go and build is the
+			   moment they are holding the pieces. */
+			if ($dhc_starter) $project['dhc_starter'] = $dhc_starter;
+		}
+
 		if ($current_streak >= 1 && is_file(__DIR__ . '/dhcfighters-lib.php')) {
 			ob_start();
 			require_once __DIR__ . '/dhcfighters-lib.php';
