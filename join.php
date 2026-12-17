@@ -36,6 +36,7 @@ ini_set('log_errors', '1');
 require_once __DIR__ . '/db.php';                 // session, if they have one
 require_once __DIR__ . '/discord-rules-lib.php';  // $SK_CHAINS, roles, token
 require_once __DIR__ . '/role.php';               // assignRole()
+require_once __DIR__ . '/lib/visitor-sweep.php';  // visitor_ensure()
 require_once __DIR__ . '/lib/asset-version.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
@@ -123,6 +124,32 @@ $skj_member = null;
 
 if ($skj_discord_id !== '') {
 	$skj_member = skj_member($skj_discord_id);
+
+	/*
+	 * THE FALLBACK FOR WHATEVER WAS MEANT TO GRANT VISITOR ON JOIN.
+	 *
+	 * Somebody standing here holding no roles at all is the stuck state:
+	 * the server is closed to them, the Discord rules button refuses them
+	 * because it requires Visitor, and they found their own way to the one
+	 * page that still works. Granting it here opens the server immediately
+	 * -- including for somebody who abandons the quiz halfway, which is the
+	 * reported behaviour.
+	 *
+	 * ONLY WHEN THEY HOLD NOTHING. A member who already has roles is left
+	 * exactly as they are; handing Visitor back to a Candidate would undo
+	 * the swap at the end of this page.
+	 *
+	 * NO EXTRA REQUEST: it reads the member object skj_member() just
+	 * fetched. And it never acts on an answer it did not get -- a rate
+	 * limit leaves it to be tried again on the next page load rather than
+	 * marking them checked forever.
+	 */
+	$skj_granted_visitor = visitor_ensure($skj_discord_id, $skj_member,
+	                                      $role_visitor, $discord_guild_id, $_SESSION);
+	if ($skj_granted_visitor === 'grant' && is_array($skj_member)) {
+		/* So every test below this line reads the roles they hold NOW. */
+		$skj_member['roles'][] = (string) $role_visitor;
+	}
 }
 
 $skj_missing = sk_config_missing();

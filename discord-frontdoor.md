@@ -44,6 +44,28 @@ brand new member, for somebody not in that guild, **and for a lookup that
 failed**, so it is never grounds for turning anybody away. Members whose roles
 could not be read fall through as non-members; the rest go to `join.php`.
 
+## The fallback at the door
+
+`join.php` grants Visitor itself when somebody turns up holding **no roles at
+all** (`visitor_ensure()`). That is the stuck state, and somebody standing on
+that page has found their own way to the one route that still works.
+
+* **It reads the member object `skj_member()` already fetched**, so it costs
+  no extra request, and the three-way in / out / could-not-tell distinction
+  lives in one place rather than two that drift.
+* **Only when they hold nothing.** Handing Visitor to a Candidate would undo
+  the swap at the end of the quiz.
+* **A lookup that failed is not an answer.** `unknown` grants nothing and
+  records nothing, so the next page load tries again -- a rate limit must not
+  mark somebody checked forever.
+* **It tells the session**, because `sk_gate_bounce()` reads the session and
+  nothing re-reads it until the next login. Same trap as the quiz pass.
+* Once per session, and only on a definite answer.
+
+This covers the member who makes it to the front door. It does nothing for the
+member who joins, sees a locked server and leaves without ever getting there --
+which is what the default role under Server Settings is for.
+
 ## admin-visitors.php
 
 Re-reads the roster and lists everybody holding **no role at all**, newest

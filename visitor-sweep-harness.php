@@ -131,7 +131,89 @@ ok(count($GLOBALS['vs_calls']) === 0 && $s['granted'] === 0,
    'with no Visitor role configured the sweep still called Discord, with an empty role id');
 ok($s['left'] === count($rows), 'the people it could not help are not reported as still to do');
 
-echo "\n-- 4. the page --\n";
+echo "\n-- 4. the front-door fallback --\n";
+
+/*
+ * THE DECISION, every branch. join.php's skj_member() returns an array for
+ * "in the server", false for a definite 404 and null for "could not tell",
+ * and those three must not collapse into two anywhere.
+ */
+ok(visitor_decide(array('roles' => array())) === 'grant',
+   'a member holding nothing is not offered the role, which is the entire fallback');
+ok(visitor_decide(array('roles' => array('123'))) === 'has',
+   'a member who already holds a role would be granted Visitor again -- that undoes the '
+ . 'swap at the end of the quiz and hands a Candidate their Visitor role back');
+ok(visitor_decide(false) === 'outside',
+   'somebody who is not in the server at all is treated as a member to be fixed up');
+ok(visitor_decide(null) === 'unknown',
+   'A LOOKUP THAT FAILED WAS TREATED AS AN ANSWER. Rate limits are exactly what a rush '
+ . 'produces, and acting on one is how everybody gets a role or nobody does');
+ok(visitor_decide(array('user' => array('id' => '1'))) === 'unknown',
+   'a member object with no roles key read as an EMPTY role list -- the two cannot share '
+ . 'an answer');
+
+/* visitor_ensure(), driven against a session. */
+$GLOBALS['vs_calls'] = array();
+$sess = array('userData' => array('discord_id' => '900', 'roles' => array()));
+$r = visitor_ensure('900', array('roles' => array()), '555', '1', $sess);
+ok($r === 'grant', "visitor_ensure() answered '$r' for a member holding nothing");
+ok(count($GLOBALS['vs_calls']) === 1 && $GLOBALS['vs_calls'][0][1] === '555',
+   'the Visitor role was not granted at the front door');
+ok(in_array('555', $sess['userData']['roles'], true),
+   'THE SESSION WAS NOT TOLD. sk_gate_bounce() reads the session and nothing re-reads it '
+ . 'until the next login, so the site would keep bouncing somebody who now holds the role');
+ok(!empty($sess['userData']['roles_known']),
+   'the session is still marked unreadable after a role was granted through it');
+ok(!empty($sess['skj_visitor_checked']), 'the check is not recorded, so it runs on every load');
+
+/* ONCE PER SESSION. */
+$GLOBALS['vs_calls'] = array();
+$r = visitor_ensure('900', array('roles' => array()), '555', '1', $sess);
+ok($r === 'done' && count($GLOBALS['vs_calls']) === 0,
+   'the fallback asked Discord again on the next page load of the same session');
+
+/* AN UNKNOWN ANSWER LEAVES IT OPEN -- no flag, no grant, try again later. */
+$GLOBALS['vs_calls'] = array();
+$s2 = array('userData' => array('discord_id' => '901', 'roles' => array()));
+$r = visitor_ensure('901', null, '555', '1', $s2);
+ok($r === 'unknown' && count($GLOBALS['vs_calls']) === 0, 'a failed lookup still granted a role');
+ok(empty($s2['skj_visitor_checked']),
+   'a rate limit marked them checked FOREVER, so the one load that could have fixed them '
+ . 'is the one that gave up');
+
+/* A MEMBER WHO ALREADY HAS ROLES IS LEFT ALONE, but is not asked about again. */
+$GLOBALS['vs_calls'] = array();
+$s3 = array('userData' => array('discord_id' => '902', 'roles' => array('999')));
+$r = visitor_ensure('902', array('roles' => array('999')), '555', '1', $s3);
+ok($r === 'has' && count($GLOBALS['vs_calls']) === 0, 'an existing member was granted Visitor');
+ok(!empty($s3['skj_visitor_checked']), 'a definite answer was not recorded');
+
+/* A REFUSED GRANT IS NOT RECORDED AS SUCCESS. */
+$GLOBALS['vs_fail'] = array('903' => true);
+$s4 = array('userData' => array('discord_id' => '903', 'roles' => array()));
+$r = visitor_ensure('903', array('roles' => array()), '555', '1', $s4);
+ok($r === 'unknown' && empty($s4['skj_visitor_checked']),
+   'a grant Discord refused was recorded as done, so it is never retried');
+ok(!in_array('555', $s4['userData']['roles'], true),
+   'the session claims a role that was never actually granted');
+$GLOBALS['vs_fail'] = array();
+
+/* No role configured: do nothing, say nothing happened. */
+$s5 = array('userData' => array('roles' => array()));
+ok(visitor_ensure('904', array('roles' => array()), '', '1', $s5) === 'unknown',
+   'with no Visitor role configured the fallback still reported a decision');
+
+echo "\n-- 5. join.php uses it, and uses its own lookup --\n";
+$j = file_get_contents(__DIR__ . '/join.php');
+ok(strpos($j, 'visitor_ensure(') !== false,
+   'join.php does not call the fallback, so none of the above reaches anybody');
+ok(preg_match('~visitor_ensure\([^;]*\$skj_member~s', $j),
+   'join.php fetches the member a SECOND time for this -- one more request per page view, '
+ . 'and a second place for the three-way in/out/unknown distinction to drift');
+ok(substr_count($j, 'curl_init') === 1,
+   'join.php has more than one Discord fetcher in it now');
+
+echo "\n-- 6. the page --\n";
 $src = file_get_contents(__DIR__ . '/admin-visitors.php');
 ok(strpos($src, 'admin_require()') !== false, 'admin-visitors.php is not behind admin_require()');
 ok(preg_match('~REQUEST_METHOD.{0,80}POST~s', $src),

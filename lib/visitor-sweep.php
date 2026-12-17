@@ -105,3 +105,81 @@ function visitor_sweep($rows, $role_visitor, $guild_id, $cap = VISITOR_SWEEP_CAP
 	}
 	return $res;
 }
+
+/* -------------------------------------------------------------------------
+ * THE FALLBACK: grant Visitor when somebody turns up at the quiz without it.
+ *
+ * The sweep above runs when somebody runs it. This runs when the person who
+ * needs it opens the front door, which is the moment that actually matters
+ * -- they are standing there, in the stuck state, having found their own way
+ * to the one page that still works.
+ *
+ * WHY THEY NEED IT IF join.php DOES NOT CHECK FOR IT. The web quiz is open
+ * to anybody; the SERVER is not. Without Visitor they pass the quiz looking
+ * at a locked building, and the swap at the end (add Candidate, remove
+ * Visitor) removes a role they never had. Granting it on arrival means the
+ * server opens immediately, and somebody who abandons the quiz halfway is
+ * still inside rather than still outside -- which is the reported behaviour:
+ * "pouring in but not getting visitor roles, then bailing".
+ *
+ * ASKED PER MEMBER, NOT READ FROM THE SESSION. $_SESSION's roles are a
+ * snapshot taken at login and MERGED ACROSS FOUR GUILDS, so a role held in
+ * the Ritual guild would read as "has roles here" and skip somebody who
+ * holds nothing in this one. One request answers it exactly.
+ */
+
+/**
+ * What to do about them: 'grant', 'has', 'outside' or 'unknown'.
+ *
+ * TAKES THE MEMBER join.php ALREADY FETCHED. That page's skj_member() does
+ * this lookup for its own reasons and returns the three answers apart --
+ * array for "in the server", false for a definite 404, null for "could not
+ * tell". A second fetcher here would be one more request per page view AND
+ * a second place for the same three-way distinction to drift, which is the
+ * mistake this file would be making at exactly the moment it is covering
+ * for somebody else's.
+ *
+ * SEPARATE FROM ANY REQUEST ON PURPOSE. This is the whole decision and it
+ * is four comparisons, so the harness can drive every branch -- including
+ * the ones that only happen when Discord is having a bad day.
+ */
+function visitor_decide($member) {
+	if ($member === false) return 'outside';      /* not in the server at all */
+	if (!is_array($member)) return 'unknown';     /* 429, 5xx, nothing at all */
+	/* A member object with no roles key is not an empty role list -- it is a
+	   response we could not read, and the two must not share an answer. */
+	if (!isset($member['roles']) || !is_array($member['roles'])) return 'unknown';
+	return $member['roles'] ? 'has' : 'grant';
+}
+
+/**
+ * Make sure somebody at the front door holds Visitor.
+ *
+ * Returns the decision string. ONCE PER SESSION, and only once a DEFINITIVE
+ * answer comes back: a rate limit must leave it to be tried again on the
+ * next page rather than marking them checked forever.
+ */
+function visitor_ensure($discord_id, $member, $role_visitor, $guild_id, &$session) {
+	if (!empty($session['skj_visitor_checked'])) return 'done';
+	$role = preg_replace('/[^0-9]/', '', (string)$role_visitor);
+	if ($role === '' || (string)$discord_id === '') return 'unknown';
+
+	$what = visitor_decide($member);
+	if ($what === 'unknown') return $what;        /* no flag: ask again next time */
+
+	if ($what === 'grant') {
+		if (!assignRole($discord_id, $role, '', $guild_id)) return 'unknown';
+		/* The session is the thing sk_gate_bounce() reads, and nothing else
+		   re-reads it until the next login -- the same trap the quiz pass
+		   had. */
+		if (!isset($session['userData']['roles']) || !is_array($session['userData']['roles'])) {
+			$session['userData']['roles'] = array();
+		}
+		if (!in_array($role, $session['userData']['roles'], true)) {
+			$session['userData']['roles'][] = $role;
+		}
+		$session['userData']['roles_known'] = true;
+	}
+	$session['skj_visitor_checked'] = 1;
+	return $what;
+}
