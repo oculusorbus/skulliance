@@ -1,0 +1,68 @@
+# The Discord front door
+
+How somebody gets from "just joined the server" to "has a role", and every
+place that has broken. Not in the Skull Paper and it should not be: the quiz
+answers are in `discord-rules-lib.php`, and a public page listing them is the
+same as having no front door.
+
+## The path
+
+1. They join the server and get the **Visitor** role.
+2. Visitor is what lets them see the rules message and press its button, or
+   open **join.php**, which runs the same quiz as a web page with no 3000ms
+   interaction deadline on it.
+3. Passing swaps Visitor for **Candidate**, and the server opens up.
+
+## Every step has failed at least once
+
+**Step 1 is not ours.** The role on join came from BotGhost, and BotGhost has
+stopped working more than once -- most recently reported as *"visitors are
+pouring in but not getting visitor roles, then bailing"*. Nothing on this side
+can see a join: granting on arrival needs a gateway connection, and there is
+no long-running bot process here, only REST calls made from pages.
+
+> **The durable fix is Discord's own.** Server Settings → Onboarding →
+> Default Channels & Roles assigns a role to every new member with no bot
+> involved and nothing to keep alive. Anything below is for the backlog that
+> builds up while something else is supposed to be doing it.
+
+**Step 2 compounds step 1.** `SK_REQUIRE_VISITOR` is true, so the rules button
+refuses anybody without the Visitor role -- the one thing that would give them
+a role will not run without one. That gate exists so a two-year member cannot
+misclick and get kicked (`SK_KICK_ON_WRONG`), and it is worth keeping; it just
+means a failure at step 1 is a closed loop rather than a delay. **join.php does
+not require Visitor**, so the web route stays open when the Discord route does
+not. That is the escape hatch, and it is why the rules message carries a link
+button to it.
+
+**Step 3 reaches the website.** `skulliance.php` used to read a session with no
+roles as "not a member" and redirect to `discord.gg` -- off the site, into the
+Discord app, usually into a server they were already in. Three members reported
+it, the last as *"why am I redirected here instead of the staking website?"*
+See `sk_gate_bounce()`: an empty roles array is what the login returns for a
+brand new member, for somebody not in that guild, **and for a lookup that
+failed**, so it is never grounds for turning anybody away. Members whose roles
+could not be read fall through as non-members; the rest go to `join.php`.
+
+## admin-visitors.php
+
+Re-reads the roster and lists everybody holding **no role at all**, newest
+first, then grants Visitor to them in batches of `VISITOR_SWEEP_CAP` (40).
+Built on `lib/guild-members.php`, which already cached the roster for the
+lapsed-member panel and now captures the bot flag and join time as well --
+both come free in the same response.
+
+Two refusals worth keeping:
+
+* **A roster that predates the bot flag is rejected outright** (`'v' => 2`).
+  Without it the sweep cannot tell an application from a member, and the
+  failure mode is handing the Visitor role to every bot in the server.
+* **`null` roles are not an empty list.** `guild_member_roles()` answers null
+  for a member the roster knows nothing about, and `empty(null)` is true -- so
+  reading null as "holds nothing" would sweep up the entire server. Both are
+  checked in `visitor-sweep-harness.php`, which drives a stub `assignRole()`
+  so the cap, the remainder and the failure counting are real. 9 mutations,
+  all caught.
+
+The sweep runs when somebody runs it, which is late by definition. It is a
+catch-up, not a replacement for step 1.

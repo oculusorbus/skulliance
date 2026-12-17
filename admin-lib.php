@@ -1230,6 +1230,10 @@ function admin_tab_groups() {
 			   people who could not get in at all. */
 			'welcome'     => array('admin-welcome.php',     'Newcomers'),
 			'frontdoor'   => array('admin-frontdoor.php',   'Front Door'),
+			/* Front Door is why a click did not work; Visitors is who got
+			   in and is holding nothing, which is the same problem one step
+			   further along. */
+			'visitors'    => array('admin-visitors.php',    'Visitors'),
 		),
 		/* Players in their own words, and their faces. Nothing a player
 		   writes reaches the site or Discord until it is approved here. */

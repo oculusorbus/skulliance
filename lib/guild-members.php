@@ -116,6 +116,21 @@ function guild_member_name($cache, $discord_id) {
 	return (string)$cache['names'][$id];
 }
 
+/** True, false, or null when this cache predates the bot flag. */
+function guild_member_is_bot($cache, $discord_id) {
+	if (!is_array($cache) || empty($cache['v']) || (int)$cache['v'] < 2) return null;
+	$id = preg_replace('/[^0-9]/', '', (string)$discord_id);
+	if ($id === '') return null;
+	return isset($cache['bots'][$id]);
+}
+
+/** When they joined, or 0 if this cache did not capture it. */
+function guild_member_joined($cache, $discord_id) {
+	$id = preg_replace('/[^0-9]/', '', (string)$discord_id);
+	if ($id === '' || !isset($cache['joined'][$id])) return 0;
+	return (int)$cache['joined'][$id];
+}
+
 function guild_member_in($cache, $discord_id) {
 	if (!$cache) return null;
 	$id = preg_replace('/[^0-9]/', '', (string)$discord_id);
@@ -171,7 +186,7 @@ function guild_members_refresh($bot_token, $guild_id = null) {
 
 	$ids = array();
 
-	$roles = $names = array(); $after = '0'; $pages = 0;
+	$roles = $names = $bots = $joined = array(); $after = '0'; $pages = 0;
 	while ($pages < GUILD_MEMBERS_MAX_PAGES) {
 		$pages++;
 		$url = $api . '/api/v10/guilds/' . $guild . '/members?limit=1000&after=' . rawurlencode($after);
@@ -227,6 +242,19 @@ function guild_members_refresh($bot_token, $guild_id = null) {
 				$nm = (string)$m['user']['username'];
 			}
 			if ($nm !== '') $names[$uid] = $nm;
+			/*
+			 * WHETHER THEY ARE A BOT, AND WHEN THEY ARRIVED. Both are in
+			 * this response already. The bot flag is what stops a bulk role
+			 * grant from handing roles to applications, and the join time is
+			 * what makes an influx legible -- "forty with no role, all in
+			 * the last hour" is a different problem from "forty, all from
+			 * last year".
+			 */
+			if (!empty($m['user']['bot'])) $bots[$uid] = true;
+			if (!empty($m['joined_at'])) {
+				$ts = strtotime((string)$m['joined_at']);
+				if ($ts) $joined[$uid] = $ts;
+			}
 			$lastId = $uid;
 		}
 		if (count($rows) < 1000) break;          // short page means the end
@@ -237,6 +265,11 @@ function guild_members_refresh($bot_token, $guild_id = null) {
 	if (!$ids) { $out['error'] = 'Discord returned no members.'; guild_members_note(false, $out['error'], 0); return $out; }
 
 	$payload = json_encode(array('ids' => $ids, 'roles' => $roles, 'names' => $names,
+	                             'bots' => $bots, 'joined' => $joined,
+	                             /* Stamped so a reader can tell a cache that
+	                                KNOWS nobody here is a bot from one written
+	                                before the flag was captured at all. */
+	                             'v' => 2,
 	                             'at' => time(), 'count' => count($ids)));
 	$path = guild_members_path();
 	$dir  = dirname($path);
