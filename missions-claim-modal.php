@@ -807,8 +807,8 @@ foreach ($mcm_src as $mcm_d) {
 			 * no tomorrow yet for somebody deciding whether to come back.
 			 */
 			note:   starter
-				? ('Plus a head, a torso and a background to start with. That is everything a '
-				   + 'Fighter needs, so you can assemble one now.')
+				? ('Plus a head, a torso and a background, rolled on the usual odds. That is '
+				   + 'everything a Fighter needs, so you can assemble one now.')
 				: (!drop ? '' : (day >= 7
 					? 'Full streak. Your trait is drawn from the best table on the platform.'
 					: 'A DHC Fighters trait is yours. Day ' + (day + 1) + ' draws from a better table.')),

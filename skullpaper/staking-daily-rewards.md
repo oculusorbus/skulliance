@@ -16,7 +16,7 @@ For up to 7 days, the reward increases for every day in a row that you claim you
 
 The very first daily reward you ever claim also hands over **a background, a torso and a head**. Those three are everything a Fighter requires, so you can open the assembler straight away and save one rather than finding out you are two pieces short.
 
-They are commons, and they are a floor rather than a gift: the rarity you build with still comes from playing. It happens once, on the first claim, and only for a member who has never received a trait before. See [[games-dhc-fighters]].
+They roll on the **same odds as any other trait drop**, so a first claim can turn up a legendary. It happens once, on the first claim, and only for a member who has never received a trait before. See [[games-dhc-fighters]].
 
 ## Daily Consumable
 

@@ -18,9 +18,13 @@
  * the two exist for different people and the returning member's package
  * should stay the better one.
  *
- * COMMONS ONLY. A leg-up, not a jackpot. The rarity a new player earns
- * should still come from playing, and three commons is exactly the floor
- * that makes the assembler usable.
+ * ORDINARY ODDS, NOT ORDINARY PIECES. The first version drew commons only,
+ * on the argument that a starter pack should be a floor. That was meaner
+ * than it needed to be: these three roll on DHCF_TIERS['run'], the same
+ * spread every other drop on the platform pays, so a new member can open
+ * their first claim on a legendary exactly as anybody else can. The pack is
+ * generous in WHAT it covers -- the three pieces you cannot build without
+ * -- rather than stingy in what it rolls.
  *
  * ONCE, EVER. The guard is the trait ledger rather than a flag: a brand
  * new member has NO rows in dhc_trait_drops at all, which is what "brand
@@ -30,12 +34,25 @@
  */
 
 require_once __DIR__ . '/../dhcfighters-config.php';
-require_once __DIR__ . '/return-gift.php';   // return_gift_clashes(), and nothing else
 
-/* The three DHCF_REQUIRED categories, in the order they must be chosen:
-   a required piece must never be the one that yields to a clash. */
 if (!defined('STARTER_SOURCE')) define('STARTER_SOURCE', 'starter');
-if (!defined('STARTER_TIERS'))  define('STARTER_TIERS',  'common');
+
+/*
+ * THE DRAW IS THE PLATFORM'S OWN. dhcf_draw() rolls a tier by weight and
+ * picks within it, and -- the part worth having -- it filters DHCF_SUSPENDED
+ * out of the pool, which a hand-rolled pick here did not. A second
+ * definition of rarity is a second thing to keep in step.
+ *
+ * NO CLASH CHECK, and that is not an omission: return_gift_clashes() only
+ * governs headgear, companion and weapon, none of which is one of the three
+ * required pieces. A background, a torso and a head can always be worn
+ * together, so there is nothing here to resolve.
+ */
+function starter_table() {
+	return (defined('DHCF_TIERS') && isset(DHCF_TIERS['run']))
+		? DHCF_TIERS['run']
+		: array('common' => 55, 'uncommon' => 28, 'epic' => 13, 'legendary' => 3.5, 'mythic' => 0.5);
+}
 
 /** The categories the starter pack covers: exactly what a Fighter requires. */
 function starter_slots() {
@@ -79,45 +96,6 @@ function starter_granted($conn, $user_id) {
 }
 
 /**
- * Which three pieces this member gets, as category => slug.
- *
- * HASHED PER MEMBER, so two people joining the same day do not assemble
- * the same Fighter, and so the answer is stable: asking twice during a
- * half-finished grant picks up exactly where it left off.
- *
- * CLASH-CHECKED through the return gift's own rule, because a head that
- * cannot be worn with the torso already chosen is not a usable package --
- * and that rule is knowledge about the art, which should live in one
- * place rather than two.
- */
-function starter_traits($discord_id) {
-	$id = preg_replace('/[^0-9]/', '', (string)$discord_id);
-	if ($id === '') return array();
-	if (!function_exists('dhcf_rarity')) return array();
-	$rarity = dhcf_rarity();
-	if (!$rarity) return array();
-	$tiers = array_flip(explode(',', STARTER_TIERS));
-
-	$out = array();
-	foreach (starter_slots() as $cat) {
-		if (empty($rarity[$cat])) continue;
-		$best = ''; $bestScore = '';
-		foreach ($rarity[$cat] as $slug => $info) {
-			/* $info is [tier, count, rate]. */
-			if (!isset($tiers[$info[0]])) continue;
-			if (function_exists('return_gift_clashes')
-			    && return_gift_clashes($cat, $slug, $out)) continue;
-			$score = hash('sha256', $id . '|starter|' . $cat . '|' . $slug);
-			if ($bestScore === '' || strcmp($score, $bestScore) < 0) {
-				$bestScore = $score; $best = $slug;
-			}
-		}
-		if ($best !== '') $out[$cat] = $best;
-	}
-	return $out;
-}
-
-/**
  * Give the starter pack if this member has never had a trait.
  *
  * Returns the drops committed, newest first, for the claim to reveal.
@@ -126,7 +104,7 @@ function starter_traits($discord_id) {
  *
  * MUST BE CALLED BEFORE THE CLAIM AWARDS ITS OWN TRAIT. See starter_is_new().
  */
-function starter_grant($conn, $user_id, $discord_id) {
+function starter_grant($conn, $user_id) {
 	$uid = (int)$user_id;
 	if ($uid <= 0) return array();
 	if (!function_exists('dhcf_commit_drop') || !function_exists('dhcf_trait_info')) return array();
@@ -153,14 +131,21 @@ function starter_grant($conn, $user_id, $discord_id) {
 		if ($new !== true) return array();
 	}
 
-	$want = starter_traits($discord_id);
-	if (!$want) return array();
-
 	$given = array();
-	foreach ($want as $cat => $slug) {
+	$owed  = 0;
+	foreach (starter_slots() as $cat) {
 		if (isset($had[$cat])) continue;
-		$info = dhcf_trait_info($cat, $slug);
-		if (!$info) continue;
+		$owed++;
+		/* DRAWN PER CATEGORY, at grant time. Random by design now, so there
+		   is nothing to keep stable between attempts: a half-finished pack
+		   is finished by drawing whatever is still missing, and the member
+		   ends up with one of each either way. */
+		$drawn = function_exists('dhcf_draw') ? dhcf_draw($cat, starter_table()) : null;
+		if (!$drawn) {
+			error_log('starter-traits: nothing to draw for ' . $cat);
+			continue;
+		}
+		list($dcat, $slug, $info) = $drawn;
 		/*
 		 * $announce FALSE. Three posts in a row for somebody nobody in the
 		 * server has met yet is a wall, and the reveal the player sees on
@@ -171,7 +156,7 @@ function starter_grant($conn, $user_id, $discord_id) {
 		 * its INSERT fails, and recording a trait as given on the strength
 		 * of having called it is the one failure that actively lies.
 		 */
-		$drop = dhcf_commit_drop($conn, $uid, $cat, $slug, $info,
+		$drop = dhcf_commit_drop($conn, $uid, $dcat, $slug, $info,
 		                         STARTER_SOURCE, 'first daily reward', false);
 		if ($drop === null) {
 			error_log('starter-traits: could not commit ' . $cat . '/' . $slug
@@ -180,9 +165,9 @@ function starter_grant($conn, $user_id, $discord_id) {
 		}
 		$given[] = $drop;
 	}
-	if ($given && count($given) !== count($want) - count($had)) {
+	if ($given && count($given) !== $owed) {
 		error_log('starter-traits: short package for user ' . $uid . ' -- gave '
-		        . count($given) . ' of ' . (count($want) - count($had)));
+		        . count($given) . ' of ' . $owed);
 	}
 	return $given;
 }

@@ -33,6 +33,11 @@ require_once __DIR__ . '/harness-strip.php';
 
 /* The real config, for DHCF_REQUIRED and the rarity table. */
 require_once __DIR__ . '/dhcfighters-config.php';
+/* AND THE REAL LIBRARY, for dhcf_draw() and dhcf_commit_drop(). It used to
+   arrive sideways through lib/return-gift.php, which starter-traits.php no
+   longer needs -- the clash rule it provided covers only headgear,
+   companion and weapon, and none of those is a required piece. */
+require_once __DIR__ . '/dhcfighters-lib.php';
 
 echo "-- the pack is exactly what a Fighter requires --\n";
 ok(defined('DHCF_REQUIRED'), 'DHCF_REQUIRED is gone, so nothing defines what a Fighter needs');
@@ -41,33 +46,58 @@ ok(starter_slots() === array_values(DHCF_REQUIRED),
    'the starter pack no longer covers exactly the required slots (' . implode(',', starter_slots())
  . ' vs ' . implode(',', DHCF_REQUIRED) . ') -- a pack missing one of them assembles nothing, '
  . 'and one carrying extras is the welcome-back package by another name');
-ok(STARTER_TIERS === 'common',
-   'the starter pack draws from ' . STARTER_TIERS . ' -- it is a leg-up, not a jackpot, and '
- . 'the rarity a new player earns should still come from playing');
+/*
+ * ORDINARY ODDS. The first version drew commons only, which was meaner
+ * than it needed to be: these roll on the same spread every other drop
+ * pays, so a first claim can be a legendary.
+ */
+ok(starter_table() === DHCF_TIERS['run'],
+   "the starter pack no longer rolls on the platform's own spread, so its rarity is a "
+ . 'second definition that has to be kept in step with the real one');
+ok(count(starter_table()) >= 4,
+   'the spread collapsed to ' . count(starter_table()) . ' tiers');
 
-echo "\n-- which three, and are they wearable together --\n";
-$picked = starter_traits('123456789012345678');
-ok(count($picked) === count(starter_slots()),
-   'the pick returned ' . count($picked) . ' of ' . count(starter_slots()) . ' pieces');
-foreach (starter_slots() as $cat) {
-	ok(isset($picked[$cat]) && $picked[$cat] !== '', "no $cat was picked, so the pack cannot assemble");
-}
-/* STABLE PER MEMBER, which is what lets a half-finished grant resume. */
-ok(starter_traits('123456789012345678') === $picked,
-   'the pick is not stable for one member, so finishing a half-granted pack would hand over '
- . 'different pieces than the ones already given');
-$other = starter_traits('987654321098765432');
-ok($other !== $picked,
-   'two different members get the identical Fighter, which makes the first thing anybody '
- . 'builds the same as everybody else');
-/* The clash rule is the art's own; a pack that cannot be worn is not a pack. */
-if (function_exists('return_gift_clashes')) {
-	$sofar = array();
-	foreach ($picked as $cat => $slug) {
-		ok(!return_gift_clashes($cat, $slug, $sofar),
-		   "the picked $cat clashes with what the pack already chose");
-		$sofar[$cat] = $slug;
+echo "\n-- the draw, over four hundred runs --\n";
+/*
+ * STATISTICAL, because the draw is random by design. One run proves
+ * nothing; four hundred proves the pack is not pinned to one tier and
+ * never wanders out of the category it was asked for.
+ */
+$seen_tier = array(); $seen_cat = array(); $bad_cat = 0;
+for ($n = 0; $n < 400; $n++) {
+	foreach (starter_slots() as $cat) {
+		$d = dhcf_draw($cat, starter_table());
+		if (!$d) { $bad_cat++; continue; }
+		list($dcat, $slug, $info) = $d;
+		if ($dcat !== $cat) $bad_cat++;
+		$seen_cat[$dcat] = true;
+		$seen_tier[$info[0]] = true;
 	}
+}
+ok($bad_cat === 0,
+   $bad_cat . ' draws came back for a category nobody asked for, which would hand somebody '
+ . 'two heads and no torso');
+ok(count($seen_tier) >= 2,
+   'every draw in 400 came back ' . implode(',', array_keys($seen_tier))
+ . ' -- the pack is pinned to one tier rather than rolling the spread');
+foreach (array_keys($seen_tier) as $t) {
+	ok(isset(DHCF_TIERS['run'][$t]), "the draw produced tier '$t', which is not on the table");
+}
+$cats = array_keys($seen_cat); sort($cats);
+$want_cats = array_values(DHCF_REQUIRED); sort($want_cats);
+ok($cats === $want_cats,
+   'the draw covered ' . implode(',', $cats) . ' rather than ' . implode(',', $want_cats));
+/* SUSPENDED TRAITS LEAVE THE DRAW. This is the thing the hand-rolled
+   version did not do, and the reason to use dhcf_draw() at all. */
+if (defined('DHCF_SUSPENDED') && DHCF_SUSPENDED) {
+	$hit = 0;
+	for ($n = 0; $n < 300; $n++) {
+		foreach (starter_slots() as $cat) {
+			$d = dhcf_draw($cat, starter_table());
+			if ($d && in_array($d[1], DHCF_SUSPENDED, true)) $hit++;
+		}
+	}
+	ok($hit === 0, "a suspended trait was drawn $hit times into a starter pack");
 }
 
 echo "\n-- who gets one, driven against the ledger --\n";
@@ -133,7 +163,7 @@ function st_run($rows, $readable = true, $failOn = '') {
 	$GLOBALS['st_commits'] = array();
 	$GLOBALS['st_fail_on'] = $failOn;
 	$c = new StConn(); $c->rows = $rows; $c->readable = $readable;
-	$got = starter_grant($c, 42, '123456789012345678');
+	$got = starter_grant($c, 42);
 	return array($got, $GLOBALS['st_commits']);
 }
 

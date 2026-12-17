@@ -1050,14 +1050,11 @@ function getRandomReward($conn){
 		 * outage or a notice from the notifier.
 		 */
 		$dhc_starter = array();
-		if (is_file(__DIR__ . '/lib/starter-traits.php')
-		    && !empty($_SESSION['userData']['discord_id'])) {
+		if (is_file(__DIR__ . '/lib/starter-traits.php')) {
 			ob_start();
 			require_once __DIR__ . '/dhcfighters-lib.php';
 			require_once __DIR__ . '/lib/starter-traits.php';
-			$dhc_starter = starter_grant($conn,
-				(int)$_SESSION['userData']['user_id'],
-				$_SESSION['userData']['discord_id']);
+			$dhc_starter = starter_grant($conn, (int)$_SESSION['userData']['user_id']);
 			ob_end_clean();
 			/* Handed back with the claim so the three reveal immediately,
 			   which is the whole point: the prompt to go and build is the
