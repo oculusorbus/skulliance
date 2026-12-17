@@ -928,13 +928,36 @@ if(isset($_POST['realm']) && isset($_POST['faction'])){
 	   $realm_status is false on purpose; keying the write off it would
 	   create a second realm for an owner who already has one. */
 	if(!$realm_status_real){
-		createRealm($conn, $_POST['realm'], $_POST['faction']);
-		$realm_id = getRealmID($conn);
+		/*
+		 * THE THEME IS THE FACTION YOU PICKED.
+		 *
+		 * This was array_rand() over every core AND partner project, so a
+		 * member chose a faction and the realm came out wearing a banner
+		 * belonging to somebody else entirely -- frequently a partner
+		 * project they had nothing to do with. REPORTED as exactly that:
+		 * "the theme should match the faction, not be random".
+		 *
+		 * theme_id and project_id are both project ids, so matching them
+		 * is the whole fix. It is also only the STARTING theme: the
+		 * picker further down this file still lets an owner change it,
+		 * which is the part worth keeping -- the complaint was about the
+		 * default, not the choice.
+		 *
+		 * VALIDATED AGAINST THE FACTION LIST, not trusted. Only core
+		 * projects are offered as factions and 7 is excluded from them
+		 * (it is the house theme, not a faction anybody joins), so a
+		 * posted value outside that set falls back to 7 rather than
+		 * pointing the realm at an image that is not there.
+		 */
 		$core_projects = getProjects($conn, "core");
-		$partner_projects = getProjects($conn, "partner");
-		$all_projects = $core_projects+$partner_projects;
-		$theme_id = array_rand($all_projects, 1);
-		updateRealmTheme($conn, $realm_id, $theme_id);
+		$faction_id = (int)$_POST['faction'];
+		$theme_id = (isset($core_projects[$faction_id]) && $faction_id !== 7)
+		          ? $faction_id : 7;
+		/* ONE WRITE, not two. createRealm() used to insert the house theme
+		   and be corrected a line later, which left a window where the
+		   realm existed wearing neither. */
+		createRealm($conn, $_POST['realm'], $faction_id, $theme_id);
+		$realm_id = getRealmID($conn);
 		$realm_name = ucfirst(getRealmName($conn));
 		$title = $realm_name;
 		$description = $realm_name." has been established by:\r\n\r\n".getUsername($conn)." <@".$_SESSION['userData']['discord_id'].">";

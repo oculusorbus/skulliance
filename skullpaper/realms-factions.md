@@ -4,6 +4,12 @@
 
 Factions can be joined by Realm owners to coalesce around their favorite project in Skulliance.
 
+## Your realm's banner
+
+When you establish a realm, its **theme matches the faction you picked**. The banner on your realm, in the realms listing and on the map is your faction's artwork from the start, rather than a project you have nothing to do with.
+
+You can still change it afterwards from the theme picker on your realm; the faction simply decides where you begin.
+
 ## Stats
 
 Faction stats highlight how well all the members of the Faction are collectively performing in Raids. There is monthly stats as well as all time stats with links to the Factions leaderboards.

@@ -1539,8 +1539,30 @@ ok(strpos($rsrc, '$realm_status = $realm_preview ? false : $realm_status_real;')
    'the drawn state is not derived from the preview flag and the real state');
 $createAt = strpos($rsrc, 'createRealm($conn, $_POST[');
 ok($createAt !== false, 'the realm-creation call has moved; this check no longer guards it');
-$guard = substr($rsrc, max(0, $createAt - 420), 420);
-ok(strpos($guard, 'if(!$realm_status_real){') !== false,
+/*
+ * CONTAINMENT, NOT PROXIMITY.
+ *
+ * This read a fixed 420 bytes behind the call and asked whether the guard
+ * was in there. It is not a property of the code that those two sit within
+ * 420 bytes of each other, and the day something was inserted between them
+ * -- deriving the starting theme from the faction -- the check failed for a
+ * change it has no opinion about. A harness that fails on distance teaches
+ * people to widen the number.
+ *
+ * The real question is whether the call is INSIDE the guard's block, so the
+ * braces are walked from the guard to find where it ends.
+ */
+$guardAt = strpos($rsrc, 'if(!$realm_status_real){');
+$guardEnd = false;
+if ($guardAt !== false) {
+	$depth = 0;
+	for ($i = strpos($rsrc, '{', $guardAt), $n = strlen($rsrc); $i < $n; $i++) {
+		if ($rsrc[$i] === '{') $depth++;
+		elseif ($rsrc[$i] === '}' && --$depth === 0) { $guardEnd = $i; break; }
+	}
+}
+ok($guardAt !== false && $guardEnd !== false
+   && $createAt > $guardAt && $createAt < $guardEnd,
    'createRealm() is guarded by the DRAWN state, so the newcomer preview can create a '
  . 'second realm for an owner who already has one');
 

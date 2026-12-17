@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>Your realm now wears the faction you picked</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-16-realm-faction-theme</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>Establishing a realm asked which faction you were joining and then gave you a banner at random, often from a project you had nothing to do with. A new realm now starts with its own faction's artwork. You can still change it whenever you like.</description>
+      <content:encoded><![CDATA[Establishing a realm asks which faction you are joining. Until now the artwork you got had nothing to do with your answer: it was picked at random from every project on the platform, partners included, so people regularly ended up flying a banner for a project they had never held a single NFT from.
+
+**A new realm now starts with its own faction's artwork.** Pick a faction, and that is the banner on your realm, in the realms listing and on the map.
+
+**You can still change it.** The theme picker on your realm works exactly as it did. The faction only decides where you begin, which is the part that was wrong -- nobody minded being able to choose, they minded being assigned somebody else's colours.
+
+**Existing realms are untouched.** If you are happily flying something that does not match your faction, it stays. This only changes what a realm starts with.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Your first daily reward now builds you a Fighter</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-16-starter-traits</guid>

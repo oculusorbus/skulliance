@@ -8799,10 +8799,30 @@ function checkRealm($conn){
    in two places, and the page is the half that gets forgotten. */
 define('REALM_STARTER_EACH', 1000);
 
-function createRealm($conn, $realm, $faction){
+/*
+ * $theme_id IS A PROJECT ID, like project_id beside it, and the realm's
+ * picture is images/themes/<theme_id>.jpg.
+ *
+ * IT DEFAULTS TO THE FACTION. It used to be written as a hardcoded 7 --
+ * the house theme, which is not a faction anybody can join -- and
+ * realms.php then overwrote it with array_rand() over every core AND
+ * partner project. So a member picked a faction and was given somebody
+ * else's banner, with two writes and a window in between where the realm
+ * existed wearing neither.
+ *
+ * The caller decides, because only it knows whether the posted faction
+ * was a real one; 7 remains the fallback for exactly the case where it
+ * was not.
+ *
+ * $faction IS CAST, not escaped. It arrives from a POST field and was
+ * interpolated into this INSERT raw.
+ */
+function createRealm($conn, $realm, $faction, $theme_id = 7){
 	if(isset($_SESSION['userData']['user_id'])){
+		$faction  = (int)$faction;
+		$theme_id = (int)$theme_id;
 		$sql = "INSERT INTO realms (name, user_id, project_id, theme_id)
-		VALUES ('".mysqli_real_escape_string($conn, $realm)."', '".$_SESSION['userData']['user_id']."', '".$faction."', '7')";
+		VALUES ('".mysqli_real_escape_string($conn, $realm)."', '".$_SESSION['userData']['user_id']."', '".$faction."', '".$theme_id."')";
 
 		if ($conn->query($sql) === TRUE) {
 		    //echo "New record created successfully";
