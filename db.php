@@ -8817,6 +8817,47 @@ define('REALM_STARTER_EACH', 1000);
  * $faction IS CAST, not escaped. It arrives from a POST field and was
  * interpolated into this INSERT raw.
  */
+/**
+ * The factions a realm can actually be founded under, as two groups.
+ *
+ * ONE LIST, BECAUSE THERE WERE TWO AND THEY DISAGREED. realms-onboarding.php
+ * offers core factions AND partner factions in its picker; realms.php then
+ * validated the posted value against the CORE list alone, so every member
+ * who chose a partner -- a perfectly ordinary choice, offered to them on the
+ * same screen -- had their realm fall back to the house theme. Two realms in
+ * a row came out wearing it, reported as "I don't think themes are working
+ * as intended".
+ *
+ * Returns array('core' => …, 'partner' => …), both keyed by project id, so
+ * the picker can still render its two optgroups from the same source the
+ * validator uses.
+ *
+ * 7 IS NOT A FACTION. It is the house theme and nobody joins it, which is
+ * why the picker never offered it -- and why a realm landing on it is the
+ * signature of this exact bug rather than of anybody's choice.
+ *
+ * 15 IS ALREADY GONE: getProjects('partner') excludes it, and it is the one
+ * id with no images/themes/<id>.jpg. Verified by probing 1-30 on the live
+ * server; every other id in both lists has artwork, which is what makes the
+ * offered set safe to use as a theme set.
+ */
+function realmFactions($conn){
+	$core = getProjects($conn, "core");
+	if(!is_array($core)) $core = array();
+	unset($core[7]);
+	$partner = getProjects($conn, "partner");
+	if(!is_array($partner)) $partner = array();
+	return array('core' => $core, 'partner' => $partner);
+}
+
+/** The same thing flattened: every id the picker offers, keyed by id. */
+function realmFactionIds($conn){
+	$f = realmFactions($conn);
+	/* Union by key -- core ids are <= 7 and partner ids are > 7, so there is
+	   nothing to collide. */
+	return $f['core'] + $f['partner'];
+}
+
 function createRealm($conn, $realm, $faction, $theme_id = 7){
 	if(isset($_SESSION['userData']['user_id'])){
 		$faction  = (int)$faction;

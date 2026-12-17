@@ -42,15 +42,17 @@ if (!isset($conn)) return;
 
 require_once __DIR__ . '/realms-lib.php';
 
-$ro_core    = getProjects($conn, 'core');
-$ro_partner = getProjects($conn, 'partner');
+/* THE SAME LIST THE VALIDATOR USES. These were two independent calls, and
+   realms.php checked the posted faction against core alone -- so a partner
+   faction, offered right here in this select, produced the house theme. */
+$ro_factions = realmFactions($conn);
+$ro_partner  = $ro_factions['partner'];
 $ro_starter = realm_starter_pack($conn);
 $ro_players = realm_showcase($conn, 6, 30);
 
-/* 7 is the house theme, not a faction anybody joins -- the same unset
-   the original form did, kept here for the same reason. */
-$ro_core_factions = $ro_core;
-unset($ro_core_factions[7]);
+/* 7 is the house theme, not a faction anybody joins. realmFactions() has
+   already dropped it, in the one place that decides. */
+$ro_core_factions = $ro_factions['core'];
 
 /* Inline, not files: icons/ is deployed by FTP and is not in the repo,
    so a new icon would be a broken image until somebody remembered to

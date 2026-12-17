@@ -79,7 +79,9 @@ Core project points are utilized to upgrade locations within your realm and this
 
 ## Themes
 
-Realms have theme options for every artist and project partnered with Skulliance. Stakers can choose a theme from their favorite project or choose a theme that best fits their personal style. The only requirement is that they hold at least 1 NFT from the project for that theme. The exception is when a Realm is newly created and assigned a random theme. If you don't hold that project, you're still allowed to keep that theme until you decide to change it. This ensures diversity amongst realm imagery by allowing the system to pull from any theme currently in the database, regardless of the staker's holdings.
+Realms have theme options for every artist and project partnered with Skulliance. Stakers can choose a theme from their favorite project or choose a theme that best fits their personal style. The only requirement is that they hold at least 1 NFT from the project for that theme.
+
+**A new realm starts in its faction's colours** - core or partner, whichever you picked when you established it. It is no longer a random assignment. You can change it whenever you like from the theme picker, and if you were given a theme for a project you do not hold, you are still allowed to keep it until you decide otherwise.
 
 ## Renaming
 

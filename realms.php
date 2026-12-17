@@ -943,16 +943,21 @@ if(isset($_POST['realm']) && isset($_POST['faction'])){
 		 * which is the part worth keeping -- the complaint was about the
 		 * default, not the choice.
 		 *
-		 * VALIDATED AGAINST THE FACTION LIST, not trusted. Only core
-		 * projects are offered as factions and 7 is excluded from them
-		 * (it is the house theme, not a faction anybody joins), so a
-		 * posted value outside that set falls back to 7 rather than
-		 * pointing the realm at an image that is not there.
+		 * VALIDATED AGAINST THE PICKER'S OWN LIST, not trusted and not
+		 * against a list of its own.
+		 *
+		 * The first cut checked the posted value against CORE projects
+		 * only -- but realms-onboarding.php offers Partner Factions in the
+		 * same select, so every member who chose a partner fell straight
+		 * through to the house theme. Two realms in a row came out wearing
+		 * it. The bug was not the fallback, it was that the form and the
+		 * validator each had their own idea of what a faction is;
+		 * realmFactionIds() is now the only one, and the picker renders
+		 * from the same call.
 		 */
-		$core_projects = getProjects($conn, "core");
+		$faction_ids = realmFactionIds($conn);
 		$faction_id = (int)$_POST['faction'];
-		$theme_id = (isset($core_projects[$faction_id]) && $faction_id !== 7)
-		          ? $faction_id : 7;
+		$theme_id = isset($faction_ids[$faction_id]) ? $faction_id : 7;
 		/* ONE WRITE, not two. createRealm() used to insert the house theme
 		   and be corrected a line later, which left a window where the
 		   realm existed wearing neither. */
