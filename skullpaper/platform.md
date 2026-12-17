@@ -25,6 +25,8 @@ New accounts also get a short **Start Here** list (connect a wallet, claim your 
 
 Each update is a panel with a short summary, and **Read more** opens the full article behind it: what was wrong, how it came up, and what changed. **Newer** and **Older** at the foot of an article step straight to the next one, so the record reads end to end without going back to the list.
 
+The list is **20 updates to a page**, newest first, with **Newer** and **Older** at the foot of it. The archive only grows, and a page that loaded every entry ever written would get slower every month - paging it means the page costs the same next year as it does today.
+
 The page is public, so any item is something you can link to. It is published as a normal feed at `skulliance.io/staking/news.xml` if you would rather follow it in a reader.
 
 ## My NFTs

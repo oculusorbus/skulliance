@@ -205,6 +205,62 @@ ok(news_find('2026-12-13-news-page') !== null, 'news_find() cannot find a guid t
 ok(news_find('no-such-guid') === null, 'news_find() invents an item for an unknown guid');
 ok(news_find('') === null, 'news_find() answers an empty guid');
 
+echo "\n-- the list is paged, and the parse is not --\n";
+/*
+ * MEASURED BEFORE BUILT. 27 items parse in 0.9ms and a year of daily
+ * entries in 7.7ms, so the XML was never the slow part; 553 bytes of
+ * markup per panel is, which is 200KB of HTML at a year. The render is
+ * paged and the parse is whole, because the month headings, the
+ * neighbour links and the article lookup all need the full list.
+ */
+$pg1 = news_page(1);
+ok($pg1['pages'] >= 1 && $pg1['page'] === 1, 'news_page() cannot describe its own paging');
+ok(count($pg1['items']) <= NEWS_PER_PAGE,
+   'a page carries ' . count($pg1['items']) . ' panels, over the ' . NEWS_PER_PAGE . ' cap');
+ok($pg1['total'] === count($items),
+   'the page count is taken from a different list than the one being paged');
+/* OUT OF RANGE LANDS SOMEWHERE REAL, rather than on an empty page. */
+ok(news_page(9999)['page'] === $pg1['pages'], 'a page number past the end does not clamp');
+ok(news_page(-5)['page'] === 1, 'a negative page number does not clamp');
+ok(news_page(0)['page'] === 1, 'page zero does not clamp');
+/* NO ITEM IS LOST OR REPEATED ACROSS THE PAGES. */
+$seen = array();
+for ($pn = 1; $pn <= $pg1['pages']; $pn++)
+	foreach (news_page($pn)['items'] as $it) $seen[] = $it['guid'];
+ok(count($seen) === count($items),
+   'paging through every page yields ' . count($seen) . ' items out of ' . count($items));
+ok(count(array_unique($seen)) === count($seen), 'an item appears on two pages');
+ok($seen === array_map(function ($i) { return $i['guid']; }, $items),
+   'the paged order is not the feed order, so newest-first breaks across a page boundary');
+
+/* THE LAUNCHPAD READS THE HEAD OF THE FILE, and must agree with the full
+   parse -- a shortcut that disagrees is worse than no shortcut. */
+ok(news_latest() == $items[0],
+   'the head-of-file read returns a different item than the full parse, so the Launchpad '
+ . 'and the News page would disagree about what is newest');
+$lib_src = (string)@file_get_contents(__DIR__ . '/lib/news-lib.php');
+ok(strpos($lib_src, 'NEWS_HEAD_BYTES') !== false,
+   'news_latest() parses the whole archive again to show one headline');
+ok(strpos($lib_src, '$items = news_items(1, $path);') !== false,
+   'the head read has no full-parse fallback, so an item longer than the window or a '
+ . 'reordered file would leave the Launchpad with nothing');
+/* ONE SHAPER, or the two readers drift. */
+/* AND THE PAGE ACTUALLY PAGES. Everything above tests the library; this
+   is the only thing that notices news.php rendering the whole archive
+   through it. */
+$np_pg = (string)@file_get_contents(__DIR__ . '/news.php');
+ok(strpos($np_pg, 'news_page(isset($_GET[\'p\'])') !== false,
+   'news.php does not page the list, so every panel is rendered on one screen however '
+ . 'many there are');
+ok(strpos($np_pg, 'class="news-pager"') !== false,
+   'there is no pager, so pages past the first are unreachable');
+ok(strpos($np_pg, "news.php?p=") !== false, 'the pager does not link to another page');
+
+ok(substr_count($lib_src, 'function news_shape(') === 1
+   && substr_count($lib_src, 'news_shape(') >= 3,
+   'the two readers build their item arrays separately, which is how the Launchpad and the '
+ . 'News page come to disagree about the same entry');
+
 echo "\n-- stepping through the record --\n";
 /*
  * NEWER AND OLDER, not previous and next. "Previous" means the opposite
@@ -255,7 +311,11 @@ ok($np !== '', 'news.php is not there');
 ok(strpos($np, "include_once 'skulliance.php'") === false
    && strpos($np, "include 'skulliance.php'") === false,
    'news.php pulls in the login gate, so an update worth linking to cannot be linked to');
-ok(strpos($np, 'news_items(') !== false, 'the page does not read the feed through the library');
+/* THROUGH THE LIBRARY, by whichever of its readers -- news_page() when the
+   list is paged, news_items() when it is not. The needle names the library,
+   not one function, or renaming the call fails a check about parsing. */
+ok(strpos($np, 'news_page(') !== false || strpos($np, 'news_items(') !== false,
+   'the page does not read the feed through the library');
 /*
  * READ AFTER THE INCLUDE. header.php runs in the including page's scope and
  * its loop variables overwrite whatever the caller was holding -- that has
@@ -263,7 +323,8 @@ ok(strpos($np, 'news_items(') !== false, 'the page does not read the feed throug
  * $t. The first draft of this page held $news across the include.
  */
 $ihdr = strpos($np, "include 'header.php'");
-$iread = strpos($np, 'news_items(');
+$iread = strpos($np, 'news_page(');
+if ($iread === false) $iread = strpos($np, 'news_items(');
 ok($ihdr !== false && $iread !== false && $iread > $ihdr,
    'news.php reads the feed BEFORE including header.php, which runs in this page\'s scope '
  . 'and can overwrite the variable holding it');

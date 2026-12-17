@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>News now comes a page at a time</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-16-news-pagination</guid>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>The News page was loading every update ever written, and it only ever grows. It now shows 20 at a time with Newer and Older at the foot of the list, so the page stays the same size next year as it is today. The Launchpad also stopped reading the whole archive to print one headline.</description>
+      <content:encoded><![CDATA[The News page listed every update ever written, all on one screen. That was fine at a dozen entries and it is the kind of thing that only goes one way: a year of updates is about 200KB of page sent to your phone before you have read a word of it.
+
+**It is 20 updates to a page now**, newest first, with **Newer** and **Older** at the foot of the list. Nothing is hidden and nothing was removed -- the whole record is still there, you just step through it instead of waiting for all of it.
+
+**The Launchpad was quietly doing more work than the News page.** It shows one headline, and to find it, it was reading the entire archive on every sign-in -- on the page everybody lands on first. It now reads only as far as the newest item and stops.
+
+**Articles are unaffected.** Opening an update still shows the whole thing, and the Newer and Older links inside an article still walk the record end to end across every entry, including the short ones.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Your realm now wears the faction you picked</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-16-realm-faction-theme</guid>

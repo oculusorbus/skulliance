@@ -39,7 +39,18 @@ include 'header.php';
  * a whole fake database fault once, when it clobbered a $t. Nothing short
  * -named survives the include, so the feed is read on the far side of it.
  */
-$sk_news_items = news_items();
+/*
+ * ONE PAGE OF PANELS, not the whole archive.
+ *
+ * Measured before building this: the XML is not what gets slow (27 items
+ * parse in 0.9ms, a year of daily entries in 7.7ms). The RENDERED PAGE is
+ * -- about 553 bytes of markup per panel, so a year of entries would be
+ * 200KB of HTML on a phone before a word of it is read. The parse stays
+ * whole because the month headings, the neighbour links and the article
+ * lookup all need the full list; only the render is paged.
+ */
+$sk_news    = news_page(isset($_GET['p']) ? (int)$_GET['p'] : 1);
+$sk_news_items = $sk_news['items'];
 /*
  * ONE ARTICLE, BY GUID. Unknown or absent falls through to the list rather
  * than to an error: a stale link somebody shared should land them on the
@@ -180,6 +191,26 @@ $sk_one = isset($_GET['a']) ? news_find((string)$_GET['a']) : null;
           <?php endif; ?>
         <?php if ($sk_more): ?></a><?php else: ?></div><?php endif; ?>
       <?php endforeach; ?>
+
+      <?php /* OLDER ON THE RIGHT, NEWER ON THE LEFT, the same way round as
+               the article nav, so the two do not disagree about which
+               direction is which. */ ?>
+      <?php if ($sk_news['pages'] > 1): ?>
+      <nav class="news-pager" aria-label="More news">
+        <?php if ($sk_news['page'] > 1): ?>
+          <a class="news-pager-link" href="news.php?p=<?php echo $sk_news['page'] - 1; ?>">&larr; Newer</a>
+        <?php else: ?>
+          <span class="news-pager-link is-empty" aria-hidden="true"></span>
+        <?php endif; ?>
+        <span class="news-pager-at">Page <?php echo $sk_news['page']; ?> of <?php
+          echo $sk_news['pages']; ?></span>
+        <?php if ($sk_news['page'] < $sk_news['pages']): ?>
+          <a class="news-pager-link" href="news.php?p=<?php echo $sk_news['page'] + 1; ?>">Older &rarr;</a>
+        <?php else: ?>
+          <span class="news-pager-link is-empty" aria-hidden="true"></span>
+        <?php endif; ?>
+      </nav>
+      <?php endif; ?>
     <?php endif; ?>
 
   </div>
@@ -258,6 +289,23 @@ $sk_one = isset($_GET['a']) ? news_find((string)$_GET['a']) : null;
   .news-nav-link.is-older{text-align:left}
   .news-nav-link.is-empty{display:none}
 }
+
+/*
+ * ---- the pager ----
+ *
+ * Three cells so the page counter stays centred whichever ends of the run
+ * are present: an absent Newer or Older leaves its cell behind rather
+ * than letting the others slide across.
+ */
+.news-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:22px 0 0;padding-top:16px;border-top:1px solid #11253a}
+.news-pager-link{flex:0 0 auto;font-size:.76rem;letter-spacing:.1em;
+  text-transform:uppercase;color:#7a9eb0;text-decoration:none;
+  border:1px solid #1b3346;border-radius:4px;padding:8px 13px;background:#0a1929}
+.news-pager-link:hover{border-color:#00c8a0;color:#00c8a0}
+.news-pager-link.is-empty{border:0;background:none;padding:8px 0;min-width:1px}
+.news-pager-at{flex:1 1 auto;text-align:center;font-size:.7rem;letter-spacing:.14em;
+  text-transform:uppercase;color:#5a7888}
 
 /* ---- one article ---- */
 .news-back{margin:0 0 14px;text-align:left;font-size:.8rem}

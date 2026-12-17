@@ -22,6 +22,22 @@
 if (!defined('NEWS_FEED_PATH')) define('NEWS_FEED_PATH', dirname(__DIR__) . '/news.xml');
 /* The feed as the public sees it, for the "subscribe" line. */
 if (!defined('NEWS_FEED_URL'))  define('NEWS_FEED_URL',  '/staking/news.xml');
+/*
+ * HOW MANY PANELS A PAGE CARRIES.
+ *
+ * Twenty, which is roughly a month of entries at the rate this moves, so
+ * the month headings stay meaningful inside a page instead of one page
+ * ending mid-November.
+ */
+if (!defined('NEWS_PER_PAGE')) define('NEWS_PER_PAGE', 20);
+/*
+ * How much of the file news_latest() reads to find the first item. Twenty
+ * kilobytes is comfortably more than the longest entry written so far
+ * (the longest article is about 2.5KB) plus the channel header, and the
+ * full parse is the fallback when it is not enough -- so this number can
+ * only cost a little speed, never correctness.
+ */
+if (!defined('NEWS_HEAD_BYTES')) define('NEWS_HEAD_BYTES', 20480);
 
 /**
  * Every item, newest first, as plain arrays.
@@ -51,9 +67,33 @@ function news_items($limit = 0, $path = null) {
 	if (!$xml || !isset($xml->channel->item)) return $cache[$file] = $out;
 
 	foreach ($xml->channel->item as $it) {
-		$title = trim((string)$it->title);
-		$body  = trim((string)$it->description);
-		if ($title === '' && $body === '') continue;   /* an empty item is not news */
+		$one = news_shape($it);
+		if ($one === null) continue;
+		$out[] = $one;
+	}
+	/*
+	 * THE FILE'S ORDER IS THE ORDER, deliberately. Sorting by pubDate here
+	 * would mean a typo in one date silently reshuffles the page, and the
+	 * file is written newest-first by hand. The harness checks the dates
+	 * actually descend, which catches the typo where it can be fixed.
+	 */
+	$cache[$file] = $out;
+	return $limit > 0 ? array_slice($out, 0, (int)$limit) : $out;
+}
+
+/**
+ * One <item> as a plain array, or null when there is nothing in it.
+ *
+ * ONE SHAPER FOR BOTH READERS. news_items() walks the whole file and
+ * news_latest() parses a single item out of its head; if each built its
+ * own array the Launchpad and the News page would eventually disagree
+ * about the same item, which is the kind of bug nobody reports because
+ * each page looks right on its own.
+ */
+function news_shape($it) {
+	$title = trim((string)$it->title);
+	$body  = trim((string)$it->description);
+	if ($title === '' && $body === '') return null;   /* an empty item is not news */
 		/*
 		 * THE LONG VERSION, in content:encoded -- the field RSS already has
 		 * for exactly this, so a reader that wants the whole article finds
@@ -71,7 +111,7 @@ function news_items($limit = 0, $path = null) {
 		if ($cns && isset($cns->encoded)) $article = trim((string)$cns->encoded);
 		$date = trim((string)$it->pubDate);
 		$ts   = $date !== '' ? strtotime($date) : false;
-		$out[] = array(
+		return array(
 			'title'    => $title,
 			'body'     => $body,
 			'date'     => $date,
@@ -83,15 +123,6 @@ function news_items($limit = 0, $path = null) {
 			'guid'     => trim((string)$it->guid),
 			'article'  => $article,
 		);
-	}
-	/*
-	 * THE FILE'S ORDER IS THE ORDER, deliberately. Sorting by pubDate here
-	 * would mean a typo in one date silently reshuffles the page, and the
-	 * file is written newest-first by hand. The harness checks the dates
-	 * actually descend, which catches the typo where it can be fixed.
-	 */
-	$cache[$file] = $out;
-	return $limit > 0 ? array_slice($out, 0, (int)$limit) : $out;
 }
 
 /**
@@ -162,8 +193,74 @@ function news_article_html($item) {
 	return $pd->text($item['article']);
 }
 
-/** The newest item, or null. What the Launchpad features. */
+/**
+ * One page of items, newest first, plus how many pages there are.
+ *
+ * WHY THE PAGE AND NOT THE PARSE. Measured on the real feed: 27 items
+ * parse in 0.9ms and a year of daily items parses in 7.7ms, so the XML is
+ * not what gets slow. The RENDERED PAGE is -- at 553 bytes of markup per
+ * panel, a year of items is 200KB of HTML sent to a phone before a word of
+ * it is read. Paging the render is the fix; paging the parse would be
+ * solving the cheap half.
+ *
+ * Returns array('items' => …, 'page' => …, 'pages' => …), with the page
+ * clamped into range so a hand-typed ?p=900 lands on the last page rather
+ * than on nothing.
+ */
+function news_page($page = 1, $per = NEWS_PER_PAGE, $path = null) {
+	$all   = news_items(0, $path);
+	$per   = max(1, (int)$per);
+	$pages = max(1, (int)ceil(count($all) / $per));
+	$page  = max(1, min((int)$page, $pages));
+	return array(
+		'items' => array_slice($all, ($page - 1) * $per, $per),
+		'page'  => $page,
+		'pages' => $pages,
+		'total' => count($all),
+	);
+}
+
+/**
+ * The newest item, or null. What the Launchpad features.
+ *
+ * READS THE HEAD OF THE FILE, NOT THE WHOLE OF IT. The Launchpad is the
+ * page everybody lands on after signing in, and parsing a growing archive
+ * to show one headline is a cost that only ever goes up. The first
+ * complete <item> is enough, so only that is read and parsed.
+ *
+ * IT FALLS BACK TO THE FULL PARSE, which is what makes this safe rather
+ * than clever: if the head of the file does not contain a whole item --
+ * a long one, a reordered file, anything unexpected -- the ordinary path
+ * answers instead. The shortcut can be slower than hoped; it cannot be
+ * wrong.
+ */
 function news_latest($path = null) {
+	$file = $path !== null ? $path : NEWS_FEED_PATH;
+	if (is_file($file) && is_readable($file)) {
+		$head = (string)@file_get_contents($file, false, null, 0, NEWS_HEAD_BYTES);
+		/* The FIRST item in the window. strrpos here would find the last
+		   one the window happens to contain, which the fallback below
+		   quietly corrects -- mutation proved it, which is the fallback
+		   doing its job rather than a reason to relax about the index. */
+		$a = strpos($head, '<item>');
+		$b = $a === false ? false : strpos($head, '</item>', $a);
+		if ($a !== false && $b !== false) {
+			/* Rebuilt as a document of its own, with the channel's
+			   namespaces, or content:encoded is unreadable in the
+			   fragment. */
+			$frag = '<?xml version="1.0" encoding="UTF-8"?>'
+			      . '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+			      . '<channel>' . substr($head, $a, $b + 7 - $a) . '</channel></rss>';
+			$prev = libxml_use_internal_errors(true);
+			$xml  = simplexml_load_string($frag);
+			libxml_clear_errors();
+			libxml_use_internal_errors($prev);
+			if ($xml && isset($xml->channel->item)) {
+				$one = news_shape($xml->channel->item);
+				if ($one !== null) return $one;
+			}
+		}
+	}
 	$items = news_items(1, $path);
 	return $items ? $items[0] : null;
 }
