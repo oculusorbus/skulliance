@@ -656,8 +656,24 @@ ok('a missing table is reported, not alerted on',
    strpos($v, 'activity: no table yet') !== false && strpos($v, 'alertAdmin') === strpos($v, 'alertAdmin'));
 
 $hdr = file_get_contents(__DIR__ . '/header.php');
-ok('Activity sits next to Launchpad in the nav',
-   preg_match('~<a href="launchpad\.php">Launchpad</a>.{0,600}<a href="activity\.php">Activity</a>~s', $hdr) === 1);
+/*
+ * ORDER, NOT DISTANCE. This was a 600-character window between the two
+ * links, and adding News to the nav pushed Activity past it -- so the check
+ * started failing for a change that did exactly what it should have. A byte
+ * count is not what "sits next to" means; the sequence of links is.
+ */
+preg_match_all('~<a href="([a-z0-9-]+\.php)"~i', $hdr, $nav_m);
+$nav = $nav_m[1];
+$nav_at = function ($f) use ($nav) { $i = array_search($f, $nav, true); return $i === false ? -1 : $i; };
+ok('Launchpad and Activity are both in the nav',
+   $nav_at('launchpad.php') >= 0 && $nav_at('activity.php') >= 0);
+ok('Activity comes after Launchpad in the nav',
+   $nav_at('launchpad.php') >= 0 && $nav_at('activity.php') > $nav_at('launchpad.php'));
+/* The one adjacency that carries meaning, and platform-activity.md says
+   why: Activity ranks the people, the Feed is the running commentary of
+   the events, and choosing between them only works if you see both. */
+ok('Activity and Feed are next to each other',
+   $nav_at('activity.php') >= 0 && $nav_at('feed.php') === $nav_at('activity.php') + 1);
 
 /* The page must not be reachable without the login gate -- it names players. */
 $p = file_get_contents(__DIR__ . '/feed.php');
@@ -829,6 +845,37 @@ section('one picture, once -- activity_art_key() and the fold');
 	   activity_art_key($a) !== activity_art_key(
 	       '/staking/images/nfts/12/34/ffffffffffffffffffffffffffffffff.png'));
 	ok('an empty url keys to nothing', activity_art_key('') === '');
+
+	/*
+	 * THE SAME PICTURE UNDER BOTH SPELLINGS OF OUR HOST.
+	 *
+	 * realms.php announces a new realm with the www form and db.php's raid
+	 * and upgrade announces use the bare one, so a day with several Realms
+	 * actions wrote one image twice. A realm theme is neither an NFT path
+	 * nor a gateway url, so it keys on the url itself -- and the poster
+	 * drew the identical skull twice. Reported from a real X share.
+	 */
+	$www  = 'https://www.skulliance.io/staking/images/themes/7.jpg';
+	$bare = 'https://skulliance.io/staking/images/themes/7.jpg';
+	$rel  = 'images/themes/7.jpg';
+	ok('www and bare spellings of our host are one picture',
+	   activity_art_key($www) === activity_art_key($bare));
+	ok('a relative path is the same picture as the absolute one',
+	   activity_art_key($rel) === activity_art_key($bare));
+	ok('and the fold actually drops the duplicate',
+	   count(activity_art_dedupe(array(
+		   array('image_url' => $www), array('image_url' => $bare), array('image_url' => $rel),
+	   ), 10)) === 1);
+	ok('two DIFFERENT themes are still two pictures',
+	   activity_art_key($bare)
+	   !== activity_art_key('https://skulliance.io/staking/images/themes/8.jpg'));
+	ok('somebody else\'s host is not folded into ours',
+	   activity_art_key($bare)
+	   !== activity_art_key('https://notskulliance.io/staking/images/themes/7.jpg'));
+	ok('a cached NFT on our host still keys by its hash, either spelling',
+	   activity_art_key('https://www.skulliance.io/staking/images/nfts/1/2/'
+	                    . str_repeat('a', 32) . '.png')
+	   === activity_art_key('/staking/images/nfts/1/2/' . str_repeat('a', 32) . '.png'));
 
 	/* A gateway url and the cached copy of the SAME cid fold together,
 	   whichever way the stored value was hashed. */

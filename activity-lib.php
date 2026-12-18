@@ -898,6 +898,27 @@ function activity_art_key($url) {
 	$q = strpos($u, '?');
 	if ($q !== false) $u = substr($u, 0, $q);
 
+	/*
+	 * OUR OWN HOST, EITHER SPELLING, AND WITH OR WITHOUT /staking.
+	 *
+	 * www.skulliance.io and skulliance.io are the same server and the same
+	 * picture, and the platform writes BOTH into activity.image_url:
+	 * realms.php announces a new realm with the www form while the raid and
+	 * upgrade announces in db.php use the bare one. For a realm theme --
+	 * which is not an NFT path and not a gateway url, so it falls through
+	 * to keying on the url itself -- that is two keys for one image, and
+	 * the poster drew the same skull twice. Reported from a real X share:
+	 * eight Realms actions in a day, both writers hit, two identical tiles.
+	 *
+	 * Normalised the same way activity_digest_src() normalises what it
+	 * DRAWS, which is why the duplicate was visibly identical: the two rows
+	 * already resolved to one src by the time they reached the canvas, and
+	 * only the key still told them apart.
+	 */
+	$u = preg_replace('~^https?://(?:www\.)?skulliance\.io~i', '', $u);
+	if ($u !== '' && $u[0] !== '/' && !preg_match('~^[a-z][a-z0-9+.-]*:~i', $u)) $u = '/' . $u;
+	$u = preg_replace('~^/staking/~i', '/', $u);
+
 	/* A cached NFT: .../images/nfts/<project>/<collection>/<hash>.<ext> */
 	if (preg_match('~/images/nfts/\d+/\d+/([0-9a-f]{32})\.[a-z0-9]+$~i', $u, $m)) {
 		return 'nft:' . strtolower($m[1]);
