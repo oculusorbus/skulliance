@@ -595,8 +595,16 @@ echo "\nthe hero banner degrades, and never blocks the links on it\n";
 	 * hardcoded 20px hangs the art 16px off each side of a phone and
 	 * gives the page a horizontal scrollbar.
 	 */
-	ok(preg_match('~\.lp-stage \{[^}]*--lp-bleed:\s*20px~s', $bn) === 1,
-	   'the stage does not declare its bleed, so the art no longer reaches the menu edge');
+	/* DECLARED ON THE COLUMN, not the stage. The strips moved above the art
+	   and out of .lp-stage, so a value scoped to the stage stopped reaching
+	   them; it lives on .lp-col now, which is also where the padding it
+	   cancels lives. Matched anywhere so the next move does not fail this
+	   for the wrong reason -- what matters is that 20px is declared and
+	   that the stage still consumes it. */
+	ok(preg_match('~--lp-bleed:\s*20px~s', $bn) === 1,
+	   'the 20px bleed is not declared anywhere, so the art no longer reaches the menu edge');
+	ok(preg_match('~\.lp-stage \{[^}]*var\(--lp-bleed\)~s', $bn) === 1,
+	   'the stage no longer uses the bleed, so whatever declares it changes nothing');
 	/* Three sides -- top, left and right -- and the top one is what makes
 	   the art touch the menu instead of stopping a column-padding short
 	   of it. Counted, because a margin that bleeds only sideways is the
@@ -798,7 +806,10 @@ echo "\nthe page is as wide as the menu, and every tile is one size\n";
 	 * is platform-wide and other pages want it, so it is overridden
 	 * inline here rather than changed there.
 	 */
-	ok(preg_match('~class="col1of3"[^>]*max-width:none~', $wd) === 1,
+	/* The class list grows -- lp-col arrived with the mobile gutter -- so
+	   this matches the column by its FIRST class rather than by an exact
+	   attribute value, which failed for a class being added next to it. */
+	ok(preg_match('~class="col1of3[^"]*"[^>]*max-width:none~', $wd) === 1,
 	   'the column does not clear flexbox.css\'s 900px cap, so the page is half the width of its own menu');
 	ok(preg_match('~\\.col1of3\\s*\\{[^}]*max-width:\\s*900px~s',
 	   (string) file_get_contents(__DIR__ . '/dist/flexbox.css')) === 1,
