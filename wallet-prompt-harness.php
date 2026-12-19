@@ -39,13 +39,16 @@ ok($lps !== '' && $hdr !== '', 'launchpad.php or header.php could not be read');
 
 echo "-- 1. the decision, run --\n";
 /* The two real lines, lifted. */
-if (!preg_match('~(\$lp_wallet_prompt = [^\n]+\n\s*if \(\$lp_wallet_prompt\) \$_SESSION\[\x27lp_wallet_seen\x27\] = 1;)~', $lps, $m)) {
+/* The condition grew a term when the admin preview arrived: the preview
+   shows the modal so the newcomer view can be evaluated whole, and must not
+   spend the admin's own one-time flag doing it. Both lines are lifted. */
+if (!preg_match('~(\$lp_wallet_prompt = [\s\S]{0,200}?\$_SESSION\[\x27lp_wallet_seen\x27\] = 1;)~', $lps, $m)) {
 	ok(false, 'the prompt decision could not be extracted, so nothing below ran against '
 	 . 'the code the Launchpad uses');
 } else {
 	$src = $m[1];
-	$decide = function ($wallets, array $session) use ($src) {
-		$lp_wallets = $wallets; $_SESSION = $session;
+	$decide = function ($wallets, array $session, $preview = false) use ($src) {
+		$lp_wallets = $wallets; $_SESSION = $session; $lp_preview = $preview;
 		$lp_wallet_prompt = null;
 		eval($src);
 		return array($lp_wallet_prompt, $_SESSION);
@@ -72,6 +75,15 @@ if (!preg_match('~(\$lp_wallet_prompt = [^\n]+\n\s*if \(\$lp_wallet_prompt\) \$_
 
 	list($many, ) = $decide(4, array());
 	ok($many === false, 'four connected wallets still triggers the prompt');
+
+	/* The admin preview shows the modal -- that is the point of the preview --
+	   and must leave the admin's own one-time flag untouched. */
+	list($pv, $ps) = $decide(3, array(), true);
+	ok($pv === true, 'the newcomer preview does not show the connect modal, so the thing '
+	 . 'being evaluated is missing from it');
+	ok(empty($ps['lp_wallet_seen']),
+	   'THE PREVIEW SPENT THE ADMIN\'S OWN PROMPT. One look and the real first visit can '
+	 . 'never be seen again');
 }
 
 echo "\n-- 2. it is wired to the page --\n";

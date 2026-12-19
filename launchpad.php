@@ -155,8 +155,6 @@ $lp_greeting = $lp_user !== '' ? $lp_user : 'Skulliance';
  * No endpoint and no client-side flag: there is nothing for a dismissal to
  * fail to record, because the showing is what was recorded.
  */
-$lp_wallet_prompt = ($lp_wallets === 0 && empty($_SESSION['lp_wallet_seen']));
-if ($lp_wallet_prompt) $_SESSION['lp_wallet_seen'] = 1;
 
 $lp_todo = array();
 if ($lp_wallets === 0) {
@@ -180,6 +178,46 @@ if ($lp_streak === 0) {
 if ($lp_balance === 0) {
     $lp_todo[] = array('skullracer.php', 'Play a game', 'Skull Racer pays CARBON for finishing a race, win or lose.');
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * THE NEWCOMER VIEW.
+ *
+ * Thirty-eight tiles at equal weight, and a new member's verdict was "I have
+ * no idea what any of them do". The fix is not more explaining, it is a
+ * SEQUENCE -- the one that was given to him by hand in Discord, which the
+ * page itself did not have. $lp_starter is that sequence.
+ *
+ * NEW IS WHAT START HERE ALREADY MEANS: no wallet, no streak, or no points.
+ * Reusing $lp_todo means the short Launchpad and the checklist appear and
+ * disappear together, instead of two definitions of "new" that drift.
+ *
+ * AND IT IS A CHOICE, NOT A CAGE. Show everything is one click, it is
+ * remembered for the session, and nothing is hidden from anybody who has
+ * ever pressed it. An established account never sees any of this.
+ */
+require_once __DIR__ . '/lib/realm-preview.php';   // sk_preview_requested()
+$lp_preview  = sk_preview_requested($_GET, $_SESSION, 'newcomer');
+if (isset($_GET['all'])) $_SESSION['lp_show_all'] = 1;
+$lp_show_all = !$lp_preview && !empty($_SESSION['lp_show_all']);
+$lp_short    = ($lp_preview || (!empty($lp_todo) && !$lp_show_all));
+$lp_starter_tiles = $lp_short ? lp_starter_items($lp_sections, $lp_starter) : array();
+$lp_tile_total = 0;
+foreach ($lp_sections as $lp_ct) $lp_tile_total += count($lp_ct['items']);
+$lp_tile_total = max(0, $lp_tile_total - count($lp_starter_tiles));
+/* A starter list naming a url the catalogue does not have would quietly
+   render a shorter grid, so fall back to everything rather than show a gap. */
+if ($lp_short && !$lp_starter_tiles) $lp_short = false;
+
+/*
+ * THE PREVIEW SHOWS THE WHOLE FIRST VISIT, modal included, because that is
+ * the thing being evaluated. It must NOT spend the admin's own one-time
+ * flag doing it -- looking at the newcomer view would otherwise mean never
+ * seeing the real one.
+ */
+$lp_wallet_prompt = $lp_preview
+                 || ($lp_wallets === 0 && empty($_SESSION['lp_wallet_seen']));
+if ($lp_wallet_prompt && !$lp_preview) $_SESSION['lp_wallet_seen'] = 1;
 
 /*
  * ONE SUGGESTION A DAY, FOR PLAYERS RUNNING ONE LOOP.
@@ -496,7 +534,40 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	</p>
 	<?php endif; ?>
 
-	<?php foreach ($lp_sections as $lp_name => $lp_sec): ?>
+	<?php if ($lp_preview): ?>
+	<p class="lp-preview" role="status"><strong>Newcomer preview.</strong>
+		This is the Launchpad as a brand new account sees it: the first six things
+		in order, and the connect-wallet window that opens over it. Your own
+		Launchpad is untouched and nothing here is remembered -- looking does not
+		spend your one-time wallet prompt.
+		<a href="launchpad.php">Back to mine</a></p>
+	<?php endif; ?>
+
+	<?php /*
+	 * THE SHORT GRID. One row of tiles in starter order, drawn by the SAME
+	 * renderer as the full page -- same art, same gating chip -- so the two
+	 * cannot drift apart. The sections below are skipped entirely rather than
+	 * filtered, because a section heading over two tiles reads as a page that
+	 * failed to load.
+	 */ ?>
+	<?php if ($lp_short): ?>
+	<div class="lp-section lp-section-starter" style="--lp-accent:#e6a449">
+		<h3 class="lp-section-head">Start with these</h3>
+		<div class="lp-section-blurb">Six things worth doing first. Everything else is
+			one click away whenever you want it.</div>
+		<div class="lp-grid">
+			<?php foreach ($lp_starter_tiles as $it):
+				$lp_need = isset($it[4]) ? $it[4] : '';
+				$lp_ok   = player_need_met($lp_need, $lp_state);
+				include __DIR__ . '/launchpad-tile.php';
+			endforeach; ?>
+		</div>
+		<p class="lp-showall"><a href="launchpad.php?all=1">Show everything
+			&mdash; <?php echo (int)$lp_tile_total; ?> more things to do &rarr;</a></p>
+	</div>
+	<?php endif; ?>
+
+	<?php foreach ($lp_sections as $lp_name => $lp_sec): if ($lp_short) continue; ?>
 	<?php list($lp_ready, $lp_later) = lp_split_items($lp_sec['items'], $lp_state); ?>
 	<div class="lp-section" style="--lp-accent:<?php echo $lp_sec['accent']; ?>">
 		<h3 class="lp-section-head"><?php echo htmlspecialchars($lp_name); ?></h3>
@@ -511,51 +582,7 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 			foreach (array_merge($lp_ready, $lp_later) as $it):
 				$lp_need = isset($it[4]) ? $it[4] : '';
 				$lp_ok   = player_need_met($lp_need, $lp_state); ?>
-				<?php /*
-				 * THE ART IS THE PANEL, and its accent came out of the art.
-				 *
-				 * An <img> rather than a CSS background, for one reason:
-				 * onerror. Images deploy by FTP outside this repo, and a
-				 * background-image that 404s is a silently empty tile. This
-				 * way a missing upload puts the emoji back and the tile is
-				 * what it always was, which is the whole reason the
-				 * catalogue chose emoji to begin with. Not lazy: this is the
-				 * top of the first page after login.
-				 */
-				$lp_ico = isset($lp_icons[$it[2]]) ? $lp_icons[$it[2]] : null; ?>
-				<?php /* No accent of its own: a tile wears its section's, which
-				         .lp-section already sets as --lp-accent. A colour per
-				         tile made the grid a swatch book. */ ?>
-				<a class="lp-tile<?php echo $lp_ok ? '' : ' lp-tile-later'; ?><?php
-				      echo $lp_ico ? ' lp-tile-art-on' : ''; ?>"
-				   href="<?php echo htmlspecialchars($it[0]); ?>">
-					<span class="lp-tile-icon" data-emoji="<?php echo htmlspecialchars($it[1], ENT_QUOTES, 'UTF-8'); ?>"><?php
-						if ($lp_ico): ?><img class="lp-tile-art" src="icons/<?php echo $lp_ico; ?>.webp"
-							alt="" decoding="async"
-							onerror="this.parentNode.textContent=this.parentNode.dataset.emoji;this.closest('.lp-tile').classList.remove('lp-tile-art-on')"><?php
-						else: echo $it[1]; endif; ?></span>
-					<span class="lp-tile-name"><?php echo htmlspecialchars($it[2]); ?><?php
-						/*
-						 * HOW MANY TRAIT DROPS THIS GAME STILL HAS TODAY.
-						 *
-						 * The one thing somebody wants before choosing what
-						 * to play, and the reason the full table on
-						 * dhcfighters.php was being opened before every
-						 * session. Beside the name rather than in the
-						 * description, because the description says what the
-						 * game IS and this says whether to bother now.
-						 *
-						 * Silent for a game with no daily count, and for
-						 * anyone we cannot read -- it never becomes a
-						 * reason the Launchpad does not draw.
-						 */
-						echo dhcf_drops_badge($conn, $lp_glance_uid, $it[0]); ?></span>
-					<span class="lp-tile-desc"><?php echo htmlspecialchars($it[3]); ?></span>
-					<?php if (!$lp_ok): ?>
-					<span class="lp-tile-need"><?php
-						echo htmlspecialchars(player_need_label($lp_need), ENT_QUOTES); ?></span>
-					<?php endif; ?>
-				</a>
+				<?php include __DIR__ . '/launchpad-tile.php'; ?>
 			<?php endforeach; ?>
 		</div>
 	</div>
@@ -810,6 +837,21 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 .lp-hero-text h2 { margin: 0 0 6px; }
 .lp-hero-stats { display: flex; flex-wrap: wrap; gap: 18px; font-size: 0.82rem; color: rgba(255,255,255,0.55); }
 .lp-hero-stats strong { color: #00c8a0; font-size: 1rem; }
+
+/* The newcomer preview banner. Loud on purpose, the same way Realms' is:
+   the page is deliberately lying about who you are and that must never be
+   mistaken for the real thing. */
+.lp-preview { background:#2a2113; border:1px solid #6b5420; border-left:3px solid #ffc266;
+  border-radius:4px; padding:11px 14px; margin:0 0 16px; font-size:.82rem;
+  line-height:1.6; color:#d8c9a6; text-align:left; max-width:none }
+.lp-preview strong { color:#ffc266 }
+.lp-preview a { color:#ffc266; margin-left:6px }
+/* The way out of the short page. Not a button: it is a door, not an action,
+   and it must not compete with the tiles above it. */
+.lp-showall { margin:14px 0 0; text-align:left; font-size:.84rem }
+.lp-showall a { color:#7a9eb0; text-decoration:none; border-bottom:1px solid #1b3346;
+  padding-bottom:2px }
+.lp-showall a:hover { color:#00c8a0; border-color:#00c8a0 }
 
 /* Start Here disappears once the account is set up -- see $lp_todo. */
 .lp-todo {

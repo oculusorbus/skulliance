@@ -1249,6 +1249,11 @@ function admin_tab_groups() {
 		 * play, so this is the only way to look at one a second time.
 		 */
 		'Previews' => array(
+			/* THE FIRST SCREEN, which is the one nobody on this side has
+			   ever had: the short Launchpad plus the connect-wallet window
+			   that opens over it. Spends nothing -- looking does not use up
+			   the one-time wallet prompt on your own account. */
+			'firstvisit'  => array('launchpad.php?preview=newcomer', 'First Visit'),
 			/* Realms drawn the way somebody with no realm sees it, which is
 			   the only view of it nobody on this side has ever had. */
 			'onboarding'  => array('realms.php?preview=newcomer', 'Onboarding'),

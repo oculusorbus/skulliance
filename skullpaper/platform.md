@@ -19,6 +19,8 @@ Logging in lands you on the **Launchpad** - the whole platform on one screen, gr
 
 New accounts also get a short **Start Here** list (connect a wallet, claim your daily reward, play a game). It disappears on its own once those are done - it is onboarding, not a permanent checklist.
 
+**A new account sees a short Launchpad**: six things worth doing first, in order - Missions, Realms, DHC Fighters, and a couple of games that need nothing set up. **Show everything** opens the full grid whenever you want it and remembers that you did. Once your account is set up the short version stops appearing, and if you have been here a while you will never have seen it at all.
+
 **If you have not connected a wallet yet, the connect window opens by itself the first time you land here**, because a row in a checklist is easy to walk past and "how do I stake my NFTs" is the question new members actually ask. It says what connecting does, and **Not now** closes it and leaves you to look around. **It only ever appears once**, whether you connect, close it or ignore it - and never at all once a wallet is linked.
 
 ## News

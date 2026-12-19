@@ -195,7 +195,13 @@ echo "\nready first, locked after, and nothing is dropped\n";
 
 echo "\nthe page marks but never blocks\n";
 {
-	$page = (string)file_get_contents(__DIR__ . '/launchpad.php');
+	/* THE TILE MARKUP LIVES IN A PARTIAL NOW. launchpad.php renders two grids
+	   -- every section, and a short starter row for a new account -- and both
+	   include launchpad-tile.php, so the markup these checks are about is no
+	   longer in the page file. Read both or every tile check below passes
+	   vacuously by finding nothing. */
+	$page = (string)file_get_contents(__DIR__ . '/launchpad.php')
+	      . (string)file_get_contents(__DIR__ . '/launchpad-tile.php');
 	$code = harness_strip_comments($page);
 
 	/*
@@ -379,7 +385,8 @@ echo "\nthe line under the name says what the account has done\n";
 	 * raids on user_id finds nothing, and one that forgets the realm
 	 * join counts every raid on the platform.
 	 */
-	$hsPage = (string) file_get_contents(__DIR__ . '/launchpad.php');
+	$hsPage = (string) file_get_contents(__DIR__ . '/launchpad.php')
+	        . (string) file_get_contents(__DIR__ . '/launchpad-tile.php');  /* the tile markup moved into the partial */
 	ok(preg_match('~FROM missions\s+WHERE user_id = \x27" \. \$lp_user_id~s', $hsPage) === 1,
 	   'the mission count is not scoped to this account');
 	ok(preg_match('~INNER JOIN realms ON realms\.id = raids\.offense_id\s+WHERE realms\.user_id~s', $hsPage) === 1,
@@ -399,7 +406,8 @@ echo "\nthe line under the name says what the account has done\n";
 
 echo "\nthe hero banner degrades, and never blocks the links on it\n";
 {
-	$bn = (string) file_get_contents(__DIR__ . '/launchpad.php');
+	$bn = (string) file_get_contents(__DIR__ . '/launchpad.php')
+	        . (string) file_get_contents(__DIR__ . '/launchpad-tile.php');  /* the tile markup moved into the partial */
 	/*
 	 * THE HEADING IS THE NAME. It used to pick between "Welcome back,
 	 * <name>" and "Welcome to Skulliance, <name>" off three signals, so
@@ -645,7 +653,8 @@ echo "\nthe Play icons are art over emoji, never instead of it\n";
 	 * image WITH the emoji behind it, and a missing upload is the page
 	 * exactly as it was.
 	 */
-	$ic_page = (string) file_get_contents(__DIR__ . '/launchpad.php');
+	$ic_page = (string) file_get_contents(__DIR__ . '/launchpad.php')
+	        . (string) file_get_contents(__DIR__ . '/launchpad-tile.php');  /* the tile markup moved into the partial */
 
 	/*
 	 * THE MAP AND THE LIST DRIFT APART, in both directions, and across
@@ -778,7 +787,8 @@ echo "\nthe Play icons are art over emoji, never instead of it\n";
 
 echo "\nthe page is as wide as the menu, and every tile is one size\n";
 {
-	$wd = (string) file_get_contents(__DIR__ . '/launchpad.php');
+	$wd = (string) file_get_contents(__DIR__ . '/launchpad.php')
+	        . (string) file_get_contents(__DIR__ . '/launchpad-tile.php');  /* the tile markup moved into the partial */
 
 	/*
 	 * TWO CAPS, NOT ONE. Removing this page's own 1100px max-width was

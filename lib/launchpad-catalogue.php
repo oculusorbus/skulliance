@@ -112,6 +112,34 @@ $lp_icons = array(
 	'Skull Paper'      => 'progress/skullpaper',
 );
 
+/**
+ * THE FIRST SIX THINGS, in the order a new player should meet them.
+ *
+ * WHERE THIS LIST CAME FROM. A new member said "there are 20 boxes to
+ * click! I have no idea what any of them do?" and, once he was connected,
+ * "now there's a million things to choose from?". The Launchpad renders
+ * thirty-eight tiles at equal weight. The answer he was given in Discord
+ * was a SEQUENCE -- missions, daily reward, realm, fighter, then one of
+ * the light games -- and that sequence is this array. The knowledge
+ * existed; the page did not have it.
+ *
+ * URLS, NOT POSITIONS. The items are positional arrays and their order
+ * inside a section changes; matching on the url means reordering the
+ * catalogue cannot silently empty the starter set.
+ *
+ * A URL HERE THAT IS NOT IN $lp_sections IS A TYPO, not a feature --
+ * launchpad-starter-harness.php fails on one rather than letting the
+ * starter grid quietly come back one tile short.
+ */
+$lp_starter = array(
+	'missions.php',        // where he was told to start, and it pays daily
+	'realms.php',          // "then establish a realm"
+	'dhcfighters.php',     // "then try assembling a fighter"
+	'skullswap.php',       // "a lightweight game"
+	'skullracer.php',      // "if you're into old skool racers"
+	'gauntlets.php',       // one more that needs only NFTs, no build step
+);
+
 $lp_sections = array(
 	'Play' => array(
 		/*
@@ -271,4 +299,40 @@ function lp_split_items($items, $state) {
 		else                                $later[] = $it;
 	}
 	return array($ready, $later);
+}
+
+/**
+ * The starter tiles, in starter order, as whole catalogue items.
+ *
+ * Returns array of items (the same positional shape the grid renders), so
+ * the trimmed Launchpad draws them with exactly the same code -- art,
+ * gating chip and all -- rather than a second renderer that can drift.
+ *
+ * ORDER COMES FROM $lp_starter, not from the catalogue. The point of the
+ * list is the sequence.
+ */
+function lp_starter_items($sections, $starter) {
+	$by_url = array();
+	foreach ((array)$sections as $sec) {
+		foreach ((array)$sec['items'] as $it) {
+			if (isset($it[0]) && !isset($by_url[$it[0]])) $by_url[$it[0]] = $it;
+		}
+	}
+	$out = array();
+	foreach ((array)$starter as $url) {
+		if (isset($by_url[$url])) $out[] = $by_url[$url];
+	}
+	return $out;
+}
+
+/** Which starter urls are not in the catalogue at all. Empty is the only
+ *  acceptable answer; the harness asserts it. */
+function lp_starter_missing($sections, $starter) {
+	$have = array();
+	foreach ((array)$sections as $sec)
+		foreach ((array)$sec['items'] as $it)
+			if (isset($it[0])) $have[$it[0]] = true;
+	$out = array();
+	foreach ((array)$starter as $url) if (!isset($have[$url])) $out[] = $url;
+	return $out;
 }
