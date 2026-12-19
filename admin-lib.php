@@ -1234,6 +1234,10 @@ function admin_tab_groups() {
 			   in and is holding nothing, which is the same problem one step
 			   further along. */
 			'visitors'    => array('admin-visitors.php',    'Visitors'),
+			/* Visitors is who never got in; Realms is who got in, built
+			   something, and then stopped -- the same question one step
+			   further down the funnel. */
+			'realms'      => array('admin-realms.php',      'Realms'),
 		),
 		/* Players in their own words, and their faces. Nothing a player
 		   writes reaches the site or Discord until it is approved here. */
