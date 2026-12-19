@@ -349,7 +349,11 @@ $page  = file_get_contents(__DIR__ . '/monstrocity.php');
 $ps    = strpos($page, 'const themes = [');
 $pe    = strpos($page, '];', $ps);
 $tmpl  = substr($page, $ps, $pe - $ps + 2);
-$innercircle = true; $dev = true;      // names the template expects
+/* The names the template expects. $user_id joined them when the picker
+   learned to lead with the projects a player holds -- without it the eval
+   below raises an undefined-variable warning that lands INSIDE the rendered
+   array, which is exactly the class of bug this block exists to catch. */
+$innercircle = true; $dev = true; $user_id = 0;
 ob_start();
 eval('?>' . $tmpl);
 $assembled = ob_get_clean();

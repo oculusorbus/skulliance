@@ -2250,7 +2250,10 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
          written after the closing tag: a closing tag swallows the newline
          that follows it, so the first version ran the final brace straight
          into the line that closes the array. Keep it inside the echo. */
-   echo monstrocity_themes_js($conn, $innercircle, $dev) . "\n"; ?>
+   /* THE PLAYER'S OWN PROJECTS LEAD THE PICKER. Empty for a logged out
+      visitor, which leaves the order exactly as it has always been. */
+   echo monstrocity_themes_js($conn, $innercircle, $dev,
+                              monstrocity_held_policies($conn, $user_id)) . "\n"; ?>
 	  ];
 	  
 	  function showThemeSelect(game) {

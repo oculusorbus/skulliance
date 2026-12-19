@@ -22,6 +22,9 @@
  * Schema and seed: monstrocity-schema.md. Nothing here creates the table.
  */
 
+/* The heading on the row of themes for projects the player holds. */
+if (!defined('MONSTROCITY_YOURS')) define('MONSTROCITY_YOURS', 'Your Projects');
+
 /**
  * Policy ids per theme, taken from the collections attached to it.
  *
@@ -169,6 +172,58 @@ function monstrocity_themes($conn) {
 	return monstrocity_sort_themes($out);
 }
 
+/**
+ * The policy ids this player actually holds NFTs from.
+ *
+ * WHY THE PICKER CARES. Forty-nine themes in a dozen horizontal rows, and
+ * the one a player recognises is wherever the alphabet put it. Asked for as
+ * "the themes they are most familiar with show up first without having to
+ * hunt" -- so the picker leads with the projects they hold.
+ *
+ * POLICY, NOT PROJECT. A theme is tied to collections by policy id, and the
+ * legacy themes carry a policy string and no collection row at all -- so
+ * matching on project_id would silently miss every theme for a project that
+ * is not on the platform, which is most of them.
+ *
+ * Lower-cased both sides: policy ids are hex and have been written both ways
+ * over the years. Returns a SET (policy => true) so the lookup is one hash
+ * probe per theme rather than a scan.
+ */
+function monstrocity_held_policies($conn, $user_id) {
+	$out = array();
+	$user_id = (int)$user_id;
+	if ($user_id <= 0 || !($conn instanceof mysqli)) return $out;
+	$res = @$conn->query(
+		'SELECT DISTINCT c.policy
+		   FROM nfts n
+		   JOIN collections c ON c.id = n.collection_id
+		  WHERE n.user_id = ' . $user_id . '
+		    AND c.policy IS NOT NULL AND c.policy <> \'\'');
+	/* A failed query returns the same empty set as "holds nothing", and both
+	   leave the picker exactly as it was -- which is the safe reading. The
+	   alternative, guessing, would reorder somebody's picker on a hiccup. */
+	if (!$res) return $out;
+	while ($r = $res->fetch_assoc()) {
+		$p = strtolower(trim((string)$r['policy']));
+		if ($p !== '') $out[$p] = true;
+	}
+	return $out;
+}
+
+/** Does this theme cover a policy the player holds? */
+function monstrocity_theme_held($row, $held) {
+	/* `!$held` is a FAST PATH, not a guard: with an empty set every
+	   isset() below answers false anyway, which mutation confirmed. It
+	   stays because it is the common case -- every logged out visitor --
+	   and it says so without the reader having to trace the loop. */
+	if (!$held || empty($row['policy_ids'])) return false;
+	foreach (explode(',', (string)$row['policy_ids']) as $p) {
+		$p = strtolower(trim($p));
+		if ($p !== '' && isset($held[$p])) return true;
+	}
+	return false;
+}
+
 /** Can this viewer see this theme? Mirrors the nesting of the old conditionals. */
 function monstrocity_theme_visible($row, $innercircle, $dev) {
 	if (!empty($row['req_innercircle']) && !$innercircle) return false;
@@ -185,7 +240,7 @@ function monstrocity_theme_visible($row, $innercircle, $dev) {
  * (tab + spaces, then three tabs for the last two fields) and the harness
  * compares it byte for byte, so do not tidy it.
  */
-function monstrocity_themes_js($conn, $innercircle, $dev) {
+function monstrocity_themes_js($conn, $innercircle, $dev, $held = array()) {
 	$rows = monstrocity_themes($conn);
 
 	/*
@@ -217,9 +272,30 @@ function monstrocity_themes_js($conn, $innercircle, $dev) {
 	$groups = array();
 	foreach ($rows as $r) {
 		if (!monstrocity_theme_visible($r, $innercircle, $dev)) continue;
-		$g = $r['theme_group'];
+		/*
+		 * YOURS FIRST, AND MOVED RATHER THAN COPIED.
+		 *
+		 * A theme the player holds is lifted into a row of its own at the
+		 * top, and REMOVED from its original group rather than duplicated:
+		 * the same artwork twice in one picker reads as a bug, and the
+		 * second copy looks like a different theme.
+		 *
+		 * With no holdings -- a logged out visitor, somebody who holds
+		 * nothing, or a lookup that failed -- $held is empty, nothing moves,
+		 * and the emitted JS is byte for byte what it was. That is what the
+		 * snapshot check in monstrocity-themes-harness.php holds this to.
+		 */
+		$g = monstrocity_theme_held($r, $held) ? MONSTROCITY_YOURS : $r['theme_group'];
 		if (!isset($groups[$g])) $groups[$g] = array();
 		$groups[$g][] = $r;
+	}
+	/* Lifted to the front after the fact rather than seeded before the loop:
+	   seeding would create the key even when nothing lands in it, and an
+	   empty leading row is worse than no row. */
+	if (isset($groups[MONSTROCITY_YOURS])) {
+		$mine = $groups[MONSTROCITY_YOURS];
+		unset($groups[MONSTROCITY_YOURS]);
+		$groups = array(MONSTROCITY_YOURS => $mine) + $groups;
 	}
 
 	/* No empty-group guard here on purpose: $groups only gains a key when a
