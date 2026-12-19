@@ -140,6 +140,56 @@ ok(preg_match('~<b><\?php echo \(int\)\$r\[\x27todo\x27\]\[\x27n\x27\]~', $panel
    'the badge does not show the COUNT -- a dot is a decoration, a number is a reason to '
  . 'open the modal');
 
+echo "\n-- 4b. the badge clears without a reload --\n";
+/*
+ * The badge is rendered server-side with the panel, so claiming cleared the
+ * modal and left the badge sitting there. Reported as "after claiming the
+ * indicators on locations don't go away without a refresh."
+ */
+$page = file_get_contents(__DIR__ . '/realms.php');
+ok(strpos($page, 'function rlTodoClear(') !== false,
+   'nothing clears the badge in the page, so it survives every claim until a reload');
+ok(strpos($page, "getElementById('loc-row-' + loc_id)") !== false,
+   'the clear does not find the tile by the id the tile is actually rendered with');
+/* AND IT REMOVES. Finding the badge and doing nothing with it passes every
+   other check here -- mutation found exactly that. Lifted and run rather
+   than matched, so "removes the badge" is a behaviour and not a spelling. */
+if (preg_match('~function rlTodoClear\(loc_id\) \{.*?\n\t\}~s', $page, $fm)) {
+	$body = $fm[0];
+	$js = "var removed = 0;
+"
+	    . "var badge = { parentNode: null };
+"
+	    . "badge.parentNode = { removeChild: function (n) { removed++; } };
+"
+	    . "var row = { querySelector: function () { return badge; } };
+"
+	    . "var document = { getElementById: function () { return row; } };
+"
+	    . $body . "
+rlTodoClear(9);
+"
+	    . "if (removed !== 1) { console.log('FAILED removed=' + removed); } else { console.log('OK'); }
+";
+	$f = tempnam(sys_get_temp_dir(), 'rt') . '.js';
+	file_put_contents($f, $js);
+	$out = (string) shell_exec('node ' . escapeshellarg($f) . ' 2>&1');
+	@unlink($f);
+	ok(strpos($out, 'OK') !== false,
+	   'rlTodoClear() FINDS the badge and does not remove it -- node said: ' . trim($out));
+} else {
+	ok(false, 'rlTodoClear() could not be extracted to run');
+}
+ok(substr_count($page, 'rlTodoClear(') >= 3,
+   'only ' . substr_count($page, 'rlTodoClear(') . ' references -- the definition plus '
+ . 'BOTH claim paths are needed: claimRealmLogs() for the piles and the resurrection for '
+ . 'the Crypt, which is that location\'s version of claiming');
+ok(preg_match('~rlTodoClear\(loc\);\s*\n\s*if \(loc\) openLocationModal\(loc\);~', $page),
+   'the badge is cleared AFTER the modal reopens, so a failed refresh leaves the tile '
+ . 'wrong with nothing to correct it');
+ok(preg_match('~rlTodoClear\(window\._currentLocModal\)[^\n]*resurrected~', $page),
+   'resurrecting does not clear the Crypt badge');
+
 echo "\n-- 5. it looks like the panel it is in --\n";
 $css = file_get_contents(__DIR__ . '/realms.php');
 ok(preg_match('~\.rl-loc-todo \{[^}]*\}~s', $css, $m) === 1, 'the badge has no style');

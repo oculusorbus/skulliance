@@ -2631,7 +2631,9 @@ $rl_loader_off = "(function () {\n"
 		setTimeout(function() {
 			$.post('ajax/resurrect-soldiers.php', {}, function(resp) {
 				try { var r = JSON.parse(resp); } catch(e) { var r = {success:false}; }
-				if (r.success) { openNotify('Soldiers have been resurrected and returned to Reserve.'); refreshLocationModal(); }
+				/* The Crypt tile carries the same badge as the claim
+				   piles, and resurrecting is this location's claim. */
+				if (r.success) { rlTodoClear(window._currentLocModal); openNotify('Soldiers have been resurrected and returned to Reserve.'); refreshLocationModal(); }
 				else { openNotify('No soldiers ready for resurrection yet.'); }
 			});
 		}, ascendEnd);
@@ -3455,6 +3457,31 @@ $rl_loader_off = "(function () {\n"
 		_tryApplyRaidResult();
 	}
 
+	/*
+	 * THE TILE UNDERNEATH THE MODAL.
+	 *
+	 * The outstanding-work badge is rendered server-side with the panel, so
+	 * claiming a pile cleared the modal and left the badge sitting there
+	 * until a reload. Reported as exactly that: "after claiming the
+	 * indicators on locations don't go away without a refresh."
+	 *
+	 * REMOVED, NOT ZEROED. Every claim path on this page takes the whole
+	 * pile for that location -- claimRealmLogs() claims every unclaimed row
+	 * of the types it is given, and resurrectSoldiers() raises everybody
+	 * whose wait is up -- so what is left is nothing, and nothing is what
+	 * realm_todo() renders as no badge at all. A "0 to claim" badge would
+	 * be the one thing the server never produces.
+	 *
+	 * Takes the location id because that is what the tile is keyed on and
+	 * what _currentLocModal already holds.
+	 */
+	function rlTodoClear(loc_id) {
+		if (!loc_id) return;
+		var row = document.getElementById('loc-row-' + loc_id);
+		var badge = row ? row.querySelector('.rl-loc-todo') : null;
+		if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+	}
+
 	function claimRealmLogs(types) {
 		$.ajax({
 			url: 'ajax/claim-realm-logs.php',
@@ -3468,6 +3495,9 @@ $rl_loader_off = "(function () {\n"
 					// already shows the claimed gear/items/CARBON, so an
 					// extra OK-to-dismiss dialog was pure friction.
 					var loc = window._currentLocModal;
+					/* Before reopening, so the tile is right even if the
+					   modal refresh fails. */
+					rlTodoClear(loc);
 					if (loc) openLocationModal(loc);
 				} else {
 					// Kept: nothing changes visually in this case, so
