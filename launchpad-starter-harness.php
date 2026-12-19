@@ -140,5 +140,32 @@ ok(preg_match('~id="wallet-nav-btn"[^>]*aria-label="[^"]*stake~i', $hdr),
 ok(preg_match('~id="wallet-nav-btn"[^>]*title="[^"]*stake~i', $hdr),
    'hovering the icon does not mention staking either');
 
+echo "\n-- 8. the strips sit above the art --\n";
+/*
+ * They rendered after the banner closed but still inside .lp-stage, where
+ * the art is absolutely positioned across the whole box -- so a bordered
+ * strip landed in the middle of a landscape. "They just feel odd in the
+ * middle of the screen."
+ */
+$pos_bars  = strpos($lps_blurb, 'class="lp-bars"');
+$pos_stage = strpos($lps_blurb, '<div class="lp-stage">');
+ok($pos_bars !== false, 'there is no bar above the art');
+ok($pos_bars !== false && $pos_stage !== false && $pos_bars < $pos_stage,
+   'THE STRIPS ARE STILL INSIDE THE STAGE, so they render on top of the hero art '
+ . 'instead of pushing it down');
+ok(substr_count($lps_blurb, 'if ($lp_news || $lp_infil)') === 2,
+   'the bar is not opened AND closed on the same condition, so an account with neither '
+ . 'a news item nor an open Infiltration gets an empty box -- and .lp-bars + .lp-stage '
+ . 'then cancels the stage bleed, leaving a gap under the navbar');
+$pos_infil_calc = strpos($lps_blurb, '$lp_infil = infil_latest_open');
+ok($pos_infil_calc !== false && $pos_infil_calc < $pos_bars,
+   'the Infiltration lookup happens AFTER the bar decides whether to open, so the test '
+ . 'reads an undefined variable and an Infiltration strip can never open the bar alone');
+ok(preg_match('~\.lp-bars \+ \.lp-stage \{ margin-top: 0~', $lps_blurb),
+   'the stage keeps its upward bleed under the bar, dragging the art up beneath the strips');
+ok(preg_match('~max-width: 700px\)[^}]*\.lp-bars \{ padding-right~s', $lps_blurb),
+   'THE BAR RUNS UNDER THE MOBILE BURGER. Below 700px #burger-icon is position:fixed top '
+ . 'right, which is exactly where "All news" and "Reply" now sit');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

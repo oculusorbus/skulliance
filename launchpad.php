@@ -341,6 +341,101 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	 * against the positioning area, which here is thousands of pixels of
 	 * page, so the fade would never line up with the art it is fading.
 	 */ ?>
+	<?php /*
+	 * THE STRIPS SIT ABOVE THE ART, NOT ON IT.
+	 *
+	 * They rendered after the banner closed but still inside .lp-stage, and
+	 * the art is absolutely positioned across the whole stage -- so a
+	 * bordered box landed in the middle of a landscape, belonging to neither
+	 * the picture above it nor the page below. Reported as exactly that:
+	 * "they just feel odd in the middle of the screen".
+	 *
+	 * Out here they are the first thing under the navbar and the stage starts
+	 * beneath them, so the background is pushed down rather than written on.
+	 */ ?>
+	<?php
+	/*
+	 * THE LATEST NEWS, AS ONE LINE.
+	 *
+	 * A strip rather than a card, deliberately: this page's job is to get
+	 * you somewhere, and "what changed" must not outrank Start Here, which
+	 * is a list of things that are actually wrong. One line is enough to
+	 * notice on arrival and cheap to skip when you have read it.
+	 *
+	 * news_latest() returns null for a missing, unreadable or malformed
+	 * feed and this renders nothing -- which is the rule this whole file
+	 * is written to: the first page after login must never be the thing
+	 * that breaks.
+	 */
+	$lp_news = function_exists('news_latest') ? news_latest() : null;
+
+	/* LOOKED UP HERE, NOT AT ITS OWN MARKUP. The bar above the art renders
+	   only when there is something to put in it, so both strips have to be
+	   known before the wrapper opens -- otherwise the test reads an
+	   undefined variable and the Infiltration strip can never open the bar
+	   on its own. */
+	$lp_infil = null;
+	if ($lp_user_id > 0) {
+		require_once __DIR__ . '/lib/infiltration-lib.php';
+		$lp_infil = infil_latest_open($conn, $lp_user_id);
+	}
+	?>
+	<?php /* NOTHING TO SAY, NO BAR. An account with no news item and no open
+	         Infiltration must not get an empty box here: .lp-bars + .lp-stage
+	         cancels the stage's upward bleed, so an empty one would leave a
+	         20px gap between the navbar and the art. */ ?>
+	<?php if ($lp_news || $lp_infil): ?><div class="lp-bars"><?php endif; ?>
+	<?php if ($lp_news): ?>
+	<a class="lp-news" href="news.php">
+		<span class="lp-news-tag">News</span>
+		<?php $lp_nw = news_when($lp_news); if ($lp_nw !== ''): ?>
+		<span class="lp-news-when"><?php echo htmlspecialchars($lp_nw); ?></span>
+		<?php endif; ?>
+		<span class="lp-news-title"><?php echo htmlspecialchars($lp_news['title']); ?></span>
+		<span class="lp-news-all">All news &rarr;</span>
+	</a>
+	<?php endif; ?>
+
+	<?php
+	/*
+	 * THE LIVE INFILTRATION, ONLY UNTIL YOU HAVE ANSWERED IT.
+	 *
+	 * The newest open post on X, shown to a member with no verified or
+	 * pending reply on it -- the strip is a prompt to take part, so it goes
+	 * the moment they have. Same one-line shape as the news strip, in
+	 * Infiltration's purple so the two never read as one thing.
+	 *
+	 * Fine on this page and nowhere public: the Launchpad is behind the
+	 * login, and Infiltration is kept off every page an anonymous visitor
+	 * can reach (see the header of infiltration.php).
+	 *
+	 * The pitch is what replying is worth RIGHT NOW, from the same windows
+	 * and gains infil_submit() pays on. Every verified reply rolls a trait;
+	 * only the rungs depend on speed.
+	 */
+	if ($lp_infil):
+		$lp_il = (int) $lp_infil['left'];
+		$lp_il_s = $lp_il >= 3600 ? floor($lp_il / 3600) . 'h' : max(1, (int) ceil($lp_il / 60)) . 'm';
+		if ($lp_infil['sub_state'] === 'rejected') {
+			$lp_il_pitch = 'Your reply did not count. Try again for a trait.';
+		} elseif ($lp_infil['window'] === 'early') {
+			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_EARLY . ' rungs and a trait.';
+		} elseif ($lp_infil['window'] === 'main') {
+			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_MAIN . ' rung and a trait.';
+		} else {
+			$lp_il_pitch = 'Still open. A reply still earns a trait.';
+		}
+	?>
+	<a class="lp-news lp-infil" href="infiltration.php">
+		<span class="lp-news-tag">Infiltration</span>
+		<span class="lp-news-title"><?php echo htmlspecialchars(
+			$lp_infil['label'] !== '' ? $lp_infil['label'] : 'A new post is up on X'); ?></span>
+		<span class="lp-news-when"><?php echo htmlspecialchars($lp_il_pitch); ?></span>
+		<span class="lp-news-all">Reply &rarr;</span>
+	</a>
+	<?php endif; ?>
+	<?php if ($lp_news || $lp_infil): ?></div><?php endif; ?>
+
 	<div class="lp-stage">
 	<div class="lp-stage-art" aria-hidden="true"></div>
 
@@ -389,76 +484,6 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	</div>
 	</div>
 
-	<?php
-	/*
-	 * THE LATEST NEWS, AS ONE LINE.
-	 *
-	 * A strip rather than a card, deliberately: this page's job is to get
-	 * you somewhere, and "what changed" must not outrank Start Here, which
-	 * is a list of things that are actually wrong. One line is enough to
-	 * notice on arrival and cheap to skip when you have read it.
-	 *
-	 * news_latest() returns null for a missing, unreadable or malformed
-	 * feed and this renders nothing -- which is the rule this whole file
-	 * is written to: the first page after login must never be the thing
-	 * that breaks.
-	 */
-	$lp_news = function_exists('news_latest') ? news_latest() : null;
-	?>
-	<?php if ($lp_news): ?>
-	<a class="lp-news" href="news.php">
-		<span class="lp-news-tag">News</span>
-		<?php $lp_nw = news_when($lp_news); if ($lp_nw !== ''): ?>
-		<span class="lp-news-when"><?php echo htmlspecialchars($lp_nw); ?></span>
-		<?php endif; ?>
-		<span class="lp-news-title"><?php echo htmlspecialchars($lp_news['title']); ?></span>
-		<span class="lp-news-all">All news &rarr;</span>
-	</a>
-	<?php endif; ?>
-
-	<?php
-	/*
-	 * THE LIVE INFILTRATION, ONLY UNTIL YOU HAVE ANSWERED IT.
-	 *
-	 * The newest open post on X, shown to a member with no verified or
-	 * pending reply on it -- the strip is a prompt to take part, so it goes
-	 * the moment they have. Same one-line shape as the news strip, in
-	 * Infiltration's purple so the two never read as one thing.
-	 *
-	 * Fine on this page and nowhere public: the Launchpad is behind the
-	 * login, and Infiltration is kept off every page an anonymous visitor
-	 * can reach (see the header of infiltration.php).
-	 *
-	 * The pitch is what replying is worth RIGHT NOW, from the same windows
-	 * and gains infil_submit() pays on. Every verified reply rolls a trait;
-	 * only the rungs depend on speed.
-	 */
-	$lp_infil = null;
-	if ($lp_user_id > 0) {
-		require_once __DIR__ . '/lib/infiltration-lib.php';
-		$lp_infil = infil_latest_open($conn, $lp_user_id);
-	}
-	if ($lp_infil):
-		$lp_il = (int) $lp_infil['left'];
-		$lp_il_s = $lp_il >= 3600 ? floor($lp_il / 3600) . 'h' : max(1, (int) ceil($lp_il / 60)) . 'm';
-		if ($lp_infil['sub_state'] === 'rejected') {
-			$lp_il_pitch = 'Your reply did not count. Try again for a trait.';
-		} elseif ($lp_infil['window'] === 'early') {
-			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_EARLY . ' rungs and a trait.';
-		} elseif ($lp_infil['window'] === 'main') {
-			$lp_il_pitch = 'Reply in the next ' . $lp_il_s . ' for +' . INFIL_GAIN_MAIN . ' rung and a trait.';
-		} else {
-			$lp_il_pitch = 'Still open. A reply still earns a trait.';
-		}
-	?>
-	<a class="lp-news lp-infil" href="infiltration.php">
-		<span class="lp-news-tag">Infiltration</span>
-		<span class="lp-news-title"><?php echo htmlspecialchars(
-			$lp_infil['label'] !== '' ? $lp_infil['label'] : 'A new post is up on X'); ?></span>
-		<span class="lp-news-when"><?php echo htmlspecialchars($lp_il_pitch); ?></span>
-		<span class="lp-news-all">Reply &rarr;</span>
-	</a>
-	<?php endif; ?>
 
 	<?php if ($lp_nudge): ?>
 	<?php /* ITS OWN LOOK, not Start Here's teal. Start Here is a checklist
@@ -731,6 +756,32 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
  * mid-word tells you less than no headline at all, so on a narrow screen
  * the title takes a second line and "All news" drops below it.
  */
+/*
+ * THE BAR ABOVE THE ART.
+ *
+ * Bleeds sideways exactly as far as the stage does and takes it back as
+ * padding, so the strips line up with the picture below instead of sitting
+ * inset from it.
+ */
+.lp-bars { margin: 0 calc(var(--lp-bleed, 20px) * -1) 14px;
+  padding: 0 var(--lp-bleed, 20px); position: relative; z-index: 2; }
+/*
+ * The stage's negative top margin exists to close the gap to the navbar.
+ * With a bar above it, the BAR closes that gap, and leaving the bleed in
+ * would drag the art up underneath the strips. Rendered only when there is
+ * something in it, so this never fires on an empty one.
+ */
+.lp-bars + .lp-stage { margin-top: 0; }
+/*
+ * AND IT MUST NOT RUN UNDER THE BURGER. Below 700px #burger-icon is
+ * position:fixed in the top right, which is where this bar now ends --
+ * "All news" and "Reply" sit at the right edge and would land straight
+ * under it. The same 56px the missions nav reserves, plus whatever the
+ * device's own right inset is.
+ */
+@media screen and (max-width: 700px) {
+  .lp-bars { padding-right: calc(56px + env(safe-area-inset-right, 0px)); }
+}
 .lp-news { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;
   margin: 0 0 22px; padding: 10px 14px; text-decoration: none;
   border: 1px solid #1b3346; background: rgba(10,25,41,.72); text-align: left; }
@@ -749,6 +800,10 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 .lp-infil .lp-news-when { color: #b9aed6; }
 .lp-infil:hover .lp-news-all { color: #9d78e0; }
 .lp-news + .lp-infil { margin-top: -14px; }
+/* Inside the bar the bar owns the gap below. Without this the strips keep
+   their own 22px and the art is pushed a further 22px down the page. */
+.lp-bars .lp-news { margin-bottom: 8px; }
+.lp-bars .lp-news:last-child { margin-bottom: 0; }
 /*
  * THE BANNER IS NOW A HOLE IN THE PAGE, not a panel: no background of
  * its own, so the stage's art shows through it. Its scrim stays, since
