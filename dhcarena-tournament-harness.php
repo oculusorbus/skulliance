@@ -111,6 +111,162 @@ $i1 = array_search(1, $slots5, true);
 $opp = ($i1 % 2 === 0) ? $slots5[$i1 + 1] : $slots5[$i1 - 1];
 ok($opp === null, 'the top seed does not get the bye, so a bye went to a weaker player');
 
+/*
+ * AND THE SAME THING WITH THE OPTIMISER PUSHING AGAINST IT.
+ *
+ * Every bye check above used a FLAT overlap, which never makes a swap
+ * worth taking -- so they all passed while a real draw handed its byes to
+ * the wrong players. Reported from a live six-player bracket: the two free
+ * rounds sat on seeds 5 and 6.
+ *
+ * The cause was that the null was pinned and the player BESIDE it was not,
+ * so the optimiser lifted the top seed out of the bye slot whenever that
+ * improved the schedule. This fixture makes exactly that swap profitable:
+ * seed 1 shares hours with seed 5, and seed 4 -- who is drawn opposite
+ * seed 5 -- shares with nobody.
+ */
+$pullAway = function ($a, $b) {
+	$pair = array($a, $b); sort($pair);
+	$good = array('1,5' => 1.0, '2,6' => 1.0);
+	$k = implode(',', $pair);
+	return isset($good[$k]) ? $good[$k] : 0.0;
+};
+$s6 = dhcat_build(array(1, 2, 3, 4, 5, 6), $pullAway);
+$byeFor = function ($slots, $seed) {
+	$i = array_search($seed, $slots, true);
+	if ($i === false) return false;
+	return (($i % 2 === 0) ? $slots[$i + 1] : $slots[$i - 1]) === null;
+};
+ok($byeFor($s6, 1),
+   'THE TOP SEED LOST ITS BYE TO THE OPTIMISER. Pinning the null is not enough -- the '
+ . 'player beside it has to be pinned too, or a free round goes to whoever happens to '
+ . 'improve the overlap total');
+ok($byeFor($s6, 2), 'the second seed lost its bye the same way');
+$b6 = 0; foreach ($s6 as $x) if ($x === null) $b6++;
+ok($b6 === 2, "six players left $b6 byes, not 2");
+/* The optimiser must still be free to work on the real matches. */
+$paired = array();
+foreach (dhcat_round_pairs(8) as $pr) {
+	$a = $s6[$pr[0]]; $b = $s6[$pr[1]];
+	if ($a !== null && $b !== null) $paired[] = $a . ',' . $b;
+}
+ok(count($paired) === 2, 'six players did not produce two real first-round matches');
+
+/*
+ * THE BYE HOLDER CAN BE EITHER SIDE OF THE SWAP. The loops run i < j, so a
+ * check that only looks at $i protects the first bye holder and not the
+ * second -- here the profitable move is slot 2 against slot 4, and slot 4
+ * is seed 2 sitting on a bye.
+ */
+$pullSecond = function ($a, $b) {
+	$pair = array($a, $b); sort($pair);
+	return implode(',', $pair) === '2,5' ? 1.0 : 0.0;
+};
+$s6b = dhcat_build(array(1, 2, 3, 4, 5, 6), $pullSecond);
+ok($byeFor($s6b, 2),
+   'the SECOND bye holder was swapped away. The swap loops run i < j, so checking only '
+ . 'the i side leaves whichever bye holder sits at the higher slot unprotected');
+ok($byeFor($s6b, 1), 'the first bye holder moved in the same draw');
+
+/*
+ * AND THE PARTNER INDEX IS XOR, NOT PLUS ONE. They agree for every bye
+ * holder -- byes always land on odd slots, so their partners are even --
+ * which makes the difference invisible until the LAST slot: $i + 1 reads
+ * index 8 of an eight-slot bracket, which is not there, and a missing
+ * value reads as a bye. The swap it blocks is a legitimate one.
+ */
+$usesLast = function ($a, $b) {
+	$pair = array($a, $b); sort($pair);
+	$good = array('5,6' => 1.0, '3,4' => 1.0);
+	$k = implode(',', $pair);
+	return isset($good[$k]) ? $good[$k] : 0.0;
+};
+$s6c = dhcat_build(array(1, 2, 3, 4, 5, 6), $usesLast);
+$pairs6c = array();
+foreach (dhcat_round_pairs(8) as $pr) {
+	$a = $s6c[$pr[0]]; $b = $s6c[$pr[1]];
+	if ($a !== null && $b !== null) { $x = array($a, $b); sort($x); $pairs6c[] = implode(',', $x); }
+}
+sort($pairs6c);
+ok($pairs6c === array('3,4', '5,6'),
+   'the best first round for this pool is 3v4 and 5v6, and the draw produced '
+ . implode(' / ', $pairs6c) . ' -- a swap involving the last slot was refused, which is '
+ . 'what reading $i + 1 past the end of the bracket does');
+ok($byeFor($s6c, 1) && $byeFor($s6c, 2),
+   'the top two seeds lost their byes while the optimiser worked on the rest');
+
+/*
+ * THE INVARIANT, DRIVEN RATHER THAN ILLUSTRATED.
+ *
+ * Hand-built fixtures only reach the branches they were built for: at size
+ * 8 with two byes the second bye holder can never be the HIGHER slot of a
+ * legal swap, so a fixture there cannot tell a one-sided check from a
+ * two-sided one. Bigger brackets can -- 13 players in a 16 bracket puts a
+ * bye holder in the middle of a half with players either side of it.
+ *
+ * So: for every awkward entrant count, against a hundred different random
+ * overlap functions, the players holding byes must be exactly the top
+ * seeds. Deterministic seed so a failure is reproducible.
+ */
+$ok_inv = true; $why = '';
+foreach (array(5, 6, 7, 9, 11, 13, 15) as $n) {
+	$ps = range(1, $n);
+	$size = dhcat_bracket_size($n);
+	$expect = range(1, $size - $n);          /* seeds that should hold byes */
+	for ($t = 0; $t < 100 && $ok_inv; $t++) {
+		mt_srand($n * 1000 + $t);
+		$w = array();
+		foreach ($ps as $a) foreach ($ps as $b) $w[$a . ',' . $b] = mt_rand(0, 100) / 100;
+		$ov = function ($a, $b) use ($w) {
+			$k = $a . ',' . $b;
+			return isset($w[$k]) ? $w[$k] : 0.0;
+		};
+		$sl = dhcat_build($ps, $ov);
+		$hold = array();
+		foreach (dhcat_round_pairs($size) as $pr) {
+			$a = $sl[$pr[0]]; $b = $sl[$pr[1]];
+			if ($a === null && $b !== null) $hold[] = $b;
+			if ($b === null && $a !== null) $hold[] = $a;
+		}
+		sort($hold);
+		if ($hold !== $expect) {
+			$ok_inv = false;
+			$why = "n=$n seed=$t: byes held by " . implode(',', $hold)
+			     . ' instead of ' . implode(',', $expect);
+		}
+	}
+}
+ok($ok_inv,
+   'A BYE REACHED A PLAYER WHO SHOULD NOT HAVE ONE. ' . $why . ' -- byes are the reward '
+ . 'for the best record and the optimiser must never be able to move one, whichever side '
+ . 'of a swap the holder happens to sit on');
+
+/*
+ * AND IT READS NOTHING THAT IS NOT THERE.
+ *
+ * The partner of a slot is its sibling, which is XOR 1 -- not plus one.
+ * The two agree for every bye holder (byes always land on ODD slots, so
+ * their partners are even), which is what makes the wrong one survive
+ * every check above: it gives identical byes. It differs at the LAST slot,
+ * where plus one reads index 8 of an eight-slot bracket. PHP answers null
+ * with a warning, null reads as a bye, and a legal swap is silently
+ * refused -- a quieter wrong answer than the one it replaced.
+ *
+ * display_errors is on across this platform, so an undefined index here is
+ * also a warning printed into a page.
+ */
+$warn = array();
+set_error_handler(function ($no, $msg) use (&$warn) { $warn[] = $msg; return true; });
+mt_srand(4242);
+foreach (array(5, 6, 7, 9, 13) as $n) {
+	$ps = range(1, $n);
+	dhcat_build($ps, function ($a, $b) { return mt_rand(0, 100) / 100; });
+}
+restore_error_handler();
+ok(!$warn, 'the bracket builder raised ' . count($warn) . ' warning(s), first: '
+ . (isset($warn[0]) ? $warn[0] : '') . ' -- reading past the end of the slot array is how '
+ . '$i + 1 differs from $i ^ 1, and display_errors is on platform-wide');
+
 echo "\nadvancing a round\n";
 /* BOTH SIDES of the bye. Testing only one leaves the other branch
    deletable without a failure -- it did. */

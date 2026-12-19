@@ -111,11 +111,25 @@ function dhcat_build($players, $overlap) {
 		$improved = false;
 		for ($i = 0; $i < $size; $i++) {
 			for ($j = $i + 1; $j < $size; $j++) {
-				/* BYES ARE PINNED. They are seeded onto the strongest
-				   players deliberately; letting the optimiser move one
-				   hands a free round to whoever happens to improve the
-				   overlap total, which is not a reward for anything. */
+				/* BYES ARE PINNED, AND SO IS WHOEVER HAS ONE.
+				   They are seeded onto the strongest players
+				   deliberately; letting the optimiser move one hands a
+				   free round to whoever happens to improve the overlap
+				   total, which is not a reward for anything.
+				   
+				   PINNING THE null WAS NOT ENOUGH, and that is the bug
+				   this comment described while the code allowed it: the
+				   bye stayed in its slot and the top seed was swapped
+				   out from beside it, so a 6 player bracket handed its
+				   free rounds to seeds 3 and 4. Reported from a live
+				   draw as byes sitting on seeds 5 and 6.
+				   
+				   A slot's round-one partner is its sibling index, which
+				   is why this is XOR 1: pairs are (0,1), (2,3) ... so
+				   the partner of an even slot is the next one and of an
+				   odd slot the previous. */
 				if ($slots[$i] === null || $slots[$j] === null) continue;
+				if ($slots[$i ^ 1] === null || $slots[$j ^ 1] === null) continue;
 				$try = $slots;
 				$tmp = $try[$i]; $try[$i] = $try[$j]; $try[$j] = $tmp;
 				if (!$legal($try)) continue;
