@@ -33,6 +33,12 @@ tells you nothing.
 Each game pays a different category. A Fighter needs a torso, a head and a
 background at minimum, so no single game can dress one on its own.
 
+**If the assembler refuses a Fighter it now tells you where the missing piece
+drops** - the game, and what counts as qualifying - rather than only naming
+the gap. Short a head is a five minute problem; short a torso is a score to
+beat. Worth knowing before you spend everything on one Fighter, because three
+of them is what a Crew needs.
+
 | Game | Pays | Earned by |
 |---|---|---|
 | Skull Swap | Torso | a qualifying score |

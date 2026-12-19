@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>A refused Fighter now tells you where the missing piece drops</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-18-fighter-missing-hint</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC</category>
+      <description>The assembler would tell you a Fighter needs a head and stop there, leaving you to work out where heads come from. It now names the game that drops the piece you are short of, and what counts as qualifying.</description>
+      <content:encoded><![CDATA[Someone new spent all ten of their traits on one Fighter, then found they could not build a second. The assembler told them what was missing and nothing else, so the question went to Discord: how do you get more?
+
+**The answer was already in the platform**, one game per trait category, and the refusal just was not saying it. Now it does: short a head and it points at Skull Racer and tells you finishing the race is enough. Short a torso and it names Skull Swap and the score that qualifies.
+
+**That difference matters more than it sounds.** "Play Skull Racer" and "finish one race" are differently sized asks, and only the second one tells you it is five minutes rather than a project.
+
+**Worth knowing before you build:** a Fighter needs a background, a torso and a head at minimum, and a Crew is three Fighters. Spending everything on one well-dressed Fighter is the trap, and it is an easy one to fall into when nothing says so.]]></content:encoded>
+    </item>
+
+    <item>
       <title>A shorter Launchpad for your first visit</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-18-launchpad-starter</guid>

@@ -1069,7 +1069,11 @@ function dhcf_save_fighter($conn, $user_id, $traits, $name = '') {
 
 	$missing = dhcf_missing_required($clean);
 	if ($missing) {
-		return array(false, 'A Fighter needs a ' . implode(', ', $missing) . '.', null);
+		/* WITH SOMEWHERE TO GO. The bare refusal sent a new member back to
+		   Discord to ask "how do you get more to build 3??" -- the answer is
+		   one game per missing slot and it is already in the config. */
+		return array(false, 'A Fighter needs a ' . implode(', ', $missing) . '.'
+		                  . dhcf_missing_hint($missing), null);
 	}
 
 	$name  = trim(mb_substr((string)$name, 0, 48));
@@ -1236,7 +1240,11 @@ function dhcf_update_fighter($conn, $user_id, $fighter_id, $traits) {
 
 	$missing = dhcf_missing_required($clean);
 	if ($missing) {
-		return array(false, 'A Fighter needs a ' . implode(', ', $missing) . '.', null);
+		/* WITH SOMEWHERE TO GO. The bare refusal sent a new member back to
+		   Discord to ask "how do you get more to build 3??" -- the answer is
+		   one game per missing slot and it is already in the config. */
+		return array(false, 'A Fighter needs a ' . implode(', ', $missing) . '.'
+		                  . dhcf_missing_hint($missing), null);
 	}
 
 	$conn->begin_transaction();

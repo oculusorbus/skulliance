@@ -171,6 +171,62 @@ function dhcf_missing_required($traits) {
 	return $missing;
 }
 
+/**
+ * The one game that drops this trait category, or null.
+ *
+ * WHY THIS EXISTS. A new member spent all ten of his traits on one Fighter,
+ * then could not build a second: "it says I can't build without a torso and
+ * head gear. I only have one of each of those! How do you get more to build
+ * 3??" The refusal told him what was missing and nothing about where to get
+ * it, so the answer had to be typed out by hand in Discord.
+ *
+ * EXACTLY ONE SOURCE PER CATEGORY, which is what makes this a lookup rather
+ * than a ranking: the other sixteen sources pay wildcards, and each of the
+ * eight categories has a single dedicated game. If that ever stops being
+ * true this returns the first match and the hint gets less useful, not
+ * wrong -- dhcfighters-hint-harness.php asserts the one-to-one.
+ */
+function dhcf_where_for($category, &$key = null) {
+	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
+	foreach ($games as $k => $g) {
+		if (!isset($g['category'], $g['label'])) continue;
+		if ($g['category'] === $category) { $key = $k; return $g; }
+	}
+	$key = null;
+	return null;
+}
+
+/**
+ * "A Fighter needs a head. Skull Racer drops head traits -- finish the race."
+ *
+ * ONE SENTENCE PER MISSING SLOT, and the trigger comes with it, because
+ * "play Skull Racer" and "finish one race" are different sized asks and only
+ * the second one tells somebody it is five minutes rather than a career.
+ *
+ * NO HINT IS BETTER THAN A WRONG ONE: a category with no dedicated game
+ * simply says nothing extra, leaving the original refusal intact.
+ */
+function dhcf_missing_hint($missing) {
+	$out = array(); $key = null;
+	foreach ((array)$missing as $slot) {
+		$g = dhcf_where_for($slot, $key);
+		if (!$g) continue;
+		/* THE NUMBER, WHERE THERE IS ONE. "score threshold" is not an
+		   instruction; "score 5,000" is. DHCF_FLOORS already holds the
+		   qualifying floor each game is graded against, and a floor of 0
+		   means finishing at all counts -- which is worth saying plainly
+		   rather than quoting a threshold of nothing. */
+		$floor = isset($GLOBALS['DHCF_FLOORS'][$key]) ? $GLOBALS['DHCF_FLOORS'][$key] : null;
+		$how = !empty($g['trigger']) ? $g['trigger'] : '';
+		if ($floor !== null && $floor > 0 && stripos($how, 'threshold') !== false) {
+			$how = 'score ' . number_format($floor);
+		}
+		$out[] = $g['label'] . ' drops ' . $slot . ' traits'
+		       . ($how !== '' ? ' -- ' . $how : '') . '.';
+	}
+	return $out ? ' ' . implode(' ', $out) : '';
+}
+
 function dhcf_categories() {
 	return array('background', 'torso', 'head', 'headgear', 'effects', 'arms', 'weapon', 'companion');
 }
