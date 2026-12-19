@@ -121,6 +121,10 @@ window.openWalletModal = function() {
 window.closeWalletModal = function() {
 	document.getElementById('wallet-modal-overlay').style.display = 'none';
 	document.getElementById('wallet-modal').style.display = 'none';
+	/* Cleared on the way out, so pressing the wallet icon afterwards opens
+	   the ordinary modal rather than the first-run pitch a second time. */
+	var fr = document.getElementById('wallet-firstrun');
+	if (fr) fr.style.display = 'none';
 	/* Closing resets to the top. Reopening into the XRPL grid because that is
 	   where you were last week is disorienting, and it is also the only place
 	   a stale Xaman panel could survive a close. */

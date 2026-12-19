@@ -19,6 +19,8 @@ Logging in lands you on the **Launchpad** - the whole platform on one screen, gr
 
 New accounts also get a short **Start Here** list (connect a wallet, claim your daily reward, play a game). It disappears on its own once those are done - it is onboarding, not a permanent checklist.
 
+**If you have not connected a wallet yet, the connect window opens by itself the first time you land here**, because a row in a checklist is easy to walk past and "how do I stake my NFTs" is the question new members actually ask. It says what connecting does, and **Not now** closes it and leaves you to look around. **It only ever appears once**, whether you connect, close it or ignore it - and never at all once a wallet is linked.
+
 ## News
 
 **News** is the running list of what has changed on the platform and what it means for you, in plain words rather than developer shorthand. The newest item also appears on your Launchpad when you log in, so you see it without going looking.

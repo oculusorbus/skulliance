@@ -808,6 +808,27 @@
 				<button class="wallet-modal-close" onclick="closeWalletModal()">&times;</button>
 			</div>
 
+			<?php /* THE FIRST-RUN BANNER. Hidden on every ordinary open; shown
+			         only when the Launchpad opens this modal by itself for an
+			         account with no wallet yet.
+
+			         IT SAYS WHY, AND IT SAYS YOU CAN LEAVE. A modal that
+			         appears unasked and offers only an X reads as something
+			         that went wrong. Reported the other way round: a new
+			         member "complained a lot about not being able to find how
+			         to stake their assets", which is this same gap seen from
+			         the side where nothing appeared at all. So the banner
+			         states what connecting buys, and Not now is a real button
+			         sitting next to it rather than a corner glyph to hunt
+			         for. */ ?>
+			<div id="wallet-firstrun" style="display:none">
+				<p>Connect a wallet to stake your NFTs. Skulliance reads what you
+				hold and starts paying points on it - <b>nothing leaves your wallet
+				and you are never asked to sign anything.</b></p>
+				<button type="button" class="wallet-firstrun-later"
+				        onclick="closeWalletModal()">Not now, I'll look around first</button>
+			</div>
+
 			<?php /* STEP 1: WHICH CHAIN. Both are always offered, never gated on
 			         what is installed -- XRPL's main wallet is Xaman, a PHONE
 			         APP, so "detect then show" would hide the chain from
@@ -1914,6 +1935,11 @@
 			}
 
 			window.walletStep = function(step){
+				/* The first-run banner has done its job the moment they pick a
+				   chain -- past that it is a paragraph sitting above the
+				   wallet they are trying to click. */
+				var fr0 = document.getElementById('wallet-firstrun');
+				if (fr0 && step !== 'chain') fr0.style.display = 'none';
 				if (!WALLET_MULTICHAIN) step = 'cardano';
 				if (!WALLET_STEPS[step]) step = 'chain';
 				walletStepCur = step;
@@ -2002,6 +2028,14 @@
 			.wallet-modal-back{background:none;border:none;color:#5a7888;font-size:1.1rem;
 			  cursor:pointer;line-height:1;padding:0 8px 0 0;transition:color .2s}
 			.wallet-modal-back:hover{color:#00c8a0}
+			#wallet-firstrun{padding:13px 16px 0;text-align:left}
+			#wallet-firstrun p{margin:0 0 11px;font-size:.84rem;line-height:1.55;color:#9bb3c2;
+			  text-align:left;max-width:none}
+			#wallet-firstrun b{color:#c8d8e2;font-weight:600}
+			.wallet-firstrun-later{display:block;width:100%;margin:0;background:#0a1929;
+			  border:1px solid #1b3346;border-radius:4px;color:#7a9eb0;font-size:.76rem;
+			  letter-spacing:.08em;text-transform:uppercase;padding:10px 12px;cursor:pointer}
+			.wallet-firstrun-later:hover{border-color:#00c8a0;color:#00c8a0}
 			.wallet-panel-name small{display:block;margin-top:3px;font-weight:normal;
 			  font-size:.82em;color:#5a7888}
 			.wallet-panel-mark{display:flex;align-items:center;justify-content:center;

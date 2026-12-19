@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>The connect window now opens itself for new members</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-18-wallet-first-run</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>New members kept asking how to stake their NFTs. The Launchpad had a Connect a wallet row all along, and it turned out to be easy to walk straight past. The connect window now opens by itself the first time you land there without a wallet, says what connecting does, and closes for good if you would rather look around first.</description>
+      <content:encoded><![CDATA[Somebody who had just joined spent a while trying to work out how to stake their NFTs, and could not find it. The Launchpad has had a **Connect a wallet** row in its Start Here list since the beginning, which is the answer, and it is apparently very easy to walk past.
+
+**So the connect window now opens on its own**, the first time you land on the Launchpad without a wallet linked. It explains what connecting actually does: Skulliance reads what you hold and starts paying points on it, nothing leaves your wallet, and you are never asked to sign anything.
+
+**You can close it and carry on.** There is a proper button for that, not just an X in the corner, because a window that appears unasked and offers no obvious way out reads like something went wrong.
+
+**And it only ever appears once.** Connect, close it, or ignore it entirely and wander off to a game instead - all three count the same and none of them bring it back. If you already have a wallet linked you will never see it at all.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Phantom, Rabby and the rest now have their own buttons</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-17-evm-wallet-grid</guid>

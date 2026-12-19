@@ -134,6 +134,30 @@ if (!function_exists('dhcf_drops_badge')) {
  */
 $lp_greeting = $lp_user !== '' ? $lp_user : 'Skulliance';
 
+/*
+ * THE CONNECT PROMPT, ONCE.
+ *
+ * Start Here below already carries a "Connect a wallet" row, and it was not
+ * enough: a new member "complained a lot about not being able to find how to
+ * stake their assets". A row in a checklist is something you have to notice;
+ * the modal is the thing that actually explains what connecting does.
+ *
+ * ONLY WITH NO WALLET CONNECTED. Somebody who has linked one has already
+ * found this, and reopening it at them is the nagging this is meant to
+ * avoid.
+ *
+ * ONCE, AND THE SESSION REMEMBERS. The flag is set HERE, on the render, not
+ * when they dismiss it -- so ignoring the modal, closing it, or wandering off
+ * mid-thought all count the same and none of them bring it back. skulliance.php
+ * serialises the session into a six-month cookie, so "once" outlives the
+ * browser being closed, which is the span that matters for a first impression.
+ *
+ * No endpoint and no client-side flag: there is nothing for a dismissal to
+ * fail to record, because the showing is what was recorded.
+ */
+$lp_wallet_prompt = ($lp_wallets === 0 && empty($_SESSION['lp_wallet_seen']));
+if ($lp_wallet_prompt) $_SESSION['lp_wallet_seen'] = 1;
+
 $lp_todo = array();
 if ($lp_wallets === 0) {
 	$lp_todo[] = array('wallets.php', 'Connect a wallet', 'Nothing can be staked or rewarded until Skulliance can see your NFTs.');
@@ -1100,6 +1124,25 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 
 </body>
 <script type="text/javascript" src="skulliance.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php if ($lp_wallet_prompt): ?>
+<?php /* AFTER skulliance.js AND wallet.js, because openWalletModal() lives in
+         wallet.js and a call before it loads is a silent no-op -- the exact
+         failure that looks like "the modal does not work for some people". */ ?>
+<script>
+(function(){
+	function go(){
+		if (typeof window.openWalletModal !== 'function') return;
+		var fr = document.getElementById('wallet-firstrun');
+		if (fr) fr.style.display = '';          /* the why, and the way out */
+		window.openWalletModal();
+	}
+	/* The modal markup is header.php's, already in the document; this only
+	   waits for the script that opens it. */
+	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go);
+	else go();
+})();
+</script>
+<?php endif; ?>
 <?php
 $conn->close();
 ?>
