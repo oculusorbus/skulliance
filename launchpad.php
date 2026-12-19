@@ -553,8 +553,8 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	<?php if ($lp_short): ?>
 	<div class="lp-section lp-section-starter" style="--lp-accent:#e6a449">
 		<h3 class="lp-section-head">Start with these</h3>
-		<div class="lp-section-blurb">Six things worth doing first. Everything else is
-			one click away whenever you want it.</div>
+		<div class="lp-section-blurb"><?php echo count($lp_starter_tiles); ?> things worth
+			doing first. Everything else is one click away whenever you want it.</div>
 		<div class="lp-grid">
 			<?php foreach ($lp_starter_tiles as $it):
 				$lp_need = isset($it[4]) ? $it[4] : '';

@@ -138,6 +138,16 @@ $lp_starter = array(
 	'skullswap.php',       // "a lightweight game"
 	'skullracer.php',      // "if you're into old skool racers"
 	'gauntlets.php',       // one more that needs only NFTs, no build step
+	/* Three more so the row fills the width on a desktop rather than
+	   stopping half way across, which read as a page that had not finished
+	   loading. */
+	'monstrocity.php',
+	'monstrocity.php#boss',
+	/* Infiltration is a tile here and NOT on any public page -- the
+	   Launchpad is behind the login, which is the whole reason the
+	   catalogue allows it. It must stay out of the Skull Paper and the news
+	   feed; see the note on its catalogue entry. */
+	'infiltration.php',
 );
 
 $lp_sections = array(

@@ -39,9 +39,14 @@ require_once __DIR__ . '/lib/launchpad-catalogue.php';
 echo "-- 1. the starter list is real --\n";
 ok(isset($lp_starter) && is_array($lp_starter) && $lp_starter,
    'there is no starter list at all');
-ok(count($lp_starter) >= 5 && count($lp_starter) <= 8,
+ok(count($lp_starter) >= 5 && count($lp_starter) <= 10,
    'the starter list is ' . count($lp_starter) . ' long -- the whole point is that it is '
  . 'short enough to read in one go');
+/* The count is RENDERED, not written out. "Six things worth doing first" over
+   nine tiles is the kind of wrong that survives for a year. */
+$lps_blurb = (string)@file_get_contents(__DIR__ . '/launchpad.php');
+ok(!preg_match('~>\s*(Six|Seven|Eight|Nine|Ten|\d+) things worth~i', $lps_blurb),
+   'the starter blurb hardcodes a number, which will not match the list the day it changes');
 $missing = lp_starter_missing($lp_sections, $lp_starter);
 ok($missing === array(),
    'STARTER URLS THAT ARE NOT IN THE CATALOGUE: ' . implode(', ', $missing) . ' -- the row '
