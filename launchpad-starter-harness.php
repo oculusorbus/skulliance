@@ -163,6 +163,10 @@ ok($pos_infil_calc !== false && $pos_infil_calc < $pos_bars,
  . 'reads an undefined variable and an Infiltration strip can never open the bar alone');
 ok(preg_match('~\.lp-bars \+ \.lp-stage \{ margin-top: 0~', $lps_blurb),
    'the stage keeps its upward bleed under the bar, dragging the art up beneath the strips');
+ok(preg_match('~\.lp-bars \{[^}]*padding: 0;~s', $lps_blurb),
+   'THE BAR PADS ITS OWN BLEED BACK IN. .col1of3 is 20px and --lp-bleed is the same 20px, '
+ . 'so bleeding out and padding in lands the strips exactly where they started -- inset '
+ . 'from the art band below them for no reason, now that they are not sitting on it');
 ok(preg_match('~max-width: 700px\)[^}]*\.lp-bars \{ padding-right~s', $lps_blurb),
    'THE BAR RUNS UNDER THE MOBILE BURGER. Below 700px #burger-icon is position:fixed top '
  . 'right, which is exactly where "All news" and "Reply" now sit');

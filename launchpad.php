@@ -759,12 +759,17 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 /*
  * THE BAR ABOVE THE ART.
  *
- * Bleeds sideways exactly as far as the stage does and takes it back as
- * padding, so the strips line up with the picture below instead of sitting
- * inset from it.
+ * FULL WIDTH, AND NO PADDING TAKEN BACK.
+ *
+ * .col1of3 carries 20px of padding and --lp-bleed is that same 20px, so
+ * bleeding out and then padding back in landed the strips exactly where
+ * they started -- inset from the art band below them by the width of the
+ * gutter. That inset only ever made sense while they sat ON the picture
+ * and had to clear its edge. Above it there is nothing to clear, so the
+ * bleed stands on its own and the bar runs the full width of the page.
  */
 .lp-bars { margin: 0 calc(var(--lp-bleed, 20px) * -1) 14px;
-  padding: 0 var(--lp-bleed, 20px); position: relative; z-index: 2; }
+  padding: 0; position: relative; z-index: 2; }
 /*
  * The stage's negative top margin exists to close the gap to the navbar.
  * With a bar above it, the BAR closes that gap, and leaving the bleed in
@@ -780,7 +785,8 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
  * device's own right inset is.
  */
 @media screen and (max-width: 700px) {
-  .lp-bars { padding-right: calc(56px + env(safe-area-inset-right, 0px)); }
+  .lp-bars { padding-right: calc(56px + env(safe-area-inset-right, 0px));
+    padding-left: env(safe-area-inset-left, 0px); }
 }
 .lp-news { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px;
   margin: 0 0 22px; padding: 10px 14px; text-decoration: none;
