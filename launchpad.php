@@ -315,7 +315,7 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
    * 2000px is the ceiling either way: .container caps at that and the
    * navbar lives inside it, so matching the menu IS matching 2000.
    */ ?>
-  <div class="col1of3" style="margin:0 auto;flex:1 1 100%;max-width:none;">
+  <div class="col1of3 lp-col" style="margin:0 auto;flex:1 1 100%;max-width:none;">
 
 	<?php /*
 	 * THE BANNER. The greeting and the stats sit ON the art; Start Here
@@ -643,8 +643,18 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
  * out again as padding, so the art runs to the menu's edge while
  * everything on top of it stays where it was.
  */
+/*
+ * THE BLEED IS DECLARED ON THE COLUMN, not on the stage.
+ *
+ * It mirrors .col1of3's padding, and the bars moved OUT of the stage when
+ * they went above the art -- so a value declared on .lp-stage stopped
+ * reaching them and they silently fell back to 20px. On a phone, where the
+ * column pads 4px, that hung the bar 16px off each side of the page.
+ * Declared here it is inherited by the stage, the banner and the bars
+ * alike, and there is one place to change it per breakpoint.
+ */
+.lp-col { --lp-bleed: 20px; }
 .lp-stage {
-	--lp-bleed: 20px;
 	position: relative;
 	/*
 	 * UP TO THE MENU AS WELL AS OUT TO IT. The column's padding is the
@@ -768,7 +778,7 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
  * and had to clear its edge. Above it there is nothing to clear, so the
  * bleed stands on its own and the bar runs the full width of the page.
  */
-.lp-bars { margin: 0 calc(var(--lp-bleed, 20px) * -1) 14px;
+.lp-bars { margin: 0 calc(var(--lp-bleed) * -1) 14px;
   padding: 0; position: relative; z-index: 2; }
 /*
  * The stage's negative top margin exists to close the gap to the navbar.
@@ -1200,7 +1210,19 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 	 * Bleeding 20px against a 4px column would hang the art 16px off
 	 * each side of the page and give a phone a horizontal scrollbar.
 	 */
-	.lp-stage { --lp-bleed: 4px; }
+	/*
+	 * AND 4px IS NOT A GUTTER. flexbox.css sets `#row1 .col1of3 { padding:
+	 * 4px }` under 700px, which nineteen pages share -- reported here as
+	 * "all the text on the mobile view hugs the side of the screen way too
+	 * closely. For the entire page." Scoped to the Launchpad rather than
+	 * changed globally, because the other eighteen have their own layouts
+	 * and none of them asked.
+	 *
+	 * The bleed moves with it: the art and the bar reach the edge of the
+	 * page exactly when the bleed equals the padding it is cancelling.
+	 */
+	#row1 .col1of3.lp-col { padding: 16px; }
+	.lp-col { --lp-bleed: 16px; }
 
 	/*
 	 * TWO OR THREE ACROSS ON A PHONE, NOT ONE.

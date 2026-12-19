@@ -171,5 +171,38 @@ ok(preg_match('~max-width: 700px\)[^}]*\.lp-bars \{ padding-right~s', $lps_blurb
    'THE BAR RUNS UNDER THE MOBILE BURGER. Below 700px #burger-icon is position:fixed top '
  . 'right, which is exactly where "All news" and "Reply" now sit');
 
+echo "\n-- 9. the gutter, and the bleed that must match it --\n";
+/*
+ * "All the text on the mobile view of the launchpad hugs the side of the
+ * screen way too closely. For the entire page." flexbox.css gives
+ * `#row1 .col1of3` FOUR pixels of padding under 700px, which nineteen
+ * pages share -- so this is scoped here rather than changed globally.
+ *
+ * AND THE BLEED HAS TO TRACK IT. The stage and the bar cancel the column's
+ * padding to reach the edge of the page; cancel MORE than it and they hang
+ * off the side and a phone gets a horizontal scrollbar.
+ */
+ok(preg_match('~#row1 \.col1of3\.lp-col \{ padding: (\d+)px~', $lps_blurb, $gm),
+   'the Launchpad does not set its own mobile gutter, so it inherits the 4px that made '
+ . 'every line of text hug the edge');
+$gut = isset($gm[1]) ? (int)$gm[1] : 0;
+ok($gut >= 12, "the mobile gutter is {$gut}px, which is still a hug rather than a margin");
+ok(preg_match('~\.lp-col \{ --lp-bleed: (\d+)px~', $lps_blurb, $bm1),
+   'the bleed is not declared on the column');
+/* The LAST declaration in the file is the mobile one. */
+preg_match_all('~\.lp-col \{ --lp-bleed: (\d+)px~', $lps_blurb, $all);
+$mob = (int)end($all[1]);
+ok($mob === $gut,
+   "THE MOBILE BLEED ({$mob}px) DOES NOT MATCH THE MOBILE GUTTER ({$gut}px). They cancel "
+ . 'each other to reach the page edge -- a mismatch hangs the art and the bar off the '
+ . 'side and gives a phone a horizontal scrollbar');
+ok(strpos($lps_blurb, 'var(--lp-bleed, 20px)') === false,
+   'something still falls back to a hardcoded 20px bleed. The bars sit OUTSIDE .lp-stage '
+ . 'now, so a fallback is what they would silently use on a phone -- 20px against a '
+ . 'narrower column is overflow');
+ok(preg_match('~class="col1of3 lp-col"~', $lps_blurb),
+   'the column has no lp-col hook, so neither the gutter nor the bleed can be scoped to '
+ . 'this page');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
