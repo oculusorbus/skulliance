@@ -1032,10 +1032,47 @@ $incoming_completed = getRaids($conn, "incoming", "completed");
  * real strip is Locations/Attack/Raids/Realm on a phone and
  * Locations/Attack/Raids/Map on a desktop.
  */ ?>
+<?php
+/*
+ * WHICH SECTION A REALM OPENS ON.
+ *
+ * Locations, for everybody, since the page was built -- so the upgrade
+ * screen IS the landing experience and raiding is something you have to go
+ * looking for. Measured in admin-realms.php: 9 of 29 still-active owners
+ * have never raided, and three of them hold 28, 34 and 48 location levels.
+ * That is not a preference for upgrades, it is never having seen the other
+ * half of the feature.
+ *
+ * SO AN OWNER WHO HAS NEVER RAIDED LANDS ON THE RAID PANEL, once, and
+ * everybody else lands where they always have. It is not a tutorial and it
+ * cannot be got stuck in: the nav is right there and the moment they raid
+ * for the first time this stops happening forever.
+ *
+ * COUNTED FROM THE ATTACKING SIDE. offense_id, not defense_id -- being
+ * raided is not finding the raid panel, and conflating them would quietly
+ * exempt the most-attacked newcomers from the one nudge aimed at them.
+ */
+$rl_never_raided = false;
+if (!empty($realm_id)) {
+	$rl_rr = @$conn->query("SELECT COUNT(*) AS n FROM raids WHERE offense_id = " . (int)$realm_id);
+	/* A failed query must not open the raid panel at an established player;
+	   false is the reading that changes nothing. */
+	if ($rl_rr && ($rl_rw = $rl_rr->fetch_assoc())) $rl_never_raided = ((int)$rl_rw['n'] === 0);
+}
+?>
 <nav class="rl-nav" id="rl-nav">
+	<?php /* THE LABELS SAY WHICH IS THE VERB.
+	         Four of these five were nouns about realms -- Attack opened a
+	         panel headed "Realms", next to a nav item called Realm which is
+	         your own, next to Raids which is your history. Measured in
+	         admin-realms.php: three owners with 28, 34 and 48 location
+	         levels and ZERO raids, all active. That is not somebody who
+	         chose upgrades, it is somebody who never found the other half.
+	         data-sec is untouched -- the swipe nav and every check key on
+	         it, and only the words a player reads have changed. */ ?>
 	<a href="#locations" data-sec="locations" class="on" onclick="return rlNav('locations')">Locations</a>
-	<a href="#realms" data-sec="realms" onclick="return rlNav('realms')">Attack</a>
-	<a href="#raids" data-sec="raids" onclick="return rlNav('raids')">Raids</a>
+	<a href="#realms" data-sec="realms" onclick="return rlNav('realms')">Raid a Realm</a>
+	<a href="#raids" data-sec="raids" onclick="return rlNav('raids')">My Raids</a>
 	<a href="#realm" data-sec="realm" onclick="return rlNav('realm')">Realm</a>
 	<a href="#map" data-sec="map" onclick="return rlNav('map')">Map</a>
 </nav>
@@ -1742,6 +1779,22 @@ $rl_loader_off = "(function () {\n"
 			return false;
 		}
 	});
+
+<?php if ($rl_never_raided): ?>
+	/*
+	 * NEVER RAIDED: OPEN ON THE RAID PANEL.
+	 *
+	 * Through rlNav, the same call the nav links make, rather than a second
+	 * way of switching sections -- the panels load over ajax and reinventing
+	 * that here is how the two would drift.
+	 *
+	 * NOT WHEN THEY ARRIVED SOMEWHERE SPECIFIC. A #hash means they followed
+	 * a link to a section, and overriding that would be worse than the
+	 * problem being fixed. And it is skipped on a fresh ?establish, where
+	 * the realm is seconds old and there is nothing to raid with yet.
+	 */
+	if (!window.location.hash && typeof rlNav === 'function') rlNav('realms');
+<?php endif; ?>
 	
 	/*
 	 * THEME AND FACTION, WITHOUT A PAGE RELOAD.

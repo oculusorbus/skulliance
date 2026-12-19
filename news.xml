@@ -33,6 +33,24 @@
     <language>en</language>
 
     <item>
+      <title>Realms now opens on the raid panel if you have never raided</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-19-realms-raid-first</guid>
+      <pubDate>Sat, 19 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>Realms always opened on Locations, so upgrading was the whole landing experience and raiding was something you had to go looking for. If you have never raided, it now opens on the raid panel instead, and the section called Attack is now called Raid a Realm.</description>
+      <content:encoded><![CDATA[Realms has always opened on **Locations**. That made upgrading the entire landing experience, and raiding something you had to go and find - under a section called **Attack**, sitting next to one called **Raids** which is actually your history, next to one called **Realm** which is your own.
+
+Four labels, all nouns about realms. It turns out that is as confusing as it sounds.
+
+**Three realm owners have 28, 34 and 48 location levels and have never raided once.** All three have been on the platform this month. That is not somebody who decided they preferred upgrading - that is somebody who ground away at half the feature because nothing pointed at the other half.
+
+**So two things changed.** The section is called **Raid a Realm** now, and your history is **My Raids**. And if you have never raided, your realm opens on the raid panel instead of Locations. The moment you raid once, it goes back to opening on Locations like everybody else.
+
+Nothing is hidden and nothing moved - the sections are the same, in the same order. They just say what they are.]]></content:encoded>
+    </item>
+
+    <item>
       <title>A refused Fighter now tells you where the missing piece drops</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-18-fighter-missing-hint</guid>

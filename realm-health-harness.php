@@ -36,12 +36,14 @@ ok(rh_bucket(0) === 'today' && rh_bucket(1) === 'today', 'today is not today');
 ok(rh_bucket(2) === 'this week' && rh_bucket(7) === 'this week', 'a week is not a week');
 ok(rh_bucket(8) === 'this month' && rh_bucket(30) === 'this month', 'a month is not a month');
 ok(rh_bucket(31) === 'gone quiet', '31 days is not quiet');
-ok(rh_bucket(null) === 'never',
-   'NEVER SEEN IS NOT THE SAME AS SEEN LONG AGO. Null means the activity wall has nothing '
- . 'for them at all, and folding it into the oldest bucket would hide accounts that have '
- . 'done literally nothing since the wall started');
-ok(in_array('never', rh_bucket_order(), true)
-   && count(rh_bucket_order()) === 5, 'the bucket list and the bucket function disagree');
+ok(rh_bucket(null) === 'over 120 days',
+   'THE LAST BUCKET CLAIMS MORE THAN THE DATA KNOWS. The activity wall is pruned at 120 '
+ . 'days, so an owner quiet for longer is indistinguishable from one who never did '
+ . 'anything -- the first run reported 36 of 68 realms as "never seen" and several of '
+ . 'those owners have hundreds of raids. The label must say what it can actually tell');
+ok(in_array(rh_bucket(null), rh_bucket_order(), true)
+   && count(rh_bucket_order()) === 5,
+   'the bucket list and the bucket function disagree, so a bucket renders with no column');
 
 echo "\n-- 3. the figure the Attack panel is accountable for --\n";
 $rows = array(
@@ -74,8 +76,8 @@ ok($s['by_bucket']['this month'] === 1,
 ok($s['active'] === 4 && $s['stuck'] === 2,
    'THE ACTIVE WINDOW MOVED. Twenty days quiet counted as still here, which drags owners '
  . 'who have drifted off into the figure the Attack panel is accountable for');
-ok($s['by_bucket']['never'] === 1 && $s['by_bucket']['gone quiet'] === 1,
-   'the never-seen owner was folded into another bucket');
+ok($s['by_bucket'][rh_bucket(null)] === 1 && $s['by_bucket']['gone quiet'] === 1,
+   'the long-quiet owner was folded into another bucket');
 ok(array_sum($s['by_stage']) === $s['total']
    && array_sum($s['by_bucket']) === $s['total'],
    'the tallies do not add up to the total, so a realm is being counted twice or dropped');

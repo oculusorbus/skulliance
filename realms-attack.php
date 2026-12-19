@@ -8,7 +8,7 @@
  * new markup, the first refresh replaced it with the old, and on desktop
  * that refresh happens immediately. Third time, so it is a partial.
  *
- * THE HEADING IS INSIDE THE PANEL NOW. <h2>Realms</h2> sat outside
+ * THE HEADING IS INSIDE THE PANEL NOW. The heading sat outside
  * .content.realms and #filter-nfts floated to the right inside it, so the
  * title and the Sort By control sat on different lines at opposite ends of
  * a very wide panel with nothing tying them together. They are one header
@@ -26,7 +26,7 @@ $ra_sel = function ($s, $g) use ($ra_sort, $ra_group) {
 ?>
 <div class="content realms" id="filtered-content">
 	<div class="ra-head">
-		<h2>Realms</h2>
+		<h2>Raid a Realm</h2>
 		<div id="filter-nfts" class="ra-sort">
 			<label for="filterRealms"><strong>Sort By:</strong></label>
 			<select onchange="javascript:filterRealms(this.options[this.selectedIndex]);"

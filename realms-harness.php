@@ -361,13 +361,13 @@ foreach (array('realms.php' => $src, 'ajax/get-realms.php' => $gRealms) as $who 
    markup being looked for. That is the FOURTH time a check in this file has
    matched the comment explaining it. */
 $apSrc = no_comments(file_get_contents($attackPartial));
-ok(strpos($apSrc, 'ra-head') !== false && strpos($apSrc, '<h2>Realms</h2>') !== false
+ok(strpos($apSrc, 'ra-head') !== false && strpos($apSrc, '<h2>Raid a Realm</h2>') !== false
    && strpos($apSrc, 'class="content realms"') !== false,
    'the Attack heading is outside the panel again -- with the sort control '
  . 'floated inside it, the two end up on different lines at opposite ends of '
  . 'a very wide panel');
 /* The heading must be INSIDE .content, not before it. */
-ok(strpos($apSrc, 'class="content realms"') < strpos($apSrc, '<h2>Realms</h2>'),
+ok(strpos($apSrc, 'class="content realms"') < strpos($apSrc, '<h2>Raid a Realm</h2>'),
    'the <h2> is rendered before .content.realms opens, which is the layout '
  . 'that was reported');
 printf("  attack panel: one partial, header inside the panel\n");
@@ -465,6 +465,50 @@ ok(isset($ord[1][0]) && $ord[1][0] === 'locations' && isset($ord[1][1]) && $ord[
  . 'one swipe apart');
 ok(isset($ord[1][4]) && $ord[1][4] === 'map',
    'the Map is not last; it is purely reference and should trail the list');
+
+/*
+ * THE LABELS SAY WHICH ONE IS THE VERB.
+ *
+ * Four of the five were nouns about realms: Attack opened a panel headed
+ * "Realms", beside a nav item called Realm which is your own, beside Raids
+ * which is your history. Measured in admin-realms.php before changing it --
+ * three active owners holding 28, 34 and 48 location levels with ZERO raids
+ * between them. Not a preference for upgrading; never having found it.
+ */
+ok(strpos($src, '>Raid a Realm</a>') !== false,
+   'the raid entry is still labelled with a noun, so nothing in the nav says where you '
+ . 'go to actually raid');
+ok(strpos($src, '>My Raids</a>') !== false,
+   'the history is not distinguished from the verb, so the two adjacent items still read '
+ . 'as alternatives');
+ok(strpos($apSrc, '<h2>Raid a Realm</h2>') !== false,
+   'the panel heading does not match the nav item that opens it -- you press one word and '
+ . 'arrive at another');
+
+/*
+ * AND AN OWNER WHO HAS NEVER RAIDED LANDS ON IT.
+ *
+ * The page opened on Locations for everybody since it was built, which made
+ * the upgrade screen the whole landing experience.
+ */
+$nc = no_comments($src);
+ok(preg_match('~\$rl_never_raided\s*=\s*false;~', $nc),
+   'nothing works out whether this owner has ever raided');
+ok(strpos($nc, 'FROM raids WHERE offense_id') !== false,
+   'raids are counted from the wrong side -- being raided is not finding the raid panel, '
+ . 'and counting defences would exempt exactly the newcomers this is aimed at');
+/* SINGLE quotes. In a double-quoted PHP string "\$" collapses to a bare
+   dollar, which the regex then reads as an end-of-string anchor -- so the
+   pattern could never match and the check failed against correct code. */
+ok(preg_match('~if \(\$rl_never_raided\)~', $nc),
+   'the opening section is not gated on having never raided, so it fires at established '
+ . 'players too');
+ok(preg_match('~!window\.location\.hash[^;]*rlNav\(\x27realms\x27\)~', $nc),
+   'the redirect ignores a #hash, so following a link to a specific section gets '
+ . 'overridden -- worse than the problem it fixes');
+ok(strpos($nc, "rlNav('realms')") !== false,
+   'the section is switched by some other means than rlNav(), which is a second way of '
+ . 'doing it and the two will drift');
 ok(preg_match('/@media \(max-width: 700px\)[^}]*\{\s*[^}]*\.rl-nav\s*\{[^}]*padding-right/', $src) === 1
    || preg_match('/\.rl-nav\s*\{[^}]*padding-right:\s*56px/', $src) === 1,
    'the nav does not dodge the burger, which is fixed at the top right under '

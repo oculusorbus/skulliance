@@ -16,9 +16,21 @@
  * admin uses, so the rules can be tested without a database.
  */
 
-/** Days since activity, as a bucket name. Null means never seen at all. */
+/**
+ * Days since activity, as a bucket name.
+ *
+ * THE LAST BUCKET IS NOT "NEVER", however much the null looks like it.
+ * The activity wall is pruned at 120 days (see platform-activity.md), so
+ * an owner quiet for longer falls off it entirely and arrives here as
+ * null -- indistinguishable from somebody who has genuinely never done
+ * anything. The first run of this page reported 36 of 68 realms as never
+ * seen, and several of those owners have hundreds of raids behind them.
+ *
+ * So it is labelled for what it actually means. The two cases cannot be
+ * told apart from this data and the label must not pretend otherwise.
+ */
 function rh_bucket($days) {
-	if ($days === null) return 'never';
+	if ($days === null) return 'over 120 days';
 	$days = (int) $days;
 	if ($days <= 1)  return 'today';
 	if ($days <= 7)  return 'this week';
@@ -28,7 +40,7 @@ function rh_bucket($days) {
 
 /** The buckets in the order they should be read, worst last. */
 function rh_bucket_order() {
-	return array('today', 'this week', 'this month', 'gone quiet', 'never');
+	return array('today', 'this week', 'this month', 'gone quiet', 'over 120 days');
 }
 
 /**

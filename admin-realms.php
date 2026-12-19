@@ -68,6 +68,9 @@ admin_chrome('realms');
   rearranging the Realms page will change.</p>
 
   <p class="rh-sect">Owners, by when they were last seen anywhere on the platform</p>
+  <p class="rh-why">The activity wall only keeps 120 days, so the last column is
+  <b>everybody quieter than that</b> - it cannot tell somebody who left a year ago from
+  somebody who never did anything at all, and it should not pretend to.</p>
   <div class="rh-bar">
     <?php foreach (rh_bucket_order() as $b): ?>
       <div class="rh-stat"><b><?php echo number_format($rh_sum['by_bucket'][$b]); ?></b><span><?php
@@ -86,7 +89,7 @@ admin_chrome('realms');
         <td><?php echo htmlspecialchars($r['who'], ENT_QUOTES, 'UTF-8'); ?></td>
         <td class="rh-n"><?php echo number_format($r['levels']); ?></td>
         <td class="rh-n"><?php echo number_format($r['raids']); ?></td>
-        <td><?php echo $r['days'] === null ? 'never'
+        <td><?php echo $r['days'] === null ? '120d+'
               : ($r['days'] <= 1 ? 'today' : number_format($r['days']) . 'd ago'); ?></td>
       </tr>
     <?php endforeach; ?>
