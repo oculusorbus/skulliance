@@ -23,7 +23,7 @@
  */
 
 /* The heading on the row of themes for projects the player holds. */
-if (!defined('MONSTROCITY_YOURS')) define('MONSTROCITY_YOURS', 'Your Projects');
+if (!defined('MONSTROCITY_YOURS')) define('MONSTROCITY_YOURS', 'Your Themes');
 
 /**
  * Policy ids per theme, taken from the collections attached to it.
