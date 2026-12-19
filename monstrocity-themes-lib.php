@@ -22,8 +22,34 @@
  * Schema and seed: monstrocity-schema.md. Nothing here creates the table.
  */
 
-/* The heading on the row of themes for projects the player holds. */
-if (!defined('MONSTROCITY_YOURS')) define('MONSTROCITY_YOURS', 'Your Themes');
+/**
+ * The rows a held theme can be lifted into, as original group => heading.
+ *
+ * DERIVED FROM THE GROUP IT WAS ALREADY IN, rather than a rule of our own.
+ * The collection already separates artists from projects -- "Partner Artist
+ * Themes" and "Partner Project Themes" -- so a holder's rows keep the same
+ * distinction instead of flattening the two into one pile.
+ *
+ * Bonus Themes and Inner Circle Top Secret Themes are deliberately absent.
+ * They are not somebody's project, and relabelling a Top Secret row as
+ * "Yours" would announce it in a heading. A theme in either one stays
+ * exactly where it is, held or not.
+ *
+ * The ORDER here is the order the rows appear at the top of the picker.
+ */
+function monstrocity_yours_groups() {
+	return array(
+		'Partner Project Themes' => 'Your Project Themes',
+		'Partner Artist Themes'  => 'Your Artist Themes',
+	);
+}
+
+/** The row this held theme belongs in, or '' if it is not liftable. */
+function monstrocity_yours_group($theme_group) {
+	$map = monstrocity_yours_groups();
+	$g = (string)$theme_group;
+	return isset($map[$g]) ? $map[$g] : '';
+}
 
 /**
  * Policy ids per theme, taken from the collections attached to it.
@@ -285,17 +311,22 @@ function monstrocity_themes_js($conn, $innercircle, $dev, $held = array()) {
 		 * and the emitted JS is byte for byte what it was. That is what the
 		 * snapshot check in monstrocity-themes-harness.php holds this to.
 		 */
-		$g = monstrocity_theme_held($r, $held) ? MONSTROCITY_YOURS : $r['theme_group'];
+		$yours = monstrocity_theme_held($r, $held)
+		       ? monstrocity_yours_group($r['theme_group']) : '';
+		$g = $yours !== '' ? $yours : $r['theme_group'];
 		if (!isset($groups[$g])) $groups[$g] = array();
 		$groups[$g][] = $r;
 	}
 	/* Lifted to the front after the fact rather than seeded before the loop:
 	   seeding would create the key even when nothing lands in it, and an
-	   empty leading row is worse than no row. */
-	if (isset($groups[MONSTROCITY_YOURS])) {
-		$mine = $groups[MONSTROCITY_YOURS];
-		unset($groups[MONSTROCITY_YOURS]);
-		$groups = array(MONSTROCITY_YOURS => $mine) + $groups;
+	   empty leading row is worse than no row. Walked in reverse so the
+	   headings end up in the order monstrocity_yours_groups() lists them --
+	   each unshift goes in front of the last. */
+	foreach (array_reverse(monstrocity_yours_groups()) as $heading) {
+		if (!isset($groups[$heading])) continue;
+		$mine = $groups[$heading];
+		unset($groups[$heading]);
+		$groups = array($heading => $mine) + $groups;
 	}
 
 	/* No empty-group guard here on purpose: $groups only gains a key when a

@@ -38,10 +38,10 @@
       <guid isPermaLink="false">2026-12-18-monstrocity-themes-yours-first</guid>
       <pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
       <category>Monstrocity</category>
-      <description>Nearly fifty themes across a dozen rows, in alphabetical order, and the one you actually recognise could be anywhere. The themes built on collections you hold now sit in a Your Themes row at the top of the picker.</description>
+      <description>Nearly fifty themes across a dozen rows, in alphabetical order, and the one you actually recognise could be anywhere. The themes built on collections you hold now sit at the top of the picker, split into Your Project Themes and Your Artist Themes.</description>
       <content:encoded><![CDATA[Monstrocity has close to fifty character themes, laid out in rows by group and alphabetically inside each one. That is a fine order if you have no opinion about any of them, and a poor one if you came in wanting to play as the project you actually hold.
 
-**Themes for collections you hold now lead the picker**, in a row called **Your Themes**. Open the theme select and the skins you recognise are the first thing there.
+**Themes for collections you hold now lead the picker**, in **Your Project Themes** and **Your Artist Themes** - the same split the rest of the list already uses, so an artist you collect does not get mixed in with a project you hold. Open the theme select and the skins you recognise are the first thing there.
 
 **Each theme still appears once.** Lifting one into that row takes it out of its old group rather than copying it - the same artwork twice in one picker looks like a bug, and the second copy reads as a different theme.
 

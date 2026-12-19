@@ -81,43 +81,67 @@ function mh_row($slug, $group, $policy, $order) {
 $rows = array(
 	mh_row('alpha', 'Partner Project Themes', 'aaaa', 1),
 	mh_row('bravo', 'Partner Project Themes', 'cccc', 2),
-	mh_row('delta', 'Core Themes',            'bbbb', 3),
-	mh_row('echo',  'Core Themes',            'dddd', 4),
+	mh_row('delta', 'Partner Artist Themes',  'bbbb', 3),
+	mh_row('echo',  'Partner Artist Themes',  'dddd', 4),
+	/* Not liftable: a held Bonus theme stays put, and a Top Secret row must
+	   never be relabelled as somebody's own -- the heading would announce
+	   it. */
+	mh_row('fox',   'Bonus Themes',           'eeee', 5),
 );
 $conn = new MH_Conn($rows);
 $plain = monstrocity_themes_js($conn, true, true, array());
 $mine  = monstrocity_themes_js($conn, true, true, array('aaaa' => true, 'bbbb' => true));
+$YP = 'Your Project Themes'; $YA = 'Your Artist Themes';
 
-ok(strpos($plain, MONSTROCITY_YOURS) === false,
-   'A PLAYER WITH NO HOLDINGS GETS A "' . MONSTROCITY_YOURS . '" ROW. Empty holdings must '
- . 'leave the picker untouched -- that is a logged out visitor and a failed lookup both');
-ok(substr_count($plain, 'value: "') === 4, 'the unheld render lost or gained a theme');
+ok(strpos($plain, 'Your ') === false,
+   'A PLAYER WITH NO HOLDINGS GETS A "Your ..." ROW. Empty holdings must leave the picker '
+ . 'untouched -- that is a logged out visitor and a failed lookup both');
+ok(substr_count($plain, 'value: "') === 5, 'the unheld render lost or gained a theme');
 
-ok(strpos($mine, 'group: "' . MONSTROCITY_YOURS . '"') !== false,
-   'the held themes get no row of their own');
-ok(strpos($mine, 'group: "' . MONSTROCITY_YOURS . '"') < strpos($mine, 'group: "Partner'),
-   'the player\'s own row is NOT first, so they are still hunting');
-ok(substr_count($mine, 'value: "') === 4,
-   'DUPLICATED instead of moved: ' . substr_count($mine, 'value: "') . ' entries for 4 '
+ok(strpos($mine, 'group: "' . $YP . '"') !== false, 'the held PROJECT themes get no row');
+ok(strpos($mine, 'group: "' . $YA . '"') !== false, 'the held ARTIST themes get no row');
+ok(strpos($mine, 'group: "' . $YP . '"') < strpos($mine, 'group: "Partner'),
+   'the player\'s own rows are NOT first, so they are still hunting');
+ok(strpos($mine, 'group: "' . $YP . '"') < strpos($mine, 'group: "' . $YA . '"'),
+   'Artist comes before Project -- the headings must follow the order '
+ . 'monstrocity_yours_groups() lists them in');
+ok(substr_count($mine, 'value: "') === 5,
+   'DUPLICATED instead of moved: ' . substr_count($mine, 'value: "') . ' entries for 5 '
  . 'themes means the same artwork appears twice and the second copy looks like a '
  . 'different theme');
 ok(substr_count($mine, 'value: "alpha"') === 1 && substr_count($mine, 'value: "delta"') === 1,
    'a held theme appears more than once');
 
 /* The held pair must be IN the new row, and the unheld pair must not be. */
-$seg = substr($mine, strpos($mine, MONSTROCITY_YOURS));
+$seg = substr($mine, strpos($mine, $YP));
 $seg = substr($seg, 0, strpos($seg, 'group: "') === false ? strlen($seg) : strpos($seg, 'group: "', 10));
-ok(strpos($seg, 'value: "alpha"') !== false && strpos($seg, 'value: "delta"') !== false,
-   'the leading row does not contain both held themes');
-ok(strpos($seg, 'value: "bravo"') === false && strpos($seg, 'value: "echo"') === false,
+ok(strpos($seg, 'value: "alpha"') !== false,
+   'the Your Project Themes row does not contain the held project theme');
+ok(strpos($seg, 'value: "delta"') === false,
+   'an ARTIST theme landed in the Your Project Themes row -- the split is the point');
+ok(strpos($seg, 'value: "bravo"') === false,
    'an UNHELD theme was swept into the player\'s own row');
 
 /* A group emptied by the lift must not be emitted as an empty row. */
 $one = monstrocity_themes_js($conn, true, true, array('bbbb' => true, 'dddd' => true));
-ok(strpos($one, 'group: "Core Themes"') === false,
+ok(strpos($one, 'group: "Partner Artist Themes"') === false,
    'a group whose every theme was lifted still renders, as a heading with nothing under it');
 ok(strpos($one, 'group: "Partner Project Themes"') !== false,
    'a group that still has themes was dropped');
+
+/* NOT EVERY GROUP IS LIFTABLE. */
+ok(monstrocity_yours_group('Partner Project Themes') === $YP,
+   'a project theme does not map to the project row');
+ok(monstrocity_yours_group('Partner Artist Themes') === $YA,
+   'an artist theme does not map to the artist row');
+ok(monstrocity_yours_group('Bonus Themes') === '',
+   'a Bonus theme is liftable, so it leaves its own row for one that says Yours');
+ok(monstrocity_yours_group('Inner Circle Top Secret Themes') === '',
+   'A TOP SECRET THEME IS RELABELLED AS YOURS. The heading would announce in the picker '
+ . 'something the group name exists to keep quiet');
+$bonus = monstrocity_themes_js($conn, true, true, array('eeee' => true));
+ok(strpos($bonus, 'group: "Bonus Themes"') !== false && strpos($bonus, 'Your ') === false,
+   'holding a Bonus theme produced a Yours row for it');
 
 echo "\n-- 3. holdings come from the database, safely --\n";
 ok(monstrocity_held_policies($conn, 0) === array(),
