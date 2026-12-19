@@ -131,6 +131,19 @@ foreach ($rl_panel['rows'] as $r):
 					           : '<em>nothing equipped</em>';
 				?></span>
 			</div>
+			<?php /* WHAT THIS LOCATION IS WAITING FOR.
+			         Levelling is the only thing a tile has ever shown, and
+			         everything else lives behind a modal -- which is how
+			         owners end up with 48 levels and nothing operated. The
+			         badge carries the COUNT, because "3 to claim" is a
+			         reason to open it and a dot is a decoration. */ ?>
+			<?php if (!empty($r['todo'])): ?>
+			<span class="rl-loc-todo" title="<?php echo rl_e($r['todo']['n'] . ' '
+				. $r['todo']['what'] . ' in the ' . $r['name']); ?>">
+				<b><?php echo (int)$r['todo']['n']; ?></b>
+				<?php echo rl_e($r['todo']['what']); ?>
+			</span>
+			<?php endif; ?>
 			<span class="rl-loc-lv<?php echo $r['level'] >= $rl_panel['ceiling'] ? ' over' : ''; ?>">
 				<b>Lv <?php echo (int)$r['level']; ?></b>
 			</span>

@@ -93,6 +93,12 @@ You can choose to deactivate your realm at any time and no longer participate in
 
 ## Realms Listing
 
+**Locations show what they are waiting for.** If the Armoury has weapons or
+armour sitting unclaimed, the Factory has items, the Mine has CARBON, or the
+Crypt has soldiers whose resurrection wait is up, the tile says so with a
+count beside the level. No badge means nothing is outstanding there - you are
+not missing anything by not opening it.
+
 **Raiding lives under "Raid a Realm" in the section bar**, and if you have never raided, that is the panel your realm opens on. Once you have raided once it opens on Locations like everybody else. "My Raids" beside it is your own history, not another way in.
 
 The Realms listing showcases the names of other realms, the owners of those realms, their theme selections, the status of their location levels, and their top points balances. It also highlights their defense level as well your defense level which determines your success rate and the duration required for the raid. If the realm proves to be a prime target, you can click the "Start Raid" button to begin your raid of that realm.

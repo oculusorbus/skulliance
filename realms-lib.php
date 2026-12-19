@@ -162,6 +162,11 @@ function realm_location_panel($conn) {
 		$inventory[$cid] = isset($amounts[$cid]) ? (int)$amounts[$cid]['amount'] : 0;
 	}
 
+	/* What each location is waiting for. One extra query set per panel
+	   load, and the panel is already doing a dozen. */
+	require_once __DIR__ . '/lib/realm-todo-lib.php';
+	$todo = realm_todo($conn, $realm_id);
+
 	$rows = array();
 	foreach ($locations as $location_id => $location) {
 		$location_id = (int)$location_id;
@@ -176,6 +181,9 @@ function realm_location_panel($conn) {
 			'effects'     => realm_location_effects($equipped),
 			'running'     => isset($running[$location_id]) ? $running[$location_id] : null,
 			'quote'       => null,
+			/* null when there is nothing outstanding, so the tile has
+			   nothing to decide. */
+			'todo'        => rt_for($todo, $location['name']),
 		);
 		/* Only price a location that is idle. The quote refuses a running one
 		   anyway, but asking costs queries the panel does not need. */

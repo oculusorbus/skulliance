@@ -188,6 +188,24 @@ if (ob_get_level() > 0) @ob_flush();
 .rl-loc-id strong { display:block; font-size:.86rem; letter-spacing:.06em; color:#00c8a0; }
 .rl-loc-sub { display:block; font-size:.7rem; opacity:.6; margin-top:2px; }
 .rl-loc-sub em { opacity:.55; font-style:normal; }
+/*
+ * THE OUTSTANDING-WORK BADGE.
+ *
+ * Ochre, not teal: teal on this page means a thing you have (an equipped
+ * item, a level) and this is a thing you have NOT done. The same ochre the
+ * Launchpad's nudge uses, for the same reason -- it is an invitation, not
+ * a fault, so it must not read as the red of something broken.
+ *
+ * Beside the level rather than over the icon: the icon is a button and a
+ * badge sitting on it is something to miss-tap on a phone.
+ */
+.rl-loc-todo { flex:none; display:inline-flex; align-items:baseline; gap:4px;
+  font-size:.64rem; letter-spacing:.04em; text-transform:uppercase;
+  color:#e6a449; background:rgba(230,164,73,.12); border:1px solid rgba(230,164,73,.35);
+  /* SQUARE. The locations panel has no rounded corners anywhere and the
+     harness enforces it; a 3px radius here was caught by that rule. */
+  padding:2px 6px; }
+.rl-loc-todo b { font-size:.78rem; font-variant-numeric:tabular-nums; }
 .rl-loc-lv { flex:none; font-size:.72rem; opacity:.75; font-variant-numeric:tabular-nums; }
 .rl-loc-lv b { font-size:.9rem; color:#c8dce8; font-weight:normal; }
 /* Past the ceiling is a badge of honour, not an error. */
