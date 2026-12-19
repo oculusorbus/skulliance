@@ -39,6 +39,13 @@ Older wallet versions do not all support being disconnected this way. If Skullia
   is nothing separate to do for a PERPs NFT. The network your wallet happens
   to be switched to does not matter either - your holdings are read from the
   chain itself, not from your wallet.
+* **On a phone, open Skulliance inside your wallet app's own browser.** There
+  are no wallet extensions on iOS or Android, so a normal mobile browser
+  cannot see your wallet at all. Every chain works this way except the XRP
+  Ledger: **Cardano** through Eternl, Vespr or Typhon, **Solana** through
+  Solflare or Phantom, **Polygon and Robinhood Chain** through MetaMask or
+  Phantom. **Xaman on the XRP Ledger needs none of this** - it is a phone app
+  already, so it opens directly from the connect window.
 * **On Cardano** a wallet must be **delegated to a stake pool** before it can
   be connected - Skulliance identifies a Cardano wallet by its stake address.
   The other four chains have no equivalent requirement; the account is the

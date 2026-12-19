@@ -304,9 +304,38 @@ function capitalizeFirstLetter(string) {
 		});
 
 		if (wallets.length === 0) {
+			/*
+			 * "INSTALL ANY OF THE ABOVE" IS IMPOSSIBLE ADVICE ON A PHONE.
+			 *
+			 * There are no browser extensions on iOS or Android, so a
+			 * Cardano holder on mobile was being told to do something that
+			 * cannot be done -- and Cardano is the one chain whose empty
+			 * state never mentioned the route that does work. Solana and
+			 * the EVM chains have said this for a while; this is the one
+			 * that was missed.
+			 *
+			 * The route is real and needs no code: CIP-30 injects
+			 * window.cardano inside a wallet app's own dApp browser exactly
+			 * as an extension does on a desktop, so opening the site in
+			 * there connects normally.
+			 *
+			 * BOTH CASES IN ONE LINE, the same shape the other chains use,
+			 * rather than sniffing the user agent -- a desktop reader skims
+			 * past the phone half, and a phone reader finds the only thing
+			 * they can act on.
+			 */
 			const note = document.createElement('div');
 			note.className = 'wallet-panel-empty';
-			note.innerHTML = 'No Cardano wallet detected. Install any of the above to connect.';
+			/* Wrapped so the sentences stay whole. The first cut split
+			   "no wallet extensions on mobile" across two fragments, and a
+			   check looking for that phrase could not see it -- which is
+			   also how a reader skims it. */
+			note.innerHTML =
+				'No Cardano wallet detected. Install any of the above to connect. ' +
+				'On a phone, open <strong>skulliance.io/staking</strong> inside the ' +
+				'<strong>Eternl</strong>, <strong>Vespr</strong> or <strong>Typhon</strong> ' +
+				'app\'s own browser &mdash; ' +
+				'there are no wallet extensions on mobile.';
 			grid.appendChild(note);
 		}
 	}

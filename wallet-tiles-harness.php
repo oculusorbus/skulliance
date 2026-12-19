@@ -222,6 +222,43 @@ if ($node === '') {
 	}
 }
 
+echo "\n-- 5b. every chain tells a phone how to connect --\n";
+/*
+ * THERE ARE NO BROWSER EXTENSIONS ON A PHONE, so "install one of these" is
+ * impossible advice there. Every chain's empty state has to name the route
+ * that does work: opening the site inside a wallet app's own browser, where
+ * the same injected API appears and the existing connect code runs
+ * unchanged.
+ *
+ * Cardano was the one that never said it -- the largest chain, and the one
+ * whose holders are least likely to ask.
+ */
+$mobile = array(
+	'Cardano (wallet.js)'   => $js,
+	'Solana (header.php)'   => $hdr,
+	'EVM (header.php)'      => $hdr,
+);
+foreach ($mobile as $who => $body) {
+	ok(stripos($body, 'no wallet extensions on mobile') !== false,
+	   "$who never says that a phone has no extensions, so its empty state reads as "
+	 . '"install something you cannot install"');
+}
+/* NAMED, not alluded to. "Open it in your wallet app" is useless to somebody
+   who does not know which Cardano wallets have a browser in them -- and the
+   check has to look inside the NOTE rather than the whole file, or the
+   wallet names in fallbackIcons satisfy it on their own. */
+$cnote = '';
+if (preg_match('~No Cardano wallet detected.*?;~s', $js, $cm)) $cnote = $cm[0];
+ok($cnote !== '', 'the Cardano empty-state note could not be found');
+$named = 0;
+foreach (array('Eternl', 'Vespr', 'Typhon', 'Lace') as $w)
+	if (strpos($cnote, $w) !== false) $named++;
+ok($named >= 2,
+   'the Cardano note names ' . $named . ' wallets with a dApp browser. "Open it in the '
+ . 'app" is not an instruction unless it says which app');
+ok(stripos($js, 'skulliance.io/staking') !== false,
+   'the Cardano note does not say WHAT to open in the wallet browser');
+
 echo "\n-- 6. the modal can hold the longer lists --\n";
 /*
  * THE LIST GREW AND THE BOX DID NOT. Eight Cardano tiles at two columns is
