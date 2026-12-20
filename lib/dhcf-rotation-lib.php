@@ -115,3 +115,41 @@ function dhcf_game_for_category($category, $day = null) {
 	}
 	return '';
 }
+
+/**
+ * The mark for a trait category: one letter, two for headgear.
+ *
+ * ICONS WERE TRIED FIRST and did not clear the bar as a set. Seven of the
+ * eight read fine at 12px -- a skull, a vest, a crown, a sword, a paw, a
+ * star, hills -- but ARMS defeated three attempts: a bent line read as a
+ * telephone handset, a bicep-and-fist merged into a blob, and two bars
+ * read as a pause button. Seven good glyphs and one wrong one is worse
+ * than a consistent system, because the odd one out is exactly where a
+ * reader's eye snags.
+ *
+ * ONE LETTER EACH, with HG the single exception, because Head and
+ * Headgear both start with H and the shorter word gets the short mark.
+ *
+ * currentColor, so one set works in the navbar and on a Launchpad tile
+ * alike -- a dimmed badge dims its mark with it, rather than a white mark
+ * staying bright beside a greyed number.
+ */
+function dhcf_cat_mark($category) {
+	$m = array(
+		'head'       => 'H',
+		'headgear'   => 'HG',
+		'torso'      => 'T',
+		'weapon'     => 'W',
+		'arms'       => 'A',
+		'effects'    => 'E',
+		'companion'  => 'C',
+		'background' => 'B',
+		/* Not a letter: a wildcard is not one of the eight, and giving it
+		   one would read as a ninth category nobody can name. */
+		'wildcard'   => '*',
+	);
+	$c = strtolower(trim((string) $category));
+	if (!isset($m[$c])) return '';
+	return '<span class="dhcf-cat" title="' . htmlspecialchars(ucfirst($c), ENT_QUOTES, 'UTF-8')
+	     . '">' . $m[$c] . '</span>';
+}

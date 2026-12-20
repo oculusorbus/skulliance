@@ -41,6 +41,12 @@ category comes round to every game. Check the list on the Fighters page to see
 today's. The idea came from a player, and it is a better answer than changing
 the games themselves.
 
+**You can read today's spread from the menu.** Each game's drop badge carries
+a letter for the category it pays today - **H** head, **HG** headgear, **T**
+torso, **W** weapon, **A** arms, **E** effects, **C** companion, **B**
+background, and **\*** for the sources that pay any category. Hover it for the
+full word. The same badge appears on the Launchpad tiles.
+
 **The spread is the same for everybody** and cannot be rerolled by reloading.
 And wildcards are unaffected: daily rewards, missions and raids still pay any
 category at all, so you are never waiting on the rotation to make progress.

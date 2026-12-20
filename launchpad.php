@@ -1132,6 +1132,9 @@ if (empty($lp_todo) && isset($_SESSION['userData']['user_id'])) {
 /* The name itself keeps the whole row; without this the flex row centres
    the pair and the badge stops being a column. */
 .lp-tile-name > .dhcf-glance:only-child { margin-left: 0; }
+/* The tile's badge is bigger than the navbar's, so its mark is too -- the
+   rule itself lives in header.php, beside the badge it belongs to. */
+.lp-tile-name .dhcf-cat { font-size: 10px; margin-right: 3px; }
 .lp-tile-desc { font-size: 0.73rem; color: rgba(255,255,255,0.45); margin-top: 4px; }
 
 /*

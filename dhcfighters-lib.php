@@ -1375,7 +1375,12 @@ function dhcf_drops_glance($conn, $user_id) {
 			$cap = dhcf_cap($key);
 			if ($cap <= 0) continue;
 			$used = isset($today[$key]) ? (int) $today[$key] : 0;
-			$out[$g['url']] = array('left' => max(0, $cap - $used), 'cap' => $cap);
+			/* 'cat' is TODAY'S category for this game, not its permanent
+			   one -- the badge shows the daily spread, so it has to follow
+			   the rotation like everything else does. 'wildcard' for the
+			   sources that pay any category. */
+			$out[$g['url']] = array('left' => max(0, $cap - $used), 'cap' => $cap,
+			                        'cat'  => dhcf_category_for($key));
 		}
 	}
 	$memo = $out; $memo_for = $uid;
@@ -1431,9 +1436,20 @@ function dhcf_drops_badge($conn, $user_id, $url) {
 	$txt  = $left > 0
 		? $left . ' of ' . $cap . ' trait drops left today'
 		: 'no trait drops left today';
+	/* WHICH CATEGORY, BESIDE HOW MANY LEFT. The spread rotates daily and
+	   this badge is the thing people actually check, so the mark saves a
+	   trip to the Fighters page to find out what today pays. Named in the
+	   tooltip as well as marked, because a letter is a reminder for
+	   somebody who knows the set and nothing at all for somebody who does
+	   not. */
+	$cat  = isset($all[$url]['cat']) ? $all[$url]['cat'] : '';
+	$mark = function_exists('dhcf_cat_mark') ? dhcf_cat_mark($cat) : '';
+	if ($mark !== '' && $cat !== '' && $cat !== 'wildcard') {
+		$txt = ucfirst($cat) . ' today. ' . $txt;
+	}
 	return '<span class="dhcf-glance' . ($left > 0 ? '' : ' out')
 	     . '" title="' . htmlspecialchars($txt) . '" aria-label="' . htmlspecialchars($txt)
-	     . '">' . dhcf_drops_glyph($left) . '</span>';
+	     . '">' . $mark . dhcf_drops_glyph($left) . '</span>';
 }
 
 function dhcf_drops_today($conn, $user_id) {

@@ -2036,7 +2036,20 @@
 			  border:1px solid #1b3346;border-radius:4px;color:#7a9eb0;font-size:.76rem;
 			  letter-spacing:.08em;text-transform:uppercase;padding:10px 12px;cursor:pointer}
 			.wallet-firstrun-later:hover{border-color:#00c8a0;color:#00c8a0}
-			.wallet-panel-name small{display:block;margin-top:3px;font-weight:normal;
+			/*
+ * THE TRAIT-CATEGORY MARK beside a drop count. One letter (two for
+ * headgear) saying what that game pays TODAY, because the categories
+ * rotate daily and this badge is what people check.
+ *
+ * Monospace and letter-spaced so H, T and W occupy a predictable width --
+ * in a column of badges a proportional letter makes the numbers beside
+ * them jitter. currentColor, so it dims with a spent badge instead of
+ * staying bright beside a greyed number.
+ */
+.dhcf-cat{display:inline-block;margin-right:4px;font:700 9px/1 ui-monospace,
+  SFMono-Regular,Menlo,monospace;letter-spacing:.06em;opacity:.85;
+  vertical-align:middle;text-transform:uppercase}
+.wallet-panel-name small{display:block;margin-top:3px;font-weight:normal;
 			  font-size:.82em;color:#5a7888}
 			.wallet-panel-mark{display:flex;align-items:center;justify-content:center;
 			  background:#123049;color:#00c8a0;font-weight:700;font-size:.85rem;

@@ -124,5 +124,54 @@ ok(isset($hm[1], $rm[1]) && $hm[1] === $rm[1],
  . ($hm[1] ?? '?') . ' -- it sits flush to the edge while everything around it is '
  . 'indented');
 
+echo "\n-- 7. the daily spread is readable from the menu --\n";
+/*
+ * The badge beside each game in the navbar and on the Launchpad tiles is
+ * what people actually check. With the categories rotating it has to say
+ * WHICH one, or you have to go to the Fighters page to find out.
+ *
+ * Icons were tried and dropped: seven of eight read at 12px and arms
+ * defeated three attempts, and a set that is seven-eighths consistent is
+ * worse than letters, because the odd one out is where the eye snags.
+ */
+$marks = array();
+foreach (dhcf_rotating_categories() as $c) {
+	$m = dhcf_cat_mark($c);
+	ok($m !== '', "no mark for '$c', so that game's badge says nothing about what it pays");
+	preg_match('~>([A-Z]+)<~', $m, $mm);
+	$marks[$c] = isset($mm[1]) ? $mm[1] : '';
+	ok(strlen($marks[$c]) >= 1 && strlen($marks[$c]) <= 2,
+	   "the mark for '$c' is '" . $marks[$c] . "' -- more than two characters stops being a "
+	 . 'mark and starts crowding the number beside it');
+}
+ok(count(array_unique($marks)) === count($marks),
+   'TWO CATEGORIES SHARE A MARK: ' . json_encode($marks) . ' -- Head and Headgear both '
+ . 'start with H, which is why one of them is two letters');
+ok($marks['headgear'] === 'HG' && $marks['head'] === 'H',
+   'the shorter word did not get the shorter mark');
+ok(strpos(dhcf_cat_mark('head'), 'title="Head"') !== false,
+   'the mark carries no tooltip -- a letter is a reminder to somebody who knows the set '
+ . 'and nothing at all to somebody who does not');
+ok(dhcf_cat_mark('nonsense') === '', 'an unknown category invents a mark');
+ok(dhcf_cat_mark('wildcard') !== '' && strpos(dhcf_cat_mark('wildcard'), '*') !== false,
+   'wildcard has no mark, or has a letter -- it is not one of the eight and a letter '
+ . 'would read as a ninth category nobody can name');
+
+$lib = file_get_contents(__DIR__ . '/dhcfighters-lib.php');
+ok(strpos($lib, "'cat'  => dhcf_category_for(\$key)") !== false,
+   'the badge data does not carry TODAY\'s category, so the mark cannot follow the '
+ . 'rotation');
+ok(strpos($lib, 'dhcf_cat_mark($cat)') !== false,
+   'the badge does not render the mark, so none of this reaches the menu');
+$hdr = file_get_contents(__DIR__ . '/header.php');
+ok(strpos($hdr, '.dhcf-cat{') !== false, 'the mark has no style in the navbar');
+ok(strpos($hdr, 'monospace') !== false,
+   'the mark is not monospaced -- H, T and W at proportional widths make the numbers '
+ . 'beside them jitter down a column of badges');
+$lp = file_get_contents(__DIR__ . '/launchpad.php');
+ok(strpos($lp, '.lp-tile-name .dhcf-cat') !== false,
+   'the Launchpad tiles do not size the mark, so it renders at navbar size on a much '
+ . 'bigger badge');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
