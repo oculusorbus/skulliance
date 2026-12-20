@@ -113,6 +113,16 @@ ok(strpos($page, 'dhcf_category_for($gkey)') !== false,
 ok(stripos($page, 'changes every day') !== false,
    'nothing on the page says the spread rotates -- a list that quietly pays something '
  . 'different each day reads as a bug the first time somebody notices');
+/* ALIGNED TO THE PANEL. The heading and every row pad 12px horizontally;
+   the note shipped with none and sat flush to the panel edge while
+   everything around it was inset. Matched to the same gutter rather than
+   to a number that looked right. */
+preg_match('~\.dhcf-games h2\{[^}]*padding:\s*\d+px\s+(\d+)px~', $page, $hm);
+preg_match('~\.dhcf-rot\{[^}]*padding:\s*\d+px\s+(\d+)px~', $page, $rm);
+ok(isset($hm[1], $rm[1]) && $hm[1] === $rm[1],
+   'the rotation note is inset ' . ($rm[1] ?? 'none') . ' against the panel heading\'s '
+ . ($hm[1] ?? '?') . ' -- it sits flush to the edge while everything around it is '
+ . 'indented');
 
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

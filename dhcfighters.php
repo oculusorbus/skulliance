@@ -284,9 +284,17 @@ a.dhcf-stat span{opacity:.85}
 .dhcf-games .left.out{color:#ff5c5c;opacity:.9}
 .dhcf-games .bar{grid-column:1/-1;height:3px;background:var(--line);border-radius:2px;overflow:hidden}
 .dhcf-games .bar i{display:block;height:100%;background:var(--ochre)}
-/* The rotation note. Quiet: it explains the list rather than competing
-   with it, and it must not look like a warning. */
-.dhcf-rot{margin:0 0 10px;font-size:.78rem;line-height:1.5;color:#8fa8b8;text-align:left}
+/*
+ * The rotation note. Quiet: it explains the list rather than competing
+ * with it, and it must not look like a warning.
+ *
+ * THE 12px IS THE PANEL'S OWN GUTTER, not a number picked to look right.
+ * .dhcf-games h2 and li both pad 12px horizontally, and this sat between
+ * them with none -- flush to the panel edge while everything above and
+ * below it was inset. Reported as exactly that.
+ */
+.dhcf-rot{margin:0;padding:9px 12px;font-size:.78rem;line-height:1.5;color:#8fa8b8;
+  text-align:left;border-bottom:1px solid var(--line)}
 .dhcf-rot b{color:#c8d8e2}
 .dhcf-games li.done .bar i{background:var(--teal)}
 .dhcf-games li.done .n{color:var(--teal)}
