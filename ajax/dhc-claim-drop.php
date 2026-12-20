@@ -72,7 +72,14 @@ $table = dhcf_table_for($key, $value, $placement);
 $band  = dhcf_band_label($key, $value, $placement);
 
 $detail = $key . ' ' . $value . ($placement ? ' (#' . $placement . ')' : '') . ' [' . $band . ']';
-$drop = dhcf_award($conn, $user_id, $game['category'], $key, $detail, $table);
+/* TODAY'S CATEGORY, not the game's permanent one. The categories rotate
+   daily so none is tethered to a game somebody will not play -- see
+   lib/dhcf-rotation-lib.php. Resolved HERE, at the moment the drop is
+   awarded, which is also the answer to "a run that straddles midnight pays
+   which day's category": the one it finished on, which is the one the
+   player can see on screen when the trait appears. */
+require_once __DIR__ . '/../lib/dhcf-rotation-lib.php';
+$drop = dhcf_award($conn, $user_id, dhcf_category_for($key), $key, $detail, $table);
 $conn->close();
 
 if (!$drop) dhcf_drop_out(null, 'nothing to award');

@@ -1,0 +1,117 @@
+<?php
+/**
+ * lib/dhcf-rotation-lib.php -- which game pays which trait category today.
+ *
+ * WHOSE IDEA THIS IS. A player, van wink, in a discussion about Skull
+ * Racer: a category tethered to one game is irredeemable to anybody who
+ * will not play that game, and the fix is not to change the game for the
+ * people who love it. Rotate the categories instead.
+ *
+ * THE PROBLEM IT REPLACES was a permanent block. Eight categories, eight
+ * dedicated games, one each, for ever -- so a player who disliked one game
+ * could never get that category except by wildcard. Reported from the far
+ * end: somebody who hated the racer, and needed heads.
+ *
+ * A PERMUTATION, NOT EIGHT DRAWS, and the difference is the whole design.
+ * Independent draws would leave some categories unassigned on some days --
+ * "no game drops heads today" is a worse bottleneck than the current one,
+ * because at least the current one is predictable. A permutation keeps the
+ * invariant: every category is reachable every day, just not always where
+ * you expect.
+ *
+ * SEEDED BY THE DATE, so everybody sees the same spread, it can be
+ * announced, and it cannot be rerolled by reloading. The same approach the
+ * daily digest poster uses for its layout.
+ *
+ * ITS OWN PRNG, NOT mt_srand(). Seeding the global generator to make this
+ * deterministic would make everything else that draws a random number that
+ * day deterministic too -- trait rolls included. This one is local by
+ * construction.
+ */
+
+/** Categories that rotate. The eight with a dedicated game, in a fixed order. */
+function dhcf_rotating_categories() {
+	return array('background', 'torso', 'head', 'headgear',
+	             'effects', 'arms', 'weapon', 'companion');
+}
+
+/**
+ * The games that take part, in a fixed order.
+ *
+ * READ FROM DHCF_GAMES rather than written out again, so a ninth dedicated
+ * game joins the rotation by existing. Sorted by key so the order does not
+ * depend on where somebody inserted it in the config.
+ */
+function dhcf_rotating_games() {
+	$out = array();
+	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
+	foreach ($games as $key => $g) {
+		if (empty($g['category']) || $g['category'] === 'wildcard') continue;
+		$out[] = $key;
+	}
+	sort($out);
+	return $out;
+}
+
+/** A small deterministic generator, so nothing global is disturbed. */
+function dhcf_rot_rng($seed) {
+	$s = (int) $seed;
+	return function () use (&$s) {
+		/* Numerical Recipes LCG, 32-bit, which is ample for shuffling eight
+		   things and has no state outside this closure. */
+		$s = (1664525 * $s + 1013904223) & 0x7FFFFFFF;
+		return $s;
+	};
+}
+
+/**
+ * Today's assignment: array(game key => category).
+ *
+ * $day is a Y-m-d string; null means the server's today -- the same clock
+ * the daily caps and the digest already use, so "today" means one thing
+ * across the platform.
+ *
+ * FEWER GAMES THAN CATEGORIES IS FINE and more is not: with eight of each
+ * this is a straight permutation. If a ninth dedicated game ever arrives,
+ * the extra games wrap around and two of them pay the same category that
+ * day, which is strictly better than one of them paying nothing.
+ */
+function dhcf_rotation($day = null) {
+	$day  = $day !== null ? (string) $day : date('Y-m-d');
+	$cats = dhcf_rotating_categories();
+	$keys = dhcf_rotating_games();
+	if (!$keys || !$cats) return array();
+
+	$rand = dhcf_rot_rng(crc32('dhcf-rotation:' . $day));
+	/* Fisher-Yates over a copy, so the canonical order above is untouched. */
+	for ($i = count($cats) - 1; $i > 0; $i--) {
+		$j = $rand() % ($i + 1);
+		$t = $cats[$i]; $cats[$i] = $cats[$j]; $cats[$j] = $t;
+	}
+	$out = array();
+	foreach ($keys as $n => $key) $out[$key] = $cats[$n % count($cats)];
+	return $out;
+}
+
+/**
+ * What this game pays today.
+ *
+ * ANYTHING NOT IN THE ROTATION KEEPS ITS OWN CATEGORY -- the sixteen
+ * wildcard sources, and any game added without one. A caller must be able
+ * to ask about any source and get the right answer, not a special case it
+ * has to remember.
+ */
+function dhcf_category_for($game_key, $day = null) {
+	$rot = dhcf_rotation($day);
+	if (isset($rot[$game_key])) return $rot[$game_key];
+	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
+	return isset($games[$game_key]['category']) ? $games[$game_key]['category'] : 'wildcard';
+}
+
+/** Which game pays this category today, as a game key, or '' if none does. */
+function dhcf_game_for_category($category, $day = null) {
+	foreach (dhcf_rotation($day) as $key => $cat) {
+		if ($cat === $category) return $key;
+	}
+	return '';
+}

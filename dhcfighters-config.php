@@ -171,6 +171,11 @@ function dhcf_missing_required($traits) {
 	return $missing;
 }
 
+/* The daily rotation lives beside this because every consumer of
+   DHCF_GAMES's category now needs it, and a caller that forgot would get
+   yesterday's answer with no sign anything was wrong. */
+require_once __DIR__ . '/lib/dhcf-rotation-lib.php';
+
 /**
  * The one game that drops this trait category, or null.
  *
@@ -188,6 +193,17 @@ function dhcf_missing_required($traits) {
  */
 function dhcf_where_for($category, &$key = null) {
 	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
+	/*
+	 * TODAY'S ROTATION FIRST. The categories move between games daily, so
+	 * the static pairing below is where a category LIVES, not where it
+	 * drops right now -- and this hint exists to send somebody to a game
+	 * that will actually pay them. Pointing at yesterday's game is worse
+	 * than saying nothing.
+	 */
+	if (function_exists('dhcf_game_for_category')) {
+		$k = dhcf_game_for_category($category);
+		if ($k !== '' && isset($games[$k])) { $key = $k; return $games[$k]; }
+	}
 	foreach ($games as $k => $g) {
 		if (!isset($g['category'], $g['label'])) continue;
 		if ($g['category'] === $category) { $key = $k; return $g; }

@@ -284,6 +284,10 @@ a.dhcf-stat span{opacity:.85}
 .dhcf-games .left.out{color:#ff5c5c;opacity:.9}
 .dhcf-games .bar{grid-column:1/-1;height:3px;background:var(--line);border-radius:2px;overflow:hidden}
 .dhcf-games .bar i{display:block;height:100%;background:var(--ochre)}
+/* The rotation note. Quiet: it explains the list rather than competing
+   with it, and it must not look like a warning. */
+.dhcf-rot{margin:0 0 10px;font-size:.78rem;line-height:1.5;color:#8fa8b8;text-align:left}
+.dhcf-rot b{color:#c8d8e2}
 .dhcf-games li.done .bar i{background:var(--teal)}
 .dhcf-games li.done .n{color:var(--teal)}
 /* SIX UP ON A BIG SCREEN. The twelve sources fall into two clean rows of six
@@ -787,13 +791,22 @@ a.dhcf-stat span{opacity:.85}
       <h2>Where traits drop
         <span><?php echo (int)$dhcf_distinct; ?>/<?php echo (int)$dhcf_all; ?></span>
       </h2>
+      <?php /* SAID OUT LOUD. A list that quietly pays something different
+               every day reads as a bug the first time somebody notices. */ ?>
+      <p class="dhcf-rot">Which game pays which trait <b>changes every day</b>.
+         This is today's spread; come back tomorrow for a different one.</p>
       <ul>
       <?php foreach ($GLOBALS['DHCF_GAMES'] as $gkey => $g):
           // A source flagged 'unlisted' still pays, and is still counted and
           // capped like any other -- it just does not belong in a list of games
           // to go and play. See DHCF_GAMES['dailystreak'].
           if (!empty($g['unlisted'])) continue;
-          $cat   = $g['category'];
+          /* TODAY'S category, not the game's permanent one -- the eight
+             rotate daily so no category is stuck behind a game somebody
+             will not play. A player reads this list to decide what to go
+             and play right now, so showing the static pairing would send
+             them at the wrong game. */
+          $cat   = dhcf_category_for($gkey);
           $wild  = ($cat === 'wildcard');
           $held  = $wild ? $dhcf_distinct : (isset($dhcf_cat_held[$cat])  ? $dhcf_cat_held[$cat]  : 0);
           $tot   = $wild ? $dhcf_all      : (isset($dhcf_cat_total[$cat]) ? $dhcf_cat_total[$cat] : 0);

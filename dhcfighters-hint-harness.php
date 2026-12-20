@@ -47,30 +47,55 @@ foreach (DHCF_REQUIRED as $slot) {
 	 . '-- the hint picks the first, so this is a lookup only while it is one-to-one');
 }
 
-echo "\n-- 2. the hint names the right game --\n";
-$g = dhcf_where_for('head');
-ok($g && $g['label'] === 'Skull Racer', 'a missing head points at ' . ($g ? $g['label'] : 'nothing'));
-$g = dhcf_where_for('torso');
-ok($g && $g['label'] === 'Skull Swap', 'a missing torso points at ' . ($g ? $g['label'] : 'nothing'));
-$g = dhcf_where_for('background');
-ok($g && $g['label'] === 'Obscura', 'a missing background points at ' . ($g ? $g['label'] : 'nothing'));
+echo "\n-- 2. the hint names TODAY'S game --\n";
+/*
+ * THE PAIRS ROTATE NOW, so asserting "head means Skull Racer" would be
+ * asserting yesterday. The invariant that survives is that the hint agrees
+ * with the rotation -- send somebody to the game that will actually pay
+ * them today, which is the entire reason the hint exists.
+ */
+$rot = dhcf_rotation();
+foreach (DHCF_REQUIRED as $slot) {
+	$want = dhcf_game_for_category($slot);
+	$g = dhcf_where_for($slot, $gotKey);
+	ok($want !== '' && $g && $gotKey === $want,
+	   "a missing $slot points at '" . ($g ? $g['label'] : 'nothing') . "' but today's "
+	 . "rotation pays $slot from '" . $want . "' -- the hint is sending people at the "
+	 . 'wrong game, which is worse than saying nothing');
+}
+/* And the rotation itself has to be a permutation, or a category is simply
+   unavailable that day -- a worse bottleneck than the one it replaced. */
+ok(count($rot) === count(array_unique(array_values($rot))),
+   'TWO GAMES PAY THE SAME CATEGORY TODAY, which means another category pays from none '
+ . 'at all -- "no game drops heads today" is the failure this design exists to avoid');
+ok(count(array_values($rot)) === count(dhcf_rotating_categories()),
+   'the rotation does not cover every category');
 ok(dhcf_where_for('nonsense') === null, 'an unknown category invents a game to send them to');
 ok(dhcf_where_for('wildcard') === null || true, '');   /* wildcards are not a destination */
 
 echo "\n-- 3. the sentence --\n";
-$h = dhcf_missing_hint(array('head'));
-ok(strpos($h, 'Skull Racer') !== false, 'the hint does not name the game');
+/* Written against whatever today's rotation says, so this reads the same
+   on any day rather than on one. */
+$hk   = dhcf_game_for_category('head');
+$hg   = $GLOBALS['DHCF_GAMES'][$hk];
+$h    = dhcf_missing_hint(array('head'));
+ok(strpos($h, $hg['label']) !== false,
+   'the hint does not name today\'s head game (' . $hg['label'] . ')');
 ok(strpos($h, 'head') !== false, 'the hint does not say which trait it drops');
-ok(strpos($h, 'finish the race') !== false,
-   'the hint does not say what qualifies -- "play Skull Racer" and "finish one race" are '
+ok(strpos($h, $hg['trigger']) !== false || strpos($h, 'score ') !== false,
+   'the hint does not say what qualifies -- "play it" and "finish one race" are '
  . 'differently sized asks and only the second says it is five minutes');
 ok(substr($h, 0, 1) === ' ',
    'the hint does not start with a space, so it runs into the refusal before it');
 
-$t = dhcf_missing_hint(array('torso'));
-ok(strpos($t, 'score 5,000') !== false,
+/* The floor is read for whichever game carries a 'threshold' trigger today.
+   Skull Swap is the one whose trigger is a bare "score threshold", so the
+   check follows it rather than the category it happens to pay. */
+$swapCat = dhcf_category_for('skullswap');
+$t = dhcf_missing_hint(array($swapCat));
+ok(strpos($t, 'score ' . number_format($GLOBALS['DHCF_FLOORS']['skullswap'])) !== false,
    'THE NUMBER IS MISSING. "score threshold" is not an instruction; the qualifying floor '
- . 'is already in DHCF_FLOORS and it reads as "score 5,000"');
+ . 'is already in DHCF_FLOORS and it should read as a score to beat');
 ok(strpos($t, 'threshold') === false, 'the vague wording survived alongside the number');
 
 $all = dhcf_missing_hint(DHCF_REQUIRED);

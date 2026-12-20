@@ -30,8 +30,20 @@ tells you nothing.
 
 ## Where traits come from
 
-Each game pays a different category. A Fighter needs a torso, a head and a
-background at minimum, so no single game can dress one on its own.
+Each game pays a different category, **and which game pays which changes
+every day.** A Fighter needs a torso, a head and a background at minimum, so
+no single game can dress one on its own.
+
+**Why it rotates.** It used to be fixed - Skull Racer paid heads and nothing
+else did - which meant a category was effectively out of reach for anyone who
+did not enjoy that one game. The spread is now shuffled daily, so every
+category comes round to every game. Check the list on the Fighters page to see
+today's. The idea came from a player, and it is a better answer than changing
+the games themselves.
+
+**The spread is the same for everybody** and cannot be rerolled by reloading.
+And wildcards are unaffected: daily rewards, missions and raids still pay any
+category at all, so you are never waiting on the rotation to make progress.
 
 **If the assembler refuses a Fighter it now tells you where the missing piece
 drops** - the game, and what counts as qualifying - rather than only naming
