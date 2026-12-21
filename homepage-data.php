@@ -93,6 +93,53 @@ function hp_db() {
 }
 
 /**
+ * WHERE ONE KEY LIVES, and the three things the admin side needs.
+ *
+ * The path was built inside hp_cached() and nothing else could name it,
+ * so "the homepage is showing a five-minute-old copy" was a fact only
+ * this file knew. A testimonial approved on the platform appears to the
+ * founder immediately and to a visitor up to five minutes later, and
+ * with nothing able to say which of those you were looking at, the only
+ * reading available was that it had not published at all.
+ *
+ * So: the path, the timestamp, and a way to drop it.
+ */
+function hp_cache_key($key) {
+	return preg_replace('/[^a-z0-9_]/i', '', (string)$key);
+}
+
+function hp_cache_file($key) {
+	return sys_get_temp_dir() . '/hp-stat-' . hp_cache_key($key) . '.txt';
+}
+
+/** When that key was last written, as a unix time. 0 = never. */
+function hp_cache_when($key) {
+	$f = hp_cache_file($key);
+	if (!is_readable($f)) return 0;
+	$t = @filemtime($f);
+	return $t === false ? 0 : (int)$t;
+}
+
+/**
+ * Drop every key starting with $prefix, so the next visitor reads the
+ * database. The prefix rather than the exact key because the limit is
+ * part of the name -- hp_testimonials(60) caches as `testimonials_60`,
+ * and a caller asking for a different number writes a second file.
+ *
+ * Returns how many were removed, which is the only evidence available
+ * that it did anything.
+ */
+function hp_cache_forget($prefix) {
+	$pre = hp_cache_key($prefix);
+	if ($pre === '') return 0;
+	$hit = @glob(sys_get_temp_dir() . '/hp-stat-' . $pre . '*.txt');
+	if (!is_array($hit)) return 0;
+	$n = 0;
+	foreach ($hit as $f) if (@unlink($f)) $n++;
+	return $n;
+}
+
+/**
  * One scalar, cached on disk.
  *
  * THE CACHE IS THE POINT, not an optimisation. Without it every visitor and
@@ -105,8 +152,7 @@ function hp_db() {
  * nothing is staked is worse than one that is slightly behind.
  */
 function hp_cached($key, callable $query, $fallback = 0) {
-	$key  = preg_replace('/[^a-z0-9_]/i', '', (string)$key);
-	$file = sys_get_temp_dir() . '/hp-stat-' . $key . '.txt';
+	$file = hp_cache_file($key);
 
 	$cached = null;
 	if (is_readable($file)) {

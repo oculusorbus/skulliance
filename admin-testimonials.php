@@ -23,12 +23,36 @@ require_once __DIR__ . '/testimonials-lib.php';
    through verify.php, which an admin page has no reason to include --
    so the first approval published to the site and posted nothing. */
 include_once __DIR__ . '/webhooks.php';
+/*
+ * AND THE HOMEPAGE'S OWN READER. The website does not go through this
+ * library -- it is included by WordPress, so it reads testimonials
+ * through homepage-data.php with its own connection and a five-minute
+ * file cache. Which means approving one here and reloading the site can
+ * legitimately show nothing, and nothing on this screen could say so.
+ * Pulled in read-only, for the count and the cache timestamp.
+ */
+require_once __DIR__ . '/homepage-data.php';
+
+/* The number homepage.php passes. Asserted equal in the harness -- two
+   copies of a limit is how one of them quietly becomes the other. */
+if (!defined('TST_HP_LIMIT')) define('TST_HP_LIMIT', 60);
 
 /*
  * THE VERDICT IS TAKEN BEFORE ANY OUTPUT, so a reject can redirect
  * cleanly and an approve's Discord post is not racing the page.
  */
 $tst_said = '';
+/*
+ * CLEARING THE HOMEPAGE'S COPY IS NOT A VERDICT, so it is its own
+ * branch and carries no testimonial id. It deletes the cache file; the
+ * next visitor to the homepage reads the database again.
+ */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['hp_refresh'])) {
+	$tst_dropped = hp_cache_forget('testimonials');
+	$tst_said = $tst_dropped
+		? 'Cleared. The homepage reads these again on its next visit.'
+		: 'There was no saved copy to clear, so the homepage is already reading them live.';
+} else
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tid'])) {
 	$tid     = (int) $_POST['tid'];
 	$approve = (isset($_POST['verdict']) && $_POST['verdict'] === 'approve');
@@ -120,7 +144,50 @@ $declined = $ready ? testimonial_declined($conn) : array();
 	<?php if (!$pending): ?><p class="adm-note">Nothing pending.</p><?php endif; ?>
 	<?php foreach ($pending as $t) testimonial_admin_card($t, array('approve' => 'Approve', 'reject' => 'Reject'), $GLOBALS['tst_can_edit']); ?>
 
+	<?php
+	/*
+	 * WHAT THE WEBSITE IS ACTUALLY SHOWING.
+	 *
+	 * Two numbers, because they can differ for two different reasons
+	 * and the screen used to show neither: the homepage keeps its own
+	 * five-minute copy, and an approved testimonial can still be held
+	 * back by the player. Reading them here also refreshes a stale
+	 * copy, which is the common case and fixes itself by being looked
+	 * at.
+	 *
+	 * The timestamp is taken BEFORE the read, or it would always say
+	 * "just now" and prove nothing.
+	 */
+	$tst_when  = hp_cache_when('testimonials_' . TST_HP_LIMIT);
+	$tst_site  = hp_testimonials(TST_HP_LIMIT);
+	$tst_shown = count($tst_site);
+	$tst_should = 0;
+	foreach ($live as $t) if (testimonial_public_block($t) === '') $tst_should++;
+	/* Relative, not a clock: the server runs behind UTC and an absolute
+	   time here would have to say which zone it meant. */
+	$tst_age = $tst_when ? max(0, time() - $tst_when) : 0;
+	$tst_ago = !$tst_when ? 'none saved'
+	         : ($tst_age < 90 ? 'made moments ago'
+	         : 'made ' . (int) round($tst_age / 60) . ' minutes ago');
+	?>
 	<h3>Live on the site (<?php echo count($live); ?>)</h3>
+	<p class="adm-msg <?php echo ($tst_shown === $tst_should) ? 'good' : 'warn'; ?>">
+		The homepage is showing <strong><?php echo (int) $tst_shown; ?></strong> of these, and
+		<strong><?php echo (int) $tst_should; ?></strong> qualify to be shown. It publishes up to
+		<?php echo (int) TST_HP_LIMIT; ?>, so the count is not a limit you are near.
+		<?php if ($tst_shown !== $tst_should): ?>
+			They do not match. The homepage keeps its own copy for
+			<?php echo (int) (HP_CACHE_TTL / 60); ?> minutes (<?php echo htmlspecialchars($tst_ago); ?>),
+			so a testimonial approved in the last few minutes has not reached it yet. Clearing the
+			copy makes the next visitor read them again.
+		<?php else: ?>
+			Its copy was <?php echo htmlspecialchars($tst_ago); ?> and agrees with this list.
+		<?php endif; ?>
+	</p>
+	<form method="post" class="adm-verdict">
+		<input type="hidden" name="hp_refresh" value="1">
+		<button type="submit" class="adm-yes">Refresh the homepage</button>
+	</form>
 	<?php if (!$live): ?><p class="adm-note">Nothing published yet.</p><?php endif; ?>
 	<?php
 	/* Approve again is how a testimonial that failed to post gets sent:

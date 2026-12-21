@@ -615,6 +615,38 @@ function testimonial_display_body($row) {
 }
 
 /**
+ * WHY AN APPROVED TESTIMONIAL IS NOT ON THE WEBSITE.
+ *
+ * Approving is not the last gate, and the other three are invisible on
+ * the review screen: the player can set it private from their own
+ * profile afterwards, writing a new one retires this row, and a row
+ * whose published text is empty is skipped rather than printed as a
+ * blank card. All three look identical to "approved" here.
+ *
+ * Returns '' when a stranger would see it, or the reason they would
+ * not, written for the founder rather than as a column name. It reads
+ * the same three conditions the public query filters on, so it is only
+ * ever the explanation for a row that query dropped.
+ */
+function testimonial_public_block($row) {
+	if (!is_array($row)) return '';
+	$status = isset($row['status']) ? (string) $row['status'] : '';
+	if ($status !== 'approved') return 'it has not been approved.';
+	if (isset($row['visibility']) && $row['visibility'] === 'private') {
+		return 'the player set it to private from their profile. Approving does not '
+		     . 'override that, and only they can put it back.';
+	}
+	if (isset($row['is_current']) && (int) $row['is_current'] !== 1) {
+		return 'the player has written a newer one since, which retires this version. '
+		     . 'The new one is waiting for you above.';
+	}
+	if (trim(testimonial_display_body($row)) === '') {
+		return 'there is no text to publish -- the wording was saved empty.';
+	}
+	return '';
+}
+
+/**
  * Store the founder's public wording, or clear it.
  *
  * NEVER TOUCHES body. The player agreed to publish what they wrote,
@@ -924,6 +956,19 @@ function testimonial_admin_card($t, $verdicts, $canEdit = true) {
 	echo '<span>shows as: ' . htmlspecialchars($t['visibility']) . '</span>';
 	if ((int) $t['discord_posted'] === 1) echo ' <span>posted to Discord</span>';
 	echo '</div>';
+	/*
+	 * AND WHETHER IT IS ACTUALLY ON THE WEBSITE, for an approved one.
+	 * "Live on the site" was the heading over this list and the only
+	 * claim anything made; a player who had since set theirs private
+	 * sat under it looking published, with the reason reduced to the
+	 * word "private" in the line above.
+	 */
+	if (isset($t['status']) && $t['status'] === 'approved') {
+		$why = testimonial_public_block($t);
+		if ($why !== '') {
+			echo '<p class="adm-msg warn">Not on the website: ' . htmlspecialchars($why) . '</p>';
+		}
+	}
 	if (isset($prompts[$t['prompt_key']])) {
 		echo '<p class="adm-asked">' . htmlspecialchars($prompts[$t['prompt_key']]) . '</p>';
 	}

@@ -515,6 +515,142 @@ ok(strpos($cardNoEdit, 'adm-revise') === false,
 ok(strpos($cardNoEdit, 'adm-verdict') !== false,
    'losing the revision box takes the verdict buttons with it');
 
+echo "\napproved is not the same as published\n";
+/*
+ * REPORTED: "I just approved a new testimonial but it's not showing on
+ * the public website. Is there a limit?"
+ *
+ * There is no editorial limit, and that was the easy half. The hard
+ * half is that FOUR things decide whether a stranger reads an approved
+ * testimonial and the review screen showed one of them: the player can
+ * set it private from their own profile afterwards, writing a new one
+ * retires the approved row, an empty published wording prints nothing,
+ * and the homepage keeps its own five-minute copy because it reads
+ * through homepage-data.php rather than this library.
+ *
+ * All four look identical on the admin screen -- a card under a heading
+ * that says "Live on the site". So the reasons are a function, and it is
+ * RUN here rather than matched, because a card that explains nothing
+ * looks exactly like a card with nothing to explain.
+ */
+$blockRow = array('id' => 3, 'status' => 'approved', 'visibility' => 'named',
+                  'is_current' => 1, 'body' => 'a real sentence', 'edited_body' => '');
+ok(testimonial_public_block($blockRow) === '',
+   'an approved, current, named testimonial with words in it is reported as held back');
+$bPriv = $blockRow; $bPriv['visibility'] = 'private';
+ok(stripos(testimonial_public_block($bPriv), 'private') !== false,
+   'a testimonial the player set to private is reported as being on the website, which is '
+ . 'the one state the review screen cannot distinguish from published');
+$bOld = $blockRow; $bOld['is_current'] = 0;
+ok(stripos(testimonial_public_block($bOld), 'newer') !== false,
+   'a retired version is reported as published, so an approval that was superseded reads as live');
+$bEmpty = $blockRow; $bEmpty['body'] = '   '; $bEmpty['edited_body'] = '';
+ok(testimonial_public_block($bEmpty) !== '',
+   'a testimonial with no publishable text is reported as published; the homepage skips it');
+$bEdit = $blockRow; $bEdit['body'] = '   '; $bEdit['edited_body'] = 'the founder wrote this';
+ok(testimonial_public_block($bEdit) === '',
+   'an empty submission with a saved wording is held back, though that wording is what publishes');
+$bPend = $blockRow; $bPend['status'] = 'pending';
+ok(testimonial_public_block($bPend) !== '', 'a pending testimonial is reported as published');
+/* The reasons are for the founder, not a schema reader. */
+foreach (array($bPriv, $bOld, $bEmpty) as $bR) {
+	$why = testimonial_public_block($bR);
+	ok(stripos($why, 'is_current') === false && stripos($why, 'visibility') === false,
+	   'a reason names a database column rather than saying what happened: ' . $why);
+}
+
+/* AND THE CARD SAYS IT. Rendered, for the reason the revision box is. */
+$cardPriv = $cardRow; $cardPriv['visibility'] = 'private'; $cardPriv['is_current'] = 1;
+ob_start(); testimonial_admin_card($cardPriv, array('reject' => 'Pull it down'), true);
+$cardPrivOut = ob_get_clean();
+ok(stripos($cardPrivOut, 'Not on the website') !== false,
+   'a private testimonial renders under "Live on the site" with nothing saying it is not');
+ok(strpos($cardPrivOut, 'adm-msg warn') !== false,
+   'the held-back notice is not styled as one, so it reads as part of the card');
+$cardOkRow = $cardRow; $cardOkRow['is_current'] = 1;
+ob_start(); testimonial_admin_card($cardOkRow, array('reject' => 'Pull it down'), true);
+$cardOkOut = ob_get_clean();
+ok(stripos($cardOkOut, 'Not on the website') === false,
+   'a published testimonial is reported as held back, which makes the notice worthless');
+/* A pending card must not carry it either: everything in that queue is
+   unapproved, and a warning on all of them says nothing. */
+$cardPend = $cardRow; $cardPend['status'] = 'pending';
+ob_start(); testimonial_admin_card($cardPend, array('approve' => 'Approve'), true);
+$cardPendOut = ob_get_clean();
+ok(stripos($cardPendOut, 'Not on the website') === false,
+   'every pending card carries the held-back notice, where it is simply the queue it is in');
+
+echo "\nthe homepage keeps its own copy, and the screen says so\n";
+/*
+ * THE CACHE PATH WAS PRIVATE TO hp_cached(). Nothing else could name
+ * the file, so "the website is showing a five-minute-old list" was a
+ * fact only homepage-data.php knew -- and the admin screen asserted
+ * the opposite of it with the words "Live on the site".
+ */
+$hpNow = file_get_contents(__DIR__ . '/homepage-data.php');
+foreach (array('hp_cache_file', 'hp_cache_when', 'hp_cache_forget') as $hpFnName) {
+	ok(function_exists($hpFnName) === false, $hpFnName . ' is already defined before the include');
+}
+require_once __DIR__ . '/homepage-data.php';
+foreach (array('hp_cache_file', 'hp_cache_when', 'hp_cache_forget') as $hpFnName) {
+	ok(function_exists($hpFnName), $hpFnName . '() is gone, so the admin screen cannot read the cache');
+}
+$cachedFn = substr($hpNow, strpos($hpNow, 'function hp_cached('));
+$cachedFn = substr($cachedFn, 0, strpos($cachedFn, "\n}\n"));
+ok(strpos($cachedFn, 'hp_cache_file($key)') !== false,
+   'hp_cached() builds the path itself again, so the admin screen can clear a file the '
+ . 'homepage is not reading');
+ok(strpos($cachedFn, "sys_get_temp_dir()") === false,
+   'hp_cached() still names the temp directory, which is the second copy of the path');
+
+/* RUN, not matched: a clear that clears nothing is the whole failure. */
+$probe = hp_cache_file('testimonials_harnessprobe');
+file_put_contents($probe, '[]');
+ok(hp_cache_when('testimonials_harnessprobe') > 0,
+   'a written cache file reports no timestamp, so the screen cannot say how old the copy is');
+ok(hp_cache_when('testimonials_nothingeverwrotethis') === 0,
+   'a key that was never written reports a timestamp anyway');
+ok(hp_cache_forget('testimonials_harnessprobe') === 1 && !file_exists($probe),
+   'clearing the homepage copy does not remove the file, so the button does nothing');
+ok(hp_cache_forget('') === 0, 'an empty prefix is accepted, which would clear every hp_ figure');
+/* The sanitiser is what stops a key reaching outside the temp dir. */
+ok(strpos(hp_cache_file('../../etc/passwd'), '/hp-stat-etcpasswd.txt') !== false,
+   'a key with path separators in it is not sanitised out of the filename');
+
+/* ONE LIMIT, IN TWO FILES. The homepage passes a number and the admin
+   screen has to quote the same one or it reports a limit nobody has. */
+preg_match('~hp_testimonials\((\d+)\)~', file_get_contents(__DIR__ . '/homepage.php'), $hpLim);
+preg_match("~define\('TST_HP_LIMIT', (\d+)\)~", $adm, $admLim);
+ok(!empty($hpLim) && !empty($admLim) && (int) $hpLim[1] === (int) $admLim[1],
+   'the admin screen quotes a different publishing limit (' . ($admLim[1] ?? '?') . ') than the '
+ . 'homepage asks for (' . ($hpLim[1] ?? '?') . ')');
+
+/* The screen reads both numbers and offers the clear. */
+ok(strpos($adm, "hp_cache_when('testimonials_' . TST_HP_LIMIT)") !== false,
+   'the admin screen never reads the cache timestamp, so it cannot tell a stale copy from a '
+ . 'testimonial that will never publish');
+ok(strpos($adm, 'hp_testimonials(TST_HP_LIMIT)') !== false,
+   'the screen does not ask the homepage what it is showing, so its count is this page guessing');
+$whenAt = strpos($adm, "hp_cache_when('testimonials_");
+$readAt = strpos($adm, 'hp_testimonials(TST_HP_LIMIT)');
+ok($whenAt !== false && $readAt !== false && $whenAt < $readAt,
+   'the timestamp is taken AFTER the read, which refreshes the copy -- so it would always '
+ . 'say the website is up to date');
+ok(strpos($adm, 'testimonial_public_block($t) === \'\'') !== false,
+   'the screen counts every approved row as published, which is the claim being corrected');
+ok(preg_match("~isset\(\\\$_POST\['hp_refresh'\]\)~", $adm) === 1,
+   'there is no way to clear the homepage copy, so a stale list waits out its five minutes');
+ok(strpos($adm, "hp_cache_forget('testimonials')") !== false,
+   'the refresh button posts but clears nothing');
+/* And clearing must not be a verdict: a form carrying a tid would need
+   a testimonial selected, and would run a review on it. */
+$refreshAt = strpos($adm, "isset(\$_POST['hp_refresh'])");
+$tidAt     = strpos($adm, "isset(\$_POST['tid'])");
+ok($refreshAt !== false && $tidAt !== false && $refreshAt < $tidAt,
+   'the refresh branch sits after the verdict branch, so clearing the copy is read as a review');
+ok(strpos($adm, 'name="hp_refresh"') !== false,
+   'the refresh form posts no field the handler looks for');
+
 echo "\nthe asking stops\n";
 ok(TESTIMONIAL_MAX_NUDGES > 0 && TESTIMONIAL_MAX_NUDGES <= 5,
    'the nudge cap is ' . TESTIMONIAL_MAX_NUDGES . ', which is not a cap anybody would call reasonable');

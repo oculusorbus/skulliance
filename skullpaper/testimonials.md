@@ -35,6 +35,11 @@ tell anybody anything.
 Approved testimonials are featured on the Skulliance homepage, with your
 username and avatar, under "Why Skulliance?".
 
+The homepage keeps its own copy of the list for a few minutes at a time, so a
+newly approved testimonial shows up within five minutes rather than the instant
+it is approved. Every one that qualifies is published; there is no cut-off at
+the first few.
+
 ## Who sees it
 
 Nothing is published automatically. The founder reads every testimonial before
@@ -56,8 +61,9 @@ looks like.
 Nobody here uses a real name. A username is a handle you can change whenever
 you like.
 
-**You can withdraw it at any time** from your profile. It stops appearing on
-the site on the next page load, and you do not need anybody's permission.
+**You can withdraw it at any time** from your profile. It comes off the site
+within a few minutes, for the same reason a new one takes a few minutes to
+appear, and you do not need anybody's permission.
 
 **A Discord post cannot be unposted.** Once an approved testimonial has gone to
 the testimonials channel, that message stays, even if you later set yours to
