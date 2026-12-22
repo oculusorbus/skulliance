@@ -86,7 +86,7 @@ This section highlights the results of recent incoming raids on your realm.
 
 ## Monthly Leaderboard
 
-The monthly leaderboard for Raids showcases the performance of participants. All raid participants earn their fair share of 1 million CARBON based on their performance. CARBON is crucial for upgrading Realm locations because it can be burned to form DIAMOND and then shattered to equal parts core project points through Crafting. The Crafting panel can be found in the sidebar of the Dashboard or Store pages. Raid participants should garner a substantial amount of CARBON every month preventing them from having to rely on the 3x alternative point cost to upgrade locations.
+The monthly leaderboard for Raids showcases the performance of participants. All raid participants earn their fair share of 1 million CARBON based on their performance. CARBON is crucial for upgrading Realm locations because it can be burned to form DIAMOND and then shattered to equal parts core project points through Crafting. The Crafting panel can be found in the sidebar of the Dashboard or Store pages. Raid participants should garner a substantial amount of CARBON every month preventing them from having to rely on the 2x alternative point cost to upgrade locations.
 
 ## Reading your raid lists
 
