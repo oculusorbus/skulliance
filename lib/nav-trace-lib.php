@@ -64,7 +64,7 @@ function navtrace_clean($s, $max = 120) {
 function navtrace_add($row) {
 	if (!is_array($row)) return false;
 	$kind = isset($row['kind']) ? navtrace_clean($row['kind'], 12) : '';
-	if ($kind !== 'mismatch' && $kind !== 'nolink') return false;
+	if ($kind !== 'mismatch' && $kind !== 'nolink' && $kind !== 'wentback') return false;
 	$want = isset($row['want']) ? navtrace_clean($row['want'], 80) : '';
 	$got  = isset($row['got'])  ? navtrace_clean($row['got'], 80)  : '';
 	if ($got === '') return false;
@@ -147,9 +147,22 @@ function navtrace_clear() {
  */
 function navtrace_says($row) {
 	$kind = isset($row['kind']) ? $row['kind'] : '';
+	$from = (isset($row['from']) && $row['from'] !== '') ? $row['from'] : 'somewhere on the platform';
 	if ($kind === 'mismatch') {
 		return 'Pressed a link to ' . $row['want'] . ' and landed on ' . $row['got'] . '.';
 	}
-	return 'Arrived at ' . $row['got'] . ' from ' . ($row['from'] !== '' ? $row['from'] : 'somewhere on the platform')
+	if ($kind === 'wentback') {
+		/*
+		 * THE BROWSER WENT BACK. This is the row that explains a
+		 * destination that is different every time: history is the only
+		 * thing on a device that knows where somebody was before, and
+		 * nothing on the platform does. A back button, a trackpad swipe,
+		 * a mouse side button and a tilt wheel all land here.
+		 */
+		return 'The browser went BACK from ' . $from . ' to ' . $row['got']
+		     . '. Nothing was pressed on the page it left. A back button, a trackpad swipe, '
+		     . 'a mouse side button or a tilt wheel all do this.';
+	}
+	return 'Arrived at ' . $row['got'] . ' from ' . $from
 	     . ' without any link being pressed. A form, a redirect, or something navigating on its own.';
 }

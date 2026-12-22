@@ -2900,7 +2900,17 @@ input[type="range"]#carbon::-moz-range-thumb, input[type="range"]#balance::-moz-
 .raid-active-cons img { width: 18px; height: 18px; opacity: 0.85; }
 
 /* Raid consumables modal — card-style matching site theme */
+/*
+ * overscroll-behavior: contain, AND IT IS NOT COSMETIC. This box carries
+ * `max-height: 85vh; overflow-y: auto`, so the Barracks list scrolls
+ * inside it -- and a scroll that reaches either end of it chains out to
+ * the page behind. On a trackpad or a tilt wheel that chained gesture is
+ * what the browser reads as swipe-to-go-back, which is a navigation out
+ * of the realm entirely while a dialog is open over it. Every other
+ * dialog on the platform already carries this; this one did not.
+ */
 .raid-modal-content {
+    overscroll-behavior: contain;
     position: relative;
     background: #0a1929;
     border: 1px solid rgba(0,200,160,0.25);

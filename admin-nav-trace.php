@@ -29,8 +29,12 @@ admin_chrome('navtrace');
 <?php include 'admin-css.php'; ?>
 <?php
 $nt_rows = navtrace_read(200);
-$nt_mis  = 0; $nt_no = 0;
-foreach ($nt_rows as $r) { if ($r['kind'] === 'mismatch') $nt_mis++; else $nt_no++; }
+$nt_mis = 0; $nt_no = 0; $nt_back = 0;
+foreach ($nt_rows as $r) {
+	if ($r['kind'] === 'mismatch')      $nt_mis++;
+	elseif ($r['kind'] === 'wentback')  $nt_back++;
+	else                                $nt_no++;
+}
 ?>
 <div class="row"><div class="adm">
 <?php if ($nt_said !== ''): ?>
@@ -42,6 +46,9 @@ foreach ($nt_rows as $r) { if ($r['kind'] === 'mismatch') $nt_mis++; else $nt_no
 		compares that against where it ended up. Nothing lands here while links work.
 		Two kinds of row, and they are different questions:
 		<strong>wrong page</strong> is a link that pointed one place and arrived at another;
+		<strong>went back</strong> is the browser's own history going backwards with nothing
+		pressed on the page it left, which is a back button, a trackpad swipe, a mouse side
+		button or a tilt wheel;
 		<strong>no link</strong> is a page reached from another page with nothing pressed at
 		all, which is a form, a redirect, or something navigating on its own.
 	</p>
@@ -52,6 +59,7 @@ foreach ($nt_rows as $r) { if ($r['kind'] === 'mismatch') $nt_mis++; else $nt_no
 <?php else: ?>
 	<p class="adm-msg <?php echo $nt_mis ? 'warn' : 'good'; ?>">
 		<strong><?php echo (int) $nt_mis; ?></strong> wrong page,
+		<strong><?php echo (int) $nt_back; ?></strong> went back,
 		<strong><?php echo (int) $nt_no; ?></strong> no link, newest first.
 		Kept to the last <?php echo (int) NAVTRACE_MAX; ?>.
 	</p>

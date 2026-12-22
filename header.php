@@ -308,6 +308,10 @@
        handler and read by the reporter at the foot of this script, and a
        typo in either is a recorder that silently never reports. */
     var NAV_WANT_KEY = 'sk-nav-want';
+    /* The page being left, written only when nothing was pressed to leave
+       it -- which is what a back gesture, a back button or a mouse's side
+       button looks like from in here. */
+    var NAV_LEFT_KEY = 'sk-nav-left';
     var stallTimer = null;
     var pendingDest = null;
 
@@ -469,6 +473,48 @@
      *
      * IT SENDS NOTHING WHEN NOTHING IS WRONG, which is every other click.
      */
+    function navSend(kind, wanted, here, from, label, gap) {
+        var app = false;
+        try {
+            app = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+               || window.navigator.standalone === true;
+        } catch (err) {}
+        var body = 'kind=' + encodeURIComponent(kind)
+                 + '&want=' + encodeURIComponent(wanted || '')
+                 + '&got='  + encodeURIComponent(here || '')
+                 + '&from=' + encodeURIComponent(from || '')
+                 + '&label=' + encodeURIComponent(label || '')
+                 + '&gap=' + (gap || 0)
+                 + '&w=' + (window.innerWidth || 0)
+                 + '&app=' + (app ? 1 : 0);
+        try {
+            fetch('/staking/ajax/nav-trace.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: body,
+                keepalive: true
+            }).catch(function () {});
+        } catch (err) {}
+    }
+
+    /*
+     * LEAVING WITHOUT PRESSING ANYTHING. The click handler writes a
+     * breadcrumb for every link it follows, so its ABSENCE here is the
+     * signal: the page is going away and nothing on it was pressed.
+     * Written on pagehide rather than beforeunload, which a phone may
+     * never fire at all.
+     */
+    window.addEventListener('pagehide', function () {
+        try {
+            if (sessionStorage.getItem(NAV_WANT_KEY)) return;   /* a link is being followed */
+            sessionStorage.setItem(NAV_LEFT_KEY, JSON.stringify({
+                p: (location.pathname || '').split('/').pop(),
+                t: Date.now()
+            }));
+        } catch (err) {}
+    });
+
     (function () {
         var want = null;
         try {
@@ -482,6 +528,31 @@
             var nt = performance.getEntriesByType('navigation');
             navType = (nt && nt[0] && nt[0].type) || '';
         } catch (err) {}
+
+        /*
+         * THE BROWSER'S OWN BACK IS THE THIRD CASE, and the evidence now
+         * points at it: the page a player lands on is DIFFERENT EACH TIME
+         * -- the Arena once, Realm Guardians the next -- and both are
+         * pages they had been on before. Nothing on the platform can pick
+         * a different destination each time; history can, because it is
+         * wherever they came from.
+         *
+         * A back gesture leaves no click behind it, so the page being
+         * LEFT writes that down (see the pagehide handler below) and the
+         * page arriving on a back_forward navigation reports it.
+         */
+        if (navType === 'back_forward') {
+            var leftRaw = null;
+            try { leftRaw = sessionStorage.getItem(NAV_LEFT_KEY); } catch (err) {}
+            if (!leftRaw) return;
+            var left = null;
+            try { left = JSON.parse(leftRaw); } catch (err) { return; }
+            try { sessionStorage.removeItem(NAV_LEFT_KEY); } catch (err) {}
+            if (!left || !left.p || left.p === (location.pathname || '').split('/').pop()) return;
+            if (Date.now() - (left.t || 0) > 60000) return;
+            navSend('wentback', '', (location.pathname || '').split('/').pop(), left.p, '', 0);
+            return;
+        }
         if (navType && navType !== 'navigate') return;
 
         var here = (location.pathname || '').split('/').pop();
@@ -503,29 +574,7 @@
         }
         if (!kind) return;
 
-        var app = false;
-        try {
-            app = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-               || window.navigator.standalone === true;
-        } catch (err) {}
-
-        var body = 'kind=' + encodeURIComponent(kind)
-                 + '&want=' + encodeURIComponent(wanted)
-                 + '&got='  + encodeURIComponent(here)
-                 + '&from=' + encodeURIComponent(from)
-                 + '&label=' + encodeURIComponent(label)
-                 + '&gap=' + gap
-                 + '&w=' + (window.innerWidth || 0)
-                 + '&app=' + (app ? 1 : 0);
-        try {
-            fetch('/staking/ajax/nav-trace.php', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                body: body,
-                keepalive: true
-            }).catch(function () {});
-        } catch (err) {}
+        navSend(kind, wanted, here, from, label, gap);
     })();
 
     // Hide if browser restores page from bfcache

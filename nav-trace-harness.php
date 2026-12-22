@@ -69,6 +69,34 @@ ok((int) $rows[1]['gap'] === 1400 && (int) $rows[1]['w'] === 390 && (int) $rows[
  . 'a mis-tap from a redirect');
 ok(isset($rows[1]['at']) && (int) $rows[1]['at'] > 0, 'nothing is timestamped');
 
+echo "\nthe browser's own back is the third kind\n";
+/*
+ * THE EVIDENCE THAT MOVED THIS. The page the player lands on is
+ * DIFFERENT EVERY TIME -- the Arena once, Realm Guardians the next, the
+ * Fighters page before that -- and all three are pages they had already
+ * been on. Nothing on the platform picks a different destination each
+ * time. History does, because it is wherever they came from.
+ */
+navtrace_clear();
+ok(navtrace_add(array('kind' => 'wentback', 'got' => 'guardians.php', 'from' => 'realms.php',
+                      'who' => 7, 'name' => 'pigman')) === true,
+   'a back navigation is refused by the store, so the one explanation that fits a '
+ . 'destination that changes every time cannot be recorded');
+$back = navtrace_read();
+ok(count($back) === 1 && $back[0]['kind'] === 'wentback', 'the back row did not survive');
+$saysBack = navtrace_says($back[0]);
+ok(stripos($saysBack, 'back') !== false && strpos($saysBack, 'realms.php') !== false
+   && strpos($saysBack, 'guardians.php') !== false,
+   'the sentence does not say which way it went, or between which two pages');
+/* It must not read as an accusation of the platform: a back button is
+   the ordinary explanation and the row has to offer it. */
+ok(stripos($saysBack, 'swipe') !== false || stripos($saysBack, 'back button') !== false,
+   'the row does not name what actually does this, so the founder cannot ask the player '
+ . 'the one question that settles it');
+ok(navtrace_add(array('kind' => 'wentback', 'got' => '')) === false,
+   'a back row with no destination was recorded');
+navtrace_clear();
+
 echo "\nnothing a browser sends is trusted\n";
 /* RUN, not matched. Every field here arrives from a device. */
 ok(strpos(navtrace_clean('<script>alert(1)</script>'), '<') === false,
@@ -147,6 +175,29 @@ foreach (array('kind=', 'want=', 'got=', 'from=') as $field) {
 	ok(strpos($hdr, "'" . $field) !== false || strpos($hdr, "&" . $field) !== false,
 	   'the report leaves out ' . rtrim($field, '=') . ', which the admin screen prints');
 }
+
+/* AND THE PAGE BEING LEFT HAS TO WRITE IT DOWN, or nothing ever reports
+   a back: a back navigation leaves no click behind it, so its ABSENCE on
+   the way out is the whole signal. */
+ok(strpos($hdr, "var NAV_LEFT_KEY = 'sk-nav-left';") !== false,
+   'there is no key for the page being left, so a back navigation reports nothing');
+ok(preg_match("~addEventListener\('pagehide'~", $hdr) === 1,
+   'nothing runs as the page goes away -- and beforeunload is not a substitute, a phone '
+ . 'may never fire it');
+$hideAt = strpos($hdr, "addEventListener('pagehide'");
+$guardAt = strpos($hdr, 'if (sessionStorage.getItem(NAV_WANT_KEY)) return;');
+ok($hideAt !== false && $guardAt !== false && $guardAt > $hideAt && $guardAt - $hideAt < 400,
+   'the pagehide handler records a departure even when a link WAS pressed, so every '
+ . 'ordinary click would be reported as a back navigation');
+ok(strpos($hdr, "navType === 'back_forward'") !== false,
+   'a back navigation is still thrown away with the reloads, which is where this was '
+ . 'hiding in the first version');
+$bfAt  = strpos($hdr, "navType === 'back_forward'");
+$dropAt = strpos($hdr, "if (navType && navType !== 'navigate') return;");
+ok($bfAt !== false && $dropAt !== false && $bfAt < $dropAt,
+   'the back_forward branch sits after the line that drops everything that is not a fresh '
+ . 'navigation, so it can never be reached');
+ok(strpos($hdr, "navSend('wentback'") !== false, 'the back navigation is never sent');
 
 echo "\nthe endpoint cannot redirect and cannot be spammed\n";
 $ep = harness_strip_comments((string) @file_get_contents(__DIR__ . '/ajax/nav-trace.php'));
