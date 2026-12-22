@@ -94,6 +94,40 @@ r = load({ here: 'dhcarena.php', navType: 'navigate',
 	session: { 'sk-nav-want': JSON.stringify({ p: 'dhcfighters.php', t: Date.now() - 600000 }) } });
 ok(r.kind !== 'mismatch', 'a ten-minute-old breadcrumb was still reported as a misfire');
 
+/*
+ * CAUGHT ON THE RECORDER'S FIRST DAY, by the recorder. A player pressed
+ * Logout; logout.php sent them to index.php, which carries none of this
+ * (it is the cold public page with no db.php); whatever they pressed
+ * there took them to the Launchpad eight seconds later, and the Logout
+ * breadcrumb was still sitting in sessionStorage to be blamed for it.
+ */
+r = load({ here: 'launchpad.php', navType: 'navigate', referrer: 'https://skulliance.io/staking/index.php',
+	session: { 'sk-nav-want': JSON.stringify({ p: 'logout.php', l: 'Logout', f: 'realms.php', t: Date.now() - 8300 }) } });
+ok(r.sent.length === 0,
+   'a journey that went through a page carrying none of this was blamed on the last link '
+ + 'pressed before it -- the referrer says they did not come straight here');
+/* But a redirect keeps the ORIGINAL referrer, so a real misfire through
+   a server redirect still has to be reported. */
+r = load({ here: 'dhcarena.php', navType: 'navigate', referrer: 'https://skulliance.io/staking/realms.php',
+	session: { 'sk-nav-want': JSON.stringify({ p: 'dhcfighters.php', l: 'DHC Fighters', f: 'realms.php', t: fresh() }) } });
+ok(r.kind === 'mismatch',
+   'a misfire whose referrer still matches the page the link was on was suppressed, which '
+ + 'is the exact case this exists to catch');
+/* An OFF-PLATFORM referrer is not evidence either. It is what a sign-in
+   hop leaves behind, and `discord.com/x`.split('/').pop() is a page name
+   that matches nothing -- read as a journey it would suppress every row
+   that passed through Discord. */
+r = load({ here: 'launchpad.php', navType: 'navigate', referrer: 'https://discord.com/oauth2/authorize',
+	session: { 'sk-nav-want': JSON.stringify({ p: 'dhcarena.php', l: 'DHC Arena', f: 'realms.php', t: fresh() }) } });
+ok(r.kind === 'mismatch',
+   'an off-platform referrer was read as the page they came from, so anything that passed '
+ + 'through a sign-in hop is thrown away');
+
+/* No referrer at all is not evidence either way. */
+r = load({ here: 'dhcarena.php', navType: 'navigate', referrer: '',
+	session: { 'sk-nav-want': JSON.stringify({ p: 'dhcfighters.php', l: 'DHC Fighters', f: 'realms.php', t: fresh() }) } });
+ok(r.kind === 'mismatch', 'a missing referrer was treated as proof the player went somewhere else');
+
 console.log('the browser going back is the third kind');
 r = load({ here: 'guardians.php', navType: 'back_forward',
 	session: { 'sk-nav-left': JSON.stringify({ p: 'realms.php', t: fresh() }) } });

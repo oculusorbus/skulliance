@@ -561,6 +561,29 @@
         var kind = '', from = '', label = '', wanted = '', gap = 0;
         if (want && want.p && (Date.now() - (want.t || 0)) < 60000) {
             if (want.p === here) return;          /* the link worked */
+            /*
+             * AND WE CAME STRAIGHT HERE FROM THE PAGE THE LINK WAS ON.
+             *
+             * Caught by the recorder's own first day: a player pressed
+             * Logout, logout.php sent them to index.php -- which carries
+             * none of this, because it is the cold public page with no
+             * db.php -- and whatever they pressed THERE took them to the
+             * Launchpad. The breadcrumb from the Logout press was still
+             * sitting in sessionStorage eight seconds later, so the
+             * Launchpad reported itself as the wrong destination for a
+             * link that had done exactly what it said.
+             *
+             * A redirect keeps the original referrer, so a genuine
+             * misfire still matches: press a link on realms.php, land
+             * anywhere, and the referrer is still realms.php. A chain
+             * through a page that does not report does not match, and
+             * that is the whole difference. An empty referrer is not
+             * evidence either way and is left alone.
+             */
+            if (document.referrer && document.referrer.indexOf(location.origin + '/') === 0) {
+                var cameFrom = document.referrer.split('#')[0].split('?')[0].split('/').pop();
+                if (want.f && cameFrom && cameFrom !== want.f) return;
+            }
             kind   = 'mismatch';
             wanted = want.p;
             from   = want.f || '';
