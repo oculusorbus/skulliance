@@ -2146,7 +2146,20 @@
  */
 .dhcf-cat{display:inline-block;margin-right:4px;font:700 9px/1 ui-monospace,
   SFMono-Regular,Menlo,monospace;letter-spacing:.06em;opacity:.85;
-  vertical-align:middle;text-transform:uppercase}
+  vertical-align:middle;text-transform:uppercase;padding:0}
+/*
+ * AND AGAIN, IN THE NAVBAR, BECAUSE ONE CLASS DOES NOT BEAT `.navbar span`.
+ *
+ * flexbox.css sets `padding: 14px 20px` on EVERY span inside .navbar --
+ * two class-less selectors, which outrank a single class. The drop count
+ * beside it already carries a `padding: 0` for exactly this reason and
+ * the note above it calls it "the whole bug"; the mark shipped without
+ * one and inherited all of it. Measured on the live menu: the letter was
+ * a 46x37 box around a 9px glyph, clipped out of sight by the count's
+ * overflow:hidden, and it pushed the dropdown 40px wider than its
+ * content needs.
+ */
+.navbar .dhcf-cat{padding:0;display:inline-block}
 .wallet-panel-name small{display:block;margin-top:3px;font-weight:normal;
 			  font-size:.82em;color:#5a7888}
 			.wallet-panel-mark{display:flex;align-items:center;justify-content:center;

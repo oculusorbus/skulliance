@@ -168,6 +168,23 @@ ok(strpos($hdr, '.dhcf-cat{') !== false, 'the mark has no style in the navbar');
 ok(strpos($hdr, 'monospace') !== false,
    'the mark is not monospaced -- H, T and W at proportional widths make the numbers '
  . 'beside them jitter down a column of badges');
+/*
+ * AND IT HAS TO WIN. `.navbar span` in flexbox.css sets padding 14px 20px
+ * on every span inside the menu -- two element-and-class selectors, which
+ * outrank a single class, so a bare `.dhcf-cat` rule is present and
+ * ignored. The drop count beside it carries its own `padding: 0` and the
+ * note above that one calls it "the whole bug"; the mark shipped without
+ * one. Measured on the live menu: a 46x37 box around a 9px letter,
+ * clipped out of sight by the count's overflow:hidden, pushing the
+ * dropdown 40px wider than its content needs.
+ *
+ * Both halves are checked -- scoped under .navbar so it outranks, and
+ * actually zeroing the padding rather than merely existing.
+ */
+ok(preg_match('~\.navbar \.dhcf-cat\s*\{[^}]*padding:\s*0~', $hdr) === 1,
+   'the mark\'s padding is not zeroed under .navbar, so `.navbar span` wins and every '
+ . 'letter in the menu is a 46x37 box around a 9px glyph');
+
 $lp = file_get_contents(__DIR__ . '/launchpad.php');
 ok(strpos($lp, '.lp-tile-name .dhcf-cat') !== false,
    'the Launchpad tiles do not size the mark, so it renders at navbar size on a much '
