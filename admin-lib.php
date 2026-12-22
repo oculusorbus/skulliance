@@ -1303,6 +1303,12 @@ function admin_tab_groups() {
 			   surfaces that might carry the four facts are undocumented, so
 			   they get asked rather than assumed. Fetches, stores nothing. */
 			'xprobe'   => array('admin-xprobe.php',   'X Probe'),
+			/* Links that went somewhere other than where they pointed.
+			   Two players landed on pages they had not chosen on the same
+			   night and neither could say what they had pressed; there is
+			   no redirect to that page anywhere, so the browser records
+			   it instead. Empty is the healthy state. */
+			'navtrace' => array('admin-nav-trace.php', 'Wrong Page'),
 		),
 	);
 }

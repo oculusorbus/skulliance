@@ -79,6 +79,12 @@
 .adm-table .tst-never{color:#e8b24a}
 .adm-table .tst-spent{color:#e8b24a;opacity:.8}
 .adm-table .tst-open{color:#5a7888}
+/* A LINK THAT WENT SOMEWHERE ELSE IS RED; a page reached with nothing
+   pressed is amber. The second one has ordinary explanations -- a form,
+   a redirect -- and colouring both the same would hide which rows are
+   the bug being chased. */
+.adm-table .nt-wrong{color:#e0705f}
+.adm-table .nt-nolink{color:#e8b24a}
 .adm-table .trunc{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adm-table a{color:#00c8a0}
 .ok-dot{color:#00c8a0}.bad-dot{color:#e0705f}

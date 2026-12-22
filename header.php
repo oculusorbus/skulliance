@@ -304,6 +304,10 @@
      * still going), short enough to beat the point where someone force-quits.
      */
     var STALL_MS = 9000;
+    /* ONE SPELLING OF THE BREADCRUMB KEY. It is written by the click
+       handler and read by the reporter at the foot of this script, and a
+       typo in either is a recorder that silently never reports. */
+    var NAV_WANT_KEY = 'sk-nav-want';
     var stallTimer = null;
     var pendingDest = null;
 
@@ -427,9 +431,103 @@
             showNavLoader();
             var dest = a.href;
             pendingDest = dest;
+            /* WRITE DOWN WHERE THIS WAS MEANT TO GO. The next page compares
+               it against where it actually ended up -- see the reporter at
+               the foot of this script. Two players landed on pages they had
+               not pressed and neither could say what they had pressed. */
+            try {
+                sessionStorage.setItem(NAV_WANT_KEY, JSON.stringify({
+                    p: (a.pathname || '').split('/').pop(),
+                    l: (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+                    f: (location.pathname || '').split('/').pop(),
+                    t: Date.now()
+                }));
+            } catch (err) {}
             setTimeout(function(){ window.location.href = dest; }, 50);
         }
     });
+    /*
+     * AND WHERE IT ACTUALLY LANDED.
+     *
+     * Reported twice in one night: "it goes directly to the DHC Arena
+     * page" from the realms Barracks, and "I tried to access the fighters
+     * page from the main menu and it took me to a different page". There
+     * is no redirect to either page anywhere in the platform, so the only
+     * explanations left are a tap landing on a link nobody aimed at, or
+     * something navigating that is not in the source. Both leave no trace
+     * on the device, which is why this exists.
+     *
+     * TWO EVENTS, AND THEY ARE DIFFERENT QUESTIONS:
+     *   mismatch -- a link was pressed and the page that loaded is not the
+     *               page it pointed at.
+     *   nolink   -- a page was reached from another platform page with no
+     *               link press recorded at all. A form, a redirect, or
+     *               something navigating on its own.
+     *
+     * Only a fresh navigation counts. A reload or a back button is neither
+     * of those and would be the bulk of the noise.
+     *
+     * IT SENDS NOTHING WHEN NOTHING IS WRONG, which is every other click.
+     */
+    (function () {
+        var want = null;
+        try {
+            var raw = sessionStorage.getItem(NAV_WANT_KEY);
+            sessionStorage.removeItem(NAV_WANT_KEY);
+            if (raw) want = JSON.parse(raw);
+        } catch (err) { want = null; }
+
+        var navType = '';
+        try {
+            var nt = performance.getEntriesByType('navigation');
+            navType = (nt && nt[0] && nt[0].type) || '';
+        } catch (err) {}
+        if (navType && navType !== 'navigate') return;
+
+        var here = (location.pathname || '').split('/').pop();
+        if (!here) return;
+
+        var kind = '', from = '', label = '', wanted = '', gap = 0;
+        if (want && want.p && (Date.now() - (want.t || 0)) < 60000) {
+            if (want.p === here) return;          /* the link worked */
+            kind   = 'mismatch';
+            wanted = want.p;
+            from   = want.f || '';
+            label  = want.l || '';
+            gap    = Date.now() - (want.t || 0);
+        } else if (!want && document.referrer && document.referrer.indexOf(location.origin + '/') === 0) {
+            var ref = document.referrer.split('#')[0].split('?')[0].split('/').pop();
+            if (!ref || ref === here) return;     /* a reload by another name */
+            kind = 'nolink';
+            from = ref;
+        }
+        if (!kind) return;
+
+        var app = false;
+        try {
+            app = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+               || window.navigator.standalone === true;
+        } catch (err) {}
+
+        var body = 'kind=' + encodeURIComponent(kind)
+                 + '&want=' + encodeURIComponent(wanted)
+                 + '&got='  + encodeURIComponent(here)
+                 + '&from=' + encodeURIComponent(from)
+                 + '&label=' + encodeURIComponent(label)
+                 + '&gap=' + gap
+                 + '&w=' + (window.innerWidth || 0)
+                 + '&app=' + (app ? 1 : 0);
+        try {
+            fetch('/staking/ajax/nav-trace.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: body,
+                keepalive: true
+            }).catch(function () {});
+        } catch (err) {}
+    })();
+
     // Hide if browser restores page from bfcache
     window.addEventListener('pageshow', function(e) {
         if (e.persisted) {
