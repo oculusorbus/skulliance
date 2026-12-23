@@ -1535,6 +1535,173 @@ ok(preg_match('~\.arena-wrap \.a-tipbody\{[^}]*letter-spacing:0;text-transform:n
    anybody came back. */
 ok(strpos($ARE, 'walked away') !== false && strpos($ARE, 'Crew wiped') !== false,
    'the feed reports win or lose rather than who survived');
+
+/* ---------- a Fighter since disassembled ------------------------------------
+ *
+ * REPORTED, off the live feed: a player's run showed 105 damage, 4 rounds
+ * and "Crew wiped" with NO Crew beside it at all, where every other row in
+ * the week carries three tiles. He had disassembled all three Fighters
+ * after the battle.
+ *
+ * dhcf_delete_fighter() is a REAL delete -- the history lives in
+ * dhc_trait_drops, so the dhc_fighters row was carrying nothing else. The
+ * run_fighters rows stay, because the damage happened. So the LEFT JOIN in
+ * dhcb_runs_report() legitimately returns a Crew member with a null serial,
+ * null name and null traits, and BOTH readers of it got that wrong in their
+ * own way: the feed skipped anything it could not draw and left an empty
+ * cell, and the admin table fell through to dhcf_default_name(null) and
+ * printed DHC2F0000 -- a Fighter number that cannot exist -- beside real
+ * damage.
+ *
+ * dhcb_siege() met this first and documents the same fix. That it had to be
+ * found twice is the reason the flag now rides on the report rather than
+ * being re-derived from a null serial at each call site.
+ *
+ * AN EMPTY CELL IS NOT A MISSING PICTURE. It is a claim that nobody went
+ * out, in a row that also reports the damage they dealt.
+ */
+echo "a Fighter since disassembled\n";
+
+/*
+ * THE REPORT, RUN. The labelling is three lines inside a while loop over a
+ * query, and every way of getting it wrong produces a STRING -- a wrong
+ * name, a fabricated serial -- rather than an error. A source check reads
+ * the ternary; this reads what comes out of it.
+ */
+class HBFeedConn {
+	public $fighters = array();
+	public function real_escape_string($s) { return addslashes((string)$s); }
+	public function query($q) {
+		if (strpos($q, 'FROM dhc_boss_runs r') !== false)
+			return new HBRes(array(array(
+				'id' => 17, 'user_id' => 101, 'username' => 'pigman2241',
+				'discord_id' => null, 'avatar' => null, 'dealt' => 105,
+				'crew_size' => 3, 'wave' => 5, 'outcome' => 2, 'killed' => 0,
+				'rounds' => 4, 'started_at' => '2026-12-22 18:00:00',
+				'ended_at' => '2026-12-22 18:04:00', 'day_block' => 5,
+				'week_key' => '2026-12-18')));
+		if (strpos($q, 'FROM dhc_boss_run_fighters rf') !== false)
+			return new HBRes($this->fighters);
+		return new HBRes(array());   /* dhc_boss_day: nobody killed anything */
+	}
+}
+$hbf = new HBFeedConn();
+/* The real shape: the run_fighters row survives, everything from the
+   dhc_fighters side comes back null. */
+$hbf->fighters = array(
+	array('run_id' => 17, 'fighter_id' => 523, 'fell' => 1, 'dealt' => 88,
+	      'rank' => 0, 'serial' => null, 'name' => null, 'traits' => null),
+	array('run_id' => 17, 'fighter_id' => 525, 'fell' => 1, 'dealt' => 17,
+	      'rank' => 1, 'serial' => null, 'name' => null, 'traits' => null),
+	array('run_id' => 17, 'fighter_id' => 522, 'fell' => 1, 'dealt' => 0,
+	      'rank' => 2, 'serial' => 479, 'name' => 'Is this paintball?',
+	      'traits' => '{"head":"a"}'),
+);
+$hbRep = dhcb_runs_report($hbf, '2026-12-18', 50);
+ok(count($hbRep) === 1 && count($hbRep[0]['fighters']) === 3,
+   'the report dropped a Crew member whose Fighter no longer exists, so the run reports '
+ . 'fewer Fighters than went out');
+$hbF = $hbRep[0]['fighters'];
+ok(!empty($hbF[0]['gone']) && !empty($hbF[1]['gone']),
+   'a Fighter whose row has been deleted is not flagged as gone, so every reader of this '
+ . 'report has to re-derive it from a null serial -- which is how it was got wrong twice');
+ok(empty($hbF[2]['gone']),
+   'a Fighter that still exists is flagged as gone, which would grey out a live Crew');
+/*
+ * THE FABRICATED SERIAL, which is the half that reached the admin report.
+ * DHC2F0000 is not a number any Fighter can carry: dhcf_default_name()
+ * pads, so a null serial comes out as a plausible, wrong answer.
+ */
+ok($hbF[0]['display'] === 'Disassembled',
+   'a deleted Fighter is labelled "' . $hbF[0]['display'] . '" -- a Fighter number that '
+ . 'cannot exist, printed in the admin report next to the damage it really dealt');
+ok($hbF[2]['display'] === 'Is this paintball?',
+   'a Fighter that still exists lost its name');
+/* The damage is the reason the row stays at all. */
+ok((int)$hbF[0]['dealt'] === 88 && (int)$hbF[1]['dealt'] === 17,
+   'the damage a since-disassembled Fighter dealt was lost with its row');
+
+/*
+ * AND THE CELL ITSELF, LIFTED OUT OF dhcarena.php AND RUN.
+ *
+ * What went wrong here was a `continue`, and a continue leaves no trace in
+ * the output it skipped. The only way to see it is to count what comes out
+ * against what went in.
+ */
+$hbA  = $ARE;
+$hbAt = strpos($hbA, '<div class="a-runcrew">');
+$hbEn = $hbAt === false ? false : strpos($hbA, '</div>', $hbAt);
+ok($hbAt !== false && $hbEn !== false, 'the Crew cell could not be found in dhcarena.php');
+$hbCell = ($hbAt !== false && $hbEn !== false) ? substr($hbA, $hbAt, $hbEn + 6 - $hbAt) : '';
+ok(strpos($hbCell, 'a-rf') !== false, 'the lifted block is not the Crew cell');
+if (!defined('DHCA_CREW_SIZE')) define('DHCA_CREW_SIZE', 3);
+/** Draw the cell for one run's Crew and hand back the HTML. */
+function hb_crew_cell($cell, $fighters, $live = false) {
+	$ART = 'dhc/web';
+	$rn  = array('fighters' => $fighters);
+	ob_start();
+	eval('?>' . $cell);
+	return ob_get_clean();
+}
+$hbReal = array('head' => 'broken-xlon-repeater-1', 'torso' => 'cyber-venom-predator');
+$hbMake = function ($traits, $fell, $dealt) {
+	return array('serial' => $traits === null ? null : 479,
+	             'name' => null, 'display' => $traits === null ? 'Disassembled' : 'DHC2F479',
+	             'gone' => $traits === null, 'fell' => $fell, 'dealt' => $dealt,
+	             'traits' => $traits === null ? null : json_encode($traits));
+};
+/* pigman's actual run: all three gone. */
+$hbOut = hb_crew_cell($hbCell, array(
+	$hbMake(null, 1, 88), $hbMake(null, 1, 17), $hbMake(null, 1, 0)));
+ok(substr_count($hbOut, 'a-rf') === 3,
+   'a Crew whose Fighters have all been disassembled draws ' . substr_count($hbOut, 'a-rf')
+ . ' tiles instead of three. That is the reported bug: the row reports the damage and the '
+ . 'result with nothing beside it, which reads as though nobody went out');
+ok(substr_count($hbOut, 'data-serial') === 0,
+   'a disassembled Fighter still carries a serial, so the feed offers a panel for a Fighter '
+ . 'that no longer exists -- ajax/dhc-fighter.php can only answer nothing');
+ok(stripos($hbOut, 'disassembled') !== false,
+   'the tile does not say what it is, so three blank squares are indistinguishable from a '
+ . 'Crew whose art failed to load');
+ok(substr_count($hbOut, '<button') === 0,
+   'a tile with nothing to open is still a button, so it takes keyboard focus and announces '
+ . 'itself as pressable');
+/* A whole Crew that still exists is unchanged. */
+$hbOut2 = hb_crew_cell($hbCell, array(
+	$hbMake($hbReal, 1, 88), $hbMake($hbReal, 0, 17), $hbMake($hbReal, 1, 0)));
+ok(substr_count($hbOut2, '<button') === 3 && substr_count($hbOut2, 'a-rf gone') === 0,
+   'a Crew that still exists no longer draws three clickable Fighters');
+ok(substr_count($hbOut2, 'data-serial="479"') === 3,
+   'a real Fighter lost the serial its panel is keyed on');
+/* And the mixed case, which is the one that would still have been silent:
+   two gone and one standing drew two tiles where three went out. */
+$hbOut3 = hb_crew_cell($hbCell, array(
+	$hbMake(null, 1, 88), $hbMake($hbReal, 1, 17), $hbMake(null, 1, 0)));
+ok(substr_count($hbOut3, 'a-rf') === 3 && substr_count($hbOut3, '<button') === 1,
+   'a Crew with some Fighters disassembled and some not draws only the ones left, so the '
+ . 'row silently reports a smaller Crew than went out');
+/* A run still being played is untouched by any of this: no Crew rows yet,
+   three dashed placeholders, and they must not become "disassembled". */
+$hbOut4 = hb_crew_cell($hbCell, array(), true);
+ok(substr_count($hbOut4, 'a-rf pending') === 3 && stripos($hbOut4, 'disassembled') === false,
+   'a run still out there draws the wrong placeholders, or reads as a Crew that was taken '
+ . 'apart -- which is a different thing entirely and has not happened');
+
+/*
+ * THE STYLE, because the tile is empty and the border is the only thing
+ * drawing it. .a-rf:not(.fell) lights the edge teal at the same specificity
+ * this rule carries, so a Fighter disassembled after WALKING AWAY would
+ * glow like a survivor whose portrait merely failed to load.
+ */
+ok(preg_match('~\.arena-wrap \.a-rf\.gone\{[^}]*border-style:dashed~', $AREC) === 1,
+   'the disassembled tile is not drawn as an empty dashed slot, so it reads as a Fighter '
+ . 'whose art is still loading');
+ok(preg_match('~\.arena-wrap \.a-rf\.gone\{[^}]*border-color:var\(--line\)~', $AREC) === 1,
+   'the disassembled tile does not restate its border colour, so .a-rf:not(.fell) lights it '
+ . 'teal and a Fighter taken apart after walking away glows like a survivor');
+ok(strpos($AREC, '.arena-wrap .a-rf.gone') !== false
+   && strpos($AREC, 'cursor:default') !== false,
+   'the disassembled tile keeps the pointer cursor, so it looks clickable and does nothing');
 /*
  * A RUN IN PROGRESS IS NOT A WIPE.
  *

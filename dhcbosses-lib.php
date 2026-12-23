@@ -2738,9 +2738,30 @@ function dhcb_runs_report($conn, $day = null, $limit = 200) {
 	                      LEFT JOIN dhc_fighters f ON f.id = rf.fighter_id
 	                     WHERE rf.run_id IN (" . implode(',', $ids) . ")
 	                     ORDER BY rf.`rank` ASC");
+	/*
+	 * A DISASSEMBLED FIGHTER IS A NORMAL STATE, AND THE LEFT JOIN IS WHY.
+	 *
+	 * dhcf_delete_fighter() really deletes the dhc_fighters row -- the
+	 * history lives in dhc_trait_drops, so the row was carrying nothing
+	 * else. The run_fighters row stays, because the damage it dealt
+	 * happened and is part of the run. So this query legitimately returns
+	 * a Crew member with a null serial, null name and null traits.
+	 *
+	 * SAID, NOT FABRICATED. Left alone it fell through to
+	 * dhcf_default_name(null), which answered DHC2F0000 -- a Fighter
+	 * number that cannot exist, printed in the admin report beside real
+	 * damage. dhcb_siege() made exactly this mistake and documents the
+	 * fix; this is the same call, and both readers of this function (the
+	 * public feed and the admin table) need the flag rather than having to
+	 * re-derive it from a null serial.
+	 */
 	if ($q) while ($x = $q->fetch_assoc()) {
-		$x['display'] = ($x['name'] !== null && $x['name'] !== '')
-			? $x['name'] : (function_exists('dhcf_default_name') ? dhcf_default_name($x['serial']) : ('#' . $x['serial']));
+		$x['gone'] = ($x['serial'] === null);
+		$x['display'] = $x['gone'] ? 'Disassembled'
+			: (($x['name'] !== null && $x['name'] !== '')
+			   ? $x['name']
+			   : (function_exists('dhcf_default_name')
+			      ? dhcf_default_name($x['serial']) : ('#' . $x['serial'])));
 		$byRun[(int)$x['run_id']][] = $x;
 	}
 	/*

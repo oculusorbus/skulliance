@@ -100,6 +100,12 @@ shares of one wave add up to the whole of it, so the bar is also a picture of
 who actually brought that crew down. A run still out there has no bar: it has
 not touched the wave yet.
 
+**A Fighter you have since disassembled leaves a dashed, empty square**, the same
+mark the Siege map uses for it. Taking a Fighter apart deletes it, so there is no
+portrait left to draw and no panel to open — but it fought, and the damage on that
+row is partly its. The row keeps all three squares rather than showing a shorter
+Crew, which would read as though fewer went out than did.
+
 ## The cache: a trait for every round you turn up
 
 Every **round** you send a Crew that does real damage banks **one trait**. Miss a

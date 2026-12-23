@@ -2020,6 +2020,21 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
 /* An unresolved Crew: three empty slots so the row keeps its shape. */
 .arena-wrap .a-rf.pending{border-style:dashed;cursor:default;opacity:.5}
 .arena-wrap .a-rf.pending:hover{border-color:var(--line)}
+/*
+ * A FIGHTER SINCE DISASSEMBLED. Dashed and hatched rather than empty, so it
+ * does not read as a slot that was never filled -- somebody did go out in
+ * it. Not clickable: there is no serial left to open.
+ *
+ * border-color IS RESTATED, and has to be. .a-rf:not(.fell) lights the edge
+ * teal at the same specificity this rule carries, so a Fighter that was
+ * disassembled after WALKING AWAY would otherwise come out glowing like a
+ * survivor whose portrait merely failed to load.
+ */
+.arena-wrap .a-rf.gone{border-style:dashed;cursor:default;opacity:.55;
+  border-color:var(--line);box-shadow:none;
+  background:repeating-linear-gradient(45deg,var(--panel2),var(--panel2) 4px,
+    rgba(255,255,255,.05) 4px,rgba(255,255,255,.05) 8px)}
+.arena-wrap .a-rf.gone:hover{border-color:var(--line)}
 @media (max-width:640px){
   /* Two lines on a phone: who and the Crew, then the figures. The row is
      six things wide and none of them survives a 400px squeeze. */
@@ -3225,7 +3240,35 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
           <?php endif; ?>
           <?php foreach ($rn['fighters'] as $f):
             $t = json_decode((string)$f['traits'], true);
-            if (!is_array($t) || !$t) continue; ?>
+            /*
+             * NO TRAITS MEANS THE FIGHTER IS GONE, AND THAT USED TO BE A
+             * BLANK ROW.
+             *
+             * REPORTED, off this feed: a player's run showed its damage,
+             * its rounds and its result with NO Crew beside it at all,
+             * where every other row carries three. He had disassembled all
+             * three after the battle, which deletes the dhc_fighters row
+             * for real -- and this loop skipped anything it could not draw,
+             * silently, so three Fighters that fought became an empty cell.
+             *
+             * An empty cell is not the absence of a picture, it is a claim
+             * that nobody went out. The damage happened, the Crew fell, and
+             * the row has to keep its three. What is gone is the art.
+             */
+            $fgone = !is_array($t) || !$t;
+          ?>
+          <?php if ($fgone): ?>
+            <?php /* A SPAN, not a button: the serial went back in the pool
+                     with the Fighter, so there is nothing for
+                     ajax/dhc-fighter.php to open. Same vocabulary Siege
+                     uses for this ("a Fighter since disassembled"), because
+                     a player who meets it on both pages should not have to
+                     work out that they are the same thing. */ ?>
+            <span class="a-rf gone<?php echo !empty($f['fell']) ? ' fell' : ''; ?>"
+                  title="<?php echo htmlspecialchars('A Fighter since disassembled · '
+                    . (!empty($f['fell']) ? 'fell' : 'walked away')
+                    . ' · ' . number_format((int)$f['dealt']) . ' damage'); ?>"></span>
+          <?php else: ?>
           <?php /* A BUTTON, not a span: it opens a panel, so it has to be
                    reachable by keyboard and announce itself as something you
                    can press. The serial is what ajax/dhc-fighter.php is keyed
@@ -3248,6 +3291,7 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
                 echo htmlspecialchars($t[$k]); ?>.png" onerror="this.remove()">
             <?php endforeach; ?>
           </button>
+          <?php endif; ?>
           <?php endforeach; ?>
         </div>
         <?php /* A DASH, NOT A ZERO, while it is still being played. Damage
