@@ -170,6 +170,71 @@ ok($fnAt !== false && $impAt !== false && $sendAt !== false
 ok(preg_match('~imp_active\(\)\) \{[^}]*return;~s', $rl) === 1,
    'the guard does not return, so the role change is sent anyway');
 
+echo "\nevery column it asks for is one the platform has\n";
+/*
+ * THIS SHIPPED BROKEN AND NOTHING HERE NOTICED. imp_load_user() asked
+ * for a `name` column. There isn't one -- the platform writes
+ * `username AS name` everywhere, and the session key of that name is
+ * what made it look real. With mysqli_report off a query naming a
+ * missing column returns FALSE rather than throwing, so the lookup
+ * answered "No player with that id" for every player on the platform,
+ * and the fake connection in this file happily returned a row for it.
+ *
+ * A stub cannot know the schema. What it CAN do is hold this file's
+ * columns against the ones the rest of the platform reads from the same
+ * table -- four hundred other queries are the closest thing to a schema
+ * definition in the repo.
+ */
+/**
+ * The user columns one SELECT names.
+ *
+ * TWO THINGS IT HAS TO GET RIGHT, both learned the hard way. The capture
+ * cannot cross another SELECT or FROM -- `(.+?)` with /s ran from one
+ * SELECT to a LATER "FROM users" anywhere in the file and swallowed
+ * whole unrelated queries. And a column qualified with ANOTHER table is
+ * not a user column: `projects.name AS project_name` in a joined query
+ * put `name` into the vocabulary, which is the exact column the check
+ * was written to catch.
+ */
+function imp_user_columns($src) {
+	$out = array();
+	if (!preg_match_all('~SELECT\s+((?:(?!\bFROM\b|\bSELECT\b).)+?)\s+FROM\s+users\b~is',
+	                    $src, $m)) return $out;
+	foreach ($m[1] as $cols) {
+		foreach (explode(',', $cols) as $c) {
+			$c = trim(preg_replace('~\s+AS\s+\w+$~i', '', trim($c)));
+			if (preg_match('~^(?:users|u)\.([a-z_]+)$~i', $c, $q)) { $out[strtolower($q[1])] = true; continue; }
+			if (preg_match('~^[a-z_]+$~i', $c)) { $out[strtolower($c)] = true; continue; }
+			/* Anything else -- another table's column, COUNT(*), a
+			   subquery -- is not a user column and must not vote. */
+		}
+	}
+	return $out;
+}
+
+$mineCols = imp_user_columns((string) @file_get_contents(__DIR__ . '/lib/impersonate-lib.php'));
+ok(!empty($mineCols), 'no users query was found in the library to check');
+
+/* What every other file reads from the same table, as one vocabulary --
+   four hundred queries being the closest thing to a schema in the repo. */
+$known = array();
+foreach (glob(__DIR__ . '/*.php') as $f) {
+	if (strpos(basename($f), 'harness') !== false) continue;
+	foreach (imp_user_columns((string) @file_get_contents($f)) as $c => $_) $known[$c] = true;
+}
+ok(count($known) > 3,
+   'only ' . count($known) . ' user columns were found across the platform, so this check is '
+ . 'reading the wrong files and would pass on anything');
+ok(!isset($known['name']),
+   'a bare `name` is in the platform vocabulary. There is no such column on users -- every '
+ . 'query writes `username AS name` -- so something qualified with another table is voting');
+foreach ($mineCols as $c => $_) {
+	ok(isset($known[$c]),
+	   'the player lookup selects users.' . $c . ', which no other query on the platform '
+	 . 'reads. With mysqli_report off that returns FALSE, not an error, and every lookup '
+	 . 'answers "no such player"');
+}
+
 echo "\nthe picker is a list, not a memory test\n";
 /*
  * Typing a name from memory is how you end up looking at the wrong

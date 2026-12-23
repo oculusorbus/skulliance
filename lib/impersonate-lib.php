@@ -90,12 +90,26 @@ function imp_load_user($conn, $user_id) {
 	if (!($conn instanceof mysqli)) return null;
 	$user_id = (int) $user_id;
 	if ($user_id <= 0) return null;
-	$res = @$conn->query("SELECT id, username, name, discord_id, avatar
+	/*
+	 * `username AS name`, NOT `name`. There is no name column on users --
+	 * the platform spells it this way everywhere else and the session key
+	 * is what made it look like one. With mysqli_report off, asking for a
+	 * column that does not exist returns FALSE rather than throwing, so
+	 * this read "No player with that id" for every player on the
+	 * platform. The screen was built, deployed and used before anything
+	 * said otherwise.
+	 */
+	$res = @$conn->query("SELECT id, username, username AS name, discord_id, avatar
 	                        FROM users WHERE id = $user_id LIMIT 1");
-	/* fetch, rather than num_rows: with mysqli_report off a query naming a
-	   missing column returns false, and an empty result fetches null --
-	   one test covers both. */
-	if (!($res instanceof mysqli_result)) return null;
+	/*
+	 * AND THE TWO FAILURES ARE TOLD APART. A query that could not run and
+	 * a player who is not there are the same null to the caller, and the
+	 * message for the second one sent me looking in the wrong place.
+	 */
+	if (!($res instanceof mysqli_result)) {
+		error_log('impersonate: the player lookup query failed -- ' . $conn->error);
+		return null;
+	}
 	$row = $res->fetch_assoc();
 	if (!is_array($row) || empty($row['id'])) return null;
 	return array(
