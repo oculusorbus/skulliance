@@ -2431,15 +2431,23 @@ $rl_loader_off = "(function () {\n"
 		$.getJSON('ajax/get-barracks-slots.php', function(s) {
 			if (typeof s.open !== 'undefined') _barracksOpenSlots = s.open;
 		}).always(function() {
-		$.get('ajax/get-eligible-nfts.php', function(html) {
-			var tmp = $('<div>').html(html);
+		/*
+		 * IDS, NOT MARKUP. This used to fetch the picker's HTML and read
+		 * the slot costs out of it with $('<div>').html(html) -- which
+		 * builds every <img> tag and starts every download, detached or
+		 * not. So Auto Fill pulled the full-size art for every eligible
+		 * NFT a player owns in order to read two numbers off it, and at
+		 * 570KB and 3.8MB of decoded bitmap each that is what took an
+		 * iPhone off the page. ?ids=1 answers with JSON and no pictures.
+		 */
+		$.getJSON('ajax/get-eligible-nfts.php', {ids: 1}, function(list) {
 			var ids = [];
 			var remaining = _barracksOpenSlots;
 			if (remaining <= 0) { openNotify('No open slots available.'); return; }
-			tmp.find('.enlist-candidate').each(function() {
-				var cost = parseInt($(this).data('slots')) || 1;
+			$.each(list || [], function(_, n) {
+				var cost = parseInt(n.slots) || 1;
 				if (remaining >= cost) {
-					ids.push($(this).data('nft-id'));
+					ids.push(n.nft_id);
 					remaining -= cost;
 				}
 			});
@@ -2485,12 +2493,24 @@ $rl_loader_off = "(function () {\n"
 
 	function _buildEnlistProjectFilter() {
 		var sel = document.getElementById('enlist-project-filter');
-		var coreHtml = '', partnerHtml = '';
+		var coreHtml = '', partners = [];
 		for (var pid in _nftProjectTree) {
 			var opt = '<option value="' + pid + '">' + _nftProjectTree[pid].name + '</option>';
 			if (_nftProjectTree[pid].group === 'core') coreHtml += opt;
-			else partnerHtml += opt;
+			else partners.push({name: _nftProjectTree[pid].name || '', html: opt});
 		}
+		/*
+		 * PARTNERS ALPHABETICALLY, core left alone. Core is six projects
+		 * in an order people already know; partners are a list that grows
+		 * every time one signs, and in id order that means newest last
+		 * and no way to find a name you are looking for. localeCompare
+		 * with sensitivity:'base' so case and accents do not make two
+		 * groups out of one alphabet.
+		 */
+		partners.sort(function (a, b) {
+			return a.name.localeCompare(b.name, undefined, {sensitivity: 'base'});
+		});
+		var partnerHtml = partners.map(function (p) { return p.html; }).join('');
 		sel.innerHTML = '<option value="">All Projects</option>';
 		if (coreHtml)    sel.innerHTML += '<optgroup label="Core Projects">'    + coreHtml    + '</optgroup>';
 		if (partnerHtml) sel.innerHTML += '<optgroup label="Partner Projects">' + partnerHtml + '</optgroup>';
@@ -2518,14 +2538,21 @@ $rl_loader_off = "(function () {\n"
 		_loadEligibleNFTs(pid, cid);
 	}
 
-	function _loadEligibleNFTs(pid, cid) {
+	/* Where the picker is, so the pager can ask for the next one without
+	   the project and collection filters having to be re-read. */
+	var _enlistPage = 1, _enlistPid = '', _enlistCid = '';
+	function goEnlistPage(n) { _loadEligibleNFTs(_enlistPid, _enlistCid, n); }
+
+	function _loadEligibleNFTs(pid, cid, page) {
 		if (!pid) {
 			document.getElementById('enlist-picker-body').innerHTML = '<p style="text-align:center;padding:20px;opacity:0.5;">Select a project above to view eligible NFTs.</p>';
 			_updateEnlistCount();
 			return;
 		}
-		document.getElementById('enlist-picker-body').innerHTML = '<div style="text-align:center;padding:20px;opacity:0.5;">Loading...</div>';
-		$.get('ajax/get-eligible-nfts.php', {project_id: pid, collection_id: cid}, function(html) {
+		_enlistPid = pid; _enlistCid = cid;
+		_enlistPage = parseInt(page || 1) || 1;
+		document.getElementById('enlist-picker-body').innerHTML = _skullLoaderHTML;
+		$.get('ajax/get-eligible-nfts.php', {project_id: pid, collection_id: cid, page: _enlistPage}, function(html) {
 			document.getElementById('enlist-picker-body').innerHTML = html;
 			// cache slot costs and re-apply existing selections
 			$('#enlist-picker-body .enlist-candidate').each(function() {

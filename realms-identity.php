@@ -18,6 +18,17 @@ $ri_theme   = (int)getRealmThemeID($conn, $realm_id);
 $ri_faction = (int)getRealmFaction($conn, $realm_id);
 $ri_core    = getProjects($conn, 'core');
 $ri_partner = getProjects($conn, 'partner');
+/*
+ * ALPHABETICAL, AND THE KEYS ARE PROJECT IDS SO THE SORT HAS TO KEEP
+ * THEM. getProjects() hands these back in id order, which means newest
+ * last and no way to find a name you are looking for -- core is six
+ * projects people already know, partners are a list that grows every
+ * time one signs. uasort, not usort: the id IS the option value and the
+ * theme id, and re-indexing would hand every option the wrong number.
+ */
+uasort($ri_partner, function ($a, $b) {
+	return strcasecmp(isset($a['name']) ? $a['name'] : '', isset($b['name']) ? $b['name'] : '');
+});
 $ri_founder = isset($_SESSION['userData']['discord_id'])
            && $_SESSION['userData']['discord_id'] === '772831523899965440';
 /* The faction list excludes project 7, as it always has. */

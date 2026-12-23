@@ -1876,6 +1876,7 @@ echo "\nthe soldier pictures do not cost a phone its tab\n";
  * declared box means no reflow, and lazy means the seven cards below
  * the fold are never decoded at all.
  */
+$rl_src = (string) @file_get_contents(__DIR__ . '/realms.php');
 $sol_files = array('ajax/get-barracks.php', 'ajax/get-armory.php', 'ajax/get-crypt.php',
                    'ajax/get-tower.php', 'ajax/get-portal-report.php', 'ajax/get-eligible-nfts.php');
 foreach ($sol_files as $sf) {
@@ -1890,6 +1891,46 @@ foreach ($sol_files as $sf) {
 	   $sf . ' renders a soldier picture with no declared box, so the browser decodes it at full '
 	 . 'size before it knows the slot is 64px');
 }
+
+/*
+ * AND THE ENLIST PICKER PAGES, because lazy loading cannot save that
+ * one. At 64px a whole grid of candidates sits inside the browser's own
+ * lookahead, so every picture in it loads however it is marked -- a
+ * player with twenty-six of one collection was pulling ninety-nine
+ * megabytes of art into a grid six rows tall. Reported, and fixed by
+ * sending twelve at a time like the Barracks next door.
+ */
+$pick = (string) @file_get_contents(__DIR__ . '/ajax/get-eligible-nfts.php');
+ok($pick !== '', 'the enlist picker could not be read');
+ok(strpos($pick, '$per_page') !== false && strpos($pick, 'array_slice($nfts') !== false,
+   'the enlist picker renders every eligible NFT at once again, which is the spike that was '
+ . 'taking people off the page');
+ok(strpos($pick, 'goEnlistPage(') !== false,
+   'the picker pages but offers no way to turn the page, so everything past the first twelve '
+ . 'is unreachable');
+ok(strpos($rl_src, 'function goEnlistPage(') !== false,
+   'nothing on the page implements goEnlistPage(), so every pager button is a dead onclick');
+/*
+ * AUTO FILL MUST NOT ASK FOR PICTURES. It reads two numbers per NFT and
+ * never shows anything, but it used to do that by parsing the picker's
+ * HTML -- and building those <img> tags starts every download, detached
+ * or not. That is the whole eligible collection downloaded to read a
+ * slot count.
+ */
+ok(strpos($pick, 'if (!empty($_GET[' . "'ids'" . ']))') !== false,
+   'the picker has no ids-only reply, so Auto Fill is back to downloading every picture it '
+ . 'owns in order to read a number off it');
+ok(preg_match('~getJSON\(.ajax/get-eligible-nfts\.php., \{ids: 1\}~', $rl_src) === 1,
+   'Auto Fill does not use the ids-only reply');
+/* Comment-stripped: the note explaining this check names the very
+   idiom it forbids, and the first version failed on its own prose. */
+ok(strpos(harness_strip_comments($rl_src), '$(' . "'<div>'" . ').html(html)') === false,
+   'Auto Fill still builds the picker markup in memory, which downloads every image in it');
+/* One rule for the slot cost, or the ids reply and the card can drift. */
+ok(substr_count($pick, "project_id'] > 7") === 1
+   && preg_match('~\$is_partner\s*=\s*\(enlist_slot_cost~', $pick) === 1,
+   'the partner slot cost is not read through one function, so the JSON Auto Fill reads and '
+ . 'the card a player clicks can disagree about what an NFT costs');
 
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all realms page checks passed\n");
 exit($fail ? 1 : 0);
