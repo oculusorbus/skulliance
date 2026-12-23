@@ -510,5 +510,51 @@ ok(preg_match('/zv\.pause\(\);\s*zv\.removeAttribute\(.src.\)/', $src) === 1,
    'the zoomed video keeps its decoded frames after closing, which is the same memory leak '
  . 'the still image drops its src to avoid');
 
+echo "\ndownloaded art is never thrown away\n";
+/*
+ * REPORTED FROM THE SAVE ARTWORK SCREEN: "0 of 1 saved", with
+ * `Imagick failed ... time limit exceeded @ GetImagePixelCache`. That is
+ * ImageMagick's own RESOURCETYPE_TIME, set to whatever is left of the
+ * web budget after the gateway race -- so a slow gateway leaves the
+ * resize five seconds and the resize loses. The BYTES WERE FINE. They
+ * were in $body, and the catch returned an error and dropped them.
+ *
+ * The same trade is already made further up the function for a payload
+ * over 8MB: an unresized copy is on disk, loads locally, and is the
+ * original art rather than nothing. A failed resize is that situation
+ * arrived at differently.
+ *
+ * It matters more than it did: uncached art is served from a gateway at
+ * full size, and full-size art in a 64px box is what takes iPhones off
+ * the Barracks page. nft_thumb() can only shrink a picture we hold.
+ */
+/* COMMENT-STRIPPED, and not for tidiness: the note explaining this fix is
+   longer than the code it explains, so a fixed window from the catch
+   keyword fell short of the lines being checked and two of these failed
+   against a correct file. */
+require_once __DIR__ . '/harness-strip.php';
+$icl = harness_strip_comments((string) @file_get_contents(__DIR__ . '/lib/image-cache-lib.php'));
+ok($icl !== '', 'lib/image-cache-lib.php could not be read');
+$catchAt = strpos($icl, '} catch (Exception $e) {');
+$catch   = $catchAt === false ? '' : substr($icl, $catchAt, 900);
+ok($catch !== '', 'the Imagick catch block could not be found');
+ok(strpos($catch, 'file_put_contents($filepath, $body)') !== false,
+   'a failed resize throws the downloaded art away again. The bytes are already in memory and '
+ . 'writing them unresized is the trade this file already makes for an oversized payload');
+$writeAt = strpos($catch, 'file_put_contents($filepath, $body)');
+$errAt   = strpos($catch, "'status' => 'error'");
+ok($writeAt !== false && $errAt !== false && $writeAt < $errAt,
+   'the error is returned before the art is written, so the write can never happen');
+ok(strpos($catch, "'status' => 'cached'") !== false,
+   'the salvaged copy is not reported as cached, so the caller keeps treating it as a failure '
+ . 'and the picture is fetched from the gateway again next time');
+ok(stripos($catch, 'unresized') !== false,
+   'the message does not say the copy is unresized, which is the one thing that distinguishes '
+ . 'it from a clean save when somebody reads the log');
+/* And the thumbnailer is what makes an unresized copy harmless. */
+ok(strpos($icl, 'nft-thumb.php') !== false,
+   'nothing makes a thumb when art is cached, so an unresized original is served at full size '
+ . 'into a 64px box -- which is the fault this is all downstream of');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);

@@ -392,6 +392,35 @@ function _doCacheFetch(
         return ['status' => 'cached', 'url' => $web_base . '.' . $ext,
                 'message' => $emit("[CACHED] $filepath")];
     } catch (Exception $e) {
+        /*
+         * THE ART IS ALREADY DOWNLOADED. THROWING IT AWAY IS THE WORST
+         * OF THE THREE OUTCOMES.
+         *
+         * Reported from the Save Artwork screen: "0 of 1 saved", with
+         * `Imagick failed ... time limit exceeded @ GetImagePixelCache`.
+         * That is ImageMagick's own RESOURCETYPE_TIME, set a few lines
+         * up to whatever is left of the web budget after the gateway
+         * race -- so a slow gateway leaves the resize five seconds and
+         * the resize loses. The bytes were fine. They were in $body the
+         * whole time, and this returned an error and dropped them.
+         *
+         * The decision is already made further up this same function,
+         * for a payload over 8MB: an unresized copy "is on disk, it
+         * loads locally, and it is the original art rather than
+         * nothing". A resize that failed is the same situation arrived
+         * at differently, so it gets the same answer.
+         *
+         * It matters more than it used to. Art that is not cached is
+         * served from an IPFS gateway at full size, and full-size art in
+         * a 64px box is what takes iPhones off the Barracks page --
+         * nft_thumb() can only shrink a picture that is on our disk.
+         */
+        $raw = @file_put_contents($filepath, $body);
+        if ($raw !== false) {
+            return ['status' => 'cached', 'url' => $web_base . '.' . $ext,
+                    'message' => $emit("[CACHED] $filepath (unresized: resize failed -- "
+                                     . $e->getMessage() . ")")];
+        }
         return ['status' => 'error', 'url' => null,
                 'message' => $emit("[ERROR] Imagick failed for $tried_url: " . $e->getMessage())];
     }
