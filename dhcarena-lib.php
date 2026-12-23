@@ -1325,6 +1325,258 @@ function dhca_defence_record($conn, $user_id) {
 	return $out;
 }
 
+/* ---------------------------------------------------------------------------
+   THE TWO FEEDS: WHAT YOU SENT, AND WHAT WAS SENT AT YOU.
+   ---------------------------------------------------------------------------
+
+   REQUESTED: two columns of recent battles, outgoing and incoming, each row
+   showing BOTH Crews with a fallen Fighter greyed, so a player can see at a
+   glance what they are starting and what is landing on them.
+
+   THE TWO HALVES ARE NOT SYMMETRICAL, and that is the only hard part. Every
+   battle has an attacker and a defender; dhca_defenders() fields your best
+   three automatically, so the incoming column is full of matchups you never
+   chose and never watched. That is exactly why it is worth showing -- and it
+   is also why getting the side wrong would be invisible: both columns would
+   still fill with real battles, with the two Crews swapped. See
+   dhca_recent_battles()'s $mine/$theirs split, which is driven in the harness
+   for precisely that reason.
+
+   KEYSET, NOT OFFSET. Load more pages on `id < last`, not LIMIT/OFFSET. A
+   battle finishing while somebody reads page one shifts every offset by one,
+   so page two would repeat a row and skip another -- and the duplicate is the
+   visible half, which makes the skip look like it never happened. */
+
+define('DHCA_FEED_PAGE', 8);      // rows per page, both columns and load-more
+
+/**
+ * Where the trait art lives, as a path relative to the web root.
+ *
+ * ONE LIST, because there are now two readers. dhcarena.php resolved this
+ * inline and ajax/dhcarena-feed.php needs the same answer to draw the same
+ * Fighters -- and the second copy I wrote had two of the four candidates,
+ * so a server on either of the missing two would have drawn Crews on the
+ * page and blank tiles in everything loaded after it. A candidate list is
+ * a fact about the disk; it belongs in one place.
+ */
+function dhca_art_root($webroot) {
+	foreach (array('dhc/web', 'web', 'dhc', 'traits') as $c)
+		if (is_dir(rtrim($webroot, '/') . '/' . $c . '/1000')) return $c;
+	return '';
+}
+
+/**
+ * "3 minutes ago", from an age IN SECONDS rather than a timestamp.
+ *
+ * NOT activity_ago(), AND THE DIFFERENCE IS A BUG THIS LIB ALREADY DOCUMENTS.
+ * That one does time() - strtotime($written_by_mysql), and dhca_crew()'s own
+ * comment records what happens: nothing here calls
+ * date_default_timezone_set(), so PHP takes php.ini's UTC while MySQL takes
+ * the host's zone, which is BEHIND it -- a row written by MySQL NOW() reads
+ * about four and a half hours in the past against the web server's clock. A
+ * battle fought a minute ago would say "4 hours ago", and it would say it
+ * consistently enough to look like a feature.
+ *
+ * So the age is asked of MySQL in the same statement that reads the row, the
+ * way dhca_crew() asks for bench_left, and this only formats it.
+ */
+function dhca_ago_secs($secs) {
+	$d = (int)$secs;
+	/* Negative is clock skew the other way; "just now" is the right answer. */
+	if ($d < 60)      return 'just now';
+	if ($d < 3600)    { $n = (int)floor($d / 60);    return $n . 'm ago'; }
+	if ($d < 86400)   { $n = (int)floor($d / 3600);  return $n . 'h ago'; }
+	if ($d < 2592000) { $n = (int)floor($d / 86400); return $n . 'd ago'; }
+	$n = (int)floor($d / 2592000);
+	return $n . 'mo ago';
+}
+
+/**
+ * Recent battles on one side of the ledger, with both Crews.
+ *
+ * @param string $side 'out' (you attacked) or 'in' (you were attacked)
+ * @param int    $before  keyset cursor: only battles older than this id
+ * @return array('rows' => array, 'more' => bool)
+ */
+function dhca_recent_battles($conn, $user_id, $side, $limit = DHCA_FEED_PAGE, $before = 0) {
+	$uid = (int)$user_id;
+	$lim = max(1, min(50, (int)$limit));
+	$cur = (int)$before;
+	$out = array('rows' => array(), 'more' => false);
+	if ($uid <= 0) return $out;
+
+	/*
+	 * WHICH COLUMN IS ME, AND WHICH SIDE NUMBER IS ME. Both flip together
+	 * and they are the whole of this function's correctness: on the
+	 * outgoing feed I am the attacker, which is side 1 in
+	 * dhc_arena_battle_fighters; on the incoming feed I am the defender,
+	 * side 2. Mixing those two up swaps every Crew in one column with the
+	 * other player's, and the feed still looks entirely plausible.
+	 */
+	$in     = ($side === 'in');
+	$meCol  = $in ? 'defender_id' : 'attacker_id';
+	$foeCol = $in ? 'attacker_id' : 'defender_id';
+	$meSide = $in ? 2 : 1;
+
+	$cut = $cur > 0 ? ' AND b.id < ' . $cur : '';
+	/*
+	 * ONE ROW MORE THAN ASKED FOR, which is how the caller learns there is
+	 * another page without a second COUNT(*) over a table that only grows.
+	 * The extra is trimmed below and never rendered.
+	 */
+	$res = @$conn->query(
+		"SELECT b.id, b.outcome, b.rounds, b.started_at, b.ended_at,
+		        b.$foeCol AS foe_id, u.username AS foe_name,
+		        u.discord_id AS foe_discord, u.avatar AS foe_avatar,
+		        TIMESTAMPDIFF(SECOND, COALESCE(b.ended_at, b.started_at), NOW()) AS age
+		   FROM dhc_arena_battles b
+		   LEFT JOIN users u ON u.id = b.$foeCol
+		  WHERE b.$meCol = $uid$cut
+		  ORDER BY b.id DESC
+		  LIMIT " . ($lim + 1));
+	if (!$res) return $out;
+	$rows = array();
+	while ($r = $res->fetch_assoc()) $rows[] = $r;
+	if (count($rows) > $lim) { $out['more'] = true; $rows = array_slice($rows, 0, $lim); }
+	if (!$rows) return $out;
+
+	$ids = array();
+	foreach ($rows as $r) $ids[] = (int)$r['id'];
+	/*
+	 * BOTH CREWS IN ONE QUERY, the way dhcb_runs_report() reads its Crews.
+	 * LEFT JOIN because disassembly is a REAL delete (dhcf_delete_fighter)
+	 * and the participant row outlives the Fighter -- see the `gone` flag,
+	 * which the feed draws rather than skipping. A skipped Fighter is a
+	 * Crew of two in a game where a Crew is always three.
+	 */
+	$byBattle = array();
+	$q = @$conn->query(
+		"SELECT bf.battle_id, bf.side, bf.fell, bf.dealt, bf.`rank`,
+		        f.serial, f.name, f.traits
+		   FROM dhc_arena_battle_fighters bf
+		   LEFT JOIN dhc_fighters f ON f.id = bf.fighter_id
+		  WHERE bf.battle_id IN (" . implode(',', $ids) . ")
+		  ORDER BY bf.side ASC, bf.`rank` ASC");
+	if ($q) while ($x = $q->fetch_assoc()) {
+		$gone = ($x['serial'] === null);
+		$byBattle[(int)$x['battle_id']][] = array(
+			'side'    => (int)$x['side'],
+			'fell'    => !empty($x['fell']),
+			'dealt'   => (int)$x['dealt'],
+			'rank'    => (int)$x['rank'],
+			'serial'  => $gone ? 0 : (int)$x['serial'],
+			'gone'    => $gone,
+			'traits'  => $gone ? null : (string)$x['traits'],
+			'display' => $gone ? 'Disassembled'
+			             : (($x['name'] !== null && $x['name'] !== '')
+			                ? (string)$x['name']
+			                : (function_exists('dhcf_default_name')
+			                   ? dhcf_default_name((int)$x['serial']) : '#' . (int)$x['serial'])),
+		);
+	}
+
+	foreach ($rows as $i => $r) {
+		$bid  = (int)$r['id'];
+		$mine = array(); $theirs = array();
+		foreach (isset($byBattle[$bid]) ? $byBattle[$bid] : array() as $f) {
+			if ($f['side'] === $meSide) $mine[] = $f; else $theirs[] = $f;
+		}
+		$oc = (int)$r['outcome'];
+		/*
+		 * WON IS RESOLVED HERE, not in the template, because it depends on
+		 * the side and the template is shared by both columns. outcome 1
+		 * is the attacker, 2 the defender; 0 is a battle still open, which
+		 * is not a loss and must not be drawn as one.
+		 */
+		$rows[$i]['won']    = ($oc === 0) ? null : ($oc === $meSide);
+		$rows[$i]['live']   = ($oc === 0);
+		$rows[$i]['mine']   = $mine;
+		$rows[$i]['theirs'] = $theirs;
+		$rows[$i]['when']   = dhca_ago_secs($r['age']);
+		$rows[$i]['foe']    = ($r['foe_name'] !== null && $r['foe_name'] !== '')
+		                      ? (string)$r['foe_name'] : 'Unknown';
+		$rows[$i]['av']     = ($r['foe_discord'] && $r['foe_avatar'])
+		                      ? avatar_url($r['foe_discord'], $r['foe_avatar']) : '';
+	}
+	$out['rows'] = $rows;
+	return $out;
+}
+
+/**
+ * One Crew of tiles. Shared by both halves of every row, so the Crew a player
+ * sent cannot be drawn by different rules from the Crew that met it.
+ *
+ * A BUTTON WHEN THERE IS SOMETHING TO OPEN, a span when there is not --
+ * ajax/dhc-fighter.php is keyed on the serial, and a disassembled Fighter
+ * released its serial with the row. Same rule, and the same wording, the
+ * Bosses feed and the Siege map use.
+ */
+function dhca_crew_tiles_html($crew, $art) {
+	$h = '';
+	foreach ($crew as $f) {
+		$t    = json_decode((string)$f['traits'], true);
+		$fell = !empty($f['fell']);
+		$cls  = 'a-rf' . ($fell ? ' fell' : '');
+		$note = ' · ' . number_format((int)$f['dealt']) . ' damage';
+		if (!is_array($t) || !$t) {
+			$h .= '<span class="' . $cls . ' gone" title="'
+			    . htmlspecialchars('A Fighter since disassembled · '
+			      . ($fell ? 'fell' : 'walked away') . $note) . '"></span>';
+			continue;
+		}
+		$h .= '<button type="button" class="' . $cls . '" data-serial="' . (int)$f['serial']
+		    . '" title="' . htmlspecialchars($f['display']
+		      . ($fell ? ' · fell' : ' · walked away') . $note) . '">';
+		foreach (dhcf_layer_order($t) as $k) {
+			if (empty($t[$k])) continue;
+			$h .= '<img loading="lazy" alt="" src="' . htmlspecialchars($art) . '/250/'
+			    . htmlspecialchars(dhcf_slot_category($k)) . '/'
+			    . htmlspecialchars($t[$k]) . '.png" onerror="this.remove()">';
+		}
+		$h .= '</button>';
+	}
+	/*
+	 * ALWAYS THREE WIDE, even when the ledger holds fewer -- a battle
+	 * logged before dhc_arena_battle_fighters existed has no Crew at all.
+	 * Without the padding those rows are narrower than their neighbours and
+	 * the "vs" between the Crews stops lining up down the column.
+	 */
+	for ($i = count($crew); $i < DHCA_CREW_SIZE; $i++)
+		$h .= '<span class="a-rf pending" title="Not recorded"></span>';
+	return $h;
+}
+
+/**
+ * The rows of one feed. Returned as a string so the page and
+ * ajax/dhcarena-feed.php render through the SAME code -- a load-more that
+ * draws rows by its own rules drifts from the ones already on the page, and
+ * the drift only shows after a click.
+ */
+function dhca_battle_rows_html($rows, $art) {
+	$h = '';
+	foreach ($rows as $r) {
+		if ($r['live'])      { $cls = 'live'; $word = 'In progress'; }
+		elseif ($r['won'])   { $cls = 'won';  $word = 'Won'; }
+		else                 { $cls = 'lost'; $word = 'Lost'; }
+		$h .= '<div class="a-bt" data-id="' . (int)$r['id'] . '">'
+		    . '<div class="a-btop">'
+		    . '<div class="a-runwho">'
+		    . ($r['av'] !== '' ? '<img class="a-av" loading="lazy" alt="" src="'
+		        . htmlspecialchars($r['av']) . '" onerror="this.remove()">' : '')
+		    . '<span>' . htmlspecialchars($r['foe']) . '</span></div>'
+		    . '<div class="a-btmeta">'
+		    . '<span class="a-btwhen">' . htmlspecialchars($r['when']) . '</span>'
+		    . '<span class="a-btout ' . $cls . '">' . $word . '</span>'
+		    . '</div></div>'
+		    . '<div class="a-btcrews">'
+		    . '<div class="a-btcrew mine">' . dhca_crew_tiles_html($r['mine'], $art) . '</div>'
+		    . '<span class="a-btvs">vs</span>'
+		    . '<div class="a-btcrew theirs">' . dhca_crew_tiles_html($r['theirs'], $art) . '</div>'
+		    . '</div></div>';
+	}
+	return $h;
+}
+
 /** Longer bench for a deeper Crew, so depth buys resilience and not immunity. */
 function dhca_bench_loss_hours($depth) {
 	$span = DHCA_BENCH_LOSS_MAX - DHCA_BENCH_LOSS_MIN;

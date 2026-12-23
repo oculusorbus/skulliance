@@ -606,6 +606,18 @@ being popular.
 
 ---
 
+## Recent battles: what you sent, and what was sent at you
+
+Under the panels there are two columns. **Battles you started** is every battle you went and picked. **Battles sent at you** is every battle somebody picked you for.
+
+That second column is the half you have never been able to see. Your Crew defends whether you are at the keyboard or not — the game fields your best three automatically — so those battles were fought by a Crew you did not choose, against an opponent who chose you, while you were somewhere else. Up to now the only trace of them was your Fighters coming back hurt.
+
+Every row shows **both Crews, yours on the left**, drawn rather than named. A Fighter that **fell** in that battle is greyed; one that walked away keeps its colour and a lit edge. So a clean sweep and a wipe are one glance apart, on both sides of the row. Click any Fighter to open it in the same panel the Collection uses.
+
+A Fighter you have since **disassembled** leaves a dashed, empty square. It fought, so it keeps its place in the three; there is just no portrait left to draw and no panel to open.
+
+**Load more** fetches the next page of either column. It pages on the battle rather than on a page number, so a battle landing in your incoming column while you are reading cannot make a row repeat or quietly vanish.
+
 ## Rivalries
 
 The ladder says who is winning. **Rivalries** says who is fighting whom.

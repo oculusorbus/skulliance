@@ -423,6 +423,29 @@ if ($dhcb_lib) {
 	}
 }
 
+/*
+ * THE TWO ARENA FEEDS: WHAT YOU SENT, AND WHAT WAS SENT AT YOU.
+ *
+ * REQUESTED: two columns of recent battles, each row showing BOTH Crews
+ * with a fallen Fighter greyed, so a player can see at a glance what they
+ * are starting and what is landing on them.
+ *
+ * THE INCOMING COLUMN IS THE HALF NOBODY HAS EVER SEEN. dhca_defenders()
+ * fields your best three automatically, so every battle in it was fought
+ * while you were not looking, by a Crew you did not choose, against a
+ * player who picked you. The outgoing column is a record of what you did;
+ * the incoming one is news.
+ *
+ * ARENA ONLY, and signed in only -- there is no such thing as a guest's
+ * battle history, and the boss page has its own feed below.
+ */
+$dhca_out = array('rows' => array(), 'more' => false);
+$dhca_in  = $dhca_out;
+if (!$IS_BOSS && $user_id) {
+	$dhca_out = dhca_recent_battles($conn, $user_id, 'out');
+	$dhca_in  = dhca_recent_battles($conn, $user_id, 'in');
+}
+
 
 /*
  * WHAT EACH FIGHTER WILL ACTUALLY BE, derived here so the picker can sort and
@@ -445,11 +468,10 @@ foreach ($crew as $i => $f) {
 $allKits = array();
 foreach (dhca_kits() as $k) if (!empty($kitCount[$k['id']])) $allKits[] = $k;
 
-/* Art root, resolved the same way the assembler resolves it. */
-$ART = '';
-foreach (array('dhc/web','web','dhc','traits') as $c) {
-	if (is_dir(__DIR__ . '/' . $c . '/1000')) { $ART = $c; break; }
-}
+/* Art root, resolved the same way the assembler resolves it.
+   dhca_art_root() holds the candidate list, because ajax/dhcarena-feed.php
+   needs the same answer to draw the same Fighters after a load-more. */
+$ART = dhca_art_root(__DIR__);
 ?>
 <div class="arena-wrap">
 
@@ -1918,6 +1940,65 @@ foreach (array('dhc/web','web','dhc','traits') as $c) {
    left of the words they floated with the sentence length and no two
    rows agreed. */
 .arena-wrap .a-runres{display:flex;align-items:center;gap:10px;margin-left:auto}
+/* ---- the two Arena feeds: outgoing and incoming ------------------------- */
+/*
+ * TWO COLUMNS OR ONE, NEVER ONE AND A HALF. auto-fit on .a-panels is right
+ * for a bag of panels of different sizes; these two are a PAIR and are read
+ * against each other, so the breakpoint is explicit. 760 is where two
+ * columns stop holding six 30px tiles, a "vs" and a name without the Crews
+ * wrapping -- measured, not chosen.
+ */
+.arena-wrap .a-duo{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:760px){ .arena-wrap .a-duo{grid-template-columns:1fr 1fr} }
+.arena-wrap.playing .a-duo{display:none}
+/* .a-feed sets its own margin-top for the full-width boss feed; inside the
+   grid the gap does that job and the margin would double it. */
+.arena-wrap .a-duo .a-feed{margin-top:0}
+.arena-wrap .a-bt{padding:7px 0;border-bottom:1px solid var(--line)}
+.arena-wrap .a-bt:last-child{border-bottom:0}
+.arena-wrap .a-btop{display:flex;align-items:center;gap:8px;margin:0 0 5px}
+/* The name takes what is left; the meta is sized by its content and pinned
+   right, so "Won" lands on the same column down the whole feed however long
+   the opponent's name is. */
+.arena-wrap .a-bt .a-runwho{flex:1 1 auto;min-width:0}
+.arena-wrap .a-btmeta{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-left:auto}
+.arena-wrap .a-btwhen{font-size:10px;color:var(--dim);white-space:nowrap}
+.arena-wrap .a-btout{font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  white-space:nowrap;color:var(--dim)}
+.arena-wrap .a-btout.won{color:var(--ochre)}
+.arena-wrap .a-btout.lost{color:var(--warn)}
+.arena-wrap .a-btout.live{color:var(--shield)}
+/*
+ * BOTH CREWS ON ONE LINE, YOURS FIRST. The whole point of the row is the
+ * comparison, so they have to be side by side -- and yours is on the left
+ * in both columns, which is the question being asked ("what did I field")
+ * rather than the ledger's own attacker/defender order.
+ */
+/*
+ * SPREAD, NOT PACKED. The two Crews are pushed to the two ends and the
+ * separator falls between them -- with the opponent pulled right by
+ * margin-left:auto instead, the "vs" sat against YOUR Crew with the whole
+ * gap after it, which reads as a label on your three rather than as the
+ * line between two sides. Seen in a render at 609px, which is what a
+ * column of this pair actually is on a laptop.
+ */
+.arena-wrap .a-btcrews{display:flex;align-items:center;gap:8px;
+  justify-content:space-between}
+.arena-wrap .a-btcrew{display:flex;gap:3px;flex:0 0 auto}
+/* 30 AND NOT 38. Six tiles, a separator and a gap have to fit a column that
+   is half the page; at the feed's own 38px that is 240px of Fighter before
+   anything else and the pair wraps on a laptop. */
+.arena-wrap .a-bt .a-rf{width:30px;height:30px}
+.arena-wrap .a-btvs{font-size:9px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--dim);flex:0 0 auto}
+.arena-wrap .a-btmore{margin-top:8px}
+@media (max-width:420px){
+  /* A phone column cannot hold six tiles and the separator. The Crews stack,
+     and the "vs" turns into the line between them. */
+  .arena-wrap .a-btcrews{flex-wrap:wrap;gap:4px}
+  .arena-wrap .a-btvs{flex:1 0 100%;order:1;margin:1px 0}
+  .arena-wrap .a-btcrew.theirs{order:2}
+}
 .arena-wrap .a-runkills{display:flex;gap:4px;flex:0 0 122px;justify-content:flex-end}
 /* A STACK, not one picture: the layers sit on top of each other inside the
    tile, which is why it is positioned and they are absolute. */
@@ -3021,6 +3102,57 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
              which is also the honest size of the relationship, since the
              ladder is what people come to this page for. */ ?>
   </div>
+
+<?php if (!$IS_BOSS && $user_id && ($dhca_out['rows'] || $dhca_in['rows'])): ?>
+<?php /*
+       * TWO COLUMNS UNDER THE PANELS, NOT TWO MORE PANELS IN THE GRID.
+       *
+       * .a-panels is auto-fit minmax(320px,1fr), so dropping these in
+       * would let them land beside the Crew picker on a wide screen and
+       * split the pair across a row break on a narrow one. These two are
+       * a PAIR -- outgoing is only meaningful read against incoming --
+       * so they get their own grid that is two columns or one, never
+       * one-and-a-half.
+       *
+       * ONLY WHEN THERE IS SOMETHING IN ONE OF THEM. A player who has
+       * never fought gets the Crew picker and the ladder, not two empty
+       * boxes explaining what would be in them.
+       */ ?>
+  <div class="a-duo">
+  <?php foreach (array(
+          array('out', 'Battles you started', $dhca_out,
+                'Nothing yet. Pick a rival above and send a Crew.'),
+          array('in',  'Battles sent at you', $dhca_in,
+                'Nobody has come for you yet. They will.'),
+        ) as $sidespec):
+    list($sk, $title, $feed, $empty) = $sidespec;
+    $rows = $feed['rows'];
+    $last = $rows ? (int)$rows[count($rows) - 1]['id'] : 0;
+  ?>
+    <div class="a-feed a-btfeed" data-side="<?php echo $sk; ?>">
+      <h2><?php echo htmlspecialchars($title); ?></h2>
+      <div class="body">
+        <?php if (!$rows): ?>
+          <p class="a-sub" style="margin:4px 0"><?php echo htmlspecialchars($empty); ?></p>
+        <?php else: ?>
+          <?php /* THE ROWS COME FROM THE SAME FUNCTION THE LOAD-MORE
+                   CALLS. Rendering the first page here and the rest in
+                   JavaScript is two renderers for one list, and they
+                   diverge the first time either is touched. */ ?>
+          <div class="a-btrows"><?php echo dhca_battle_rows_html($rows, $ART); ?></div>
+          <?php /* THE CURSOR IS AN ID, NOT A PAGE NUMBER. A battle
+                   finishing while somebody reads page one shifts every
+                   offset by one, so page two would repeat a row and skip
+                   another -- and only the repeat is visible. */ ?>
+          <button type="button" class="btn a-feedmore a-btmore"
+                  data-last="<?php echo $last; ?>"
+                  <?php echo empty($feed['more']) ? 'hidden' : ''; ?>>Load more</button>
+        <?php endif; ?>
+      </div>
+    </div>
+  <?php endforeach; ?>
+  </div>
+<?php endif; ?>
 
 <?php if ($IS_BOSS && $dhcb_feed): ?>
 <?php
@@ -6029,11 +6161,68 @@ if (startBtn) startBtn.addEventListener('click', function(){
   });
 }());
 
+/*
+ * LOAD MORE, PER COLUMN.
+ *
+ * THE CURSOR IS THE OLDEST ID ON SCREEN, not a page number. Battles arrive
+ * while somebody is reading -- the incoming column especially, since those
+ * are fought without you -- and an offset would then repeat one row and
+ * skip another. Only the repeat is visible, which makes the skip look like
+ * it never happened.
+ *
+ * THE SERVER RENDERS THE ROWS. Same dhca_battle_rows_html() the page used,
+ * so a row loaded by this button cannot be drawn by different rules from
+ * the ones above it.
+ */
 (function(){
-  var feed = document.querySelector('.a-feed');
-  if (!feed) return;
+  document.querySelectorAll('.a-btmore').forEach(function(btn){
+    var feed = btn.closest('.a-btfeed');
+    var rows = feed && feed.querySelector('.a-btrows');
+    if (!feed || !rows) return;
+    var busy = false;
+    btn.addEventListener('click', function(){
+      if (busy) return;
+      busy = true;
+      var label = btn.textContent;
+      btn.textContent = 'Loading...';
+      btn.disabled = true;
+      fetch('ajax/dhcarena-feed.php?side=' + encodeURIComponent(feed.getAttribute('data-side'))
+            + '&before=' + encodeURIComponent(btn.getAttribute('data-last')),
+            {credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if (!d || !d.ok) throw 0;
+          rows.insertAdjacentHTML('beforeend', d.html);
+          /* The cursor moves even when there is no next page, so a button
+             re-enabled by a later retry cannot re-request page two. */
+          if (d.last) btn.setAttribute('data-last', d.last);
+          if (d.more) { btn.disabled = false; btn.textContent = label; }
+          else btn.hidden = true;
+        })
+        .catch(function(){
+          btn.disabled = false;
+          btn.textContent = 'Could not load more. Try again';
+        })
+        .then(function(){ busy = false; });
+    });
+  });
+}());
+
+/*
+ * CLICK A FIGHTER, OPEN ITS PANEL -- ON EVERY FEED, NOT THE FIRST ONE.
+ *
+ * This bound document.querySelector('.a-feed'), which was fine while the
+ * boss feed was the only one on the page. With the Arena's outgoing and
+ * incoming columns there are two more, and on the Arena page the boss feed
+ * does not exist at all -- so the single binding either picked the wrong
+ * column or found nothing and returned. Bound to the document instead, so
+ * it also covers rows that arrive from the load-more and never existed
+ * when this ran.
+ */
+(function(){
   var figBusy = false;
-  feed.addEventListener('click', function(e){
+  document.addEventListener('click', function(e){
+    if (!e.target.closest || !e.target.closest('.a-feed')) return;
     var t = e.target.closest ? e.target.closest('.a-rf') : null;
     if (!t || t.classList.contains('pending')) return;
     var serial = +t.getAttribute('data-serial');
