@@ -228,6 +228,20 @@ a:hover { color: #00a882; }
   margin: 0;
   flex: 0 0 auto;
 }
+/*
+ * THE NAME SITS WHERE THE OTHER LINKS' TEXT SITS, not in the middle of
+ * the avatar.
+ *
+ * Every other item in this bar is an anchor whose 14px padding puts its
+ * text 14px down. Centring this one inside a row made 40px tall by the
+ * picture put it at 16 -- two pixels below its neighbours, which is
+ * exactly the kind of thing that reads as wrong without being obviously
+ * measurable. 9px here plus the anchor's own 5px is the same 14.
+ */
+.navbar a.nav-me .nav-me-name {
+  align-self: flex-start;
+  padding-top: 9px;
+}
 
 .rounded-full {
   border-radius: 9999px;
@@ -2301,6 +2315,14 @@ section.active {
 		height: 28px;
 		margin: 0;
 		flex: 0 0 auto;
+	}
+	/* Centred here, unlike the bar. The desktop rule lines this up with
+	   the text of the links beside it; in a column there is nothing
+	   beside it, and a name hanging off the top of its own row is just
+	   crooked. */
+	.navbar a.nav-me .nav-me-name {
+		align-self: center;
+		padding-top: 0;
 	}
 	.member {
 		width: 100%;

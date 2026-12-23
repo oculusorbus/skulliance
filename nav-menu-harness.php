@@ -118,6 +118,22 @@ ok($meBase !== null && strpos($meBase, 'white-space: nowrap') !== false,
 ok($meBase !== null && strpos($meBase, 'padding: 5px 20px 5px 5px') !== false,
    'the identity link is back on the bar\'s standard 14px vertical padding, which wraps a '
  . '40px avatar and makes the whole navbar 18px taller than it has always been');
+/*
+ * AND THE NAME LINES UP WITH THE OTHER LINKS' TEXT. Centring it inside a
+ * row made 40px tall by the picture put it at 16px where every
+ * neighbour's text is at 14 -- two pixels, reported by eye before it was
+ * measured. 9px here plus the anchor's 5px is the same 14.
+ */
+$meName = nm_rule($css, '.navbar a.nav-me .nav-me-name');
+ok($meName !== null && strpos($meName, 'align-self: flex-start') !== false
+   && strpos($meName, 'padding-top: 9px') !== false,
+   'the username is centred on the avatar again instead of sitting on the same line as '
+ . 'Launchpad and News -- two pixels low, which reads as wrong without looking measurable');
+$meNamePhone = nm_rule($css, '.navbar a.nav-me .nav-me-name', 2);
+ok($meNamePhone !== null && strpos($meNamePhone, 'align-self: center') !== false,
+   'the phone menu inherits the bar\'s alignment, so the name hangs off the top of its own '
+ . 'row -- there is nothing beside it there to line up with');
+
 ok($meBase !== null && strpos($meBase, 'gap: 25px') !== false,
    'the space between the avatar and the name is not the 25px it was when they were two '
  . 'items with their own margin and padding');
