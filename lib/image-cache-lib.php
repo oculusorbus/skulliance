@@ -152,7 +152,32 @@ function cacheNFTImage(
     @file_put_contents($lock_path, (string) time());
 
     try {
-        return _doCacheFetch($ipfs, $collection_id, $project_id, $dir, $md5, $web_base, $wid, $emit, $max_fetch_seconds);
+        $result = _doCacheFetch($ipfs, $collection_id, $project_id, $dir, $md5, $web_base, $wid, $emit, $max_fetch_seconds);
+        /*
+         * AND A THUMB WHILE WE ARE HERE.
+         *
+         * The picture this just wrote is full-size art -- 1000px and up --
+         * and several screens show it in a 64px box, which at 3.8MB of
+         * decoded bitmap each is what was taking iPhones off the Barracks
+         * page. nft_thumb() makes a 128px copy beside it, and the only
+         * moment that costs nothing extra is right here, where the bytes
+         * are already on disk and nobody is waiting on a page.
+         *
+         * Guarded and ignored on failure: this function's job is the
+         * original, and a missing thumb only means the renderer makes one
+         * later or serves the full size, which is what it did before.
+         */
+        if (is_array($result) && ($result['status'] ?? '') === 'cached' && !empty($result['url'])) {
+            $thumb_lib = __DIR__ . '/nft-thumb.php';
+            if (is_file($thumb_lib)) {
+                require_once $thumb_lib;
+                if (function_exists('nft_thumb_source')) {
+                    $src = nft_thumb_source($result['url']);
+                    if ($src !== '') @nft_thumb_make($src, nft_thumb_path($src));
+                }
+            }
+        }
+        return $result;
     } finally {
         @unlink($lock_path);
     }
