@@ -170,6 +170,52 @@ ok($fnAt !== false && $impAt !== false && $sendAt !== false
 ok(preg_match('~imp_active\(\)\) \{[^}]*return;~s', $rl) === 1,
    'the guard does not return, so the role change is sent anyway');
 
+echo "\nthe picker is a list, not a memory test\n";
+/*
+ * Typing a name from memory is how you end up looking at the wrong
+ * account, and the database already knows who everybody is. The filter
+ * logic itself is JavaScript and is driven under node (see the run
+ * recorded in the commit); these are the pieces it needs to exist.
+ */
+ok(function_exists('imp_players'), 'there is no way to list the players');
+ok(function_exists('imp_player_label'), 'there is no label for a player row');
+$lbl = imp_player_label(array('username' => 'pigman', 'nfts' => 26, 'realm' => true));
+ok(strpos($lbl, 'pigman') !== false, 'the label does not carry the name');
+ok(strpos($lbl, '26') !== false,
+   'the label does not say how many NFTs they hold -- roster size is what the fault being '
+ . 'chased scales with, so it is the one number that decides who to look at');
+ok(stripos($lbl, 'realm') !== false,
+   'the label does not say whether they have a realm, and the Barracks is inside one');
+ok(stripos(imp_player_label(array('username' => 'x', 'nfts' => 1, 'realm' => false)), '1 NFT ') !== false
+   || stripos(imp_player_label(array('username' => 'x', 'nfts' => 1, 'realm' => false)), '1 NFT') !== false,
+   'the label says "1 NFTs"');
+/*
+ * ONE SUBQUERY PER COUNT, not two LEFT JOINs. Joining nfts and realms to
+ * the same user multiplies the rows against each other, and both counts
+ * come back as the other one's product -- a player with 26 NFTs and a
+ * realm would read as 26 realms.
+ */
+$lib = harness_strip_comments((string) @file_get_contents(__DIR__ . '/lib/impersonate-lib.php'));
+ok(substr_count($lib, '(SELECT COUNT(*)') === 2,
+   'the player counts are not subqueries. Two LEFT JOINs against the same user multiply each '
+ . 'other, and both numbers come back wrong in a way that looks plausible');
+ok(stripos($lib, 'ORDER BY LOWER(u.username)') !== false,
+   'the list is not sorted by name, so it is in id order -- newest last, and no way to find '
+ . 'somebody you are looking for');
+
+$pk = harness_strip_comments((string) @file_get_contents(__DIR__ . '/admin-impersonate.php'));
+ok(strpos($pk, 'imp_players($conn)') !== false, 'the page does not build the list');
+ok(preg_match('~<select name="as_user"~', $pk) === 1,
+   'the player is still typed by hand rather than chosen, which is how you end up viewing as '
+ . 'the wrong account');
+ok(strpos($pk, 'data-name=') !== false, 'the options carry nothing for the filter to match on');
+ok(strpos($pk, 'pick.value = firstVisible.value') !== false,
+   'the filter moves the selection by setting an option\'s .selected, which does not reliably '
+ . 'clear the old one -- running it proved the stale selection survives');
+ok(strpos($pk, 'if (apply() > 0)') !== false,
+   'pressing Enter on a filter that matches nothing submits whoever was selected BEFORE the '
+ . 'typing, which is the one mistake a picker exists to stop');
+
 echo "\nthe way out does not need the door it locks\n";
 $pg = harness_strip_comments((string) @file_get_contents(__DIR__ . '/admin-impersonate.php'));
 ok($pg !== '', 'the page could not be read');

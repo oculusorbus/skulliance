@@ -177,3 +177,52 @@ function imp_banner($session = null) {
 	     . '<a class="imp-out" href="admin-impersonate.php?stop=1">Back to my account</a>'
 	     . '</div>';
 }
+
+/**
+ * EVERY PLAYER, FOR THE PICKER.
+ *
+ * Typing a name from memory is how you end up viewing as the wrong
+ * account, and the database already knows who everybody is. Sorted by
+ * name rather than by id, because the list is read by somebody looking
+ * for a person.
+ *
+ * It carries the two facts that decide who is worth looking at for the
+ * faults this exists to chase: how many NFTs they hold -- the spike is
+ * a function of roster size -- and whether they have a realm at all,
+ * since the Barracks is inside one.
+ *
+ * COUNTED WITH SUBQUERIES rather than joins: two LEFT JOINs against the
+ * same user multiply each other's rows, and the counts would come back
+ * as each other's products.
+ */
+function imp_players($conn, $limit = 2000) {
+	$out = array();
+	if (!($conn instanceof mysqli)) return $out;
+	$limit = max(1, min(5000, (int) $limit));
+	$res = @$conn->query("SELECT u.id, u.username,
+	                             (SELECT COUNT(*) FROM nfts n WHERE n.user_id = u.id) AS nfts,
+	                             (SELECT COUNT(*) FROM realms r
+	                               WHERE r.user_id = u.id AND r.active = '1') AS realms
+	                        FROM users u
+	                       WHERE u.username != ''
+	                       ORDER BY LOWER(u.username) ASC
+	                       LIMIT $limit");
+	if (!($res instanceof mysqli_result)) return $out;
+	while ($row = $res->fetch_assoc()) {
+		$out[] = array(
+			'id'       => (int) $row['id'],
+			'username' => (string) $row['username'],
+			'nfts'     => (int) $row['nfts'],
+			'realm'    => ((int) $row['realms']) > 0,
+		);
+	}
+	return $out;
+}
+
+/** One option's label: the name, and what they have to look at. */
+function imp_player_label($p) {
+	$bits = array($p['username']);
+	$bits[] = $p['nfts'] . ' NFT' . ((int) $p['nfts'] === 1 ? '' : 's');
+	if (!empty($p['realm'])) $bits[] = 'realm';
+	return implode(' - ', $bits);
+}

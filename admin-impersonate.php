@@ -76,16 +76,76 @@ admin_chrome('viewas');
 		<a href="admin-impersonate.php?stop=1">Back to my account</a>.
 	</p>
 <?php else: ?>
-	<h3>View as</h3>
-	<form method="post" class="adm-verdict">
-		<input type="text" name="as_user" placeholder="pigman"
-		       autocapitalize="off" autocorrect="off" spellcheck="false">
+	<?php $im_players = imp_players($conn); ?>
+	<h3>View as (<?php echo count($im_players); ?> players)</h3>
+	<?php /* A LIST, NOT A TEXT BOX. The database knows who everybody is,
+	         and typing a name from memory is how you end up looking at
+	         the wrong account. The filter narrows the list in place --
+	         on a phone the select is the native picker, which is the
+	         better thing to hand somebody scrolling with a thumb. */ ?>
+	<form method="post" class="adm-verdict" id="im-form">
+		<input type="search" id="im-filter" placeholder="Filter by name"
+		       autocapitalize="off" autocorrect="off" spellcheck="false"
+		       aria-controls="im-pick">
+		<select name="as_user" id="im-pick" class="dropdown" size="1">
+		<?php foreach ($im_players as $im_p): ?>
+			<option value="<?php echo (int) $im_p['id']; ?>"
+			        data-name="<?php echo htmlspecialchars(strtolower($im_p['username'])); ?>"><?php
+				echo htmlspecialchars(imp_player_label($im_p)); ?></option>
+		<?php endforeach; ?>
+		</select>
 		<button type="submit" class="adm-yes">View as this player</button>
 	</form>
+	<p class="adm-note" id="im-count"></p>
 	<p class="adm-note">
-		Username, Discord id or user id. It opens on Realms, which is where the faults have
-		been.
+		Each row says how many NFTs they hold and whether they have a realm, because roster
+		size is what the Barracks fault scales with. It opens on Realms.
 	</p>
+	<script>
+	(function () {
+		var filter = document.getElementById('im-filter');
+		var pick   = document.getElementById('im-pick');
+		var count  = document.getElementById('im-count');
+		if (!filter || !pick) return;
+		/* The options are kept rather than rebuilt: removing and
+		   re-adding them loses the selection every keystroke, and a
+		   picker that forgets what you chose is worse than no filter. */
+		var all = [].slice.call(pick.options);
+		function apply() {
+			var q = filter.value.trim().toLowerCase();
+			var shown = 0, firstVisible = null;
+			all.forEach(function (o) {
+				var hit = !q || (o.getAttribute('data-name') || '').indexOf(q) !== -1;
+				o.hidden = !hit;
+				/* hidden alone is ignored by some engines inside a select,
+				   so the option is also taken out of the flow. */
+				o.style.display = hit ? '' : 'none';
+				if (hit) { shown++; if (!firstVisible) firstVisible = o; }
+			});
+			if (count) count.textContent = q ? (shown + ' of ' + all.length + ' match') : '';
+			/* Keep a sensible selection: if what was chosen is now hidden,
+			   move to the first thing that is not. Setting the select's
+			   VALUE rather than the option's .selected, because that is
+			   the only form that unambiguously clears the old one. */
+			var chosen = pick.options[pick.selectedIndex];
+			if (firstVisible && (!chosen || chosen.style.display === 'none')) {
+				pick.value = firstVisible.value;
+			}
+			return shown;
+		}
+		filter.addEventListener('input', apply);
+		/* Enter in the filter picks the first match rather than submitting
+		   whatever was selected before typing. */
+		filter.addEventListener('keydown', function (e) {
+			if (e.key !== 'Enter') return;
+			e.preventDefault();
+			/* Only when something actually matched. Submitting on a filter
+			   that matches nothing sends whoever was selected BEFORE the
+			   typing -- which is the one mistake a picker exists to stop. */
+			if (apply() > 0) document.getElementById('im-form').submit();
+		});
+	})();
+	</script>
 <?php endif; ?>
 
 	<h3>Reading their setup without wearing it</h3>
