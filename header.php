@@ -665,12 +665,17 @@
 		  }
 		  ?>
 		  <?php if(isset($name)){?>
-		  <?php if(isset($avatar_url)){?>
-	      <img class="rounded-full" src="<?php echo $avatar_url?>" onerror="this.src='icons/skull.png'" />
-		  <?php } ?>
-		  <?php /* nav-me: the identity row, styled as a header rather than as
-		           another menu item -- see .navbar a.nav-me in flexbox.css. */ ?>
-		  <a class="nav-me" href="profile.php<?php echo (isset($name)) ? '?username='.urlencode($name) : ''; ?>"><?php echo (isset($name))?$name:"";?></a>
+		  <?php /* THE AVATAR LIVES INSIDE THE LINK NOW.
+		           It was a sibling, so on a phone -- where the menu is a
+		           column -- it took a row of its own above the name: 56px
+		           plus its margins plus the name's row, something like a
+		           third of the screen spent before the first menu item,
+		           and the picture is only there as a way to the profile.
+		           One row now, picture beside name, the same height as
+		           every other row. On the desktop bar they were already
+		           side by side, so nothing moves there. */ ?>
+		  <a class="nav-me" href="profile.php<?php echo (isset($name)) ? '?username='.urlencode($name) : ''; ?>"><?php
+		    if(isset($avatar_url)){ ?><img class="rounded-full" src="<?php echo $avatar_url?>" onerror="this.src='icons/skull.png'" /><?php } ?><span class="nav-me-name"><?php echo (isset($name))?$name:"";?></span></a>
 
 		  <!-- Launchpad: a top-level link, deliberately not inside a dropdown.
 		       It is the page after login and the way back to everything, so

@@ -155,11 +155,27 @@ a:hover { color: #00a882; }
   text-align: center;
 }
 
+/*
+ * THE PADDING AND THE CENTRING ARE GONE FROM HERE, and this is the third
+ * bug they caused.
+ *
+ * `.navbar span` is two selectors against one class, so it quietly beat
+ * every component that puts a span inside the menu, and it set 14px/20px
+ * on all of them. It cost: the drop count, which came out an ellipse and
+ * made its row taller than its neighbours; the trait-category letter,
+ * which became a 46x37 box around a 9px glyph and pushed the dropdown
+ * 40px wider than its content; and the identity row, where it put 28px
+ * of invisible padding around the username and made a 52px row 69px.
+ * Each one was chased as a font problem first.
+ *
+ * It was never needed: .nav-dropdown-trigger, the only span this rule
+ * was written for, declares the same `padding: 14px 20px` itself a few
+ * rules down. Colour and the underline stay, because those ARE wanted on
+ * every span in here.
+ */
 .navbar span {
   color: white;
-  padding: 14px 20px;
   text-decoration: none;
-  text-align: center;
 }
 
 .navbar img {
@@ -2214,21 +2230,33 @@ section.active {
 	.navbar-first {
 		margin-left: 0;
 	}
-	/* THE IDENTITY HEADER. The avatar was 120x120 -- a third of a phone
-	   screen spent before the first menu item, and the reason the menu
-	   needed scrolling to reach anything. Small enough to be a label, with
-	   the name under it and a rule to separate the two from the list. */
+	/* THE IDENTITY HEADER, AND IT IS ONE ROW.
+	   The avatar was 120x120, then 56 with the name under it -- still a
+	   picture on its own line plus a second line for the name, which on a
+	   phone is most of the space above the first menu item. It is only
+	   there as a way to the profile, so it is a 28px mark beside the name
+	   on a single row the same height as the rest of the list, with a
+	   rule under it to keep the identity separate from the menu. */
 	.navbar img {
-		margin: 14px auto 8px;
+		margin: 0;
 		width: 56px;
 		height: 56px;
 	}
 	.navbar a.nav-me {
-		text-align: center;
-		padding: 0 20px 14px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		text-align: left;
+		padding: 12px 20px;
 		color: #7a9eb0;
 		font-size: 0.9rem;
 		border-bottom: 1px solid rgba(0,200,160,0.18);
+	}
+	.navbar a.nav-me img {
+		width: 28px;
+		height: 28px;
+		margin: 0;
+		flex: 0 0 auto;
 	}
 	.member {
 		width: 100%;
@@ -2358,20 +2386,48 @@ section.active {
  * wrong, and it now reads as a row like every other row.
  */
 @media screen and (max-width: 700px) {
+	/*
+	 * UNDER THE NAME, NOT ABOVE IT. order:-1 on its own put this row at
+	 * the very top of the column -- above the avatar and the username,
+	 * level with the close X, which then sat on top of the words. The
+	 * profile block is the menu's own header and keeps the top; this is
+	 * the first row BELOW it, where Launchpad used to be the first thing
+	 * the eye landed on.
+	 */
+	.navbar > .rounded-full,
+	.navbar > a.nav-me { order: -2; }
 	#wallet-nav-btn {
 		order: -1;
 		width: 100%;
+		box-sizing: border-box;
 		justify-content: flex-start;
-		gap: 10px;
+		gap: 12px;
+		/* The same 14px/20px every other top-level row carries, so the
+		   icon starts where Launchpad's L does. */
 		padding: 14px 20px;
-		top: 0; right: 0;
+		position: static;
 		border-bottom: 1px solid rgba(0,200,160,0.12);
 		color: #00c8a0;
 		font: inherit;
 		text-align: left;
 	}
-	#wallet-nav-btn .wallet-nav-icon { opacity: 1; }
-	.wallet-nav-label { display: inline; }
+	/* margin:0 as well: `.navbar img` carries 5px, which put the icon 5px
+	   right of where every other row's text starts. Measured against
+	   Launchpad's first letter, which is the line the eye follows. */
+	#wallet-nav-btn .wallet-nav-icon { opacity: 1; flex: 0 0 auto; margin: 0; }
+	/*
+	 * AND THE LABEL IS A SPAN INSIDE .navbar, which carries
+	 * `padding: 14px 20px; text-align: center` for the dropdown
+	 * triggers -- two selectors against one class, so the word was
+	 * pushed 20px further right and centred in what was left. The same
+	 * rule that caught the drop badge, in the same stylesheet, twice
+	 * before this.
+	 */
+	.navbar .wallet-nav-label {
+		display: inline;
+		padding: 0;
+		text-align: left;
+	}
 }
 
 td {
