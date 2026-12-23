@@ -2332,40 +2332,6 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	  const MC_NARROW_PX = 1025;
 	  const MC_NARROW = window.matchMedia('(max-width: ' + MC_NARROW_PX + 'px)');
 
-	  /*
-	   * A theme card paints its background when it is nearly on screen.
-	   *
-	   * 300px of rootMargin so it arrives before the card does rather than
-	   * fading in under the reader -- the picker scrolls horizontally inside
-	   * each group row, and IntersectionObserver accounts for a clipping
-	   * ancestor, so a card scrolled off to the right counts as out of view
-	   * exactly as one below the fold does.
-	   *
-	   * ONE-SHOT: unobserved as soon as it is painted, because a background
-	   * that is already set has nothing left to do and the picker can hold
-	   * fifty cards.
-	   *
-	   * NO OBSERVER, NO CHANGE. A browser without IntersectionObserver gets
-	   * what it always got -- every background at once. Slower, and exactly
-	   * as it was; a feature that fails by showing nothing would be worse
-	   * than the problem.
-	   */
-	  const mcCardObs = ('IntersectionObserver' in window)
-	    ? new IntersectionObserver(function (entries, obs) {
-	        entries.forEach(function (e) {
-	          if (!e.isIntersecting) return;
-	          const el = e.target;
-	          if (el.dataset.bg) { el.style.backgroundImage = 'url(' + el.dataset.bg + ')'; }
-	          obs.unobserve(el);
-	        });
-	      }, { rootMargin: '300px' })
-	    : null;
-	  function mcWatchCard(el) {
-	    if (!el.dataset.bg) return;
-	    if (mcCardObs) mcCardObs.observe(el);
-	    else el.style.backgroundImage = 'url(' + el.dataset.bg + ')';
-	  }
-
 	  const themes = [
 <?php /* The trailing newline is part of the echoed string, not a line break
          written after the closing tag: a closing tag swallows the newline
@@ -2445,39 +2411,25 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	              const option = document.createElement('div');
 	              option.className = 'theme-option';
 	              /*
-	               * THE CARD BACKGROUNDS ARE THE REAL LOAD, AND THERE ARE
-	               * FORTY-NINE OF THEM.
+	               * EVERY CARD PAINTS AS IT IS BUILT, and that is the
+	               * owner's call after I deferred them: "the themes can
+	               * show on the selector screen, just not as the background
+	               * image on the game for mobile."
 	               *
-	               * Every theme that carries a background puts the SAME
-	               * 2000x1500-and-up picture behind a 350x275 card -- the
-	               * body background and the card art are one file. Measured
-	               * on the live server: 3.7MB for Black Flag, ~1.2MB
-	               * average, and eleven to fifteen megabytes of decoded
-	               * bitmap each. Set on every card at once, that is the
-	               * whole picker trying to hold about sixty megabytes of
-	               * compressed art and far more than that decoded, on a
-	               * screen showing four of them.
-	               *
-	               * STASHED, NOT SET. A CSS background cannot be told to
-	               * load lazily -- loading="lazy" is an <img> attribute and
-	               * there is no equivalent -- so the url is parked on the
-	               * element and only becomes a background when the card is
-	               * near the viewport. Naming it is what fetches it, so not
-	               * naming it is the whole mechanism.
-	               *
-	               * The art is unchanged wherever it is actually looked at:
-	               * this is about WHEN, not whether. On a phone the card is
-	               * still the picture it always was.
+	               * The selector is where the art is the POINT -- it is how
+	               * somebody picks a theme -- so it is not a place to trade
+	               * instant for cheap. Worth knowing, and measured, because
+	               * it is the bulk of what this page loads: forty-nine
+	               * themes carry a background, these are 2000x1500 and up,
+	               * and the same file is also the in-game backdrop. If the
+	               * picker ever needs to be lighter, the fix is a SMALLER
+	               * FILE (lib/image-thumb.php, the way the realms theme
+	               * cards were done) rather than a later one.
 	               */
 	              if (theme.background) {
-	                  option.dataset.bg = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/monstrocity.png`;
+	                  const backgroundUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/monstrocity.png`;
+	                  option.style.backgroundImage = `url(${backgroundUrl})`;
 	              }
-	              const logoUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/logo.png`;
-	              option.innerHTML = `
-	                  <img src="${logoUrl}" loading="lazy" alt="${theme.title}" data-project="${theme.project}" onerror="this.src='icons/skull.png'">
-	                  <p>${theme.title}</p>
-	              `;
-	              mcWatchCard(option);
 	              option.addEventListener('click', () => {
 	                  const characterOptions = document.getElementById('character-options');
 	                  if (characterOptions) {

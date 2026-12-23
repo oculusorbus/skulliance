@@ -33,19 +33,19 @@
     <language>en</language>
 
     <item>
-      <title>Monstrocity loads much faster, especially on a phone</title>
+      <title>Monstrocity no longer loads a backdrop your phone cannot show you</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-23-monstrocity-faster</guid>
       <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
       <category>Games</category>
-      <description>The theme picker was loading the full-size artwork for all fifty themes the moment it opened, and the game was loading a backdrop picture on phones that the game panel completely covers. Theme art now loads as you scroll to it, and the phone backdrop is skipped. Nothing looks different - it just arrives a lot sooner.</description>
-      <content:encoded><![CDATA[Opening the theme picker in Monstrocity meant loading the full-size artwork for every theme in it. Around fifty pictures, most of them two thousand pixels across, all requested at once, on a screen showing four cards. On a phone that is most of your data allowance before you have picked anything.
+      <description>On a phone, Monstrocity was downloading a full-size backdrop picture that the game panel completely covers - two thousand pixels across, every time, for something you could never see. It is skipped now. Nothing looks different on any screen where it was visible, and the game starts noticeably sooner on a phone.</description>
+      <content:encoded><![CDATA[Every theme in Monstrocity has a backdrop picture that sits behind the game. On a desktop you can see it around the edges of the board, and it is part of what makes a theme feel like that project.
 
-**The game was also loading a backdrop you cannot see.** On a phone the game panel fills the whole screen, so the themed picture behind it is completely covered - it was being downloaded and decoded anyway, every time.
+**On a phone you cannot see it at all.** The game panel fills the whole screen at that size - deliberately, so the game is not floating on somebody else's artwork - which means the backdrop is completely covered. It was being downloaded and decoded anyway, every time, and these are big pictures: two thousand pixels across and more.
 
-**Theme art now loads as you scroll to it**, and the phone backdrop is skipped. Nothing looks any different: the picker is the same picker, the themes are the same themes, and on a desktop the backdrop is still there behind the game. It just arrives a great deal sooner.
+**So on a phone it is simply not loaded now.** Nothing looks different, because there was nothing to see. On a desktop, and on a tablet held in landscape, it is exactly as it was - and if you rotate a tablet across that line it sorts itself out without a reload.
 
-If your browser is old enough not to support loading things on demand, it falls back to the way it worked before - slower, but complete.]]></content:encoded>
+The theme picker is untouched: every theme still shows its artwork the moment you open it.]]></content:encoded>
     </item>
 
     <item>
