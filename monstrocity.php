@@ -67,6 +67,11 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 <head>
 <?php require_once __DIR__ . '/lib/game-exit.php'; ?>
 <?php include __DIR__ . '/lib/favicon-head.php'; ?>
+<?php /* SkSfx: one-shot sounds that fire on a phone, and a mute/volume
+         control. This page built an <audio> element per sound, which on
+         iOS unlocks one element at a time -- so only the cues that
+         happened to play inside a gesture ever worked. See sk-sfx.php. */ ?>
+<?php include __DIR__ . '/sk-sfx.php'; ?>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monstrocity | Free Online Match 3 RPG Game | No Download</title>
@@ -2019,6 +2024,9 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
     'radius' => 0)); ?>
   <?php endif; ?>
   <div class="game-container">
+    <?php /* The sound control sits above the board, where it is reachable
+             mid-fight by somebody who has just been startled by it. */ ?>
+    <div id="mc-sound" class="mc-sound"></div>
     <div id="game-over-container">
       <div id="game-over"></div>
       <div id="game-over-buttons">
@@ -2843,19 +2851,37 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 		                 initialTheme && validThemes.includes(initialTheme) ? initialTheme : 'monstrocity';
 		    console.log('constructor: initialTheme=' + initialTheme + ', storedTheme=' + storedTheme + ', selected theme=' + this.theme);
 		    this.baseImagePath = 'images/monstrocity/' + this.theme + '/';
-		    this.sounds = {
-		        match: new Audio('https://www.skulliance.io/staking/sounds/select.ogg'),
-		        cascade: new Audio('https://www.skulliance.io/staking/sounds/select.ogg'),
-		        badMove: new Audio('https://www.skulliance.io/staking/sounds/badmove.ogg'),
-		        gameOver: new Audio('https://www.skulliance.io/staking/sounds/voice_gameover.ogg'),
-		        reset: new Audio('https://www.skulliance.io/staking/sounds/voice_go.ogg'),
-		        loss: new Audio('https://www.skulliance.io/staking/sounds/skullcoinlose.ogg'),
-		        win: new Audio('https://www.skulliance.io/staking/sounds/voice_levelcomplete.ogg'),
-		        finalWin: new Audio('https://www.skulliance.io/staking/sounds/badgeawarded.ogg'),
-		        powerGem: new Audio('https://www.skulliance.io/staking/sounds/powergem_created.ogg'),
-		        hyperCube: new Audio('https://www.skulliance.io/staking/sounds/hypercube_create.ogg'),
-		        multiMatch: new Audio('https://www.skulliance.io/staking/sounds/speedmatch1.ogg')
-		    };
+		/*
+		 * ONE DEFINITION, DECODED ONCE, rather than an <audio> element
+		 * each. The element form is why these were unreliable on a
+		 * phone: iOS unlocks elements individually, so whichever cue
+		 * happened to fire inside the first gesture worked and the rest
+		 * stayed silent for the session. See sk-sfx.php.
+		 *
+		 * The second number is that cue's own level, so the quiet ones
+		 * stay quiet as the slider moves.
+		 */
+		const MC_SOUNDS = {
+		    match:      ['sounds/select.ogg', 0.7],
+		    cascade:    ['sounds/select.ogg', 0.5],
+		    badMove:    ['sounds/badmove.ogg', 0.6],
+		    gameOver:   ['sounds/voice_gameover.ogg', 1],
+		    reset:      ['sounds/voice_go.ogg', 1],
+		    loss:       ['sounds/skullcoinlose.ogg', 1],
+		    win:        ['sounds/voice_levelcomplete.ogg', 1],
+		    finalWin:   ['sounds/badgeawarded.ogg', 1],
+		    powerGem:   ['sounds/powergem_created.ogg', 0.85],
+		    hyperCube:  ['sounds/hypercube_create.ogg', 0.85],
+		    multiMatch: ['sounds/speedmatch1.ogg', 0.8]
+		};
+		if (window.SkSfx) SkSfx.define(MC_SOUNDS);
+		/* One call site for every cue, so the engine, the mute and the
+		   volume are decided in one place. */
+		this.playSound = function (name) { if (window.SkSfx) SkSfx.play(name); };
+		/* opts.test plays a cue when the control is touched, so the
+		   slider proves itself rather than being adjusted blind. */
+		if (window.SkSfx) SkSfx.strip(document.getElementById('mc-sound'), {test: 'match'});
+
 		    this.updateTileSizeWithGap();
 		    this.addEventListeners();
 		}
@@ -3025,13 +3051,13 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 		            // when the button isn't on screen.
 		            this.updateShareLink(false);
 		            log(`${this.player1.name} has no health left and cannot fight!`);
-		            this.sounds.loss.play();
+		            this.playSound('loss');
 		        } else if (this.player2.health <= 0) {
 		            gameOver.textContent = "You Win!";
 		            turnIndicator.textContent = "Game Over";
 		            this.updateShareLink(true); // see the loss branch above
 		            log(`${this.player2.name} has been defeated before the battle begins!`);
-		            this.sounds.win.play();
+		            this.playSound('win');
 
 		            // Set battle-damaged image for player2
 		            let damagedUrl = this.player2.battleDamagedUrl || `images/monstrocity/bosses/battle-damaged/${monstrocitySlug(this.player2.name)}.${this.player2.extension || 'png'}`;
@@ -3098,7 +3124,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 		    gameBoard.style.visibility = 'visible';
 		    this.setBackground();
 
-		    this.sounds.reset.play();
+		    this.playSound('reset');
 		    log('Starting Boss Battle...');
 
 		    this.currentTurn = this.player1.speed > this.player2.speed 
@@ -4085,7 +4111,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 		    gameBoard.style.visibility = 'visible';
 		    this.setBackground();
 
-		    this.sounds.reset.play();
+		    this.playSound('reset');
 		    log('Starting Level ' + this.currentLevel + '...');
 		    this.player2 = this.createCharacter(opponentsConfig[this.currentLevel - 1]);
 		    console.log('Loaded opponent for level ' + this.currentLevel + ': ' + this.player2.name + ' (opponentsConfig[' + (this.currentLevel - 1) + '])');
@@ -4722,7 +4748,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	              // The turn will end naturally after cascades via cascadeTiles calling endTurn
 	          } else {
 	              log("No match, reverting tiles...");
-	              this.sounds.badMove.play();
+	              this.playSound('badMove');
 	              selectedElement.style.transition = "transform 0.2s ease";
 	              selectedElement.style.transform = "translate(0, 0)";
 	              tileElements.forEach(element => {
@@ -4772,11 +4798,11 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	      if (totalTilesMatched >= 6 && totalTilesMatched <= 8) {
 	        comboBonus = 1.2; // 20% bonus for multi-match 6-8 tiles
 	        comboMessage = `Multi-Match! ${totalTilesMatched} tiles matched for a 20% bonus!`;
-	        this.sounds.multiMatch.play();
+	        this.playSound('multiMatch');
 	      } else if (totalTilesMatched >= 9) {
 	        comboBonus = 3.0; // 200% bonus for multi-match 9+ tiles
 	        comboMessage = `Mega Multi-Match! ${totalTilesMatched} tiles matched for a 200% bonus!`;
-	        this.sounds.multiMatch.play();
+	        this.playSound('multiMatch');
 	      }
 	    }
 
@@ -4844,7 +4870,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	                this.board[y][x].element = null;
 	              }
 	            });
-	            this.sounds.match.play();
+	            this.playSound('match');
 	            console.log("Cascading tiles");
 
 	            // Apply combo bonus to round points (only for initial move)
@@ -4983,11 +5009,11 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 
 	    // Log and play sounds for larger matches
 	    if (size == 4) {
-	      this.sounds.powerGem.play();
+	      this.playSound('powerGem');
 	      log(`${attacker.name} created a match of ${size} tiles!`);
 	    }
 	    if (size >= 5) {
-	      this.sounds.hyperCube.play();
+	      this.playSound('hyperCube');
 	      log(`${attacker.name} created a match of ${size} tiles!`);
 	    }
 
@@ -5117,7 +5143,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	          console.log("Game over, skipping cascade resolution");
 	          return;
 	        }
-	        this.sounds.cascade.play();
+	        this.playSound('cascade');
 	        const hasMatches = this.resolveMatches();
 	        const tiles = document.querySelectorAll(`.${fallClass}`);
 	        tiles.forEach(tile => {
@@ -5467,7 +5493,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 
 	          document.getElementById("game-over-container").style.display = "block";
 	          try {
-	              this.sounds.loss.play();
+	              this.playSound('loss');
 	          } catch (err) {
 	              console.error("Error playing lose sound:", err);
 	          }
@@ -5517,13 +5543,13 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	          }
 			  if (this.selectedBoss) {
 		          try {
-	          		  this.sounds.finalWin.play();
+	          		  this.playSound('finalWin');
 		          } catch (err) {
 		              console.error("Error playing finalWin sound:", err);
 		          }
 		  	  }else{
 		          try {
-	          		  this.sounds.win.play();
+	          		  this.playSound('win');
 		          } catch (err) {
 		              console.error("Error playing win sound:", err);
 		          }
@@ -5585,7 +5611,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 
 	              if (isFinalLevel) {
 	                  try {
-	                      this.sounds.finalWin.play();
+	                      this.playSound('finalWin');
 	                  } catch (err) {
 	                      console.error("Error playing finalWin sound:", err);
 	                  }
@@ -5596,7 +5622,7 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	              } else {
 	                  await this.saveProgress();
 	                  console.log(`Progress saved: currentLevel=${this.currentLevel}`);
-	                  if (winSeq === this._winSeq) this.sounds.win.play();
+	                  if (winSeq === this._winSeq) this.playSound('win');
 	              }
 	          }
 

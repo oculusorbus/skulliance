@@ -97,6 +97,11 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
 <html lang="en">
 <head>
 <?php include __DIR__ . '/lib/favicon-head.php'; ?>
+<?php /* SkSfx: one-shot sounds that fire on a phone, and a mute/volume
+         control. This page built an <audio> element per sound, which on
+         iOS unlocks one element at a time -- so only the cues that
+         happened to play inside a gesture ever worked. See sk-sfx.php. */ ?>
+<?php include __DIR__ . '/sk-sfx.php'; ?>
   <title><?php echo htmlspecialchars($ss_title); ?></title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -1106,6 +1111,10 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
          <div id="hud">
              <div id="score">Score: 0</div>
              <div id="matches">Matches: 0/25</div>
+             <?php /* The sound control lives in the HUD rather than the
+                      landing page: it is wanted mid-game, by somebody who
+                      has just been startled by it. */ ?>
+             <div id="ss-sound"></div>
          </div>
          <div id="game-board"></div>
          <div id="game-over-container">
@@ -1565,21 +1574,36 @@ function closeGuide() { document.getElementById('guide-overlay').style.display =
              multiMatchStep: 200
          };
 
-         this.sounds = {
-             match: new Audio('https://www.skulliance.io/staking/sounds/select.ogg'),
-             carbonBombAppear: new Audio('https://www.skulliance.io/staking/sounds/hyperspace_gem_land_2.ogg'),
-             diamondBombAppear: new Audio('https://www.skulliance.io/staking/sounds/hyperspace_gem_land_1.ogg'),
-             carbonExplode: new Audio('https://www.skulliance.io/staking/sounds/bomb_explode.ogg'),
-             diamondExplode: new Audio('https://www.skulliance.io/staking/sounds/gem_shatters.ogg'),
-             cascade: new Audio('https://www.skulliance.io/staking/sounds/select.ogg'),
-             badMove: new Audio('https://www.skulliance.io/staking/sounds/badmove.ogg'),
-             gameOver: new Audio('https://www.skulliance.io/staking/sounds/voice_gameover.ogg'),
-             reset: new Audio('https://www.skulliance.io/staking/sounds/voice_welcomeback.ogg'),
-			 highScore: new Audio('https://www.skulliance.io/staking/sounds/voice_challengecomplete.ogg'),
-			 lowScore: new Audio('https://www.skulliance.io/staking/sounds/voice_good.ogg'),
-			 newScore: new Audio('https://www.skulliance.io/staking/sounds/voice_excellent.ogg')
+         /*
+          * ONE DEFINITION, DECODED ONCE, rather than an <audio> element
+          * each. The element form is why these were unreliable on a
+          * phone: iOS unlocks elements individually, so the cue that
+          * happened to fire inside the first gesture worked and the rest
+          * stayed silent for the session. See sk-sfx.php.
+          *
+          * The second number is that cue's own level, so the quiet ones
+          * stay quiet as the slider moves.
+          */
+         const SS_SOUNDS = {
+             match:             ['sounds/select.ogg', 0.7],
+             carbonBombAppear:  ['sounds/hyperspace_gem_land_2.ogg', 0.8],
+             diamondBombAppear: ['sounds/hyperspace_gem_land_1.ogg', 0.8],
+             carbonExplode:     ['sounds/bomb_explode.ogg', 0.9],
+             diamondExplode:    ['sounds/gem_shatters.ogg', 0.9],
+             cascade:           ['sounds/select.ogg', 0.5],
+             badMove:           ['sounds/badmove.ogg', 0.6],
+             gameOver:          ['sounds/voice_gameover.ogg', 1],
+             reset:             ['sounds/voice_welcomeback.ogg', 1],
+             highScore:         ['sounds/voice_challengecomplete.ogg', 1],
+             lowScore:          ['sounds/voice_good.ogg', 1],
+             newScore:          ['sounds/voice_excellent.ogg', 1]
          };
-         Object.values(this.sounds).forEach(sound => sound.preload = 'auto');
+         if (window.SkSfx) SkSfx.define(SS_SOUNDS);
+
+         /* The control, in the HUD. opts.test plays one cue when it is
+            touched, so the slider proves itself rather than being a
+            setting you adjust blind. */
+         if (window.SkSfx) SkSfx.strip(document.getElementById('ss-sound'), {test: 'match'});
 
          const boardElement = document.getElementById('game-board');
          this.sizeBoard();
@@ -1601,11 +1625,9 @@ function closeGuide() { document.getElementById('guide-overlay').style.display =
      }
 
      playSound(soundName) {
-         const sound = this.sounds[soundName];
-         if (sound) {
-             sound.currentTime = 0;
-             sound.play().catch(error => console.log('Sound error:', error));
-         }
+         /* One call site for every cue in the game, so the engine, the
+            mute and the volume are decided in one place. */
+         if (window.SkSfx) SkSfx.play(soundName);
      }
 
      fetchGameToken() {

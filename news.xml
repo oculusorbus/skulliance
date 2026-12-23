@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>Skull Swap and Monstrocity sound properly on a phone, and you can turn it down</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-23-game-sound-fixed</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>On a phone, some sounds in these two games fired and others never did, and which ones changed from one visit to the next. That is fixed - the whole set works now. Both games also have a speaker button and a volume slider, so turning the game down no longer means turning your phone down.</description>
+      <content:encoded><![CDATA[If you played Skull Swap or Monstrocity on a phone, you will know this one. Some sounds fired and others never did, and which ones worked changed from one visit to the next. Matches would land silently, or the match sound would play but nothing else would.
+
+**It was never a loading problem.** The sound files were always fine. Phones, iPhones especially, will only let a page make noise after you have touched it - and the way these two games were built, that permission was granted to one sound at a time. Whichever one happened to play on your first tap worked for the rest of the session. Every other one stayed silent, with nothing to say why.
+
+**DHC Arena never had this**, and that is the reason: it loads its sounds a different way, one that gets permission once and covers the whole set. Both games now use that same approach, pulled out into something every game on the platform can share. Every cue works from your first tap, and sounds can now layer over each other, so a cascade actually sounds like a cascade instead of each match cutting off the one before it.
+
+**And there is a volume control.** A speaker button and a slider, in the score row in Skull Swap and above the board in Monstrocity. Tap the speaker to mute, drag the slider to set the level. Your setting is remembered in your browser and shared between the two games, so turning it down once is enough.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Trait categories now rotate between the games every day</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-19-trait-rotation</guid>

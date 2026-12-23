@@ -163,3 +163,9 @@ The monthly Monstrocity leaderboard pays out **30,000 CLAW + 30,000 CARBON**, di
 > Monstrocity is also referred to as "Match 3 RPG." **Boss Battles** are a related but separate mode built on the same combat engine - see [[games-boss-battles]].
 
 ![Monstrocity match 3 RPG battle](https://www.skulliance.io/staking/images/screenshots/monstrocity.png)
+
+## Sound
+
+Above the board there is a speaker button and a volume slider. Tap the speaker to mute, drag the slider to set the level. Both are remembered in your browser, so a fight you turned down stays turned down the next time you open it, here and in [[games-skull-swap]].
+
+Sound used to be unreliable on phones - some cues played and others never did, and which ones changed from one visit to the next. That was a fault, not a setting, and it is fixed.

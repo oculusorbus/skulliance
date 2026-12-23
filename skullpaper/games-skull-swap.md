@@ -28,3 +28,9 @@ Skull Swap is a fast, pure **match-3 puzzle** - no RPG layer, just a score chase
 Skull Swap runs on a **weekly** cadence and ranks players by their **best single-run score**. The weekly leaderboard distributes a pool of **25,000 CARBON** down the rankings by rank; top finishers' CARBON is convertible to DIAMOND at 100:1. See [[staking-crafting]].
 
 ![Skull Swap match 3 board mid-run](https://www.skulliance.io/staking/images/screenshots/skull-swap.png)
+
+## Sound
+
+The score row carries a speaker button and a volume slider. Tap the speaker to mute, drag the slider to set the level. Both are remembered in your browser, so a game you turned down stays turned down the next time you open it, here and in [[games-monstrocity]].
+
+Sound used to be unreliable on phones - some cues played and others never did, and which ones changed from one visit to the next. That was a fault, not a setting, and it is fixed.
