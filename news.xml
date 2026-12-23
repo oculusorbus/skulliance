@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>Boss Battles now opens on the bosses you can actually fight</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-23-boss-order-by-holdings</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>The boss list is now ordered by what you hold. The project you own the most NFTs from leads, then the next, and the projects you hold nothing from sit underneath. You should not have to scroll past everybody else's bosses or reach for the dropdown to find yours.</description>
+      <content:encoded><![CDATA[You can only fight a boss tied to a collection you own, and until now the boss list did not know that. It was ordered by project in the order the projects were added, so your own bosses could be anywhere in it - and finding them meant either scrolling the whole page or picking your project out of a dropdown every single time.
+
+**The list now leads with what you hold.** The project you own the most NFTs from comes first, then the next, and the projects you hold nothing from follow underneath in the order they always had.
+
+**A project's bosses stay together.** Only the projects move - each one keeps its own bosses side by side and in difficulty order, so the ladder inside a project reads the way it always did.
+
+If you hold nothing from any of these collections, nothing changes: the list is exactly the order it has always been. And the **Select Project** dropdown is still alphabetical, because that is a lookup list - the whole point of this is that you should not need it.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Monstrocity no longer loads a backdrop your phone cannot show you</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-23-monstrocity-faster</guid>

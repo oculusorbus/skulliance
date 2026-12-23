@@ -26,6 +26,10 @@ function getBosses($conn) {
         $sql = "
             SELECT 
                 p.name AS project_name,
+                /* The id, not just the name: the holdings order groups on it,
+                   and two projects sharing a display name would otherwise be
+                   shuffled into each other. */
+                b.project_id AS project_id,
                 c.policy AS policy,
                 b.id,
                 b.name AS boss_name,
@@ -107,25 +111,17 @@ function getBosses($conn) {
             $maxPlayerCount = max($maxPlayerCount, $count['player_count']);
         }
 
-        // Query 4: Fetch user’s eligible policies
-        $nftsSql = "
-            SELECT DISTINCT c.policy
-            FROM nfts n
-            INNER JOIN collections c ON n.collection_id = c.id
-            WHERE n.user_id = ?
-        ";
-        $nftsStmt = $conn->prepare($nftsSql);
-        if (!$nftsStmt) {
-            throw new Exception('Prepare failed: ' . $conn->error);
-        }
-        $nftsStmt->bind_param('i', $userId);
-        $nftsStmt->execute();
-        $nftsStmt->bind_result($policy);
-        $userPolicies = [];
-        while ($nftsStmt->fetch()) {
-            $userPolicies[] = $policy;
-        }
-        $nftsStmt->close();
+        /*
+         * Query 4: the user's policies, AND HOW MANY OF EACH.
+         *
+         * It was a DISTINCT, which is all canFight needs. The ordering below
+         * needs the count -- "the project bosses they own the most of should
+         * show at the top" -- and one grouped query answers both, so the
+         * policy list is just the keys of it.
+         */
+        $nftsSql = 'monstrocity_policy_counts()';
+        $policyCounts = monstrocity_policy_counts($conn, $userId);
+        $userPolicies = array_keys($policyCounts);
 
         /* Which collections each boss accepts beyond its own. Absent for a
            boss with nothing attached, which then behaves exactly as before. */
@@ -165,6 +161,7 @@ function getBosses($conn) {
             $bosses[] = [
                 'id' => (int)$row['id'],
                 'projectName' => $row['project_name'],
+                'projectId' => (int)$row['project_id'],
                 /* `policy` kept for anything still reading one; `policies`
                    is what the roster fetch posts. */
                 'policy' => $row['policy'],
@@ -190,6 +187,22 @@ function getBosses($conn) {
                 'canFight' => $canFight
             ];
         }
+
+        /*
+         * WHAT YOU HOLD COMES FIRST -- the same idea the theme picker
+         * settled on, applied to the boss list.
+         *
+         * REQUESTED: "they shouldn't have to sift through the entire page or
+         * use the dropdown just to get to the bosses they can actually
+         * battle."
+         *
+         * Done HERE rather than in the ORDER BY because the sort is per
+         * PROJECT and the counts are per policy -- and because the SQL order
+         * is shared with the admin through monstrocity_boss_order(), which
+         * has no player and must not move. The projects reorder; each
+         * project's bosses keep the order that query gave them.
+         */
+        $bosses = monstrocity_boss_order_by_holdings($bosses, $policyCounts);
 
         // Output JSON
         echo json_encode($bosses);
