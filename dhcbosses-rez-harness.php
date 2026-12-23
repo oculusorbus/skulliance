@@ -424,10 +424,31 @@ ok(strpos($ui, 'data-wave="<?php echo min(5, max(1, (int)$wv)); ?>"') !== false,
  */
 ok(strpos($ui, 'window.DHCA_PLAY_FX') !== false,
    'the timeline player is not exposed, so the preview can only mock the animation');
+/*
+ * THE BUTTON IS KEPT, AND IT IS OFF.
+ *
+ * The sound and the animation are settled, so the control is one nobody
+ * needs to see -- but deleting it would mean rediscovering, next time
+ * either changes, why it has to live on a live board at all (practice
+ * deals Fighters, and a resurrection against Fighters shows nothing).
+ * DHCB_REZ_PREVIEW turns it back on.
+ */
 ok(strpos($ui, "id=\"rezPrev\"") !== false,
-   'the in-game rez preview button is gone, so there is no way to see it on demand');
-ok(strpos($ui, '$IS_BOSS && function_exists(\'adminIsSuper\') && adminIsSuper()') !== false,
-   'the rez preview is not gated on boss mode AND admin, so players can see a tool');
+   'the in-game rez preview button is gone, so turning it back on means rebuilding it -- and '
+ . 'rediscovering why it cannot live on a practice board');
+ok(strpos($ui, 'DHCB_REZ_PREVIEW') !== false,
+   'the preview is no longer behind its switch, so it is either always on or always gone');
+ok(strpos($ui, '$IS_BOSS && defined(\'DHCB_REZ_PREVIEW\') && DHCB_REZ_PREVIEW') !== false,
+   'the switch is not ANDed with boss mode, so the control can appear where there is no boss '
+ . 'to resurrect');
+ok(strpos($ui, 'adminIsSuper()') !== false,
+   'the admin check is gone. The constant decides whether the control exists at all; the '
+ . 'check decides who it exists for, and both are wanted');
+/* And it is off, which is the state asked for. */
+require_once __DIR__ . '/dhcbosses-lib.php';
+ok(defined('DHCB_REZ_PREVIEW') && DHCB_REZ_PREVIEW === false,
+   'the rez preview is switched on. It was turned off deliberately -- the sound and the '
+ . 'animation are settled, and it is a control on the boss panel that nobody needs');
 ok(!is_file(__DIR__ . '/admin-bossrez-preview.php'),
    'admin-bossrez-preview.php is back; it iframed the Arena landing page, which has no board');
 

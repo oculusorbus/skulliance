@@ -74,6 +74,21 @@ if (!defined('DHCB_DAILY_RUNS'))  define('DHCB_DAILY_RUNS', 3);
    mythics start feeling common, this is the dial -- see dhcbosses.md for
    the faucet arithmetic. */
 if (!defined('DHCB_CACHE_MAX'))   define('DHCB_CACHE_MAX', 7);
+/*
+ * THE REZ PREVIEW BUTTON, OFF.
+ *
+ * It exists so the resurrection's sound and animation can be reviewed
+ * without spending one of the three daily runs -- it commits nothing and
+ * only ever drew for user 1. The sound and the animation are settled, so
+ * the button is a control on the boss panel that nobody needs to see.
+ *
+ * Kept rather than deleted because the next change to either of them
+ * needs it again, and rebuilding it would mean rediscovering why it has
+ * to live on a live board (see the long note above it in dhcarena.php:
+ * practice deals Fighters, and a resurrection against Fighters shows
+ * nothing). Set this to true and it is back.
+ */
+if (!defined('DHCB_REZ_PREVIEW')) define('DHCB_REZ_PREVIEW', false);
 if (!defined('DHCB_BENCH_H'))     define('DHCB_BENCH_H', 3);   // flat, after any run
 if (!defined('DHCB_BENCH_KO_H'))  define('DHCB_BENCH_KO_H', 6);// extra if it fell
 

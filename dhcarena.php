@@ -3465,7 +3465,12 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
  * timeline player the server's event goes through. The shared bars, the
  * run and the ledger are all untouched -- what changes is pixels.
  */
-if ($IS_BOSS && function_exists('adminIsSuper') && adminIsSuper()): ?>
+/* DHCB_REZ_PREVIEW is the switch -- dhcbosses-lib.php, with the reason
+   it is off and what turns it back on. The admin check stays beside it:
+   the constant decides whether the control exists at all, the check
+   decides who it exists for. */
+if ($IS_BOSS && defined('DHCB_REZ_PREVIEW') && DHCB_REZ_PREVIEW
+    && function_exists('adminIsSuper') && adminIsSuper()): ?>
         <button type="button" id="rezPrev" class="rez-prev">▶ preview rez</button>
 <?php endif; ?>
       </div>
