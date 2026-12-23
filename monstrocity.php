@@ -476,6 +476,45 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
       100% { transform: scale(1); opacity: 0.8; }
     }
 
+    /*
+     * RIDES WITH THE LOG. Same -225 as .log below, for the reason given at
+     * the markup: without it this draws 225px lower than it reads, which
+     * lands it inside the log rather than above it (measured: 846-898
+     * against a log of 693-916).
+     */
+    .mc-sound {
+      position: relative;
+      top: -225px;
+      margin-top: 20px;
+    }
+
+    /*
+     * THE PAGE PAINTS EVERY <button> TEAL AND 150px WIDE. There is a bare
+     * `button` rule setting min-width:150px and margin-bottom:20px, and a
+     * later one setting background-color and color with !important. The
+     * mute control is twenty pixels of glyph, so it arrived as a bright
+     * teal slab wider than the slider next to it with the speaker lost in
+     * the middle of it -- measured in a render, not guessed.
+     *
+     * Scoped by id so it outranks the bare element selector, and
+     * !important because that is the only thing the page's own !important
+     * loses to. Monstrocity is the only page that needs this; the engine's
+     * own styling is untouched.
+     */
+    #mc-sound .sksfx-btn {
+      background: none !important;
+      color: inherit !important;
+      min-width: 0;
+      margin: 0;
+      padding: 2px 4px;
+      font-size: 1rem;
+    }
+    #mc-sound .sksfx-btn:hover {
+      background: none !important;
+      box-shadow: none !important;
+      transform: none;
+    }
+
     .log {
       margin-top: 20px;
       text-align: left;
@@ -2024,9 +2063,6 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
     'radius' => 0)); ?>
   <?php endif; ?>
   <div class="game-container">
-    <?php /* The sound control sits above the board, where it is reachable
-             mid-fight by somebody who has just been startled by it. */ ?>
-    <div id="mc-sound" class="mc-sound"></div>
     <div id="game-over-container">
       <div id="game-over"></div>
       <div id="game-over-buttons">
@@ -2096,6 +2132,26 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	      </table>
 	  </div>
     </div>
+    <?php /*
+           * THE SOUND CONTROL SITS ABOVE THE BATTLE LOG, which is the one
+           * place on this page with room for it. It started at the top of
+           * the tray, over the board; the owner wanted it here.
+           *
+           * IT HAS TO CARRY THE SAME top:-225px THE LOG DOES, and that is
+           * not decoration. .character, .log and .legend are all drawn 225
+           * pixels above where they flow (see .character's min-height note
+           * for what that number is doing). A relative offset does not
+           * change flow -- so a control dropped in here WITHOUT the offset
+           * reads as being above the log and draws 225px lower, INSIDE it.
+           * Measured at 1280: with the offset the control is 621-673 and
+           * the log 693-916; without it the control is 846-898, sitting on
+           * the log's own entries.
+           *
+           * Flow is still paid in full, so the log, the legend and the
+           * bottom of the tray all move down by exactly this control's
+           * height and the legend's -225px hug compensation is untouched.
+           */ ?>
+    <div id="mc-sound" class="mc-sound"></div>
     <details class="log" open>
       <summary>Battle Log</summary>
       <ul id="battle-log"></ul>

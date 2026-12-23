@@ -133,6 +133,76 @@ ok(strpos($rowCss, 'align-items') === false,
 ok(strpos($rowCss, 'flex-wrap: wrap') !== false,
    'the row cannot wrap, so a fourth control in it overflows the way the HUD did');
 
+
+/*
+ * MONSTROCITY'S CONTROL SITS ABOVE THE BATTLE LOG, and getting it there is
+ * not a matter of moving the markup.
+ *
+ * .character, .log and .legend are all drawn 225 pixels ABOVE where they
+ * flow. A relative offset does not change flow, so a control placed in the
+ * markup directly above the log, without the same offset, reads as being
+ * above it and DRAWS 225px lower -- inside the log, on its entries.
+ * Measured at 1280: with the offset the control is 621-653 and the log
+ * 673-896; without it the control lands at 846-898.
+ */
+$mc  = (string) @file_get_contents(__DIR__ . '/monstrocity.php');
+$mcc = harness_strip_comments($mc);
+
+echo "\nMonstrocity's control is above the battle log, and rides with it\n";
+$atSound = strpos($mcc, 'id="mc-sound"');
+$atLog   = strpos($mcc, '<details class="log"');
+$atField = strpos($mcc, '<div class="battlefield">');
+ok($atSound !== false && $atLog !== false && $atField !== false,
+   'the control, the log or the battlefield could not be found in monstrocity.php');
+ok($atSound > $atField && $atSound < $atLog,
+   'the sound control is not between the battlefield and the battle log, so it is not where '
+ . 'it was asked to be');
+/*
+ * THE TWO OFFSETS ARE READ OUT AND COMPARED rather than matched against a
+ * literal, so changing one forces the other. The same rule
+ * monstrocity-panels-harness.php applies to the legend's -225 compensation,
+ * and for the same reason: a magic number repeated in two rules drifts.
+ */
+$mcOff = null; $logOff = null;
+/* `top:` AND NOT `margin-top:`. Both rules carry a margin-top:20px, and an
+   unanchored match read that instead -- the comparison then reported the
+   log as offset by 20 and failed against a correct stylesheet. */
+$topRe = '~(?<![-a-z])top:\s*(-?\d+)px~';
+if (preg_match('~\.mc-sound\s*\{(.*?)\}~s', $mcc, $m1)
+    && preg_match($topRe, $m1[1], $m1b)) $mcOff = (int)$m1b[1];
+if (preg_match('~\n\s*\.log\s*\{(.*?)\}~s', $mcc, $m2)
+    && preg_match($topRe, $m2[1], $m2b)) $logOff = (int)$m2b[1];
+ok($mcOff !== null, 'the sound control has no vertical offset of its own, so it draws 225px '
+ . 'below where it reads -- inside the log rather than above it');
+ok($logOff !== null, 'the log rule could not be read, so this comparison would pass on '
+ . 'anything');
+ok($mcOff !== null && $logOff !== null && $mcOff === $logOff,
+   'the control is offset by ' . var_export($mcOff, true) . ' and the log by '
+ . var_export($logOff, true) . '. They are drawn against the same baseline, so any gap '
+ . 'between those two numbers is a gap between the control and the log it sits on');
+/*
+ * AND THE PAGE'S OWN BUTTON RULES HAVE TO BE HELD OFF. There is a bare
+ * `button` selector setting min-width:150px and a later one setting
+ * background-color with !important, so the mute control -- twenty pixels of
+ * glyph -- rendered as a teal slab wider than the slider beside it, with
+ * the speaker lost in the middle. Seen in a render, which is the only place
+ * it is visible.
+ */
+ok(preg_match('~#mc-sound \.sksfx-btn\s*\{(.*?)\}~s', $mcc, $m3) === 1,
+   'nothing holds the page\'s generic button styling off the mute control, so it is painted '
+ . 'as a 150px teal slab with the speaker lost in it');
+$btn = isset($m3[1]) ? $m3[1] : '';
+ok(strpos($btn, '!important') !== false,
+   'the reset does not use !important, so the page\'s own !important button colour wins and '
+ . 'the control is teal again');
+ok(strpos($btn, 'min-width') !== false,
+   'the reset does not clear min-width, so the button keeps the generic 150px and the '
+ . 'control is wider than the slider it sits beside');
+/* The control must NOT be left at the top of the tray as well. */
+ok(substr_count($mcc, 'id="mc-sound"') === 1,
+   'the control is drawn more than once, so one of the two gets the engine\'s strip and the '
+ . 'other is an empty box');
+
 echo "\nthe sound URLs are relative, which is what makes the decode possible\n";
 /*
  * An absolute https://www.skulliance.io/... URL is a DIFFERENT ORIGIN
