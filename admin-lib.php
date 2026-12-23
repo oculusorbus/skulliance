@@ -1238,6 +1238,11 @@ function admin_tab_groups() {
 			   something, and then stopped -- the same question one step
 			   further down the funnel. */
 			'realms'      => array('admin-realms.php',      'Realms'),
+			/* Realms is who is still here and stalling; Exits is who
+			   shut theirs down, and how far they had got when they did.
+			   A player who quit said it was raid attrition; nothing
+			   could tell that apart from never having started. */
+			'realmexits'  => array('admin-realm-exits.php', 'Realm Exits'),
 		),
 		/* Players in their own words, and their faces. Nothing a player
 		   writes reaches the site or Discord until it is approved here. */
