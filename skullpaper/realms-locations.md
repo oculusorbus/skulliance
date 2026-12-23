@@ -65,7 +65,7 @@ Produces **gear** (weapons and armor) for your soldiers every night. At Level 1 
 Houses your defensive **garrison** of up to **10 trained soldiers**. The more soldiers stationed in the Tower, the stronger your defense - Tower contributes a score of `(garrison ÷ 10) × 10` to your defense rating.
 
 ### 4. Barracks (Offense)
-Trains your soldiers and sets your army size. Training time is **`(11 − level) × 24` hours** (so a Level 10 Barracks trains in 24 hours; a Level 1 Barracks takes 240 hours). Your **deployment cap** - the number of soldiers you can field - is **`min(100, Barracks level × 10)`**. Trained, deployed soldiers feed your offense rating.
+Trains your soldiers and sets your army size. Training time is **`(11 − level) × 24` hours** (so a Level 10 Barracks trains in 24 hours; a Level 1 Barracks takes 240 hours). **The Fast Forward consumable halves it**, the same way it does in the Crypt - which is why a Level 2 Barracks can show 4.5 days rather than 9. Upgrading the Barracks is the only other lever: every level takes a whole day off. Your **deployment cap** - the number of soldiers you can field - is **`min(100, Barracks level × 10)`**. Trained, deployed soldiers feed your offense rating.
 
 ### 5. Factory (Defense)
 Produces **mission/raid consumables** every night. The number of items produced per day equals your **Factory level**. These are the same consumable items used in missions (success boosts, Fast Forward, Double Rewards, Random Reward) and can be stocked on locations or attached to raids.

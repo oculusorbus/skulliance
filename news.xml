@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>The Barracks no longer stalls the first time you open it</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-23-barracks-first-open</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>Reported: the Barracks sat on a loading bar for a full minute the first time, then opened instantly ever after. The first open was making small copies of your soldiers' artwork and one awkward picture could hold the whole thing up. There is a time limit on that work now.</description>
+      <content:encoded><![CDATA[The first time you opened the Barracks after enlisting, it could sit on a loading bar for a long time - a player reported a full minute - and then open instantly every time after that.
+
+**That shape is the giveaway: expensive once, free afterwards.** The first open makes small copies of your soldiers' artwork so the page does not have to load a full-size picture into a 64-pixel box. Those copies are kept, which is why the second open is instant.
+
+The problem was what happened when a picture was awkward. There was a limit on how many copies one page would make, but no limit on how long it could spend - so a few large or slow images could hold the page for as long as they liked while you watched the bar.
+
+**There is a clock on it now.** The page spends a couple of seconds making copies and then stops; anything it did not get to shows its full-size picture, exactly as it did before any of this existed, and the next visit makes a few more. Within a visit or two everything is quick.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Boss Battles now opens on the bosses you can actually fight</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-23-boss-order-by-holdings</guid>

@@ -217,6 +217,53 @@ ok($left >= 3,
  . 'stall for another');
 
 echo "\nthe healer does not lock the player out of their own site\n";
+echo "\nthe request-wide clock, which is the budget that actually binds\n";
+/*
+ * REPORTED: the Barracks took a full minute to open, once, and was
+ * instant afterwards. That shape -- expensive the first time, free after
+ * -- is this function and nothing else in that request.
+ *
+ * TWELVE IMAGES AT TWENTY SECONDS EACH WAS A FOUR-MINUTE BUDGET. The
+ * count was the only ceiling, and the Imagick path allows each picture
+ * RESOURCETYPE_TIME before giving up on it, so a handful of awkward
+ * images could own the request while the player watched a loading bar.
+ * "Imagick time limit exceeded" has been seen on this platform already.
+ *
+ * A COUNT CANNOT BOUND THIS: the cost per image is not bounded, because
+ * these are somebody else's PNGs at whatever size they minted them. The
+ * numbers are read OUT and multiplied here rather than matched, so
+ * raising either one has to be a decision about how long a page may stall
+ * and not a number changed in isolation.
+ */
+$lib = (string) @file_get_contents(__DIR__ . '/lib/nft-thumb.php');
+ok($lib !== '', 'lib/nft-thumb.php could not be read');
+ok(defined('NFT_THUMB_MS'),
+   'there is no wall-clock budget, so the only ceiling is a COUNT of images -- and a count '
+ . 'cannot bound work whose cost per item is somebody else\'s choice of resolution');
+$perImage = preg_match('~RESOURCETYPE_TIME, (\d+)\)~', $lib, $m) ? (int)$m[1] : 0;
+ok($perImage > 0, 'the per-image Imagick time limit could not be read');
+ok($perImage <= 5,
+   'one picture may hold the request for ' . $perImage . ' seconds. Three of those is the '
+ . 'minute that was reported, and no player waits that long for a modal');
+ok(NFT_THUMB_MS <= 4000,
+   'the whole-request ceiling is ' . NFT_THUMB_MS . 'ms, which is longer than somebody will '
+ . 'wait before deciding the page is broken');
+/*
+ * THE WORST CASE IS THE PRODUCT, and it is the number that was wrong.
+ * Twelve times twenty is 240 seconds; the clock is what makes the real
+ * ceiling the clock plus one image.
+ */
+$worst = NFT_THUMB_MS + $perImage * 1000;
+ok($worst <= 10000,
+   'the worst a cold page can spend making thumbs is ' . round($worst / 1000) . 's (the '
+ . 'request clock plus the one picture already running when it expires). It was '
+ . (NFT_THUMB_BUDGET * 20) . 's, which is where the reported minute came from');
+/* CHECKED BEFORE THE WORK. Testing after it still lets the last picture
+   run its full per-image limit past the deadline. */
+ok(preg_match('~if \(\(microtime\(true\) - \$began\) \* 1000 >= NFT_THUMB_MS\) return \$url;\s*\n\s*\$spent\+\+;~', $lib) === 1,
+   'the clock is not checked immediately before the resize, so a picture can start after the '
+ . 'deadline and run its whole per-image limit past it');
+
 /*
  * REPORTED AS A PAGE THAT WOULD NOT OPEN, with the platform's own stall
  * notice: "the request is most likely stuck rather than refused". It was

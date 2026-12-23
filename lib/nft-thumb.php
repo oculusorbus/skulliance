@@ -44,6 +44,27 @@ if (!defined('NFT_THUMB_W'))      define('NFT_THUMB_W', 128);
  * thousand-card page, not a roster.
  */
 if (!defined('NFT_THUMB_BUDGET')) define('NFT_THUMB_BUDGET', 12);
+/*
+ * AND A WALL CLOCK, WHICH IS THE BUDGET THAT ACTUALLY BINDS.
+ *
+ * REPORTED: the Barracks took a full minute to open, once, and was
+ * instant afterwards. That shape -- expensive the first time, free after
+ * -- is this function and nothing else in that request.
+ *
+ * TWELVE IMAGES AT TWENTY SECONDS EACH IS A FOUR-MINUTE BUDGET. The count
+ * was the only ceiling, and nft_thumb_make_imagick() allows each image
+ * RESOURCETYPE_TIME of 20 seconds before Imagick gives up on it -- so a
+ * handful of awkward pictures could own the request for a minute while
+ * the player watched a loading bar. ("Imagick time limit exceeded" has
+ * been seen on this platform already.)
+ *
+ * A COUNT CANNOT BOUND THIS because the cost per image is not bounded:
+ * these are somebody else's PNGs at whatever size they minted them. Only
+ * a clock can. When it runs out the remaining cards fall back to the
+ * original picture -- heavy, visible, and exactly what they did before
+ * thumbs existed -- and the next page load makes more.
+ */
+if (!defined('NFT_THUMB_MS'))     define('NFT_THUMB_MS', 2500);
 if (!defined('NFT_THUMB_QUALITY'))define('NFT_THUMB_QUALITY', 82);
 
 /** Is there an image library to resize with at all? Either will do. */
@@ -82,7 +103,16 @@ function nft_thumb_make_imagick($source, $thumb, $w) {
 		$im = new Imagick();
 		$im->setResourceLimit(Imagick::RESOURCETYPE_MEMORY, 256 * 1024 * 1024);
 		$im->setResourceLimit(Imagick::RESOURCETYPE_MAP, 256 * 1024 * 1024);
-		if (defined('Imagick::RESOURCETYPE_TIME')) $im->setResourceLimit(Imagick::RESOURCETYPE_TIME, 20);
+		/*
+		 * FIVE SECONDS, WAS TWENTY. This is the ceiling on ONE picture, and
+		 * twenty of them is longer than any player will wait for a modal --
+		 * three awkward images at the old limit is the minute that was
+		 * reported. Five is still far above a normal resize (milliseconds)
+		 * and well under the point where somebody decides the page is
+		 * broken. The request-wide clock below is the real bound; this stops
+		 * a single picture eating all of it.
+		 */
+		if (defined('Imagick::RESOURCETYPE_TIME')) $im->setResourceLimit(Imagick::RESOURCETYPE_TIME, 5);
 		$im->readImage($source);
 		/* The first frame only: an animated GIF would otherwise write every
 		   frame and come back as a file nothing can show at this size. */
@@ -205,6 +235,8 @@ function nft_thumb_make($source, $thumb, $w = NFT_THUMB_W) {
  */
 function nft_thumb($url, $w = NFT_THUMB_W) {
 	static $spent = 0;
+	static $began = null;
+	if ($began === null) $began = microtime(true);
 	$url = (string) $url;
 	if ($url === '') return $url;
 
@@ -223,6 +255,12 @@ function nft_thumb($url, $w = NFT_THUMB_W) {
 	}
 
 	if ($spent >= NFT_THUMB_BUDGET) return $url;  /* next page load makes more */
+	/*
+	 * CHECKED BEFORE THE WORK, NOT AFTER. Testing afterwards still lets the
+	 * last picture run its full RESOURCETYPE_TIME past the deadline, which
+	 * on a page of awkward art is most of the delay being fixed.
+	 */
+	if ((microtime(true) - $began) * 1000 >= NFT_THUMB_MS) return $url;
 	$spent++;
 	if (!nft_thumb_make($source, $thumb, $w)) return $url;
 	$out = nft_thumb_url_for($thumb);
