@@ -107,6 +107,20 @@ ok($meBase !== null && strpos($meBase, 'flex-shrink: 0') !== false,
  . 'under the avatar and the whole navbar becomes two rows tall');
 ok($meBase !== null && strpos($meBase, 'white-space: nowrap') !== false,
    'the identity link may wrap its text');
+/*
+ * AND THE GEOMETRY IT REPLACED. The picture and the name used to be two
+ * items -- the img at .navbar img's 5px margin, the anchor at
+ * .navbar a's 14px/20px padding. One anchor with the usual 14px wrapped
+ * a 40px avatar and took the bar from 51px to 69. These two numbers are
+ * what make the combined item measure the same as the pair did, checked
+ * against the original arrangement rebuilt in the live page.
+ */
+ok($meBase !== null && strpos($meBase, 'padding: 5px 20px 5px 5px') !== false,
+   'the identity link is back on the bar\'s standard 14px vertical padding, which wraps a '
+ . '40px avatar and makes the whole navbar 18px taller than it has always been');
+ok($meBase !== null && strpos($meBase, 'gap: 25px') !== false,
+   'the space between the avatar and the name is not the 25px it was when they were two '
+ . 'items with their own margin and padding');
 ok(substr_count($css, '.navbar a.nav-me {') >= 2,
    'there is only one .navbar a.nav-me rule, so either the desktop bar or the phone menu is '
  . 'going without -- they need different sizes of the same row');

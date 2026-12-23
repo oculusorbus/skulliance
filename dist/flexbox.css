@@ -202,11 +202,29 @@ a:hover { color: #00a882; }
 .navbar a.nav-me {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-shrink: 0;
   white-space: nowrap;
+  /*
+   * THESE NUMBERS ARE MEASURED, NOT CHOSEN.
+   *
+   * The picture and the name used to be two separate items in this row:
+   * the img at `.navbar img`'s 5px margin, the anchor at `.navbar a`'s
+   * 14px/20px padding. Putting them in one anchor meant the anchor's
+   * 14px wrapped a 40px avatar and the bar grew from 51px to 69 --
+   * reported twice, because the first fix only stopped the name wrapping
+   * underneath.
+   *
+   * So the combined item reproduces the old geometry exactly: avatar 5px
+   * from the left and 5px from the top, 25px of air before the name,
+   * 20px after it, bar 51px. Checked against the original arrangement
+   * rebuilt in the page: every one of those six figures matches.
+   */
+  padding: 5px 20px 5px 5px;
+  gap: 25px;
 }
 .navbar a.nav-me img {
+  /* The 5px that used to be this image's margin is the anchor's padding
+     now; leaving both would double it. */
   margin: 0;
   flex: 0 0 auto;
 }
