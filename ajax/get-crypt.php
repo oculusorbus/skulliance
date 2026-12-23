@@ -42,13 +42,13 @@ $now = time();
 <?php endif; ?>
 <div class="soldiers-grid" id="crypt-soldiers-grid">
 <?php foreach ($soldiers as $s):
-    $img_src   = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+    list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     $ready_at  = strtotime($s['ready_at']);
     $secs_left = $ready_at - $now;
 ?>
 <div class="coffin-wrapper">
 <div class="coffin-card <?php echo $s['eligible'] ? 'soldier-ready' : 'soldier-dead'; ?>" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" style="opacity:<?php echo $s['eligible'] ? '1' : '0.5'; ?>;"/>
+    <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" style="opacity:<?php echo $s['eligible'] ? '1' : '0.5'; ?>;"/>
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <div class="soldier-status <?php echo $s['eligible'] ? 'status-ready' : 'status-dead'; ?>">
         <?php if ($s['eligible']): ?>

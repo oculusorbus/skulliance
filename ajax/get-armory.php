@@ -97,14 +97,14 @@ usort($armors,  fn($a,$b) => $b['armor_level']  - $a['armor_level']);
     <strong style="font-size:0.85rem;">Soldier Loadout</strong>
     <div id="armory-soldiers-grid" class="soldiers-grid" style="margin-top:8px;">
     <?php foreach ($soldiers_page as $s):
-        $img_src   = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+        list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
         $loc_map       = array(1=>'Active Duty', 2=>'Tower', 3=>'On Raid');
         $loc_label     = $loc_map[intval($s['location'])] ?? 'Active Duty';
         $loc_class_map = array(1=>'status-ready', 2=>'status-deployed', 3=>'status-deployed');
         $status_class  = $loc_class_map[intval($s['location'])] ?? '';
     ?>
     <div class="soldier-card">
-        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status <?php echo $status_class; ?>"><?php echo $loc_label; ?></div>
         <div class="soldier-gear-row" style="margin-top:4px;width:100%;">

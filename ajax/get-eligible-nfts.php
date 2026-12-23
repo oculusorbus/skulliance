@@ -69,11 +69,11 @@ $nfts_page   = array_slice($nfts, ($page - 1) * $per_page, $per_page);
 ?>
 <div class="soldiers-grid" id="enlist-picker-grid">
 <?php foreach ($nfts_page as $n):
-    $img_src    = nft_thumb(getIPFS($n['ipfs'], $n['collection_id'], $n['project_id']));
+    list($img_src, $img_heal) = nft_card_src(getIPFS($n['ipfs'], $n['collection_id'], $n['project_id']));
     $is_partner = (enlist_slot_cost($n) === 2);
 ?>
 <div class="soldier-card enlist-candidate" data-nft-id="<?php echo $n['nft_id']; ?>" data-slots="<?php echo $is_partner ? 2 : 1; ?>" data-project-id="<?php echo $n['project_id']; ?>" data-project-name="<?php echo htmlspecialchars($n['project_name']); ?>" data-collection-id="<?php echo $n['collection_id']; ?>" data-collection-name="<?php echo htmlspecialchars($n['collection_name']); ?>" onclick="toggleEnlistSelect(this)">
-    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+    <img class="soldier-nft-img" data-nft-id="<?php echo (int) $n['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
     <div class="soldier-name"><?php echo htmlspecialchars($n['nft_name']); ?></div>
     <?php if ($is_partner): ?><div class="soldier-badge partner-badge">2 slots</div><?php endif; ?>
     <div class="soldier-status"><?php echo htmlspecialchars($n['project_name']); ?></div>

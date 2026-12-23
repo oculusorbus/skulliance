@@ -158,6 +158,45 @@ ok(!is_file(__DIR__ . '/images/nfts/nft-thumb-harness-probe_' . NFT_THUMB_W . '.
 @unlink($outside);
 @unlink(__DIR__ . '/images/nfts/nft-thumb-harness-probe_' . NFT_THUMB_W . '.jpg');
 
+echo "\nthe card never asks for art we do not hold\n";
+/*
+ * "The page should load even if his NFTs aren't cached" -- and by page he
+ * meant the Barracks dialog. Art that has never been through the image
+ * cache comes back from getIPFS() as an IPFS URL, so the card pulled
+ * FULL-SIZE art off somebody else's host into a 64px box. That is the
+ * same spike the thumbs exist to remove and the one case they cannot
+ * touch, because nft_thumb() can only shrink a picture we hold.
+ *
+ * So a picture we do not hold is drawn as the placeholder and the row
+ * carries the id, for the dialog to cache afterwards. RUN, because every
+ * branch here is a different answer that looks the same in the source.
+ */
+$hexHeld = str_repeat('e', 32);
+$mk($hexHeld, 1000, 941);
+list($cs, $heal) = nft_card_src($url_of($hexHeld));
+ok(strpos($cs, '_' . NFT_THUMB_W . '.jpg') !== false && $heal === false,
+   'art we hold is not served as a thumb, or is marked as needing caching when it does not');
+
+list($cs, $heal) = nft_card_src('https://ipfs.filebase.io/ipfs/bafybeig7i6sgj5szte');
+ok($cs === NFT_THUMB_PLACEHOLDER,
+   'a gateway URL is still handed to the card, which is full-size art from somebody else\'s '
+ . 'host in a 64px box -- the exact thing that takes an iPhone off the dialog');
+ok($heal === true, 'art we do not hold is not flagged for caching, so it never arrives');
+
+list($cs, $heal) = nft_card_src($url_of(str_repeat('0', 32)));
+ok($cs === NFT_THUMB_PLACEHOLDER && $heal === true,
+   'a cached-shaped URL with no file behind it renders a broken picture instead of asking for '
+ . 'the art');
+
+list($cs, $heal) = nft_card_src('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=');
+ok(strpos($cs, 'data:image') === 0 && $heal === false,
+   'an inline SVG was replaced by the placeholder. It is already tiny and there is nothing to '
+ . 'cache, so hiding it loses artwork for no gain');
+
+list($cs, $heal) = nft_card_src('');
+ok($cs === NFT_THUMB_PLACEHOLDER && $heal === false,
+   'an empty source asks the server to cache nothing, over and over');
+
 echo "\nthe per-request budget is real\n";
 /*
  * Resizing a whole roster in one page load is its own stall, so a request
@@ -185,9 +224,14 @@ foreach (array('ajax/get-barracks.php', 'ajax/get-armory.php', 'ajax/get-crypt.p
 	ok($s !== '', $f . ' could not be read');
 	ok(strpos($s, 'nft-thumb.php') !== false,
 	   $f . ' does not require the thumbnailer, so it renders the full-size picture');
-	ok(preg_match('~\$img_src\s*=\s*nft_thumb\(getIPFS\(~', $s) === 1,
-	   $f . ' still hands the raw getIPFS() URL to the card -- that is the 3.8MB-per-picture '
-	 . 'path the reports are about');
+	ok(preg_match('~list\(\$img_src, \$img_heal\) = nft_card_src\(getIPFS\(~', $s) === 1,
+	   $f . ' still hands a raw getIPFS() URL to the card -- for uncached art that is full-size '
+	 . 'art from a gateway in a 64px box, which is what the dialog dies on');
+	ok(strpos($s, 'data-heal') !== false,
+	   $f . ' does not mark the pictures it could not show, so the dialog cannot ask for them '
+	 . 'and they stay placeholders for good');
+	ok(strpos($s, 'data-nft-id') !== false,
+	   $f . ' does not carry the nft id, so there is nothing to ask the cache endpoint for');
 }
 
 /* Put the tree back exactly as it was. */

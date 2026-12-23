@@ -172,10 +172,26 @@ ob_clean();
 $ms = (int)round((microtime(true) - $t0) * 1000);
 
 if (in_array($result['status'], ['cached', 'exists'], true) && !empty($result['url'])) {
+    /*
+     * AND THE CARD-SIZED ONE, decided here rather than guessed at by the
+     * caller. The file this just wrote is full-size art, and the screens
+     * that ask for it show these in a 64px box -- the caller used to
+     * rewrite the filename itself to reach the thumb, which is a 404
+     * whenever the thumb could not be made. nft_card_src() checks.
+     */
+    $card = $result['url'];
+    $thumb_lib = __DIR__ . '/../lib/nft-thumb.php';
+    if (is_file($thumb_lib)) {
+        require_once $thumb_lib;
+        if (function_exists('nft_card_src')) {
+            list($card, ) = nft_card_src($result['url']);
+        }
+    }
     echo json_encode([
         'success' => true,
         'status'  => $result['status'],
         'url'     => $result['url'],
+        'card'    => $card,
         'ms'      => $ms,
     ]);
 } else {

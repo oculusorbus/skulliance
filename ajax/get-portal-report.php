@@ -69,10 +69,10 @@ $page_soldiers = array_slice($raid_soldiers, ($page - 1) * $per_page, $per_page)
     <strong style="font-size:0.85rem;">Soldiers on Raids</strong>
     <div class="soldiers-grid" id="portal-soldiers-grid" style="margin-top:8px;">
     <?php foreach ($page_soldiers as $s):
-        $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+        list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     ?>
     <div class="soldier-card">
-        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status status-deployed">On Raid</div>
         <div class="soldier-gear-row" style="width:100%;">

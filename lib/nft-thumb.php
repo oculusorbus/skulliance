@@ -36,7 +36,14 @@
  */
 
 if (!defined('NFT_THUMB_W'))      define('NFT_THUMB_W', 128);
-if (!defined('NFT_THUMB_BUDGET')) define('NFT_THUMB_BUDGET', 4);
+/*
+ * TWELVE, NOT FOUR. Making a 128px copy from a file already on disk is
+ * tens of milliseconds, and a Barracks page is ten cards -- a budget
+ * that runs out halfway leaves the rest at full size, which is the
+ * failure this whole thing is about. The budget is here to stop a
+ * thousand-card page, not a roster.
+ */
+if (!defined('NFT_THUMB_BUDGET')) define('NFT_THUMB_BUDGET', 12);
 if (!defined('NFT_THUMB_QUALITY'))define('NFT_THUMB_QUALITY', 82);
 
 /** Is there an image library to resize with at all? Either will do. */
@@ -241,4 +248,54 @@ function nft_thumb_progress($limit = 20000) {
 		if (preg_match('~/[0-9a-f]{32}\.(jpe?g|png|gif|webp)$~i', $f)) $out['sources']++;
 	}
 	return $out;
+}
+
+/* The stand-in for art we do not hold. Already on every page. */
+if (!defined('NFT_THUMB_PLACEHOLDER')) define('NFT_THUMB_PLACEHOLDER', 'icons/skull.png');
+
+/**
+ * WHAT A 64px CARD SHOULD ACTUALLY ASK FOR.
+ *
+ * nft_thumb() can only shrink a picture we hold. For art that has never
+ * been through the image cache -- a collection just added, a gateway
+ * that was slow the night it was fetched -- getIPFS() hands back an IPFS
+ * URL, and the card then pulls FULL-SIZE art off somebody else's host
+ * into a 64px box. That is the same 3.8MB-per-picture spike the thumbs
+ * exist to remove, and it is the one case thumbs cannot touch.
+ *
+ * So the card stops asking for it. A picture we do not hold is drawn as
+ * the placeholder and the row carries the nft id, so the page can ask
+ * the server to cache it afterwards and swap the real one in. THE PAGE
+ * LOADS EITHER WAY, which is the whole point: art is not a thing a
+ * screen should fail to open over.
+ *
+ * Returns array($src, $need_cache).
+ */
+function nft_card_src($url, $w = NFT_THUMB_W) {
+	$url = (string) $url;
+	if ($url === '') return array(NFT_THUMB_PLACEHOLDER, false);
+	/*
+	 * NOTHING TO RESIZE WITH IS THE ONE CASE THAT KEEPS THE ORIGINAL.
+	 * With no Imagick and no GD, every card would be a placeholder for
+	 * good -- a worse page than a heavy one, and nothing here could ever
+	 * fix it. Behave exactly as before and let the size be the problem.
+	 */
+	if (!nft_thumb_available()) return array($url, false);
+
+	$source = nft_thumb_source($url);
+	if ($source === '') {
+		/* An inline SVG is already tiny and is not a file we can cache. */
+		if (strpos($url, 'data:image') === 0) return array($url, false);
+		return array(NFT_THUMB_PLACEHOLDER, true);
+	}
+
+	$thumbed = nft_thumb($url, $w);
+	if ($thumbed !== $url) return array($thumbed, false);
+	/*
+	 * We hold it but could not shrink it -- a corrupt file, or the
+	 * budget spent on a page with more cards than the cap. Showing the
+	 * original is what this did before thumbs existed, and hiding art we
+	 * actually have would be a worse trade than one heavy picture.
+	 */
+	return array($url, false);
 }

@@ -2315,6 +2315,7 @@ $rl_loader_off = "(function () {\n"
 			cache: false,
 			success: function(html) {
 				document.getElementById('location-modal-body').innerHTML = html;
+				rlHealArt(document.getElementById('location-modal-body'));
 				if (loc_id === 3) {
 					$('#tower-available-grid .tower-pick').each(function() {
 						if (_towerSelectedIds.indexOf(parseInt($(this).data('soldier-id'))) !== -1)
@@ -2328,6 +2329,45 @@ $rl_loader_off = "(function () {\n"
 			}
 		});
 		window._currentLocModal = loc_id;
+	}
+
+	/*
+	 * ART WE DO NOT HOLD YET, FETCHED AFTER THE DIALOG IS OPEN.
+	 *
+	 * A soldier whose picture has never been through the image cache used
+	 * to be drawn straight from an IPFS gateway -- full-size art in a 64px
+	 * box, 3.8MB of decoded bitmap each, and ten of them is what was
+	 * taking iPhones off this screen entirely. The card shows the
+	 * placeholder instead now and carries data-heal, so the dialog OPENS
+	 * whatever state the cache is in, which is the whole point: art is not
+	 * a thing a screen should fail to open over.
+	 *
+	 * Then this asks the server to cache them, ONE AT A TIME. The endpoint
+	 * races IPFS gateways and is rate-limited and busy-guarded on its own
+	 * side; firing ten at once would be told no nine times. Each one that
+	 * lands swaps its own picture in, and anything that does not simply
+	 * stays a placeholder until the nightly pass gets it.
+	 */
+	function rlHealArt(root) {
+		var pending = [].slice.call((root || document).querySelectorAll('img[data-heal="1"]'));
+		if (!pending.length) return;
+		var at = 0;
+		(function next() {
+			if (at >= pending.length) return;
+			var img = pending[at++];
+			img.removeAttribute('data-heal');
+			var id = parseInt(img.getAttribute('data-nft-id'), 10) || 0;
+			if (!id) { next(); return; }
+			$.getJSON('ajax/cache-nft-image.php', {nft_id: id})
+			 .done(function (r) {
+				/* r.card, not r.url: the file it just wrote is full-size
+				   art and this slot is 64px. The server decides which one
+				   exists -- the first version rewrote the filename here,
+				   which is a 404 every time the thumb could not be made. */
+				if (r && r.success && (r.card || r.url)) img.src = r.card || r.url;
+			 })
+			 .always(function () { setTimeout(next, 250); });
+		})();
 	}
 
 	function closeLocationModal() {
@@ -2360,6 +2400,7 @@ $rl_loader_off = "(function () {\n"
 		}
 		$.get('ajax/' + endpoint + '.php' + (params || ''), function(html) {
 			body.innerHTML = html;
+			rlHealArt(body);
 			if (callback) callback();
 		}).fail(function() {
 			body.innerHTML = '<p style="opacity:0.5;text-align:center;">Failed to load.</p>';
@@ -2554,6 +2595,7 @@ $rl_loader_off = "(function () {\n"
 		document.getElementById('enlist-picker-body').innerHTML = _skullLoaderHTML;
 		$.get('ajax/get-eligible-nfts.php', {project_id: pid, collection_id: cid, page: _enlistPage}, function(html) {
 			document.getElementById('enlist-picker-body').innerHTML = html;
+			rlHealArt(document.getElementById('enlist-picker-body'));
 			// cache slot costs and re-apply existing selections
 			$('#enlist-picker-body .enlist-candidate').each(function() {
 				var id = parseInt($(this).data('nft-id'));

@@ -78,7 +78,7 @@ $soldiers_page = array_slice($soldiers, ($page - 1) * $per_page, $per_page);
 <?php foreach ($soldiers_page as $s):
     $is_partner = ($s['project_id'] > 7 && $s['project_id'] != 15);
     $slot_cost  = $is_partner ? 2 : 1;
-    $img_src    = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+    list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     $trained    = intval($s['trained']);
     $location   = intval($s['location']);
     $ready_at   = strtotime($s['ready_at']);
@@ -99,7 +99,7 @@ $soldiers_page = array_slice($soldiers, ($page - 1) * $per_page, $per_page);
     }
 ?>
 <div class="soldier-card" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+    <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <?php if ($is_partner): ?><div class="soldier-badge partner-badge">2 slots</div><?php endif; ?>
     <div class="soldier-status <?php echo $status_class; ?>">

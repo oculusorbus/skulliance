@@ -58,10 +58,10 @@ $available_page = array_slice($available_for_tower, ($page - 1) * $per_page, $pe
 <?php endif; ?>
 <div class="soldiers-grid" id="tower-garrison-grid">
 <?php foreach ($garrison as $s):
-    $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+    list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
 ?>
 <div class="soldier-card garrison-card" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+    <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <div class="soldier-status status-ready">Active Duty</div>
     <div class="soldier-gear-row" style="width:100%;">
@@ -102,10 +102,10 @@ if ($slots_remaining > 0 && !empty($available_for_tower)):
     </div>
     <div class="soldiers-grid" id="tower-available-grid" data-max="<?php echo $slots_remaining; ?>" style="margin-top:0;">
     <?php foreach ($available_page as $s):
-        $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
+        list($img_src, $img_heal) = nft_card_src(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     ?>
     <div class="soldier-card tower-pick" data-soldier-id="<?php echo $s['soldier_id']; ?>" onclick="toggleTowerSelect(this)">
-        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" data-nft-id="<?php echo (int) $s['nft_id']; ?>"<?php if ($img_heal) echo ' data-heal="1"'; ?> width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status status-ready">Active Duty</div>
         <div class="soldier-gear-row" style="width:100%;">
