@@ -33,6 +33,22 @@
     <language>en</language>
 
     <item>
+      <title>Monstrocity loads much faster, especially on a phone</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-23-monstrocity-faster</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>The theme picker was loading the full-size artwork for all fifty themes the moment it opened, and the game was loading a backdrop picture on phones that the game panel completely covers. Theme art now loads as you scroll to it, and the phone backdrop is skipped. Nothing looks different - it just arrives a lot sooner.</description>
+      <content:encoded><![CDATA[Opening the theme picker in Monstrocity meant loading the full-size artwork for every theme in it. Around fifty pictures, most of them two thousand pixels across, all requested at once, on a screen showing four cards. On a phone that is most of your data allowance before you have picked anything.
+
+**The game was also loading a backdrop you cannot see.** On a phone the game panel fills the whole screen, so the themed picture behind it is completely covered - it was being downloaded and decoded anyway, every time.
+
+**Theme art now loads as you scroll to it**, and the phone backdrop is skipped. Nothing looks any different: the picker is the same picker, the themes are the same themes, and on a desktop the backdrop is still there behind the game. It just arrives a great deal sooner.
+
+If your browser is old enough not to support loading things on demand, it falls back to the way it worked before - slower, but complete.]]></content:encoded>
+    </item>
+
+    <item>
       <title>The Arena now shows you the battles other people started with you</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-23-arena-battle-feeds</guid>

@@ -2309,6 +2309,63 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
   <script>
 	  let updatePending = false;
 	  // Theme data extracted from original <select>
+	  /*
+	   * 1025 IS NOT A GUESS, AND IT IS NOT ALLOWED TO DRIFT.
+	   *
+	   * REPORTED: "Monstrocity background images aren't necessary on mobile.
+	   * They are generally large and slow down load times and they're not
+	   * even visible behind the game UI on such a small screen."
+	   *
+	   * Correct, and the stylesheet already proves the second half. The
+	   * @media (max-width: 1025px) block gives .game-container
+	   * min-height:100vh, and the comment on that rule says why: the tray is
+	   * the full-screen backdrop on mobile, so "no themed body background
+	   * shows above or around the game". Below 1026px the picture is
+	   * provably behind an opaque panel.
+	   *
+	   * THE NUMBER HAS TO BE THE SAME NUMBER. One breakpoint hidden in CSS
+	   * and another hidden in JavaScript is a band of widths where the
+	   * background is skipped and visible, or fetched and covered. The
+	   * harness reads both out and compares them, so moving one forces the
+	   * other.
+	   */
+	  const MC_NARROW_PX = 1025;
+	  const MC_NARROW = window.matchMedia('(max-width: ' + MC_NARROW_PX + 'px)');
+
+	  /*
+	   * A theme card paints its background when it is nearly on screen.
+	   *
+	   * 300px of rootMargin so it arrives before the card does rather than
+	   * fading in under the reader -- the picker scrolls horizontally inside
+	   * each group row, and IntersectionObserver accounts for a clipping
+	   * ancestor, so a card scrolled off to the right counts as out of view
+	   * exactly as one below the fold does.
+	   *
+	   * ONE-SHOT: unobserved as soon as it is painted, because a background
+	   * that is already set has nothing left to do and the picker can hold
+	   * fifty cards.
+	   *
+	   * NO OBSERVER, NO CHANGE. A browser without IntersectionObserver gets
+	   * what it always got -- every background at once. Slower, and exactly
+	   * as it was; a feature that fails by showing nothing would be worse
+	   * than the problem.
+	   */
+	  const mcCardObs = ('IntersectionObserver' in window)
+	    ? new IntersectionObserver(function (entries, obs) {
+	        entries.forEach(function (e) {
+	          if (!e.isIntersecting) return;
+	          const el = e.target;
+	          if (el.dataset.bg) { el.style.backgroundImage = 'url(' + el.dataset.bg + ')'; }
+	          obs.unobserve(el);
+	        });
+	      }, { rootMargin: '300px' })
+	    : null;
+	  function mcWatchCard(el) {
+	    if (!el.dataset.bg) return;
+	    if (mcCardObs) mcCardObs.observe(el);
+	    else el.style.backgroundImage = 'url(' + el.dataset.bg + ')';
+	  }
+
 	  const themes = [
 <?php /* The trailing newline is part of the echoed string, not a line break
          written after the closing tag: a closing tag swallows the newline
@@ -2387,15 +2444,40 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	          group.items.forEach(theme => {
 	              const option = document.createElement('div');
 	              option.className = 'theme-option';
+	              /*
+	               * THE CARD BACKGROUNDS ARE THE REAL LOAD, AND THERE ARE
+	               * FORTY-NINE OF THEM.
+	               *
+	               * Every theme that carries a background puts the SAME
+	               * 2000x1500-and-up picture behind a 350x275 card -- the
+	               * body background and the card art are one file. Measured
+	               * on the live server: 3.7MB for Black Flag, ~1.2MB
+	               * average, and eleven to fifteen megabytes of decoded
+	               * bitmap each. Set on every card at once, that is the
+	               * whole picker trying to hold about sixty megabytes of
+	               * compressed art and far more than that decoded, on a
+	               * screen showing four of them.
+	               *
+	               * STASHED, NOT SET. A CSS background cannot be told to
+	               * load lazily -- loading="lazy" is an <img> attribute and
+	               * there is no equivalent -- so the url is parked on the
+	               * element and only becomes a background when the card is
+	               * near the viewport. Naming it is what fetches it, so not
+	               * naming it is the whole mechanism.
+	               *
+	               * The art is unchanged wherever it is actually looked at:
+	               * this is about WHEN, not whether. On a phone the card is
+	               * still the picture it always was.
+	               */
 	              if (theme.background) {
-	                  const backgroundUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/monstrocity.png`;
-	                  option.style.backgroundImage = `url(${backgroundUrl})`;
+	                  option.dataset.bg = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/monstrocity.png`;
 	              }
 	              const logoUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/logo.png`;
 	              option.innerHTML = `
-	                  <img src="${logoUrl}" alt="${theme.title}" data-project="${theme.project}" onerror="this.src='icons/skull.png'">
+	                  <img src="${logoUrl}" loading="lazy" alt="${theme.title}" data-project="${theme.project}" onerror="this.src='icons/skull.png'">
 	                  <p>${theme.title}</p>
 	              `;
+	              mcWatchCard(option);
 	              option.addEventListener('click', () => {
 	                  const characterOptions = document.getElementById('character-options');
 	                  if (characterOptions) {
@@ -3589,12 +3671,23 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 			
 	  	// Set background based on current theme
 			setBackground() {
-			  console.log('setBackground: Attempting for theme=' + this.theme);
 			  const themeData = themes.flatMap(group => group.items).find(item => item.value === this.theme);
-			  console.log('setBackground: themeData=', themeData);
 			  const backgroundUrl = `images/monstrocity/${this.theme}/monstrocity.png`;
-			  console.log('setBackground: Setting background to ' + backgroundUrl);
-			  if (themeData && themeData.background) {
+			  /*
+			   * NOT ON A PHONE. These are 2000x1500 and up -- measured on the
+			   * live server: 2465x1500 for the house theme, 2000x1500 for
+			   * Black Flag at 3.7MB, up to fifteen megabytes of DECODED
+			   * bitmap each, which is what actually costs the device (width x
+			   * height x 4, and nothing to do with how well the PNG
+			   * compressed). Behind an opaque full-screen tray, for nothing.
+			   *
+			   * NEVER SET, RATHER THAN SET AND HIDDEN. A background-image on
+			   * an element that is painted over is still fetched and still
+			   * decoded -- the browser has no way to know it will not be
+			   * seen. The only thing that keeps a CSS background off the wire
+			   * is not naming it.
+			   */
+			  if (themeData && themeData.background && !MC_NARROW.matches) {
 			    document.body.style.backgroundImage = `url(${backgroundUrl})`;
 			    document.body.style.backgroundSize = 'cover';
 			    document.body.style.backgroundPosition = 'center';
@@ -6055,6 +6148,22 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	            console.log('Main: Player characters loaded:', playerCharactersConfig);
 	            var game = new MonstrocityMatch3(playerCharactersConfig, initialTheme);
 	            console.log('Main: Game instance created');
+	            /*
+	             * A WINDOW CAN CROSS THE BREAKPOINT WITHOUT RELOADING.
+	             *
+	             * Rotate a tablet to landscape and the tray stops being the
+	             * full-screen backdrop, so the background is visible again --
+	             * and it was never fetched. Rotate back and a picture that is
+	             * now behind an opaque panel is still being held. Listening
+	             * costs one callback and keeps the two in step; setBackground()
+	             * reads MC_NARROW.matches itself, so this only has to ask it
+	             * to look again.
+	             */
+	            if (MC_NARROW.addEventListener) {
+	                MC_NARROW.addEventListener('change', function () { game.setBackground(); });
+	            } else if (MC_NARROW.addListener) {
+	                MC_NARROW.addListener(function () { game.setBackground(); });   // Safari < 14
+	            }
 	            document.querySelector('.game-logo').src = game.baseImagePath + 'logo.png';
 	            // Deep link: monstrocity.php#boss skips campaign init and goes straight to Boss Battles
 	            if (window.location.hash === '#boss' && window.isLoggedIn) {
