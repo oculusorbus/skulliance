@@ -1580,7 +1580,20 @@ if (strlen($sc_value) > $sc_budget) {
 	$sc_value = json_encode($sc_min);
 }
 
-setcookie("SessionCookie", $sc_value, time()+(6*30*24*3600));
+/*
+ * NOT WHILE VIEWING AS SOMEBODY ELSE.
+ *
+ * This cookie carries an identity for six months and is what restores a
+ * lapsed login. Written during an impersonation it would stamp the other
+ * player's user id and Discord id into the ADMIN's browser -- so the next
+ * restore from it signs the admin in as them, after the impersonation was
+ * stopped, with nothing on screen to say so. The admin's own cookie is
+ * left exactly as it was and still restores the admin.
+ */
+require_once __DIR__ . '/lib/impersonate-lib.php';
+if (!imp_active()) {
+	setcookie("SessionCookie", $sc_value, time()+(6*30*24*3600));
+}
 
 /*
  * THE YEARLY RECAP, ONCE, FOR SOMEBODY WHO HAS NOT SEEN IT.

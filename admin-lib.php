@@ -1323,6 +1323,11 @@ function admin_tab_groups() {
 			   chat window, and say what changed. The alternative was
 			   telling them to press Refresh and wait. */
 			'verifynow' => array('admin-verify.php',  'Verify a Player'),
+			/* The same player's screen, not a report about it. A real
+			   session with their NFTs, their realm and their soldiers --
+			   which is the only way to see a fault that depends on how
+			   somebody's account is set up. */
+			'viewas'   => array('admin-impersonate.php', 'View as Player'),
 		),
 	);
 }

@@ -15,6 +15,24 @@
 // enforces that; a caller without it silently sends an empty token.
 // Which is precisely why the failure logging below exists.
 function assignRole($discord_id, $role_id, $action="", $guild_id="944002913443938306") {
+	/*
+	 * NOT WHILE AN ADMIN IS VIEWING AS SOMEBODY ELSE.
+	 *
+	 * The gate reconciles roles from the session on every page load and
+	 * DELETES any it cannot justify. During an impersonation those calls
+	 * would land on the real player's Discord account, from a reading
+	 * taken on somebody else's machine -- so looking at an account could
+	 * take roles off the person whose account it is. Looking is not a
+	 * thing that should change what somebody can see in Discord.
+	 *
+	 * Guarded here rather than at the call sites because there are
+	 * dozens of them and one missed would be silent.
+	 */
+	if (function_exists('imp_active') && imp_active()) {
+		error_log('assignRole: suppressed (' . ($action === 'delete' ? 'delete' : 'add')
+		        . ' ' . $role_id . ') while viewing as another player');
+		return;
+	}
 	global $bot_token;
 	$authToken = $bot_token;
 	$guildid = $guild_id;

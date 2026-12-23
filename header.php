@@ -239,6 +239,22 @@
   <?php if(isset($extra_head)) echo $extra_head; ?>
 </head>
 <body>
+<?php
+/*
+ * VIEWING AS SOMEBODY ELSE, SAID ON EVERY PAGE.
+ *
+ * The failure mode of an impersonation is not a bug, it is forgetting --
+ * doing something ordinary while wearing another person's account, where
+ * the points spent and the raids started are theirs. So the bar is fixed,
+ * it carries the way out, and it is drawn before anything else on the
+ * page. See lib/impersonate-lib.php for the two things that are held back
+ * while it is on.
+ */
+if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
+	require_once __DIR__ . '/lib/impersonate-lib.php';
+	echo imp_banner();
+}
+?>
 <!-- Global navigation loader — shown when clicking any internal link -->
 <style>
 #nav-loader {
