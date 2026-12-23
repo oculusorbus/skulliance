@@ -40,9 +40,15 @@ ok($css !== '' && $hdr !== '', 'the stylesheet or the header could not be read')
  * a bare newline found none of them and four checks failed against a
  * stylesheet that was correct.
  */
-function nm_rule($css, $selector) {
+function nm_rule($css, $selector, $nth = 1) {
+	/* $nth because the same selector legitimately appears twice: once for
+	   the desktop bar and once inside the max-width block for the phone
+	   menu. Reading only the first made the phone checks test the desktop
+	   rule and fail against a correct stylesheet. */
 	$pat = '~(?:^|\n)\s*' . preg_quote($selector, '~') . '\s*\{([^}]*)\}~';
-	return preg_match($pat, $css, $m) ? $m[1] : null;
+	if (!preg_match_all($pat, $css, $m)) return null;
+	$i = (int) $nth - 1;
+	return isset($m[1][$i]) ? $m[1][$i] : null;
 }
 
 echo "the rule that ambushed every span is gone\n";
@@ -73,16 +79,37 @@ ok(preg_match('~<a class="nav-me"[^>]*>.{0,400}?<img class="rounded-full"~s', $h
 ok(strpos($hdr, 'class="nav-me-name"') !== false,
    'the username is no longer its own element inside the link, so it cannot be laid out '
  . 'beside the picture');
-$me = nm_rule($css, '.navbar a.nav-me');
+$me = nm_rule($css, '.navbar a.nav-me', 2);   /* the one inside the phone block */
 ok($me !== null && strpos($me, 'display: flex') !== false,
    'the identity row is not a flex row, so the picture and the name do not sit side by side');
 ok($me !== null && strpos($me, 'text-align: left') !== false,
    'the identity row is still centred while every row under it is left aligned');
-$meImg = nm_rule($css, '.navbar a.nav-me img');
+$meImg = nm_rule($css, '.navbar a.nav-me img', 2);
 ok($meImg !== null && preg_match('~width:\s*28px~', $meImg) === 1,
    'the avatar in the menu is not sized down, so the row is as tall as the picture');
 ok($meImg !== null && preg_match('~margin:\s*0~', $meImg) === 1,
    'the avatar keeps .navbar img\'s margin, which puts it off the line the rows start on');
+
+/*
+ * AND IT IS ONE ROW ON THE DESKTOP BAR TOO, which is where moving the
+ * avatar inside the link broke next. The bar is crowded -- eleven links,
+ * five dropdowns and the wallet button -- and a flex item shrinks below
+ * its content by default, so the anchor was squeezed and the name
+ * wrapped UNDER the avatar. Measured: the bar went from 68px, the height
+ * of every other link, to 83.
+ *
+ * These live OUTSIDE the max-width block on purpose; the mobile rules
+ * above are additions to them, not the only place they exist.
+ */
+$meBase = nm_rule($css, '.navbar a.nav-me');
+ok($meBase !== null && strpos($meBase, 'flex-shrink: 0') !== false,
+   'the identity link can shrink below its content again, so on a crowded bar the name wraps '
+ . 'under the avatar and the whole navbar becomes two rows tall');
+ok($meBase !== null && strpos($meBase, 'white-space: nowrap') !== false,
+   'the identity link may wrap its text');
+ok(substr_count($css, '.navbar a.nav-me {') >= 2,
+   'there is only one .navbar a.nav-me rule, so either the desktop bar or the phone menu is '
+ . 'going without -- they need different sizes of the same row');
 
 echo "\nthe wallet row sits under the name and reads like a row\n";
 $btn = nm_rule($css, '#wallet-nav-btn');

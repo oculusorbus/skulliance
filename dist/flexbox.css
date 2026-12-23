@@ -185,6 +185,32 @@ a:hover { color: #00a882; }
   text-align: center;
 }
 
+/*
+ * THE IDENTITY IS ONE ROW AT EVERY WIDTH.
+ *
+ * The avatar moved inside this link so a phone gets one row instead of a
+ * picture on its own line above the name. On the desktop bar that broke
+ * differently: the row is crowded -- eleven links, the dropdowns and the
+ * wallet button -- and a flex item shrinks below its content by default,
+ * so the anchor was squeezed and the name wrapped UNDER the avatar,
+ * making the whole bar two rows tall. Reported.
+ *
+ * flex-shrink: 0 and nowrap are the fix; the flex row is what keeps the
+ * picture and the name on one baseline instead of relying on them both
+ * happening to be inline.
+ */
+.navbar a.nav-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.navbar a.nav-me img {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
 .rounded-full {
   border-radius: 9999px;
 }
