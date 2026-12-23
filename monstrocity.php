@@ -2430,6 +2430,11 @@ if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
 	                  const backgroundUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/monstrocity.png`;
 	                  option.style.backgroundImage = `url(${backgroundUrl})`;
 	              }
+	              const logoUrl = `https://www.skulliance.io/staking/images/monstrocity/${theme.value}/logo.png`;
+	              option.innerHTML = `
+	                  <img src="${logoUrl}" alt="${theme.title}" data-project="${theme.project}" onerror="this.src='icons/skull.png'">
+	                  <p>${theme.title}</p>
+	              `;
 	              option.addEventListener('click', () => {
 	                  const characterOptions = document.getElementById('character-options');
 	                  if (characterOptions) {

@@ -25,6 +25,7 @@
  */
 'use strict';
 const fs = require('fs');
+const vm = require('vm');
 const path = require('path');
 
 let fails = 0;
@@ -87,6 +88,77 @@ ok(/MC_NARROW\.addEventListener\('change'/.test(src),
 ok(/MC_NARROW\.addListener\(/.test(src),
    'there is no addListener fallback, so an iPad on Safari under 14 -- which has no '
  + 'addEventListener on a media query -- never re-evaluates when it is rotated');
+
+console.log('\na theme card is built with its art, its logo AND its name');
+/*
+ * I SHIPPED A BLANK PICKER AND THIS IS THE CHECK THAT WOULD HAVE CAUGHT
+ * IT. Reverting the deferred-loading change, I sliced out one line too
+ * many and took `logoUrl` and `option.innerHTML` with it -- so every card
+ * came out as an empty bordered box: no logo, no title, nothing to tell
+ * one theme from another. Reported with a screenshot: "no idea what any
+ * theme is."
+ *
+ * Nothing errored. The cards were still the right size, still clickable,
+ * still in the right groups. The only way to see it is to BUILD ONE AND
+ * LOOK AT WHAT CAME OUT, which is what this does -- the previous checks
+ * all asked whether a particular line was present, and a line that has
+ * been deleted is exactly what they cannot notice.
+ */
+(function () {
+  const a = src.indexOf('group.items.forEach(theme => {');
+  const b = src.indexOf('row.appendChild(option);', a);
+  ok(a !== -1 && b !== -1, 'the theme card builder could not be found');
+  if (a === -1 || b === -1) return;
+  const code = src.slice(a, b) + 'row.appendChild(option); });';
+
+  const made = [];
+  function el() {
+    return {
+      className: '', innerHTML: '', style: {}, dataset: {},
+      addEventListener() {}, appendChild() {}
+    };
+  }
+  const sandbox = {
+    console,
+    document: { createElement: () => { const e = el(); made.push(e); return e; },
+                getElementById: () => null },
+    row: { appendChild() {} },
+    group: { items: [
+      { value: 'blackflag', title: 'Black Flag', project: 'bf', background: true },
+      { value: 'plainone',  title: 'Plain One',  project: 'po', background: false }
+    ] }
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  try { vm.runInContext(code, sandbox); }
+  catch (err) { ok(false, 'building a theme card threw: ' + err.message); return; }
+
+  ok(made.length === 2, 'the builder made ' + made.length + ' cards from two themes');
+  const [withArt, without] = made;
+  /* THE ART. */
+  ok(/url\(.*blackflag.*monstrocity\.png\)/.test(withArt.style.backgroundImage || ''),
+     'a theme with artwork is not given it as the card background, so the selector is a '
+   + 'wall of empty boxes');
+  ok(!without.style.backgroundImage,
+     'a theme with no artwork was given a background anyway, which is a request for a file '
+   + 'that does not exist');
+  /* THE LOGO AND THE NAME -- the half that was deleted. */
+  made.forEach(function (c, i) {
+    const t = ['Black Flag', 'Plain One'][i];
+    ok(/<img [^>]*src="[^"]*logo\.png"/.test(c.innerHTML),
+       'the card for ' + t + ' has no logo image. An empty box is not a theme you can '
+     + 'recognise, and nothing about the page errors to say so');
+    /* IN THE <p>, NOT ANYWHERE. The name is also the logo's alt text, so a
+       plain substring search passed with an empty caption -- caught by
+       mutation. alt is for a missing image; the caption is what is read. */
+    ok(new RegExp('<p>\\s*' + t + '\\s*</p>').test(c.innerHTML),
+       'the card for ' + t + ' has no visible name under its logo, so two themes whose art '
+     + 'has not loaded yet are indistinguishable');
+    ok(/onerror=/.test(c.innerHTML),
+       'the logo has no fallback, so a theme whose logo is missing shows a broken image '
+     + 'rather than the skull');
+  });
+}());
 
 console.log('\nand the selector still paints every card as it is built');
 /*
