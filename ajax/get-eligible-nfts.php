@@ -1,4 +1,10 @@
 <?php
+/* nft_thumb(): a 128px copy of the picture for a 64px box. The full
+   size is 1000x941 -- 3.8MB of decoded bitmap each, and ten of them in
+   one burst is what was taking iPhones off the Barracks page. Falls
+   back to the original whenever it cannot make one. */
+require_once __DIR__ . '/../lib/nft-thumb.php';
+
 include '../db.php';
 include '../skulliance.php';
 
@@ -63,7 +69,7 @@ $nfts_page   = array_slice($nfts, ($page - 1) * $per_page, $per_page);
 ?>
 <div class="soldiers-grid" id="enlist-picker-grid">
 <?php foreach ($nfts_page as $n):
-    $img_src    = getIPFS($n['ipfs'], $n['collection_id'], $n['project_id']);
+    $img_src    = nft_thumb(getIPFS($n['ipfs'], $n['collection_id'], $n['project_id']));
     $is_partner = (enlist_slot_cost($n) === 2);
 ?>
 <div class="soldier-card enlist-candidate" data-nft-id="<?php echo $n['nft_id']; ?>" data-slots="<?php echo $is_partner ? 2 : 1; ?>" data-project-id="<?php echo $n['project_id']; ?>" data-project-name="<?php echo htmlspecialchars($n['project_name']); ?>" data-collection-id="<?php echo $n['collection_id']; ?>" data-collection-name="<?php echo htmlspecialchars($n['collection_name']); ?>" onclick="toggleEnlistSelect(this)">

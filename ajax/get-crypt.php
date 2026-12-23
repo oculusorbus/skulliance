@@ -1,4 +1,10 @@
 <?php
+/* nft_thumb(): a 128px copy of the picture for a 64px box. The full
+   size is 1000x941 -- 3.8MB of decoded bitmap each, and ten of them in
+   one burst is what was taking iPhones off the Barracks page. Falls
+   back to the original whenever it cannot make one. */
+require_once __DIR__ . '/../lib/nft-thumb.php';
+
 include '../db.php';
 include '../skulliance.php';
 
@@ -36,7 +42,7 @@ $now = time();
 <?php endif; ?>
 <div class="soldiers-grid" id="crypt-soldiers-grid">
 <?php foreach ($soldiers as $s):
-    $img_src   = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
+    $img_src   = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     $ready_at  = strtotime($s['ready_at']);
     $secs_left = $ready_at - $now;
 ?>

@@ -1,4 +1,10 @@
 <?php
+/* nft_thumb(): a 128px copy of the picture for a 64px box. The full
+   size is 1000x941 -- 3.8MB of decoded bitmap each, and ten of them in
+   one burst is what was taking iPhones off the Barracks page. Falls
+   back to the original whenever it cannot make one. */
+require_once __DIR__ . '/../lib/nft-thumb.php';
+
 include '../db.php';
 include '../skulliance.php';
 
@@ -91,7 +97,7 @@ usort($armors,  fn($a,$b) => $b['armor_level']  - $a['armor_level']);
     <strong style="font-size:0.85rem;">Soldier Loadout</strong>
     <div id="armory-soldiers-grid" class="soldiers-grid" style="margin-top:8px;">
     <?php foreach ($soldiers_page as $s):
-        $img_src   = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
+        $img_src   = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
         $loc_map       = array(1=>'Active Duty', 2=>'Tower', 3=>'On Raid');
         $loc_label     = $loc_map[intval($s['location'])] ?? 'Active Duty';
         $loc_class_map = array(1=>'status-ready', 2=>'status-deployed', 3=>'status-deployed');

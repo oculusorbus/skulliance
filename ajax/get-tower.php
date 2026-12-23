@@ -1,4 +1,10 @@
 <?php
+/* nft_thumb(): a 128px copy of the picture for a 64px box. The full
+   size is 1000x941 -- 3.8MB of decoded bitmap each, and ten of them in
+   one burst is what was taking iPhones off the Barracks page. Falls
+   back to the original whenever it cannot make one. */
+require_once __DIR__ . '/../lib/nft-thumb.php';
+
 include '../db.php';
 include '../skulliance.php';
 
@@ -52,7 +58,7 @@ $available_page = array_slice($available_for_tower, ($page - 1) * $per_page, $pe
 <?php endif; ?>
 <div class="soldiers-grid" id="tower-garrison-grid">
 <?php foreach ($garrison as $s):
-    $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
+    $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
 ?>
 <div class="soldier-card garrison-card" data-soldier-id="<?php echo $s['soldier_id']; ?>">
     <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
@@ -96,7 +102,7 @@ if ($slots_remaining > 0 && !empty($available_for_tower)):
     </div>
     <div class="soldiers-grid" id="tower-available-grid" data-max="<?php echo $slots_remaining; ?>" style="margin-top:0;">
     <?php foreach ($available_page as $s):
-        $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
+        $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     ?>
     <div class="soldier-card tower-pick" data-soldier-id="<?php echo $s['soldier_id']; ?>" onclick="toggleTowerSelect(this)">
         <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />

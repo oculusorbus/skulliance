@@ -1,4 +1,10 @@
 <?php
+/* nft_thumb(): a 128px copy of the picture for a 64px box. The full
+   size is 1000x941 -- 3.8MB of decoded bitmap each, and ten of them in
+   one burst is what was taking iPhones off the Barracks page. Falls
+   back to the original whenever it cannot make one. */
+require_once __DIR__ . '/../lib/nft-thumb.php';
+
 include '../db.php';
 include '../skulliance.php';
 
@@ -63,7 +69,7 @@ $page_soldiers = array_slice($raid_soldiers, ($page - 1) * $per_page, $per_page)
     <strong style="font-size:0.85rem;">Soldiers on Raids</strong>
     <div class="soldiers-grid" id="portal-soldiers-grid" style="margin-top:8px;">
     <?php foreach ($page_soldiers as $s):
-        $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
+        $img_src = nft_thumb(getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']));
     ?>
     <div class="soldier-card">
         <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
