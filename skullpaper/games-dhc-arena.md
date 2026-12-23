@@ -612,13 +612,13 @@ Under the panels there are two columns. **Battles you started** is every battle 
 
 That second column is the half you have never been able to see. Your Crew defends whether you are at the keyboard or not — the game fields your best three automatically — so those battles were fought by a Crew you did not choose, against an opponent who chose you, while you were somewhere else. Up to now the only trace of them was your Fighters coming back hurt.
 
-**A row is two sides with the result between them.** Yours is on the left, marked **You**, in both columns. Theirs is on the right under their own name and avatar. Each side shows **the damage that Crew dealt** and its three Fighters, drawn rather than named.
+**A row is two sides with the result between them.** Yours is on the left, marked **You**. Theirs is on the right, reading inward — damage, name, then their avatar on the outside edge. Each side shows **the damage that Crew dealt** and its three Fighters, drawn rather than named, so the two totals sit either side of the result they produced.
 
 | What you see | What it means |
 |---|---|
 | A greyed Fighter | It fell in that battle |
 | A Fighter in full colour with a lit edge | It walked away |
-| An amber dot in the corner | The deadliest Fighter in that Crew — it dealt the most damage of the three |
+| An orange edge | The deadliest Fighter in that Crew — it dealt the most damage of the three |
 | A dashed, empty square | A Fighter you have since disassembled, or a battle older than the record of who was in it |
 | The number beside a name | Total damage that Crew dealt |
 

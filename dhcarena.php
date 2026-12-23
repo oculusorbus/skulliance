@@ -1966,7 +1966,17 @@ $ART = dhca_art_root(__DIR__);
 .arena-wrap .a-bt{display:flex;align-items:center;gap:10px;
   justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .arena-wrap .a-bt:last-child{border-bottom:0}
-.arena-wrap .a-btside{display:flex;flex-direction:column;gap:4px;min-width:0;flex:0 0 auto}
+/*
+ * THE TWO SIDES SHARE WHAT IS LEFT, EQUALLY. flex:1 1 0 and not 0 0 auto:
+ * sized by their content, a long opponent name made that side wider and
+ * pushed the middle left, so the result wandered from row to row down the
+ * column. Reported, and visible as a snake drawn down the feed.
+ *
+ * min-width:0 is what lets a long name ellipsis instead of refusing to
+ * shrink -- a flex item will not go below its content width without it,
+ * which is the usual way this fix fails to take.
+ */
+.arena-wrap .a-btside{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 0}
 /* The right-hand side is mirrored, so its name ends on the same edge its
    last Fighter does. Left-aligned it floated away from its own Crew and the
    row read as one block again. */
@@ -2000,33 +2010,44 @@ $ART = dhca_art_root(__DIR__);
    anything else and the row wraps on a laptop. */
 .arena-wrap .a-bt .a-rf{width:30px;height:30px}
 /*
- * THE DEADLIEST FIGHTER IN THE CREW, as a corner mark and not a border.
+ * THE DEADLIEST FIGHTER IN THE CREW WEARS AN ORANGE EDGE.
  *
- * It has to COMPOSE with the other two states rather than replace either:
- * a survivor already has a teal edge and a fallen Fighter is greyed, and
- * the most interesting row of all is the one where the Fighter that dealt
- * the most damage is also the one that went down. So the crown is drawn
- * inside the tile, in its own corner, where neither of those can reach it.
+ * It was a corner dot first. The owner asked for the border instead, which
+ * is the better mark anyway: the edge is already the row's vocabulary --
+ * a survivor is lit teal and everything else sits on the line colour -- so
+ * this reads as another state of the same thing rather than as a badge
+ * stuck on top of it.
+ *
+ * AMBER, SPELLED OUT, NOT var(--ochre). In .arena-wrap that token is
+ * #00c8a0, a GREEN, and it is also the survivor's lit edge -- so the mark
+ * would be the same colour as the thing it has to be told apart from.
+ * This is the amber the BOARD's own palette calls ochre, which appears
+ * nowhere else out here.
+ *
+ * (0,4,0), WHICH IS WHAT IT TAKES. Three rules at (0,3,0) set this border:
+ * `.a-rf:not(.fell)` lights a survivor teal, `.a-rf.gone` holds a
+ * disassembled tile on the line colour, and `.a-rf:hover` goes ochre. The
+ * extra class is the only reason this beats all three, and it is also why
+ * the mark survives on a FALLEN Fighter -- the grey is on the img, not on
+ * the border, and a Fighter that dealt the most damage and still went down
+ * is the most interesting row in the feed.
  */
-/*
- * AMBER, AND SPELLED OUT RATHER THAN var(--ochre). In .arena-wrap the ochre
- * token is #00c8a0 -- a green -- which is also the survivor's lit edge and
- * was the damage bullet, so the crown came out as a third green thing in a
- * row full of them and marked nothing. This is the amber the BOARD's own
- * palette calls ochre (#arenaBattle --ochre), which appears nowhere else out
- * here and therefore reads instantly.
- */
-.arena-wrap .a-bt .a-rf.top:after{content:'';position:absolute;right:1px;top:1px;
-  width:7px;height:7px;border-radius:50%;background:#f5a623;
-  box-shadow:0 0 0 1px rgba(0,0,0,.65);pointer-events:none;z-index:2}
-/* The grey is on the IMG, not the tile, so the mark survives it -- but the
-   opacity has to be held up or a dot on a fallen Fighter is half gone. */
-.arena-wrap .a-bt .a-rf.top.fell:after{opacity:1}
+.arena-wrap .a-bt .a-rf.top{border-color:#f5a623;
+  box-shadow:0 0 0 1px rgba(245,166,35,.3)}
+/* Hover still has to answer, or the brightest tile in the row is the one
+   that stops responding to the pointer. */
+.arena-wrap .a-bt .a-rf.top:hover{border-color:#ffc96b}
 /* THE RESULT SITS BETWEEN THE TWO SIDES. It is the one thing in the row
    that is about both of them rather than either, so it reads as the
    relationship: You ... Won ... them. */
+/*
+ * A FIXED CENTRE COLUMN, which is the whole of the fix. With the sides
+ * equal and this a constant width, the result lands on the same x on every
+ * row whatever the opponent is called. 96 is sized to the longest label,
+ * "In progress", at 9px with .12em of tracking.
+ */
 .arena-wrap .a-btmid{display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:2px;flex:1 1 auto;min-width:0;text-align:center}
+  justify-content:center;gap:2px;flex:0 0 96px;min-width:0;text-align:center}
 .arena-wrap .a-btwhen{font-size:10px;color:var(--dim);white-space:nowrap}
 .arena-wrap .a-btout{font-size:9px;letter-spacing:.12em;text-transform:uppercase;
   white-space:nowrap;color:var(--dim);font-weight:600}
@@ -2041,6 +2062,8 @@ $ART = dhca_art_root(__DIR__);
      the arrangement and the part that must not be lost to a squeeze. */
   .arena-wrap .a-bt{flex-wrap:wrap;gap:4px}
   .arena-wrap .a-btside{flex:1 0 100%;align-items:flex-start}
+  /* The centre column is a desktop arrangement; stacked, it is a line. */
+  .arena-wrap .a-btmid{flex:1 0 100%}
   .arena-wrap .a-btside.theirs{order:3;align-items:flex-start;text-align:left}
   .arena-wrap .a-btmid{flex:1 0 100%;order:2;flex-direction:row;gap:8px;
     justify-content:flex-start;margin:2px 0}
@@ -3566,6 +3589,8 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
       <?php endif; ?>
     </div>
   </div>
+<?php endif; ?>
+
 <?php
   /*
    * THE FIGHTER PANEL, INCLUDED NOT REBUILT -- the same partial the
@@ -3573,6 +3598,18 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
    * ajax/dhc-fighter.php payload. A second panel saying nearly the same
    * things is how two surfaces come to disagree about what a Fighter is,
    * and the proven ranks and the download live in that file.
+   *
+   * OUTSIDE THE BOSS BLOCK, AND THAT WAS A REAL BUG. It was included
+   * inside `if ($IS_BOSS && $dhcb_feed)`, so on the ARENA page -- where
+   * there is no boss feed at all -- window.DHC_MODAL was never defined.
+   * The click handler checks for it and returns, so every Fighter tile on
+   * this page was silently doing nothing: no error, no panel, nothing in
+   * the console. Reported as "clicking any fighter should open up the
+   * collection modal", which it was already wired to do.
+   *
+   * It is a hidden dialog and costs a page that never opens it nothing, so
+   * it is unconditional rather than gated on whichever feed happens to
+   * exist -- a gate is what put it in the wrong place to begin with.
    *
    * $dhcm_deeplink stays false: dhcgallery.php owns the ?fighter= URL and
    * two pages rewriting the address for one panel would fight over it.
@@ -3582,7 +3619,6 @@ if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
   $dhcm_deeplink = false;
   include __DIR__ . '/dhc-fighter-modal.php';
 ?>
-<?php endif; ?>
 
   <!-- the board, hidden until a battle starts -->
   <div id="arenaBattle">

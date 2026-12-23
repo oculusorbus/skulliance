@@ -1654,12 +1654,25 @@ function dhca_battle_rows_html($rows, $art) {
 		    . '<span class="a-btout ' . $cls . '">' . $word . '</span>'
 		    . '<span class="a-btwhen">' . htmlspecialchars($r['when']) . '</span>'
 		    . '</div>'
+		    /*
+		     * THE OPPONENT'S LINE READS INWARD: damage, name, avatar, with
+		     * the face hard against the right edge of the row.
+		     *
+		     * It is the MIRROR of yours, which runs You, damage, outward
+		     * from the left -- so both lines put their identity on the
+		     * outside and their number next to the middle, and the two
+		     * damage figures end up either side of the result they
+		     * produced. Emitted in this order rather than flipped with
+		     * row-reverse, so what is read aloud and what is selected with
+		     * a cursor match what is on screen.
+		     */
 		    . '<div class="a-btside theirs">'
 		    . '<div class="a-btwho">'
+		    . '<span class="a-btdmg"><b>' . number_format((int)$r['foe_dealt']) . '</b> dmg</span>'
+		    . '<span>' . htmlspecialchars($r['foe']) . '</span>'
 		    . ($r['av'] !== '' ? '<img class="a-av" loading="lazy" alt="" src="'
 		        . htmlspecialchars($r['av']) . '" onerror="this.remove()">' : '')
-		    . '<span>' . htmlspecialchars($r['foe']) . '</span>'
-		    . '<span class="a-btdmg"><b>' . number_format((int)$r['foe_dealt']) . '</b> dmg</span></div>'
+		    . '</div>'
 		    . '<div class="a-btcrew">' . dhca_crew_tiles_html($r['theirs'], $art) . '</div>'
 		    . '</div>'
 		    . '</div>';

@@ -222,6 +222,17 @@ ok(strpos($html, 'rival9') > $theirAt,
 ok(strpos($html, 'class="a-av"') > $theirAt,
    'the opponent\'s avatar is not on the opponent\'s side');
 /*
+ * AND THEIR LINE READS INWARD: damage, name, avatar, so the face is hard
+ * against the row's right edge and the two damage figures sit either side
+ * of the result they produced. The mirror of yours, which runs You,
+ * damage, outward from the left.
+ */
+$theirWho = substr($html, $theirAt, strpos($html, 'a-btcrew', $theirAt) - $theirAt);
+ok(strpos($theirWho, 'a-btdmg') < strpos($theirWho, 'rival9')
+   && strpos($theirWho, 'rival9') < strpos($theirWho, 'class="a-av"'),
+   'the opponent\'s line is not damage, name, avatar, so the face is not on the outside edge '
+ . 'and the two damage figures do not sit either side of the result');
+/*
  * THE GREYING IS THE FEATURE. Five of the six in this fixture fell, and
  * .a-rf.fell is what greys them.
  */
@@ -298,8 +309,21 @@ ok(substr_count($html, 'a-rf fell top') + substr_count($html, 'a-rf top') === 2,
 ok(strpos($html, 'class="a-rf fell top"') !== false,
    'a Fighter that dealt the most damage and still went down loses one of the two marks, so '
  . 'the best row in the feed is the one that cannot be read');
-ok(preg_match('~\.arena-wrap \.a-bt \.a-rf\.top:after\{~', $pgcCss) === 1,
-   'the deadliest Fighter has no mark drawn, so the class is inert');
+/*
+ * THE MARK IS THE BORDER, and the colour must not be var(--ochre): in
+ * .arena-wrap that token is #00c8a0, the same green as the survivor's lit
+ * edge, so the mark would be the colour of the thing it exists to be told
+ * apart from. And it needs the extra class to reach (0,4,0) -- three rules
+ * at (0,3,0) set this same border (:not(.fell), .gone and :hover).
+ */
+ok(preg_match('~\.arena-wrap \.a-bt \.a-rf\.top\{[^}]*border-color:#f5a623~', $pgcCss) === 1,
+   'the deadliest Fighter has no orange edge, so the class is inert or it is wearing the '
+ . 'same green as every survivor in the row');
+ok(preg_match('~\.arena-wrap \.a-bt \.a-rf\.top\{[^}]*var\(--ochre\)~', $pgcCss) === 0,
+   'the mark uses var(--ochre), which in .arena-wrap is #00c8a0 -- the survivor green');
+ok(preg_match('~\.arena-wrap \.a-bt \.a-rf\.top:hover~', $pgcCss) === 1,
+   'the marked tile stops answering the pointer, so the brightest Fighter in the row is the '
+ . 'one that looks least clickable');
 
 echo "\nan unfinished battle is yours to see, not theirs\n";
 /*
@@ -411,6 +435,34 @@ ok(strpos($ep, 'dhca_art_root(') !== false,
  . 'other two draws Crews on the page and blank tiles after a click');
 
 echo "\nthe page draws the pair, and the Fighter panel reaches both columns\n";
+/*
+ * THE PANEL HAS TO BE ON THE PAGE AT ALL, and it was not.
+ *
+ * REPORTED: "clicking any fighter should open up the collection modal view
+ * of the fighter." It was already wired to -- the tiles are buttons
+ * carrying a serial and the handler fetches ajax/dhc-fighter.php and calls
+ * window.DHC_MODAL.open(). But dhc-fighter-modal.php, which DEFINES that
+ * object, was included inside `if ($IS_BOSS && $dhcb_feed)`. On the Arena
+ * page there is no boss feed, so DHC_MODAL was undefined, the handler's
+ * own guard returned, and every Fighter tile on the page did nothing at
+ * all: no error, no panel, nothing in the console.
+ *
+ * A guard that turns a missing dependency into silence is worse than the
+ * crash it prevents -- which is the same lesson the boss feed's own
+ * dhcf_render_fighter() comment records, in this file's page.
+ */
+$mi = strpos($pgcCss, "include __DIR__ . '/dhc-fighter-modal.php'");
+ok($mi !== false, 'the Fighter panel is not included on this page at all, so every tile '
+ . 'click is a no-op');
+/* NOT INSIDE THE BOSS BLOCK. Measured by what closes before it: the
+   include must come AFTER the endif that closes the boss feed. */
+$bossIf = strpos($pgcCss, 'if ($IS_BOSS && $dhcb_feed):');
+ok($bossIf === false || $mi > strpos($pgcCss, '<?php endif; ?>', $bossIf),
+   'the Fighter panel is included inside the boss-feed block, so on the Arena page '
+ . 'window.DHC_MODAL never exists and every tile click returns silently');
+ok(strpos($pgcCss, 'window.DHC_MODAL.open(d.fighter)') !== false,
+   'nothing opens the panel with the Fighter the endpoint returned');
+
 $pg  = (string)@file_get_contents(__DIR__ . '/dhcarena.php');
 $pgc = harness_strip_comments($pg);
 ok(strpos($pgc, 'class="a-duo"') !== false, 'the two-column row is not on the page');
@@ -463,6 +515,28 @@ ok(preg_match("~document\.addEventListener\('click'.*?closest\('\.a-feed'\)~s", 
 ok(preg_match('~\.arena-wrap \.a-bt\{[^}]*justify-content:space-between~s', $pgc) === 1,
    'the two sides are packed together instead of spread to the two ends, so the result does '
  . 'not fall between them');
+/*
+ * THE RESULT LANDS ON THE SAME COLUMN ON EVERY ROW, and the first version
+ * did not. REPORTED, with a line drawn down the feed showing it snaking:
+ * the middle was flex:1 1 auto and the sides were sized by their content,
+ * so a long opponent name widened that side and shoved the middle left.
+ * Every row with a different name put the result somewhere else.
+ *
+ * Two halves, and BOTH are needed -- a fixed middle between two
+ * content-sized sides still drifts, and two equal sides around an
+ * auto-width middle still drift. Measured at 1280, 800 and 390: zero
+ * spread across every row in both feeds.
+ */
+ok(preg_match('~\.arena-wrap \.a-btmid\{[^}]*flex:0 0 \d+px~s', $pgc) === 1,
+   'the centre column has no fixed width, so it is only as wide as what is left over and the '
+ . 'result wanders left and right from row to row as the opponent names change length');
+ok(preg_match('~\.arena-wrap \.a-btside\{[^}]*flex:1 1 0~s', $pgc) === 1,
+   'the two sides are sized by their content rather than sharing what is left equally, so a '
+ . 'long opponent name pushes the middle off centre');
+ok(preg_match('~\.arena-wrap \.a-btside\{[^}]*min-width:0~s', $pgc) === 1,
+   'without min-width:0 a flex item will not shrink below its content, so a long name '
+ . 'refuses to ellipsis and widens its side anyway -- which is the usual way this fix fails '
+ . 'to take');
 ok(preg_match('~\.arena-wrap \.a-btside\.theirs\{[^}]*align-items:flex-end~s', $pgc) === 1,
    'the opponent\'s name is not mirrored to the right edge, so it floats away from its own '
  . 'Crew and the row reads as one block again -- which is the reported bug');
