@@ -1,0 +1,219 @@
+<?php
+/**
+ * lib/verify-admin-lib.php -- re-verify one player's wallets, on demand,
+ * and say what happened.
+ *
+ * WHY THIS EXISTS. A player spent a day with no fighters and an NFT
+ * count stuck at 17 of 26, and the only thing anybody could tell him was
+ * "press Refresh and wait". Nothing on this side could see whether his
+ * wallets had been read at all, run the verification for him, or say
+ * afterwards whether it had worked. The answer came from guessing about
+ * the nightly pass.
+ *
+ * The cause is fixed (verifyNFTs() no longer ends the process on one
+ * unreadable wallet, so nobody is stranded by somebody else's timeout)
+ * but the blind spot is its own problem: when a player says their NFTs
+ * are missing, the founder needs to look, act and report back in one
+ * screen.
+ *
+ * CARDANO ONLY, AND THE PAGE SAYS SO. verifyNFTs() is the Cardano
+ * verifier; XRPL and Solana have their own siblings with their own
+ * signatures. Cardano is where the policies, the Diamond Skulls and
+ * every reported fault are, so this does that one properly rather than
+ * three badly.
+ *
+ * IT CANNOT LEAVE SOMEBODY WORSE OFF. The run clears the player's rows
+ * before rebuilding them, exactly as the nightly pass does, so a crash
+ * or a timeout halfway would empty an account. The held ids are
+ * snapshotted first and a shutdown handler puts them back if the rebuild
+ * does not finish -- the same guard wallet-ajax.php uses on the player's
+ * own Refresh button, for the same reason.
+ */
+
+if (!defined('VA_CARDANO')) define('VA_CARDANO', 1);
+
+/** Find a player by username, discord id, or numeric user id. */
+function va_find_user($conn, $needle) {
+	if (!($conn instanceof mysqli)) return null;
+	$needle = trim((string) $needle);
+	if ($needle === '') return null;
+	$esc = $conn->real_escape_string($needle);
+	$sql = "SELECT id, username, discord_id FROM users
+	         WHERE username = '$esc' OR discord_id = '$esc'"
+	     . (ctype_digit($needle) ? " OR id = " . (int) $needle : '')
+	     . " LIMIT 1";
+	$res = @$conn->query($sql);
+	if (!($res instanceof mysqli_result) || !$res->num_rows) return null;
+	return $res->fetch_assoc();
+}
+
+/** That player's stake addresses on one chain. */
+function va_wallets($conn, $user_id, $chain = VA_CARDANO) {
+	$out = array();
+	if (!($conn instanceof mysqli)) return $out;
+	$res = @$conn->query("SELECT stake_address FROM wallets
+	                       WHERE user_id = " . (int) $user_id . "
+	                         AND blockchain_id = " . (int) $chain . "
+	                         AND stake_address != ''");
+	if (!($res instanceof mysqli_result)) return $out;
+	while ($row = $res->fetch_assoc()) $out[] = $row['stake_address'];
+	return $out;
+}
+
+/** The NFT row ids that player owns on one chain, right now. */
+function va_owned_ids($conn, $user_id, $chain = VA_CARDANO) {
+	$out = array();
+	if (!($conn instanceof mysqli)) return $out;
+	$res = @$conn->query("SELECT id FROM nfts
+	                       WHERE user_id = " . (int) $user_id . "
+	                         AND blockchain_id = " . (int) $chain);
+	if (!($res instanceof mysqli_result)) return $out;
+	while ($row = $res->fetch_assoc()) $out[] = (int) $row['id'];
+	return $out;
+}
+
+/**
+ * WHO LOOKS STRANDED: a connected wallet on this chain and nothing owned
+ * on it.
+ *
+ * This is the list that would have found the reported fault without
+ * anybody having to complain. It is not proof -- somebody can genuinely
+ * have sold up, and a pass running right now empties everyone for a few
+ * minutes, which is why the page shows the verify-window state beside
+ * it.
+ */
+function va_stranded($conn, $chain = VA_CARDANO, $limit = 50) {
+	$out = array();
+	if (!($conn instanceof mysqli)) return $out;
+	$limit = max(1, min(200, (int) $limit));
+	$res = @$conn->query("SELECT u.id, u.username, COUNT(DISTINCT w.id) AS wallets
+	                        FROM users u
+	                        INNER JOIN wallets w
+	                           ON w.user_id = u.id
+	                          AND w.blockchain_id = " . (int) $chain . "
+	                          AND w.stake_address != ''
+	                        LEFT JOIN nfts n
+	                           ON n.user_id = u.id
+	                          AND n.blockchain_id = " . (int) $chain . "
+	                       GROUP BY u.id, u.username
+	                       HAVING COUNT(n.id) = 0
+	                       ORDER BY wallets DESC, u.username ASC
+	                       LIMIT $limit");
+	if (!($res instanceof mysqli_result)) return $out;
+	while ($row = $res->fetch_assoc()) {
+		$out[] = array(
+			'id'       => (int) $row['id'],
+			'username' => (string) $row['username'],
+			'wallets'  => (int) $row['wallets'],
+		);
+	}
+	return $out;
+}
+
+/**
+ * Re-verify one player's Cardano wallets. Returns a report, never throws.
+ *
+ * $run is injected so the harness can drive every outcome -- a wallet
+ * that fails, a run that gains rows, one that loses them -- without
+ * Koios, a session or a database.
+ */
+function va_run_user($conn, $user_id, $run = null) {
+	$user_id = (int) $user_id;
+	$rep = array(
+		'ok' => false, 'why' => '', 'user_id' => $user_id,
+		'wallets' => 0, 'before' => 0, 'after' => 0,
+		'gained' => 0, 'lost' => 0, 'failed' => array(), 'seconds' => 0,
+	);
+	if ($user_id <= 0) { $rep['why'] = 'No player.'; return $rep; }
+
+	$addresses = va_wallets($conn, $user_id, VA_CARDANO);
+	$rep['wallets'] = count($addresses);
+	if (!$addresses) {
+		$rep['why'] = 'That player has no Cardano wallet connected, so there is nothing to verify.';
+		return $rep;
+	}
+
+	$held = va_owned_ids($conn, $user_id, VA_CARDANO);
+	$rep['before'] = count($held);
+
+	/*
+	 * THE SAME SAFETY NET THE PLAYER'S OWN REFRESH HAS. Clearing comes
+	 * first, so anything that stops the rebuild -- a timeout, a fatal --
+	 * would leave the account empty. This puts yesterday's answer back if
+	 * the rebuild does not finish, and only ever un-does OUR clear: it
+	 * touches rows that are still at 0.
+	 */
+	$done = false;
+	if ($conn instanceof mysqli && $held) {
+		register_shutdown_function(function () use ($conn, $user_id, $held, &$done) {
+			if ($done) return;
+			@$conn->query("UPDATE nfts SET user_id = $user_id WHERE user_id = 0 AND id IN ("
+			            . implode(',', $held) . ")");
+			error_log('admin verify: rebuild did not finish for user ' . $user_id
+			        . '; restored ' . count($held) . ' NFT(s).');
+		});
+	}
+
+	$started = microtime(true);
+	$failed  = array();
+	if ($run === null) {
+		$run = function ($conn, $addresses, &$failed) use ($user_id) {
+			require_once dirname(__DIR__) . '/lib/verify-window.php';
+			skl_verify_window_open();
+			removeUser($conn, $user_id, VA_CARDANO);
+			verifyNFTs($conn, $addresses, getPolicies($conn), getNFTAssetIDs($conn),
+			           array(), 0, $failed);
+			skl_verify_window_close();
+		};
+	}
+	try {
+		$run($conn, $addresses, $failed);
+	} catch (Throwable $e) {
+		$rep['why'] = 'The run stopped: ' . $e->getMessage();
+		error_log('admin verify: ' . $e->getMessage());
+		return $rep;      /* the shutdown handler restores what was held */
+	}
+	$done = true;
+
+	$now = va_owned_ids($conn, $user_id, VA_CARDANO);
+	$rep['seconds'] = round(microtime(true) - $started, 1);
+	$rep['after']   = count($now);
+	$rep['gained']  = count(array_diff($now, $held));
+	$rep['lost']    = count(array_diff($held, $now));
+	$rep['failed']  = is_array($failed) ? array_values(array_unique($failed)) : array();
+	$rep['ok']      = true;
+	return $rep;
+}
+
+/**
+ * The report in words, because the numbers alone do not say whether to
+ * worry. Four outcomes and they mean different things: new NFTs found,
+ * nothing changed, rows lost (a genuine sale, or a bad read), and a
+ * wallet that could not be read at all.
+ */
+function va_says($rep) {
+	if (!$rep['ok']) return $rep['why'] !== '' ? $rep['why'] : 'The run did not complete.';
+	$bits = array();
+	$bits[] = 'Read ' . $rep['wallets'] . ' wallet' . ($rep['wallets'] === 1 ? '' : 's')
+	        . ' in ' . $rep['seconds'] . 's.';
+	if ($rep['failed']) {
+		$bits[] = count($rep['failed']) . ' of them could not be read, so that part of their '
+		        . 'collection keeps whatever the last good pass gave it. Try again in a few '
+		        . 'minutes before concluding anything.';
+	}
+	if ($rep['gained'] > 0 && $rep['lost'] === 0) {
+		$bits[] = 'Found ' . $rep['gained'] . ' NFT' . ($rep['gained'] === 1 ? '' : 's')
+		        . ' they did not have before. Now holding ' . $rep['after'] . '.';
+	} elseif ($rep['lost'] > 0 && $rep['gained'] === 0) {
+		$bits[] = 'They no longer hold ' . $rep['lost'] . ' NFT' . ($rep['lost'] === 1 ? '' : 's')
+		        . ' they had before, and nothing new came back. If they have not sold, that is '
+		        . 'a bad read rather than a change.';
+	} elseif ($rep['gained'] > 0 || $rep['lost'] > 0) {
+		$bits[] = $rep['gained'] . ' found, ' . $rep['lost'] . ' gone. Now holding '
+		        . $rep['after'] . ', from ' . $rep['before'] . '.';
+	} else {
+		$bits[] = 'Nothing changed: still ' . $rep['after'] . '. The chain agrees with what we '
+		        . 'already had.';
+	}
+	return implode(' ', $bits);
+}

@@ -1,0 +1,211 @@
+<?php
+/**
+ * verify-admin-harness.php -- CLI only. A fake mysqli, no network.
+ *
+ * THE TOOL EXISTS BECAUSE THE ANSWER WAS A GUESS. A player had no
+ * fighters for a day and a count stuck at 17 of 26, and the only thing
+ * available was "press Refresh and wait" plus a theory about the nightly
+ * pass. This screen looks, acts and reports.
+ *
+ * WHAT MUST NOT GO WRONG, in order of how much it would cost:
+ *
+ *   1. The run CLEARS a player's rows before rebuilding them. Anything
+ *      that stops it halfway empties the account, so the held ids are
+ *      snapshotted first and put back if the rebuild does not finish.
+ *      Nothing else here matters as much as that.
+ *   2. A report that reads as success when a wallet could not be read.
+ *      "Nothing changed" and "we could not look" are opposite answers
+ *      and they produce the same numbers.
+ *   3. A reading that is confidently wrong: somebody mid-pass looks
+ *      exactly like somebody stranded, and the difference is a file.
+ *
+ * So va_run_user() is RUN here with its work injected, once per outcome.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$fails = 0;
+function ok($c, $w) { global $fails; if (!$c) { $fails++; echo "FAIL  $w\n"; } }
+
+require_once __DIR__ . '/harness-strip.php';
+require_once __DIR__ . '/lib/verify-admin-lib.php';
+
+/**
+ * A mysqli that answers the three questions va_run_user() asks: the
+ * player's wallets, and the NFT ids they own before and after.
+ */
+/*
+ * A RESULT THE LIBRARY WILL ACCEPT. va_wallets() and va_owned_ids() both
+ * guard with `instanceof mysqli_result` -- which is right, because with
+ * mysqli_report off a query naming a missing column returns false -- so a
+ * plain stub class is silently skipped and every count comes back zero.
+ * It has to subclass the real thing, and it must NOT declare $num_rows:
+ * that is a real property on an unconstructed mysqli_result and
+ * redeclaring it throws.
+ */
+class VaRes extends mysqli_result {
+	private $rows;
+	function __construct($rows) { $this->rows = $rows; }
+	#[\ReturnTypeWillChange]
+	function fetch_assoc() { return array_shift($this->rows); }
+}
+class VaConn extends mysqli {
+	public $wallets = array('stake1aaa', 'stake1bbb');
+	public $owned = array();         /* queue: one answer per nfts read */
+	public $log = array();
+	function __construct() {}
+	#[\ReturnTypeWillChange]
+	function query($sql, $mode = MYSQLI_STORE_RESULT) {
+		$this->log[] = preg_replace('~\s+~', ' ', trim($sql));
+		if (stripos($sql, 'FROM wallets') !== false) {
+			$out = array();
+			foreach ($this->wallets as $w) $out[] = array('stake_address' => $w);
+			return new VaRes($out);
+		}
+		if (stripos($sql, 'FROM nfts') !== false && stripos($sql, 'SELECT id') !== false) {
+			$ids = array_shift($this->owned);
+			$out = array();
+			foreach ((array) $ids as $i) $out[] = array('id' => $i);
+			return new VaRes($out);
+		}
+		return true;                 /* the UPDATE the restore would run */
+	}
+	#[\ReturnTypeWillChange]
+	function real_escape_string($s) { return addslashes($s); }
+	function said($needle) {
+		foreach ($this->log as $q) if (strpos($q, $needle) !== false) return true;
+		return false;
+	}
+}
+
+echo "the numbers come from the database, not from the run\n";
+$c = new VaConn();
+$c->owned = array(array(1,2,3), array(1,2,3,4,5));     /* before, after */
+$rep = va_run_user($c, 7, function ($conn, $addresses, &$failed) { /* a clean run */ });
+ok($rep['ok'] === true, 'a clean run reported failure');
+ok($rep['wallets'] === 2, 'the wallet count is wrong');
+ok($rep['before'] === 3 && $rep['after'] === 5, 'the before/after counts are wrong');
+ok($rep['gained'] === 2 && $rep['lost'] === 0,
+   'two new NFTs were not reported as found, which is the whole thing somebody is waiting to '
+ . 'hear when they say their purchase has not shown up');
+
+echo "\nand a wallet nobody could read is never reported as a clean run\n";
+/*
+ * THE WORST OUTCOME THIS CAN HAVE is telling the founder it worked when
+ * Koios refused to answer -- "nothing changed" and "we could not look"
+ * produce identical counts.
+ */
+$c = new VaConn();
+$c->owned = array(array(1,2,3), array(1,2,3));
+$rep = va_run_user($c, 7, function ($conn, $addresses, &$failed) {
+	$failed = array('stake1bbb');
+});
+ok($rep['failed'] === array('stake1bbb'), 'the unread wallet did not come back in the report');
+ok(stripos(va_says($rep), 'could not be read') !== false,
+   'the sentence does not say a wallet went unread, so an incomplete run reads as a confirmed '
+ . 'one -- the two have exactly the same numbers');
+ok(stripos(va_says($rep), 'try again') !== false,
+   'the report does not say what to do about an unread wallet');
+
+echo "\nlosing rows is said out loud\n";
+$c = new VaConn();
+$c->owned = array(array(1,2,3,4), array(1,2));
+$rep = va_run_user($c, 7, function ($conn, $addresses, &$failed) {});
+ok($rep['lost'] === 2 && $rep['gained'] === 0, 'the lost rows were not counted');
+ok(stripos(va_says($rep), 'no longer hold') !== false
+   && stripos(va_says($rep), 'bad read') !== false,
+   'a run that took NFTs off somebody reports it as a routine change. If they have not sold, '
+ . 'that is the fault, and it has to read like one');
+
+echo "\nnothing changed is its own answer\n";
+$c = new VaConn();
+$c->owned = array(array(1,2,3), array(1,2,3));
+$rep = va_run_user($c, 7, function ($conn, $addresses, &$failed) {});
+ok(stripos(va_says($rep), 'nothing changed') !== false,
+   'a run that confirmed what we had does not say so, which is the answer that ends the '
+ . 'conversation with the player');
+ok(stripos(va_says($rep), 'could not be read') === false,
+   'a clean run warns about unread wallets anyway');
+
+echo "\na player with no wallet is refused before anything is cleared\n";
+$c = new VaConn();
+$c->wallets = array();
+$c->owned = array(array(1,2,3));
+$ran = false;
+$rep = va_run_user($c, 7, function ($conn, $a, &$f) use (&$ran) { $ran = true; });
+ok($rep['ok'] === false && $ran === false,
+   'a player with no Cardano wallet still had their rows cleared and rebuilt from nothing, '
+ . 'which is how you turn a question into an empty account');
+ok(stripos($rep['why'], 'no cardano wallet') !== false, 'the refusal does not say why');
+ok(va_says($rep) === $rep['why'], 'the refusal is not what the screen prints');
+
+echo "\nand a run that throws puts the player back\n";
+/*
+ * The shutdown handler is what restores on a fatal, and a harness cannot
+ * fire one -- but an exception takes the same path out of the function,
+ * and what it must NOT do is report a cleared account as a result.
+ */
+$c = new VaConn();
+/* A SECOND ANSWER IS QUEUED ON PURPOSE: without one, a function that
+   wrongly read the table after the throw would still come back empty and
+   the check below would pass on a fixture rather than on behaviour. */
+$c->owned = array(array(1,2,3,4,5), array(9,9,9));
+$rep = va_run_user($c, 7, function ($conn, $a, &$f) { throw new RuntimeException('Koios timed out'); });
+ok($rep['ok'] === false, 'a run that threw was reported as a completed one');
+ok(stripos($rep['why'], 'koios timed out') !== false,
+   'the reason the run stopped is thrown away, so the screen says only that something went '
+ . 'wrong');
+ok($rep['after'] === 0 && $rep['gained'] === 0,
+   'a run that never finished reported an after-count, which would be a reading of a table '
+ . 'mid-clear');
+
+echo "\nthe clear is never issued without a snapshot first\n";
+$lib = harness_strip_comments((string) @file_get_contents(__DIR__ . '/lib/verify-admin-lib.php'));
+ok($lib !== '', 'the library could not be read');
+$snapAt  = strpos($lib, '$held = va_owned_ids(');
+$guardAt = strpos($lib, 'register_shutdown_function');
+$clearAt = strpos($lib, 'removeUser($conn, $user_id, VA_CARDANO)');
+ok($snapAt !== false && $guardAt !== false && $clearAt !== false
+   && $snapAt < $guardAt && $guardAt < $clearAt,
+   'the rows are cleared before they are snapshotted or before the restore is armed -- a '
+ . 'timeout in that gap empties the account with nothing to put back');
+ok(strpos($lib, 'WHERE user_id = 0 AND id IN (') !== false,
+   'the restore writes to rows that are not still at zero, so it could take a row verifyNFTs '
+ . 'legitimately handed to somebody else');
+
+echo "\nthe screen is registered, guarded, and honest\n";
+require_once __DIR__ . '/admin-lib.php';
+$tabs = admin_tabs();
+ok(isset($tabs['verifynow']) && $tabs['verifynow'][0] === 'admin-verify.php',
+   'the page is not in the admin nav');
+$pg = harness_strip_comments((string) @file_get_contents(__DIR__ . '/admin-verify.php'));
+/* Prose on this page is wrapped across lines, so the sentence checks run
+   against a whitespace-flattened copy -- the first version failed on a
+   line break in the middle of its own needle. */
+$pgFlat = preg_replace('~\s+~', ' ', $pg);
+ok($pg !== '', 'the page could not be read');
+ok(strpos($pg, 'admin_require()') !== false, 'the page is not behind the admin check');
+/*
+ * INCLUDING verify.php MUST NOT FIRE A PASS. It only runs one when it is
+ * the requested script ($verify_entry), which an include is not -- but
+ * the page has to pull it in for verifyNFTs(), so the property is worth
+ * pinning: if that guard ever loosens, every load of this page would
+ * start a platform-wide re-verification.
+ */
+$vf = harness_strip_comments((string) @file_get_contents(__DIR__ . '/verify.php'));
+ok(strpos($vf, '$verify_entry = is_string($verify_self) && is_string($verify_asked)') !== false,
+   'verify.php no longer gates its pass on being the requested script, and this page includes '
+ . 'it -- every admin visit would start a full re-verification');
+ok(strpos($pg, 'skl_verify_window_active()') !== false,
+   'the page does not say whether a pass is running, so somebody mid-pass reads as stranded '
+ . 'and gets a manual run fighting the nightly one');
+ok(strpos($pg, 'va_stranded(') !== false, 'there is no list of who looks stranded');
+ok(stripos($pgFlat, 'place to look rather than a list of faults') !== false,
+   'the stranded list is presented as a fault list, and somebody who sold up looks identical');
+ok(stripos($pgFlat, 'no "re-verify everybody" button') !== false,
+   'the page does not say why there is no run-everything button, which is the first thing '
+ . 'somebody will look for and the one thing that must not be a web request');
+ok(strpos($pg, 'ob_start()') !== false && strpos($pg, 'ob_end_clean()') !== false,
+   'verifyNFTs() echoes its progress and nothing is catching it, so the run prints down the '
+ . 'middle of the page');
+
+echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
+exit($fails ? 1 : 0);

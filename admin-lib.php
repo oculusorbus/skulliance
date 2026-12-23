@@ -1319,6 +1319,10 @@ function admin_tab_groups() {
 			   DM'd. It is graceful now, so it is also silent, and this
 			   plus the DM ladder is what replaced the noise. */
 			'koios'    => array('admin-koios.php',    'Koios Token'),
+			/* Re-verify one player's wallets while they are still in the
+			   chat window, and say what changed. The alternative was
+			   telling them to press Refresh and wait. */
+			'verifynow' => array('admin-verify.php',  'Verify a Player'),
 		),
 	);
 }
