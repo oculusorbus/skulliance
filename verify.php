@@ -1,4 +1,8 @@
 <?php
+/* koios_headers(): one copy of the bearer, read from the credentials
+   file and left out once it expires. See lib/koios.php. */
+require_once __DIR__ . '/lib/koios.php';
+
 include_once 'db.php';
 include_once 'message.php';
 include_once 'webhooks.php';
@@ -621,7 +625,7 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 				$http_code = 0;
 				for($attempt = 1; $attempt <= $max_attempts; $attempt++){
 					$ch = curl_init("https://api.koios.rest/api/v1/account_utxos?select=asset_list,inline_datum&asset_list=not.is.null".$offset);
-					curl_setopt( $ch, CURLOPT_HTTPHEADER, array('Content-type: application/json', 'accept: application/json', 'authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg'));
+					curl_setopt( $ch, CURLOPT_HTTPHEADER, koios_headers());
 					curl_setopt( $ch, CURLOPT_POST, 1);
 					curl_setopt( $ch, CURLOPT_POSTFIELDS, '{"_stake_addresses":["'.$address.'"],"_extended":true}');
 					curl_setopt( $ch, CURLOPT_FOLLOWLOCATION, 1);
@@ -744,7 +748,7 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 						$http_code = 0;
 						for($attempt = 1; $attempt <= $max_attempts; $attempt++){
 							$tokench = curl_init("https://api.koios.rest/api/v1/asset_info");
-							curl_setopt( $tokench, CURLOPT_HTTPHEADER, array('Content-type: application/json', 'authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg'));
+							curl_setopt( $tokench, CURLOPT_HTTPHEADER, koios_headers());
 							curl_setopt( $tokench, CURLOPT_POST, 1);
 							curl_setopt( $tokench, CURLOPT_POSTFIELDS, json_encode($final_asset_list));
 							curl_setopt( $tokench, CURLOPT_FOLLOWLOCATION, 1);

@@ -42,6 +42,9 @@ include_once 'role.php';
    itself renders two of them (the realms map). It defines functions and
    constants only -- no output, no queries -- so it is safe this early. */
 require_once __DIR__ . '/avatar-lib.php';
+/* koios_headers(): one copy of the bearer, read from the credentials file
+   and left out once it expires. See lib/koios.php. */
+require_once __DIR__ . '/lib/koios.php';
 
 // Only resume an existing session — don't manufacture a fresh one for
 // every cookieless visitor. Bots and scrapers don't preserve cookies,
@@ -13384,10 +13387,9 @@ function getWinnerAddress($conn, $user_id, $blockchain_id = 1) {
 // Uses account_assets which returns fingerprints directly — no hex conversion needed.
 function verifyAssetInWallet($stake_address, $asset_fingerprint) {
 	if (empty($asset_fingerprint) || empty($stake_address)) return false;
-	$koios_bearer = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg';
 
 	$ch = curl_init('https://api.koios.rest/api/v1/account_assets');
-	curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-type: application/json','accept: application/json','authorization: Bearer '.$koios_bearer]);
+	curl_setopt($ch, CURLOPT_HTTPHEADER, koios_headers());
 	curl_setopt($ch, CURLOPT_POST, 1);
 	curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['_stake_addresses' => [$stake_address]]));
 	curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);

@@ -1,4 +1,8 @@
 <?php
+/* koios_headers(): one copy of the bearer, read from the credentials
+   file and left out once it expires. See lib/koios.php. */
+require_once __DIR__ . '/lib/koios.php';
+
 // crypties-s2-rarity-report.php — one-off report: pull on-chain metadata for
 // the Crypties Season 2 NFTs Crypt Crawl's own CRYPTCRAWL_CARD_ART draws its
 // 44-card pool from, so rank/suit assignment can be curated by real rarity
@@ -86,14 +90,12 @@ report_out('S2 collection_id = ' . $s2_collection_id);
 report_out('S2 policy_id = ' . $s2_policy);
 report_out('');
 
-$koios_bearer = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg';
 
 function koios_post($endpoint, $payload) {
-	global $koios_bearer;
 	$max_attempts = 4;
 	for ($attempt = 1; $attempt <= $max_attempts; $attempt++) {
 		$ch = curl_init('https://api.koios.rest/api/v1/' . $endpoint);
-		curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-type: application/json', 'authorization: Bearer ' . $koios_bearer]);
+		curl_setopt($ch, CURLOPT_HTTPHEADER, koios_headers());
 		curl_setopt($ch, CURLOPT_POST, 1);
 		curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
 		curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);

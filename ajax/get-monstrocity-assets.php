@@ -1,4 +1,8 @@
 <?php
+/* koios_headers(): one copy of the bearer, read from the credentials
+   file and left out once it expires. See lib/koios.php. */
+require_once __DIR__ . '/../lib/koios.php';
+
 include '../db.php';
 
 // This is a JSON API: PHP notices/warnings must NEVER leak into the body.
@@ -73,12 +77,11 @@ if(isset($_SESSION['userData']['user_id'])){
 		// blew past the client's fetch timeout and were dropped to the
 		// default roster despite owning NFTs. Concurrent total time is
 		// roughly one batch's latency regardless of collection size.
-		$koios_bearer_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg'; // renewed Dec 2025 (exp Dec 2026) - keep in sync with db.php / verify.php
 		$mh = curl_multi_init();
 		$handles = array();
 		foreach($final_asset_lists AS $final_asset_index => $final_asset_list){
 			$tokench = curl_init("https://api.koios.rest/api/v1/asset_info");
-			curl_setopt( $tokench, CURLOPT_HTTPHEADER, array('Content-type: application/json', 'authorization: Bearer '.$koios_bearer_token));
+			curl_setopt( $tokench, CURLOPT_HTTPHEADER, koios_headers());
 			curl_setopt( $tokench, CURLOPT_POST, 1);
 			curl_setopt( $tokench, CURLOPT_POSTFIELDS, json_encode($final_asset_list));
 			curl_setopt( $tokench, CURLOPT_FOLLOWLOCATION, 1);

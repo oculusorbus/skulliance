@@ -1,4 +1,9 @@
 <?php
+/* koios_headers(): the platform's one bearer, from the credentials
+   file. These calls sent no auth at all, so they ran on the free
+   tier while the subscription was being paid for. */
+require_once __DIR__ . '/lib/koios.php';
+
 /**
  * nft-metadata-backfill.php — fill in the documents the crawl will never reach.
  *
@@ -111,7 +116,7 @@ function bf_cardano($conn, $rows, $dry) {
 		if (!$list) continue;
 		$ch = curl_init("https://api.koios.rest/api/v1/asset_info");
 		curl_setopt_array($ch, array(
-			CURLOPT_HTTPHEADER => array('Content-type: application/json'),
+			CURLOPT_HTTPHEADER => koios_headers(),
 			CURLOPT_POST => 1, CURLOPT_POSTFIELDS => json_encode(array('_asset_list' => $list)),
 			CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 30,
 		));

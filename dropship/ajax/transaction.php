@@ -1,4 +1,9 @@
 <?php
+/* koios_headers(): the platform's one bearer, from the credentials
+   file. These calls sent no auth at all, so they ran on the free
+   tier while the subscription was being paid for. */
+require_once __DIR__ . '/../../lib/koios.php';
+
 include '../webhooks.php';
 include '../role.php';
 
@@ -82,7 +87,7 @@ for ($attempt = 0; $attempt < $max_attempts && !$verified; $attempt++) {
 	if ($attempt > 0) sleep(5);
 
 	$ch = curl_init("https://api.koios.rest/api/v0/address_txs");
-	curl_setopt( $ch, CURLOPT_HTTPHEADER, array('Content-type: application/json'));
+	curl_setopt( $ch, CURLOPT_HTTPHEADER, koios_headers());
 	curl_setopt( $ch, CURLOPT_POST, 1);
 	curl_setopt( $ch, CURLOPT_POSTFIELDS, '{"_addresses":["'.$discoin_address.'"],"_after_block_height":6238675}');
 	curl_setopt( $ch, CURLOPT_FOLLOWLOCATION, 1);
@@ -106,7 +111,7 @@ for ($attempt = 0; $attempt < $max_attempts && !$verified; $attempt++) {
 		if (!isset($tx_ref->tx_hash)) continue;
 
 		$ch = curl_init("https://api.koios.rest/api/v0/tx_info");
-		curl_setopt( $ch, CURLOPT_HTTPHEADER, array('Content-type: application/json'));
+		curl_setopt( $ch, CURLOPT_HTTPHEADER, koios_headers());
 		curl_setopt( $ch, CURLOPT_POST, 1);
 		curl_setopt( $ch, CURLOPT_POSTFIELDS, '{"_tx_hashes":["'.$tx_ref->tx_hash.'"]}');
 		curl_setopt( $ch, CURLOPT_FOLLOWLOCATION, 1);

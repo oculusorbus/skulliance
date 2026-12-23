@@ -1,5 +1,9 @@
 <?php
 include 'db.php';
+/* koios_headers(). db.php pulls this in too, but a file that calls a
+   function it never required works only while whatever included it
+   first keeps doing so. */
+require_once __DIR__ . '/../lib/koios.php';
 /*
  * WEBHOOKS BEFORE THE RUN, NOT AFTER IT.
  *

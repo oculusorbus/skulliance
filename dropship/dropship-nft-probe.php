@@ -27,12 +27,21 @@ function dropshipNftProbe($conn, $project_id, $discord_id) {
 	};
 
 	require_once __DIR__ . '/../lib/koios.php';
+	/* THE TOKEN LIVES ON THE SERVER NOW, in credentials/koios_credentials.php,
+	   so "not configured" is a third state and it is not the same as expired:
+	   no token is the free tier, which works. */
 	$left = koios_token_expires_in();
-	$add('Koios token', $left !== null && $left > 0 ? 1 : 0,
-	     $left === null ? 'Unreadable, so it is not sent.'
+	$tok  = koios_token();
+	$add('Koios token', $tok !== '' && $left !== null && $left > 0 ? 1 : 0,
+	     $tok === '' ? 'Not configured. Set $koios_bearer_token in '
+	                 . 'credentials/koios_credentials.php to turn the paid tier on; until then '
+	                 . 'these calls run on the free tier, which works.'
+	       : ($left === null ? 'Unreadable, so it is not sent.'
 	       : ($left > 0 ? 'valid for ' . round($left / 86400) . ' more days'
-	                    : 'EXPIRED ' . round(-$left / 86400) . ' days ago. Koios answers 403 and the reply is '
-	                      . 'not JSON, so every lookup silently does nothing.'));
+	                    : 'EXPIRED ' . round(-$left / 86400) . ' days ago. Renew it at '
+	                      . 'koios.rest/Profile.html into credentials/koios_credentials.php. '
+	                      . 'Koios answers 403 and the reply is not JSON, so every lookup '
+	                      . 'silently does nothing.')));
 
 	$policy = function_exists('dropshipProjectPolicy')
 	        ? dropshipProjectPolicy($conn, $project_id) : '';

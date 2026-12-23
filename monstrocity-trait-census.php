@@ -36,14 +36,13 @@ if (!preg_match('/^[0-9a-f]{56}$/', $policy) || $out === '') {
 	exit(2);
 }
 
-/* The token the Monstrocity endpoint already uses. Koios is read-only and
-   the collection is public; nothing of the player's goes over this. */
-$src = @file_get_contents(__DIR__ . '/ajax/get-monstrocity-assets.php');
-if (!preg_match('/\$koios_bearer_token\s*=\s*\'([^\']+)\'/', (string)$src, $m)) {
-	fwrite(STDERR, "could not find the Koios token in ajax/get-monstrocity-assets.php\n");
-	exit(2);
-}
-$hdr = array('Content-Type: application/json', 'Authorization: Bearer ' . $m[1]);
+/* The same bearer every other Koios call uses, from the credentials file.
+   This used to READ THE TOKEN OUT OF ANOTHER FILE'S SOURCE with a regex,
+   which worked only while that file still had one pasted into it. Koios is
+   read-only and the collection is public; nothing of the player's goes
+   over this. */
+require_once __DIR__ . '/lib/koios.php';
+$hdr = koios_headers();
 
 function mtc_get($url, $hdr, $post = null) {
 	$ch = curl_init($url);

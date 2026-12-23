@@ -828,11 +828,26 @@ echo "\nthe token is in one place, and is dropped once it expires\n";
  * sentence is null, which is_array() drops silently.
  */
 $koios_src = harness_strip_comments(file_get_contents(__DIR__ . '/lib/koios.php'));
-ok(koios_token_expires_in() > 0,
-   'the Koios token has expired; renew it in lib/koios.php (every lookup is silently doing nothing)');
-$hdr = koios_headers();
-ok(count(array_filter($hdr, function ($h) { return stripos($h, 'authorization:') === 0; })) === 1,
-   'the bearer is not being sent while the token is valid');
+/*
+ * THE TOKEN IS NOT IN THE REPOSITORY ANY MORE, so these two have to tell
+ * a checkout with no credentials file (normal, free tier, nothing wrong)
+ * apart from a server whose token has expired (the thing that silently
+ * stops every lookup and needs renewing). Reading one and finding it
+ * expired is the only failure here.
+ */
+$koios_tok  = koios_token();
+$koios_left = koios_token_expires_in();
+if ($koios_tok === '') {
+	echo "      (no credentials/koios_credentials.php here, so Koios is on the free tier)\n";
+} else {
+	ok($koios_left !== null && $koios_left > 0,
+	   'the Koios token has expired; renew it at https://koios.rest/Profile.html and write it '
+	 . 'into credentials/koios_credentials.php as $koios_bearer_token (every lookup is '
+	 . 'silently doing nothing until you do)');
+	$hdr = koios_headers();
+	ok(count(array_filter($hdr, function ($h) { return stripos($h, 'authorization:') === 0; })) === 1,
+	   'the bearer is not being sent while the token is valid');
+}
 /* An expired token must be left out entirely rather than sent. */
 $dead = 'a.' . rtrim(strtr(base64_encode('{"exp":1}'), '+/', '-_'), '=') . '.c';
 ok(koios_token_expires_in($dead) < 0, 'an expired token does not read as expired');

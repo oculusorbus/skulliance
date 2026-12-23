@@ -20,14 +20,58 @@
  *   with no bearer          -> 200
  *
  * SO THE TOKEN IS ONLY SENT WHILE IT IS VALID. Renewing it at
- * https://koios.rest/Profile.html and pasting it below turns the paid tier
- * back on with no other change; leaving it expired falls back to the free
- * tier, which works, rather than to nothing, which is what happened.
+ * https://koios.rest/Profile.html and writing it into
+ * credentials/koios_credentials.php as $koios_bearer_token turns the paid
+ * tier back on with no other change; leaving it expired falls back to the
+ * free tier, which works, rather than to nothing, which is what happened.
+ *
+ * ONE COPY, ON THE SERVER. Every Koios call on the platform goes through
+ * koios_headers() below, and the token itself is read from the credentials
+ * file -- so renewing it is one paste in one place that is not in the
+ * repository. koios-token-harness.php fails if a second copy appears.
  */
 
-/** The current Koios bearer. Replace the whole string when renewing. */
+/**
+ * THE TOKEN LIVES ON THE SERVER, NOT IN THE REPO.
+ *
+ * It was pasted into seven files: here, db.php, verify.php twice, two
+ * rarity reports and ajax/get-monstrocity-assets.php -- whose comment
+ * asked whoever renewed it to "keep in sync with db.php / verify.php",
+ * which is the problem written down. Renewing meant finding all seven,
+ * and missing one is invisible: an expired bearer answers 403 with a
+ * plain sentence, the caller json_decodes it to null, and that path
+ * quietly returns nothing. dropship/dashboard.php sat on a stale copy
+ * for twenty-two months exactly that way.
+ *
+ * It also meant a live credential sitting in the repository, in a file
+ * anyone with a clone can read, with a new one needed every year.
+ *
+ * READ INSIDE A FUNCTION, never at file scope. The credentials files are
+ * bare variables and db.php is included into every page, so a $token at
+ * file scope would land in the including page's scope and overwrite
+ * whatever lived under that name. lib/x-oauth.php reads its own the same
+ * way, for the same reason.
+ *
+ * NO FILE MEANS NO TOKEN, WHICH MEANS THE FREE TIER -- never a fatal.
+ * Every caller here already copes with an absent bearer, because that is
+ * what the expiry check below does on its own.
+ */
 function koios_token() {
-	return 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhZGRyIjoic3Rha2UxdXhybHB1d2R4MjN4bGRhM3hkOG40NnR3cW0zano5Y3hkNGYyazJoaDhzNGUwMGN3ZmFnNHUiLCJleHAiOjE3OTc5NjAyODEsInRpZXIiOjEsInByb2pJRCI6InNrdWxsaWFuY2UifQ.JWfVIQGU6SH0p7BpyzqV931Em8nz_eKkVbheIGzLShg';
+	static $token = null;
+	if ($token !== null) return $token;
+	$token = '';
+	$path = __DIR__ . '/../credentials/koios_credentials.php';
+	if (!is_file($path)) {
+		error_log('koios: no credentials at ' . $path . ' -- falling back to the free tier');
+		return $token;
+	}
+	include $path;
+	if (empty($koios_bearer_token)) {
+		error_log('koios: credentials file did not define $koios_bearer_token');
+		return $token;
+	}
+	$token = (string)$koios_bearer_token;
+	return $token;
 }
 
 /**
