@@ -19,6 +19,28 @@ require_once __DIR__ . '/../lib/image-cache-lib.php';
 header('Content-Type: application/json');
 
 /*
+ * LET GO OF THE SESSION BEFORE DOING ANY OF THE SLOW WORK.
+ *
+ * PHP holds an exclusive lock on the session file for the whole request,
+ * so while this one races IPFS gateways and resizes what comes back --
+ * up to half a minute, by the budget below -- EVERY OTHER REQUEST FROM
+ * THE SAME PLAYER WAITS. Including their next page load.
+ *
+ * Reported as a page that would not open: the realms screen asks this
+ * endpoint to fetch missing artwork one NFT at a time, so a staker whose
+ * art is not cached could have a queue of these running, and clicking
+ * anything meanwhile hung until they drained. Measured: the stalling
+ * page returned its HTML in 217ms when asked directly. Nothing was
+ * slow. It was waiting for a lock.
+ *
+ * Nothing here writes to the session -- the rate limit is a file, the
+ * work is a fetch and a database write -- so there is nothing to lose by
+ * closing it. cryptconquest-action.php and dhcportal-jettison.php do the
+ * same thing for the same reason.
+ */
+if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+
+/*
  * TIME BUDGET.
  *
  * This was 15 seconds with a 12-second fetch, sized for the old caller: an

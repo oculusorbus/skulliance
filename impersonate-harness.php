@@ -290,6 +290,17 @@ ok($stopAt !== false && $guardAt !== false && $stopAt < $guardAt,
    'the stop is handled after admin_require(), which refuses while the session is the other '
  . 'player -- so the only way back is behind a door the mask cannot open');
 ok(strpos($pg, 'imp_start($conn, $_SESSION') !== false, 'the page never starts an impersonation');
+/*
+ * AND THE PAGE ITSELF IS REACHABLE FROM INSIDE THE MASK. admin_require()
+ * reads the session, which is the other player, so opening this screen
+ * mid-impersonation answered "Not found" -- the one screen somebody in
+ * that state goes looking for. It sends them out through the stop.
+ */
+$impAt  = strpos($pg, 'if (imp_active()) {');
+$reqAt  = strpos($pg, 'admin_require()');
+ok($impAt !== false && $reqAt !== false && $impAt < $reqAt,
+   'opening this page while impersonating hits the admin check and 404s, which is a dead end '
+ . 'on the only screen that can take the mask off');
 require_once __DIR__ . '/admin-lib.php';
 $tabs = admin_tabs();
 ok(isset($tabs['viewas']) && $tabs['viewas'][0] === 'admin-impersonate.php',

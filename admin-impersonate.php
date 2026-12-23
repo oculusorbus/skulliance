@@ -28,6 +28,20 @@ if (isset($_GET['stop'])) {
 }
 
 require_once __DIR__ . '/admin-lib.php';
+/*
+ * WHILE THE MASK IS ON, THIS PAGE IS NOT AN ADMIN PAGE.
+ *
+ * admin_require() reads the session, which IS the other player, so
+ * opening this screen mid-impersonation answered "Not found" -- the one
+ * screen somebody in that state is most likely to go looking for. The
+ * stop above already runs before this line; this sends everything else
+ * back out through it rather than into a 404.
+ */
+require_once __DIR__ . '/lib/impersonate-lib.php';
+if (imp_active()) {
+	header('Location: admin-impersonate.php?stop=1');
+	exit;
+}
 admin_require();   // before any output, and before header.php
 /* va_find_user(): the same "username, Discord id or user id" lookup the
    Verify a Player screen uses. One spelling of who somebody means. */

@@ -216,6 +216,36 @@ ok($left >= 3,
  . ' of the extras were refused, and a page that resizes a whole roster at once trades one '
  . 'stall for another');
 
+echo "\nthe healer does not lock the player out of their own site\n";
+/*
+ * REPORTED AS A PAGE THAT WOULD NOT OPEN, with the platform's own stall
+ * notice: "the request is most likely stuck rather than refused". It was
+ * stuck, and not on anything slow -- the page returned its HTML in 217ms
+ * when asked directly.
+ *
+ * PHP holds an exclusive lock on the session file for a whole request.
+ * ajax/cache-nft-image.php races IPFS gateways and then resizes what
+ * comes back, up to half a minute by its own budget, and the realms
+ * screen asks it for missing artwork one NFT at a time -- so a staker
+ * whose art is not cached has a queue of these, and every page load they
+ * attempt meanwhile waits behind the lock.
+ *
+ * The file never reads the session at all, so closing it costs nothing.
+ */
+$heal = (string) @file_get_contents(__DIR__ . '/ajax/cache-nft-image.php');
+ok($heal !== '', 'the caching endpoint could not be read');
+ok(strpos($heal, 'session_write_close()') !== false,
+   'the caching endpoint holds the session lock for its whole run. It can take thirty seconds '
+ . 'and the page fires one per missing picture, so the player cannot open anything until they '
+ . 'drain');
+$closeAt = strpos($heal, 'session_write_close()');
+$workAt  = strpos($heal, 'cacheNFTImage(');
+ok($closeAt !== false && $workAt !== false && $closeAt < $workAt,
+   'the session is released after the slow work rather than before it, which is the same as '
+ . 'not releasing it');
+ok(strpos($heal, '$_SESSION') === false,
+   'the endpoint reads the session after closing it, which is a warning and an empty array');
+
 echo "\nthe soldier screens actually use it\n";
 foreach (array('ajax/get-barracks.php', 'ajax/get-armory.php', 'ajax/get-crypt.php',
                'ajax/get-tower.php', 'ajax/get-portal-report.php',
