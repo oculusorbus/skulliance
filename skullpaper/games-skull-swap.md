@@ -31,6 +31,6 @@ Skull Swap runs on a **weekly** cadence and ranks players by their **best single
 
 ## Sound
 
-The score row carries a speaker button and a volume slider. Tap the speaker to mute, drag the slider to set the level. Both are remembered in your browser, so a game you turned down stays turned down the next time you open it, here and in [[games-monstrocity]].
+Under the board, beside GO BACK and HOW TO PLAY, there is a speaker button and a volume slider. Tap the speaker to mute, drag the slider to set the level. Both are remembered in your browser, so a game you turned down stays turned down the next time you open it, here and in [[games-monstrocity]].
 
 Sound used to be unreliable on phones - some cues played and others never did, and which ones changed from one visit to the next. That was a fault, not a setting, and it is fixed.

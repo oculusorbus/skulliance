@@ -955,6 +955,15 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
             box-sizing: border-box;
             padding: 0 14px;
             flex-wrap: wrap;
+            /*
+             * NO align-items HERE, AND THAT IS THE MEASUREMENT TALKING.
+             * The default stretch is what makes the row level: GO BACK is
+             * an <a> whose natural box is 34px and the two <button>s are
+             * 29px, so stretch has always been quietly squaring them up.
+             * Setting center -- which looked like the tidy thing to do once
+             * the sound control joined -- let each take its own height and
+             * made GO BACK visibly taller than HOW TO PLAY.
+             */
         }
         .board-btn {
             display: inline-block;
@@ -972,6 +981,22 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
             transition: color 0.2s, border-color 0.2s;
         }
         .board-btn:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
+        /*
+         * THE SOUND CONTROL WEARS THE ROW'S CLOTHES. sk-sfx.php ships a
+         * darker pill, which is right beside Monstrocity's board and wrong
+         * next to two transparent outlined buttons -- it read as the one
+         * solid thing under the board and pulled the eye off the game.
+         * Scoped to this row so the engine's own look is unchanged
+         * anywhere else.
+         */
+        #board-btns .sksfx {
+            background: transparent;
+            border-color: rgba(255,255,255,0.15);
+            border-radius: 4px;
+            padding: 4px 10px;
+            color: rgba(255,255,255,0.5);
+        }
+        #board-btns .sksfx:hover { border-color: rgba(255,255,255,0.4); color: #fff; }
         #guide-overlay {
             display: none;
             position: fixed;
@@ -1111,10 +1136,6 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
          <div id="hud">
              <div id="score">Score: 0</div>
              <div id="matches">Matches: 0/25</div>
-             <?php /* The sound control lives in the HUD rather than the
-                      landing page: it is wanted mid-game, by somebody who
-                      has just been startled by it. */ ?>
-             <div id="ss-sound"></div>
          </div>
          <div id="game-board"></div>
          <div id="game-over-container">
@@ -1148,6 +1169,26 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
                       query, so the control and the board can never disagree
                       about which one they are on. */ ?>
              <button id="shape-btn" class="board-btn" style="display:none"></button>
+             <?php /*
+                    * THE SOUND CONTROL GOES LAST, AND BELOW THE BOARD.
+                    *
+                    * It started in the HUD, on the argument that it is wanted
+                    * mid-game by somebody who has just been startled by it.
+                    * That was wrong about the space: #hud is
+                    * space-between with the score hard left and the matches
+                    * hard right, and a third child between two numbers that
+                    * both GROW as the game goes on is a row that wraps
+                    * exactly when the score gets interesting. The two
+                    * figures already carry white-space:nowrap for that
+                    * reason.
+                    *
+                    * Here it costs the board nothing, and it is still one
+                    * reach away mid-game. LAST in the row on purpose: the
+                    * three play controls are what somebody is looking for,
+                    * so when the line is too narrow to hold everything the
+                    * sound is the thing that drops to a second row.
+                    */ ?>
+             <div id="ss-sound"></div>
          </div>
      </div>
 

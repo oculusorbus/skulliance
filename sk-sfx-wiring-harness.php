@@ -56,6 +56,83 @@ foreach ($games as $file => $name) {
 	 . '-- which is the other half of what was reported');
 }
 
+
+echo "\nthe control is where there is room for it\n";
+/*
+ * REPORTED: "The audio controls for Skull Swap can't go at the top right.
+ * It's too cramped and as scores go up, it will create wraps."
+ *
+ * MEASURED, at 390px with a seven-figure score: #hud is flex with
+ * justify-content:space-between and NO flex-wrap, and the two figures both
+ * carry white-space:nowrap because a high score must never break in two.
+ * A third child between them therefore cannot wrap and cannot push -- it
+ * OVERFLOWS. The HUD's content came to 409px inside a 374px box: the score
+ * ended at x160 with the matches starting at x160, touching, and the
+ * control ran from x297 to x417, forty-three pixels past the glass, with
+ * the slider already crushed to its 60px floor.
+ *
+ * Worse than a wrap, because nothing visibly moves: the control just walks
+ * off the edge as the score climbs.
+ *
+ * It lives under the board now, at the end of the row that already holds
+ * GO BACK and HOW TO PLAY -- a row that is width:100% and flex-wrap:wrap,
+ * so it has somewhere to go. Measured there: HUD content 374px in a 374px
+ * box at the same score, and the row is one line on a desktop and two on a
+ * phone with the sound on the second.
+ */
+$ss = (string) @file_get_contents(__DIR__ . '/skullswap.php');
+/*
+ * TO THE NEXT SIBLING, NOT TO THE NEXT </div>. The HUD holds the score and
+ * the matches, each in its own div, so the first closing tag after the
+ * opener belongs to the SCORE -- and a slice that stops there reads eight
+ * words of markup and passes whatever follows. Caught by mutation: putting
+ * the control straight back in the HUD went through.
+ */
+$hudAt  = strpos($ss, '<div id="hud">');
+$hudEnd = $hudAt === false ? false : strpos($ss, '<div id="game-board"', $hudAt);
+ok($hudAt !== false && $hudEnd !== false, 'the Skull Swap HUD could not be found');
+$hud = ($hudAt !== false && $hudEnd !== false) ? substr($ss, $hudAt, $hudEnd - $hudAt) : '';
+ok(strpos($hud, 'id="score"') !== false && strpos($hud, 'id="matches"') !== false,
+   'the HUD slice does not reach both figures, so it is reading a fragment and would pass '
+ . 'on a control sitting between them');
+ok(strpos($hud, 'ss-sound') === false,
+   'the sound control is back in the HUD, between two figures that both grow as the game '
+ . 'goes on and neither of which may wrap -- so it is pushed off the right edge rather than '
+ . 'down, silently, exactly as the score gets interesting');
+$btnAt  = strpos($ss, '<div id="board-btns">');
+$btnEnd = $btnAt === false ? false : strpos($ss, "\n         </div>", $btnAt);
+ok($btnAt !== false && $btnEnd !== false, 'the row under the board could not be found');
+$btns = ($btnAt !== false && $btnEnd !== false) ? substr($ss, $btnAt, $btnEnd - $btnAt) : '';
+ok(strpos($btns, 'id="ss-sound"') !== false,
+   'the sound control is not in the row under the board, so it is drawn somewhere with no '
+ . 'room for it or not drawn at all');
+/* LAST in that row: the three play controls are what somebody is looking
+   for, so the sound is what should drop to a second line on a phone. */
+ok(strpos($btns, 'id="ss-sound"') > strpos($btns, 'id="shape-btn"'),
+   'the sound control comes before a play control in the row, so on a phone it is a play '
+ . 'control that drops to the second line instead of the sound');
+/*
+ * AND THE ROW STAYS LEVEL. GO BACK is an <a> whose natural box is 34px and
+ * the two buttons are 29px; the default align-items:stretch is what has
+ * always squared them up. Setting center -- which looks like the tidy
+ * thing to do once a taller control joins -- measured GO BACK visibly
+ * taller than HOW TO PLAY.
+ */
+/* STRIPPED FIRST, because the rule now carries a comment EXPLAINING that
+   align-items must not be set -- and a check that matches the prose
+   justifying it passes on a stylesheet that sets it. That trap has been
+   sprung in this repo more than once. */
+require_once __DIR__ . '/harness-strip.php';
+$ssc    = harness_strip_comments($ss);
+$rowCss = '';
+if (preg_match('~#board-btns\s*\{(.*?)\}~s', $ssc, $rm)) $rowCss = $rm[1];
+ok($rowCss !== '', 'the row has no stylesheet rule');
+ok(strpos($rowCss, 'align-items') === false,
+   'the row sets align-items, so each control takes its own height and GO BACK comes out '
+ . 'taller than HOW TO PLAY -- the default stretch is what has always levelled them');
+ok(strpos($rowCss, 'flex-wrap: wrap') !== false,
+   'the row cannot wrap, so a fourth control in it overflows the way the HUD did');
+
 echo "\nthe sound URLs are relative, which is what makes the decode possible\n";
 /*
  * An absolute https://www.skulliance.io/... URL is a DIFFERENT ORIGIN
