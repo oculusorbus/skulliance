@@ -6,6 +6,20 @@ require_once __DIR__ . '/lib/koios.php';
 include_once 'db.php';
 include_once 'message.php';
 include_once 'webhooks.php';
+
+/*
+ * THE TOKEN EXPIRY WARNING RIDES HERE because this is the file that does
+ * the wallet scan, so it runs whenever Koios is actually being leaned
+ * on, and it already has sendDM(). It says nothing until the token is
+ * inside a fortnight of expiring, and then once per step (14, 7, 3, 1,
+ * and the day it goes) -- see koios_expiry_watch().
+ *
+ * NEEDED BECAUSE THE FAILURE IS NOW GRACEFUL. An expired bearer used to
+ * announce itself as four 403s per wallet, DM'd; it is left off entirely
+ * now and the lookups quietly drop to the free tier, so without this the
+ * next expiry would be invisible until a player noticed.
+ */
+koios_expiry_watch(function ($msg) { sendDM("772831523899965440", $msg); });
 require_once 'Bech32.php';
 /* AT THE TOP, not beside its first use further down. The crawl calls
    nft_metadata_store() from inside a function body, so a require further

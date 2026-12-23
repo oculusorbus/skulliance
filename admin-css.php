@@ -83,6 +83,11 @@
    pressed is amber. The second one has ordinary explanations -- a form,
    a redirect -- and colouring both the same would hide which rows are
    the bug being chased. */
+/* A block somebody copies out: monospace, its own ground, and it scrolls
+   sideways rather than widening the panel on a phone. */
+.adm-pre{margin:10px 0;padding:11px 13px;background:#07131f;border:1px solid rgba(0,200,160,.14);
+  border-radius:3px;font:12px/1.5 ui-monospace,Menlo,monospace;color:#c7d3dc;
+  overflow-x:auto;white-space:pre}
 .adm-table .nt-wrong{color:#e0705f}
 .adm-table .nt-nolink{color:#e8b24a}
 .adm-table .trunc{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -160,3 +160,102 @@ function koios_timeouts($ch, $seconds = 12) {
 	curl_setopt($ch, CURLOPT_LOW_SPEED_TIME, (int)$seconds);
 	return $ch;
 }
+
+/* ------------------------------------------------------------------ *
+ * THE EXPIRY ALARM
+ *
+ * MAKING THE FAILURE GRACEFUL REMOVED THE ONLY WARNING THERE WAS. An
+ * expired bearer used to produce a 403 per attempt, four attempts per
+ * wallet, every one of them DM'd to the owner -- ugly, but impossible to
+ * miss, and it is how this renewal got noticed at all. koios_headers()
+ * now leaves an expired token off and the calls simply answer 200 on the
+ * free tier, so the next expiry would be silent: slower lookups, no
+ * error, nothing to notice until somebody says their NFTs are gone.
+ *
+ * So the warning moves to before the event, on a ladder, and the ladder
+ * is what keeps it from being nightly noise: one DM at 14 days, one at
+ * 7, 3, 1, and one the day it goes. Five a year, each one actionable.
+ * ------------------------------------------------------------------ */
+
+/** The warning steps, widest first. */
+function koios_expiry_steps() { return array(14, 7, 3, 1, 0); }
+
+/**
+ * Which step a given number of days falls into, or null for "nothing to
+ * say yet". 20 days is null; 14 and 13 are both the 14 step; 0 and
+ * anything negative are the 0 step, because a token that expired three
+ * days ago still needs saying once.
+ */
+function koios_expiry_step($days) {
+	if (!is_numeric($days)) return null;
+	$d = (int) $days;
+	/*
+	 * THE STEP IS THE NARROWEST ONE ALREADY CROSSED, which is the
+	 * smallest step value still at or above the days left. 13 days has
+	 * crossed 14 and not 7, so it is the 14 step and says nothing new.
+	 * The first version read it the other way round and filed 13 days
+	 * under the 7 step, which would have sent the week's warning a week
+	 * early and then skipped the real one.
+	 */
+	$found = null;
+	foreach (koios_expiry_steps() as $s) if ($d <= $s) $found = $s;   /* descending */
+	return $found;
+}
+
+/** Where the last warning is remembered. Beside the other cached state. */
+function koios_warned_file() { return sys_get_temp_dir() . '/sk-koios-warned.txt'; }
+
+/** The step last warned about, or null if none. */
+function koios_warned_step() {
+	$raw = @file_get_contents(koios_warned_file());
+	if ($raw === false || trim($raw) === '') return null;
+	return (int) trim($raw);
+}
+
+/** Days left on the token as a whole number, or null if there is none. */
+function koios_days_left() {
+	if (koios_token() === '') return null;
+	$left = koios_token_expires_in();
+	if ($left === null) return null;
+	return (int) floor($left / 86400);
+}
+
+/**
+ * Say so, once per step. Returns the message sent, or '' for nothing.
+ *
+ * $send is injected so the harness can run the whole decision without a
+ * Discord call; callers pass sendDM.
+ *
+ * RENEWING CLEARS THE LADDER. A new token puts the days back above the
+ * widest step, which is what resets the stamp -- so next December starts
+ * from 14 again rather than from wherever it stopped.
+ */
+function koios_expiry_watch($send = null) {
+	$days = koios_days_left();
+	/* A FAST PATH, NOT THE GUARD. koios_expiry_step() rejects a non-number
+	   on its own, so removing this line changes nothing -- mutation says
+	   so. It is here to make "no token configured is not an alarm" legible
+	   at the top of the function rather than two calls away. */
+	if ($days === null) return '';            /* free tier, or unreadable: not this alarm */
+	$step = koios_expiry_step($days);
+	if ($step === null) {                     /* comfortably valid */
+		/* Only touch the disk when there is something to clear: this runs
+		   on an included file, so "nothing to say" has to cost nothing. */
+		if (file_exists(koios_warned_file())) @unlink(koios_warned_file());
+		return '';
+	}
+	$was = koios_warned_step();
+	/* Steps descend, so only a NARROWER one is news. */
+	if ($was !== null && $was <= $step) return '';
+	@file_put_contents(koios_warned_file(), (string) $step, LOCK_EX);
+
+	$msg = $days > 0
+		? "Koios token expires in " . $days . " day" . ($days === 1 ? '' : 's') . ".\n"
+		: "Koios token HAS EXPIRED.\n";
+	$msg .= "Renew it at https://koios.rest/Profile.html and put it in "
+	      . "credentials/koios_credentials.php as \$koios_bearer_token.\n"
+	      . "Nothing breaks meanwhile: an expired token is not sent, so every lookup "
+	      . "falls back to the free tier, which is slower and rate-limited.";
+	if (is_callable($send)) $send($msg);
+	return $msg;
+}

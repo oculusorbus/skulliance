@@ -1309,6 +1309,11 @@ function admin_tab_groups() {
 			   no redirect to that page anywhere, so the browser records
 			   it instead. Empty is the healthy state. */
 			'navtrace' => array('admin-nav-trace.php', 'Wrong Page'),
+			/* How long the Cardano lookups have left. The token runs for
+			   a year and lapsing used to be loud -- four 403s per wallet,
+			   DM'd. It is graceful now, so it is also silent, and this
+			   plus the DM ladder is what replaced the noise. */
+			'koios'    => array('admin-koios.php',    'Koios Token'),
 		),
 	);
 }

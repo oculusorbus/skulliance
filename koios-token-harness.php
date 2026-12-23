@@ -170,6 +170,106 @@ foreach ($callers as $name => $src) {
 	 . 'entry point that does not');
 }
 
+echo "\nthe expiry alarm, which replaced a louder one\n";
+/*
+ * MAKING THE FAILURE GRACEFUL REMOVED THE WARNING. An expired bearer
+ * used to be four 403s per wallet, every one DM'd -- ugly, impossible to
+ * miss, and how this renewal got noticed at all. It is left off the
+ * request now and the lookups answer 200 on the free tier, so the next
+ * expiry would be silent. Everything below is RUN, because every bug
+ * this ladder can have is a message that does not arrive.
+ */
+ok(koios_expiry_step(30) === null, 'a token with a month left is already warning about itself');
+ok(koios_expiry_step(15) === null, 'the warning starts a day early');
+ok(koios_expiry_step(14) === 14, 'the first warning does not fire on the day it should');
+ok(koios_expiry_step(13) === 14, 'day 13 opens a step of its own rather than sitting in the 14 one');
+ok(koios_expiry_step(8) === 14 && koios_expiry_step(7) === 7 && koios_expiry_step(4) === 7,
+   'the 7 day step is in the wrong place -- 8 and 4 days both sit either side of it');
+ok(koios_expiry_step(2) === 3 && koios_expiry_step(1) === 1,
+   'two days left is not the 3 day step, or one day is not the 1 day step');
+ok(koios_expiry_step(0) === 0, 'the day it expires says nothing');
+ok(koios_expiry_step(-9) === 0,
+   'a token that expired a week ago says nothing -- it still needs saying once, and the '
+ . 'platform is on the free tier until somebody does');
+ok(koios_expiry_step('nonsense') === null, 'a non-number produced a step');
+
+/* THE LADDER RUNS, against a real token file and a fake clock. */
+$kx_cred = __DIR__ . '/credentials/koios_credentials.php';
+$kx_keep = is_file($kx_cred) ? file_get_contents($kx_cred) : null;
+$kx_mk = function ($days) use ($kx_cred) {
+	$claims = rtrim(strtr(base64_encode(json_encode(array('exp' => time() + (int)($days * 86400)))), '+/', '-_'), '=');
+	@file_put_contents($kx_cred, "<?php\n\$koios_bearer_token = 'eyJhbGciOiJIUzI1NiJ9." . $claims . ".sig';\n");
+};
+@unlink(koios_warned_file());
+
+/*
+ * koios_token() caches statically and this process has already called
+ * it, so the ladder is driven through a separate process -- which is
+ * also the only honest way to test "once per step ACROSS RUNS", since
+ * that is what the stamp file is for.
+ */
+$kx_run = function () {
+	$cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg(
+		'require ' . var_export(__DIR__ . '/lib/koios.php', true) . ';'
+	  . ' echo koios_expiry_watch(function($m){}) === "" ? "QUIET" : "SENT";');
+	return trim((string)shell_exec($cmd));
+};
+
+$kx_mk(40);
+ok($kx_run() === 'QUIET', 'a token with forty days left sent a warning');
+$kx_mk(14);
+ok($kx_run() === 'SENT', 'the 14 day warning never went out');
+ok(koios_warned_step() === 14, 'the warning was sent without remembering that it was');
+ok($kx_run() === 'QUIET',
+   'the same step warns again on the next scan -- verify.php runs constantly, so this is the '
+ . 'difference between five messages a year and five hundred');
+$kx_mk(9);
+ok($kx_run() === 'QUIET', '9 days is still the 14 step and warned a second time');
+$kx_mk(7);
+ok($kx_run() === 'SENT', 'the 7 day step did not fire after the 14 one');
+$kx_mk(0);
+ok($kx_run() === 'SENT', 'the day it expires did not fire');
+ok($kx_run() === 'QUIET', 'the expired warning repeats on every scan');
+/* AND RENEWING CLEARS THE LADDER, or next year starts from wherever
+   this one stopped and the first four steps never fire again. */
+$kx_mk(365);
+ok($kx_run() === 'QUIET', 'a freshly renewed token warned about itself');
+ok(koios_warned_step() === null,
+   'renewing does not clear the ladder, so next December opens at the step this one ended on '
+ . 'and the 14, 7 and 3 day warnings never come');
+
+/* No token at all is the free tier, which is not an alarm. */
+@file_put_contents($kx_cred, "<?php\n\$koios_bearer_token = '';\n");
+ok($kx_run() === 'QUIET',
+   'a checkout with no token DMs the owner, which would fire on every scan forever');
+
+if ($kx_keep !== null) @file_put_contents($kx_cred, $kx_keep); else @unlink($kx_cred);
+@unlink(koios_warned_file());
+
+echo "\nand the screen says the same thing\n";
+$kxa = harness_strip_comments((string)@file_get_contents(__DIR__ . '/admin-koios.php'));
+ok($kxa !== '', 'admin-koios.php could not be read');
+ok(strpos($kxa, 'admin_require()') !== false, 'the Koios page is not behind the admin check');
+ok(strpos($kxa, 'koios_days_left()') !== false, 'the page does not read the token it reports on');
+ok(strpos($kxa, 'koios_expiry_steps()') !== false,
+   'the page writes the warning steps out by hand, so the page and the DM can disagree about '
+ . 'when you get told');
+ok(strpos($kxa, '$koios_bearer_token') !== false,
+   'the page does not name the variable the credentials file has to define, which is the one '
+ . 'thing somebody comes to this page to find');
+require_once __DIR__ . '/admin-lib.php';
+$kx_tabs = admin_tabs();
+ok(isset($kx_tabs['koios']) && $kx_tabs['koios'][0] === 'admin-koios.php',
+   'the Koios page is not in the admin nav');
+/* AND THE WATCH IS ACTUALLY WIRED. A ladder nothing calls is a ladder
+   that never fires, and it would look identical from in here. */
+$kxv = harness_strip_comments((string)@file_get_contents(__DIR__ . '/verify.php'));
+ok(strpos($kxv, 'koios_expiry_watch(') !== false,
+   'nothing calls koios_expiry_watch(), so the warning never leaves the server -- and this is '
+ . 'the file that does the wallet scan, so it is where it has to ride');
+ok(preg_match('~koios_expiry_watch\\(function \\(\\$msg\\) \\{ sendDM~', $kxv) === 1,
+   'the watch is called without a way to deliver anything');
+
 echo "\nthe credentials file is not in the repository\n";
 $ignore = (string)@file_get_contents(__DIR__ . '/.gitignore');
 ok(preg_match('~^credentials/~m', $ignore) === 1,
