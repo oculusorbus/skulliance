@@ -45,6 +45,8 @@ require_once __DIR__ . '/avatar-lib.php';
 /* koios_headers(): one copy of the bearer, read from the credentials file
    and left out once it expires. See lib/koios.php. */
 require_once __DIR__ . '/lib/koios.php';
+/* theme_thumb(): the realm picture at the size a card shows it. */
+require_once __DIR__ . '/lib/image-thumb.php';
 
 // Only resume an existing session — don't manufacture a fresh one for
 // every cookieless visitor. Bots and scrapers don't preserve cookies,
@@ -9853,7 +9855,12 @@ function getRealms($conn, $sort, $group){
 
 				// Header: theme image + key info
 				$output[$key] .= "<div class='rtc-header'>";
-				$output[$key] .= "<img class='rtc-theme' src='images/themes/".$row["theme_id"].".jpg' loading='lazy' onerror='this.src=\"/staking/icons/skull.png\"'>";
+				/* theme_thumb(): a 180px copy for a 90px slot. MEASURED on the
+				   live page -- these were the originals, 2048x1536 and twelve
+				   megabytes of decoded bitmap each, thirteen of them on one
+				   player's realms page. Falls back to the original whenever a
+				   copy cannot be made. */
+				$output[$key] .= "<img class='rtc-theme' src='".theme_thumb($row["theme_id"], 180)."' loading='lazy' onerror='this.src=\"/staking/icons/skull.png\"'>";
 				$output[$key] .= "<div class='rtc-info'>";
 				$output[$key] .= "<div class='rtc-title-row'>";
 				$output[$key] .= "<span class='rtc-realm-name'>".ucfirst($row['realm_name'])."</span>";
@@ -10596,7 +10603,7 @@ function getRaids($conn, $type, $status="pending", $history=false){
 				$rows[$decimal] .= "<div class='rc-card-date'>".$_raid_date_label."</div>";
 				// Header: theme image, user info, countdown/badge
 				$rows[$decimal] .= "<div class='rc-card-header'>";
-				$rows[$decimal] .= "<img class='rc-theme-img' loading='lazy' onerror='this.src=\"/staking/icons/skull.png\";' src='images/themes/".$row["theme_id"].".jpg'>";
+				$rows[$decimal] .= "<img class='rc-theme-img' loading='lazy' onerror='this.src=\"/staking/icons/skull.png\";' src='".theme_thumb($row["theme_id"], 180)."'>";
 				$rows[$decimal] .= "<a href='/staking/profile.php?username=".urlencode($row['username'])."'  class='rc-user-row'>";
 				/* See the note on the rtc-avatar above: correct extension, and the
 				   inline onerror removed so the refresh gets its turn. */
@@ -10623,8 +10630,12 @@ function getRaids($conn, $type, $status="pending", $history=false){
 				// incoming: col1=opponent theme (attacker), col2=my theme (defender)
 				$_col1_theme = ($type == 'outgoing') ? $row['my_theme_id'] : $row['theme_id'];
 				$_col2_theme = ($type == 'outgoing') ? $row['theme_id'] : $row['my_theme_id'];
+				/* A CSS BACKGROUND, so loading="lazy" never applied to these --
+				   the only thing keeping them off the wire is the detail panel
+				   being collapsed. A 480px copy, because this one is a column
+				   rather than a 90px chip. */
 				$_col_bg = function($tid) {
-					return "background:linear-gradient(rgba(13,32,53,.78),rgba(13,32,53,.78)),url(images/themes/".intval($tid).".jpg) center/cover no-repeat;";
+					return "background:linear-gradient(rgba(13,32,53,.78),rgba(13,32,53,.78)),url(".theme_thumb($tid, 480).") center/cover no-repeat;";
 				};
 				// Body: two result columns
 				$_raid_logs = ($status == "Completed") ? getRaidLogsDisplay($conn, $row['raid_id']) : array('offense' => '', 'defense' => '');

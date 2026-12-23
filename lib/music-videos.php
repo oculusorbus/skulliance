@@ -93,56 +93,13 @@ function mv_find_tkhd($fh, $pos, $end, $depth = 0) {
 	return null;
 }
 
-/**
- * A small copy of a big image, made once and kept.
- *
- * THE REALM THEME ART IS 2000x1500 AND UP TO 1.4MB. Twelve of those behind
- * a 380px tile is ten megabytes to look at a grid: the page sat spinning,
- * and -- worse -- the video a visitor then clicked had to queue behind
- * them for one of the browser's six connections, so it looked like the
- * films were broken when they were only waiting.
- *
- * GENERATED FROM A FILE ALREADY ON THE SERVER, which is the only kind of
- * image this repo can make: the originals arrive by FTP and nothing here
- * can add one. Written once and reused; if the source is ever replaced,
- * a newer mtime rebuilds it.
- *
- * ANY FAILURE RETURNS THE ORIGINAL. An unwritable directory, no GD, a
- * corrupt jpeg -- none of those should cost the page its picture, they
- * should only cost it the saving.
- */
+/* THE RESIZER MOVED TO lib/image-thumb.php, because the realms raid
+   cards needed exactly the same thing and two copies of it is two sets
+   of rules about when a thumb goes stale. Same function, same behaviour;
+   the name stays here so nothing that calls it has to change. */
+require_once __DIR__ . '/image-thumb.php';
 function mv_thumb($webroot, $rel, $maxw = 620) {
-	$root = rtrim($webroot, '/');
-	$src  = $root . '/' . $rel;
-	if (!is_file($src) || !function_exists('imagecreatefromjpeg')) return $rel;
-
-	$dir = $root . '/images/themes/thumbs';
-	if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) return $rel;
-
-	$out    = $dir . '/' . basename($rel);
-	$relOut = 'images/themes/thumbs/' . basename($rel);
-	/* Fresh enough? The source changing is the only thing that invalidates
-	   it, and comparing mtimes is cheaper than any other answer. */
-	if (is_file($out) && @filemtime($out) >= @filemtime($src)) return $relOut;
-
-	$d = @getimagesize($src);
-	if (!$d || $d[0] <= 0) return $rel;
-	/* Already small enough: copying it would be work for nothing. */
-	if ($d[0] <= $maxw) return $rel;
-
-	$im = @imagecreatefromjpeg($src);
-	if (!$im) return $rel;
-	$w = $maxw;
-	$h = (int) round($d[1] * ($maxw / $d[0]));
-	$tn = @imagecreatetruecolor($w, $h);
-	if (!$tn) return $rel;
-	imagecopyresampled($tn, $im, 0, 0, 0, 0, $w, $h, $d[0], $d[1]);
-	/* Written to a temp name and renamed, because two visitors can arrive
-	   at once and a half-written jpeg is worse than a big one. */
-	$tmp = $out . '.' . getmypid() . '.tmp';
-	$okw = @imagejpeg($tn, $tmp, 82) && @rename($tmp, $out);
-	if (!$okw) { @unlink($tmp); return $rel; }
-	return $relOut;
+	return skl_image_thumb($webroot, $rel, $maxw);
 }
 
 /** Where the videos live. Relative: the page is the only thing that reads it. */

@@ -3025,7 +3025,15 @@ $rl_loader_off = "(function () {\n"
 		}
 		function realmWrapHtml(realm) {
 			return '<div class="rla-realm-wrap">'
-				+ '<img class="rla-realm-img" src="images/themes/' + _escHtml(realm.theme_id) + '.jpg" onerror="this.src=\'icons/skull.png\'">'
+				/* THE THUMB FIRST, THE ORIGINAL SECOND, THE SKULL LAST.
+				   This one builds its own URL from a theme id, so it cannot
+				   ask the server which file exists -- a two-step fallback
+				   gets the small copy when the cards have already made it
+				   and the real picture when they have not, instead of
+				   dropping straight to the placeholder. */
+				+ '<img class="rla-realm-img" src="images/themes/thumbs/' + _escHtml(realm.theme_id) + '_180.jpg"'
+				+ ' onerror="if(!this.dataset.full){this.dataset.full=1;this.src=\'images/themes/'
+				+ _escHtml(realm.theme_id) + '.jpg\';}else{this.src=\'icons/skull.png\';}">'
 				+ '<div class="rla-realm-name">' + _escHtml(realm.name) + '</div>'
 				+ '</div>';
 		}
