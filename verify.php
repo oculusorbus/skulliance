@@ -575,9 +575,23 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify'])){
 	$asset_ids = array();
 	$asset_ids = getNFTAssetIDs($conn);
 	// Verify all NFTs from wallets in the DB
-	$nft_owners = verifyNFTs($conn, $addresses, $policies, $asset_ids);
-	// Zero out protected NFTs (Diamond Skulls + delegated) whose owner's wallet was processed but the NFT wasn't found
-	cleanupOrphanedProtectedNFTs($conn, $addresses, $nft_owners);
+	$verify_failed = array();
+	$nft_owners = verifyNFTs($conn, $addresses, $policies, $asset_ids, array(), 0, $verify_failed);
+	/*
+	 * ONLY THE WALLETS THAT WERE ACTUALLY READ.
+	 *
+	 * cleanupOrphanedProtectedNFTs() zeroes a protected NFT when its
+	 * owner's wallet was processed and the NFT did not come back -- so
+	 * handing it a wallet Koios refused to answer for would read "not
+	 * found" as "sold" and zero a Diamond Skull, booting every NFT
+	 * delegated to it. That is the exact cascade the old exit() was
+	 * guarding against; excluding the unread wallets keeps the guard
+	 * without taking the rest of the platform down with it.
+	 */
+	$verify_read = empty($verify_failed)
+		? $addresses
+		: array_values(array_diff($addresses, $verify_failed));
+	cleanupOrphanedProtectedNFTs($conn, $verify_read, $nft_owners);
 	/* Ownership is written back and the protected rows are settled, so the
 	   table tells the truth again. Everything below this line is payouts,
 	   which read ownership but do not rewrite it. */
@@ -598,7 +612,31 @@ if($verify_entry && verify_job_allowed() && isset($_GET['verify'])){
 	//include_once 'realms-logs.php';
 }
 
-function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(), $attempts=0){
+/*
+ * $failed_out IS THE POINT OF THIS SIGNATURE CHANGE.
+ *
+ * A wallet Koios could not answer for used to end the whole PHP process
+ * -- four exit() calls in the loop below. That was a deliberate guard
+ * (see cleanupOrphanedProtectedNFTs: acting on a wallet we could not
+ * read would zero Diamond Skulls and boot every NFT delegated to them),
+ * but it has a consequence nobody costed: the nightly pass calls
+ * removeUsers() FIRST, zeroing nfts.user_id for every Cardano holder,
+ * and exit() leaves everybody it had not reached yet owning nothing --
+ * no roles, no fighters, no rewards -- until the next pass that gets all
+ * the way through. During the Koios token lapse that was a 403 on the
+ * first wallet, so it happened every night, and players reported being
+ * "out of fighters" for twenty-four hours.
+ *
+ * It also fires on the single-user path. wallet-ajax.php and
+ * skulliance.php call this after removeUser() for ONE player, so the
+ * Refresh button in the wallet dialog could kill its own request halfway
+ * and leave that player's NFTs zeroed.
+ *
+ * So a failure now skips the address and says which, and the caller
+ * keeps the guard by passing only the wallets that were actually read to
+ * cleanupOrphanedProtectedNFTs().
+ */
+function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(), $attempts=0, &$failed_out=null){
 	global $blockfrost_project_id;
 	
 	// Havoc Worlds - Add smart contract stake address manually
@@ -882,8 +920,9 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 							   player is looking at it. The message above already
 							   says what went wrong in words. */
 							error_log('verify: bulk asset info failed -- ' . print_r($tokenresponse, true));
-							sendDM("772831523899965440", $message);
-							exit();
+							/* NEXT ADDRESS, not the end of the process. Two levels:
+							   out of the asset-batch loop and on with the wallets. */
+							continue 2;
 						}
 					} // End foreach
 					//updateNFTs($conn, implode("', '", $asset_names));
@@ -924,8 +963,10 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 							$message .= "User ".$check_uid." owns ".$protected_count." protected NFT(s) (Diamond Skulls or delegated). Aborting to avoid booting delegators — confirm whether the wallet is actually empty before rerunning.\r\n";
 							$failed_addresses[] = $address;
 							echo $message;
-							sendDM("772831523899965440", $message);
-							exit();
+							/* Skipped, not fatal: this wallet is excluded from the
+							   cleanup by the caller, which is the guard that
+							   mattered. */
+							continue;
 						}else{
 							echo "No NFTs for stake address: https://pool.pm/".$address." (empty wallet, skipping) \r\n";
 						}
@@ -934,8 +975,7 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 						$failed_addresses[] = $address;
 						echo $message;
 						error_log('verify: no response data -- ' . print_r($response, true));
-						sendDM("772831523899965440", $message);
-						exit();
+						continue;
 					}
 				}
 				}else{
@@ -943,8 +983,7 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 					$failed_addresses[] = $address;
 					echo $message;
 					error_log('verify: no response after retries -- ' . print_r($response, true));
-					sendDM("772831523899965440", $message);
-					exit();
+					continue;
 				}
 			} // Offset End if
 		} // End foreach
@@ -963,6 +1002,22 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 			exit();
 		}
 	}*/
+	/*
+	 * ONE REPORT, NOT ONE PER WALLET. Every failure used to DM on the
+	 * spot and then kill the process, so a bad night arrived as the same
+	 * paragraph four times over and nothing else ran. The detail is in
+	 * error_log either way; this is the line that says a pass was
+	 * incomplete and which wallets to look at.
+	 */
+	$failed_out = array_values(array_unique($failed_addresses));
+	if (!empty($failed_out) && function_exists('sendDM')) {
+		sendDM("772831523899965440",
+			"Verification finished with " . count($failed_out) . " wallet(s) unread:\n"
+			. implode("\n", $failed_out)
+			. "\n\nThe pass carried on: everyone else was verified and paid, and these "
+			. "wallets were left out of the protected-NFT cleanup rather than acted on. "
+			. "They keep whatever ownership the last good pass gave them.");
+	}
 	return $nft_owners;
 }
 

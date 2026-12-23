@@ -2115,6 +2115,15 @@ section.active {
 		left: 0;
 	    width: 100%;
 		max-height: 100%;
+		/*
+		 * dvh, NOT vh OR %. On iOS the URL bar grows back when you scroll
+		 * up, and 100% is measured against the LARGE viewport -- so the
+		 * bottom of a full menu sits underneath it and cannot be reached
+		 * at all. Reported: the wallet button was the last row and players
+		 * could not get to it. 100dvh tracks the bar as it moves; the
+		 * 100% above stays as the fallback for anything without dvh.
+		 */
+		max-height: 100dvh;
 	    z-index: 1;
 		overflow-y: scroll;
 		/* viewport-fit=cover plus apple-mobile-web-app-status-bar-style=
@@ -2330,6 +2339,40 @@ section.active {
     transition: opacity 0.2s;
 }
 #wallet-nav-btn:hover .wallet-nav-icon { opacity: 1; }
+/* The label is for the mobile menu only; on the desktop bar the icon sits
+   in a row of its own and a word there would crowd it. */
+.wallet-nav-label { display: none; }
+
+/*
+ * ON A PHONE IT IS A ROW AT THE TOP, NOT AN ICON AT THE BOTTOM.
+ *
+ * The menu is a column at this width, and this button was last in the
+ * markup -- so it landed under Logout, at the very end of a list long
+ * enough to scroll, as a bare 20px icon with no word next to it.
+ * Reported twice over: people could not find it, and when they did the
+ * URL bar was sitting on top of it.
+ *
+ * order:-1 moves it to the top of the column without moving it in the
+ * markup, so the desktop bar is untouched. Connecting and refreshing a
+ * wallet is the thing people come to this menu to do when something is
+ * wrong, and it now reads as a row like every other row.
+ */
+@media screen and (max-width: 700px) {
+	#wallet-nav-btn {
+		order: -1;
+		width: 100%;
+		justify-content: flex-start;
+		gap: 10px;
+		padding: 14px 20px;
+		top: 0; right: 0;
+		border-bottom: 1px solid rgba(0,200,160,0.12);
+		color: #00c8a0;
+		font: inherit;
+		text-align: left;
+	}
+	#wallet-nav-btn .wallet-nav-icon { opacity: 1; }
+	.wallet-nav-label { display: inline; }
+}
 
 td {
 	color: #aac0cc !important;

@@ -902,7 +902,7 @@
 
 		  <a href="skullpaper.php">Skull Paper</a>
 		  <a href="logout.php">Logout</a>
-		  <button id="wallet-nav-btn" onclick="openWalletModal()" aria-label="Connect wallet and stake NFTs" title="Connect Wallet &mdash; stake your NFTs"><img src="icons/wallet.png" class="wallet-nav-icon" alt="Wallet"/></button>
+		  <button id="wallet-nav-btn" onclick="openWalletModal()" aria-label="Connect wallet and stake NFTs" title="Connect Wallet &mdash; stake your NFTs"><img src="icons/wallet.png" class="wallet-nav-icon" alt="Wallet"/><span class="wallet-nav-label">Connect or Refresh Wallet</span></button>
 		  <?php } ?>
 		</div>
 		<div id="revealPoint"></div>
