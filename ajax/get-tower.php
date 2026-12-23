@@ -55,7 +55,7 @@ $available_page = array_slice($available_for_tower, ($page - 1) * $per_page, $pe
     $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
 ?>
 <div class="soldier-card garrison-card" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <div class="soldier-status status-ready">Active Duty</div>
     <div class="soldier-gear-row" style="width:100%;">
@@ -99,7 +99,7 @@ if ($slots_remaining > 0 && !empty($available_for_tower)):
         $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
     ?>
     <div class="soldier-card tower-pick" data-soldier-id="<?php echo $s['soldier_id']; ?>" onclick="toggleTowerSelect(this)">
-        <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status status-ready">Active Duty</div>
         <div class="soldier-gear-row" style="width:100%;">

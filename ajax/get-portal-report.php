@@ -66,7 +66,7 @@ $page_soldiers = array_slice($raid_soldiers, ($page - 1) * $per_page, $per_page)
         $img_src = getIPFS($s['ipfs'], $s['collection_id'], $s['project_id']);
     ?>
     <div class="soldier-card">
-        <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status status-deployed">On Raid</div>
         <div class="soldier-gear-row" style="width:100%;">

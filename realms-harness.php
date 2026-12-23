@@ -1856,5 +1856,40 @@ ok(preg_match('~\.raid-modal-footer\s*\{[^}]*justify-content:\s*flex-end~s', $fx
    'modal footer actions are not right-aligned, so a lone Close button sits in the '
  . 'far corner from a right-handed thumb');
 
+echo "\nthe soldier pictures do not cost a phone its tab\n";
+/*
+ * REPORTED: tap Manage on the Barracks, touch nothing, and about three
+ * seconds later an iPhone is back on whatever page it was on before --
+ * a different page each time, because it is wherever that player came
+ * from. Nothing on the platform navigates there and nothing calls
+ * history.back(), which is what made it unreadable from the source.
+ *
+ * MEASURED ON THE LIVE PAGE instead. Every soldier card renders the
+ * NFT at its full size -- 1000x941 -- inside a 64px box: 570KB over the
+ * wire and 3.8MB of decoded bitmap EACH. Ten soldiers is 5.7MB
+ * downloaded and 36MB of memory, arriving in one burst on top of a
+ * realms page already carrying 153MB of decoded images. iOS answers
+ * that by jettisoning the web view, and what comes back is the previous
+ * history entry.
+ *
+ * So the attributes are the fix that needs no new infrastructure: a
+ * declared box means no reflow, and lazy means the seven cards below
+ * the fold are never decoded at all.
+ */
+$sol_files = array('ajax/get-barracks.php', 'ajax/get-armory.php', 'ajax/get-crypt.php',
+                   'ajax/get-tower.php', 'ajax/get-portal-report.php', 'ajax/get-eligible-nfts.php');
+foreach ($sol_files as $sf) {
+	$src = (string) @file_get_contents(__DIR__ . '/' . $sf);
+	ok($src !== '', $sf . ' could not be read');
+	$shots = substr_count($src, '<img class="soldier-nft-img"');
+	ok($shots > 0, $sf . ' renders no soldier pictures, so this check is watching the wrong file');
+	ok(substr_count($src, 'loading="lazy"') >= $shots,
+	   $sf . ' renders a soldier picture that loads eagerly -- ten of them at 1000px is 36MB of '
+	 . 'decoded bitmap in one burst, which is what takes an iPhone off the page');
+	ok(substr_count($src, 'width="64" height="64"') >= $shots,
+	   $sf . ' renders a soldier picture with no declared box, so the browser decodes it at full '
+	 . 'size before it knows the slot is 64px');
+}
+
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all realms page checks passed\n");
 exit($fail ? 1 : 0);

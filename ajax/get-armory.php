@@ -98,7 +98,7 @@ usort($armors,  fn($a,$b) => $b['armor_level']  - $a['armor_level']);
         $status_class  = $loc_class_map[intval($s['location'])] ?? '';
     ?>
     <div class="soldier-card">
-        <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+        <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
         <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
         <div class="soldier-status <?php echo $status_class; ?>"><?php echo $loc_label; ?></div>
         <div class="soldier-gear-row" style="margin-top:4px;width:100%;">

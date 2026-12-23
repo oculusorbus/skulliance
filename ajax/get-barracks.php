@@ -93,7 +93,7 @@ $soldiers_page = array_slice($soldiers, ($page - 1) * $per_page, $per_page);
     }
 ?>
 <div class="soldier-card" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
+    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" />
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <?php if ($is_partner): ?><div class="soldier-badge partner-badge">2 slots</div><?php endif; ?>
     <div class="soldier-status <?php echo $status_class; ?>">

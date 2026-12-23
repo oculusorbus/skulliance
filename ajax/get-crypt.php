@@ -42,7 +42,7 @@ $now = time();
 ?>
 <div class="coffin-wrapper">
 <div class="coffin-card <?php echo $s['eligible'] ? 'soldier-ready' : 'soldier-dead'; ?>" data-soldier-id="<?php echo $s['soldier_id']; ?>">
-    <img class="soldier-nft-img" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" style="opacity:<?php echo $s['eligible'] ? '1' : '0.5'; ?>;"/>
+    <img class="soldier-nft-img" width="64" height="64" loading="lazy" decoding="async" src="<?php echo htmlspecialchars($img_src); ?>" onerror="this.src='icons/skull.png'" style="opacity:<?php echo $s['eligible'] ? '1' : '0.5'; ?>;"/>
     <div class="soldier-name"><?php echo htmlspecialchars($s['nft_name']); ?></div>
     <div class="soldier-status <?php echo $s['eligible'] ? 'status-ready' : 'status-dead'; ?>">
         <?php if ($s['eligible']): ?>
