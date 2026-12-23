@@ -1420,6 +1420,29 @@ function dhca_recent_battles($conn, $user_id, $side, $limit = DHCA_FEED_PAGE, $b
 
 	$cut = $cur > 0 ? ' AND b.id < ' . $cur : '';
 	/*
+	 * AN UNFINISHED BATTLE IS YOURS TO SEE, NOT THEIRS.
+	 *
+	 * REPORTED off the live feed: a row three days old reading "In
+	 * progress" with six empty squares. It is NOT an unaccepted live
+	 * challenge -- dhcarena-live.php reads and writes dhc_arena_live and
+	 * never touches this table. It is an ordinary battle somebody started
+	 * against this player and walked away from: dhca_start() writes the
+	 * dhc_arena_battles row with outcome 0 BEFORE the first move, and the
+	 * Crews are only written by dhca_log_participants() from inside
+	 * dhca_finish(). So an abandoned battle is a row with no Crew on
+	 * either side, which is exactly what six dashed squares are.
+	 *
+	 * ON THE OUTGOING FEED IT STAYS, and it should: that is YOUR open
+	 * battle, the one dhca_entry_block() is refusing to let you past until
+	 * you resume or forfeit it, so seeing it is the point.
+	 *
+	 * ON THE INCOMING FEED THERE IS NOTHING TO SHOW. No Crews were
+	 * recorded, no result exists, and the player cannot act on somebody
+	 * else's unfinished battle. It is a blank row that sits there for as
+	 * long as the other player leaves it.
+	 */
+	if ($in) $cut .= ' AND b.outcome <> 0';
+	/*
 	 * ONE ROW MORE THAN ASKED FOR, which is how the caller learns there is
 	 * another page without a second COUNT(*) over a table that only grows.
 	 * The extra is trimmed below and never rendered.
@@ -1490,6 +1513,36 @@ function dhca_recent_battles($conn, $user_id, $side, $limit = DHCA_FEED_PAGE, $b
 		 */
 		$rows[$i]['won']    = ($oc === 0) ? null : ($oc === $meSide);
 		$rows[$i]['live']   = ($oc === 0);
+		/*
+		 * WHAT EACH SIDE ACTUALLY DID, AND WHO DID MOST OF IT.
+		 *
+		 * REQUESTED: "where's the damage inflicted? Can we highlight the
+		 * deadliest fighter in the crew?"
+		 *
+		 * dealt is already on every participant row -- the schema notes
+		 * say why it is stored rather than inferred: survival is a proxy
+		 * for contribution and dealt IS contribution, since a Fighter can
+		 * survive a win without having carried it. It was only in the
+		 * tooltip, which answers the question one hover at a time.
+		 *
+		 * THE CROWN IS THE MAXIMUM, AND TIES ALL GET IT. Picking one of
+		 * two equals would be inventing a ranking the ledger does not
+		 * have.
+		 *
+		 * AND NOBODY IS CROWNED AT ZERO. A battle still being played has
+		 * no damage on any row yet, and a Crew can genuinely land nothing;
+		 * marking a Fighter "deadliest" on a six-way tie at nought says
+		 * something false about all six.
+		 */
+		foreach (array('mine', 'theirs') as $which) {
+			$crew = ($which === 'mine') ? $mine : $theirs;
+			$sum = 0; $max = 0;
+			foreach ($crew as $f) { $sum += (int)$f['dealt']; $max = max($max, (int)$f['dealt']); }
+			foreach ($crew as $k => $f)
+				$crew[$k]['top'] = ($max > 0 && (int)$f['dealt'] === $max);
+			if ($which === 'mine') { $mine = $crew; $rows[$i]['mine_dealt'] = $sum; }
+			else                   { $theirs = $crew; $rows[$i]['foe_dealt'] = $sum; }
+		}
 		$rows[$i]['mine']   = $mine;
 		$rows[$i]['theirs'] = $theirs;
 		$rows[$i]['when']   = dhca_ago_secs($r['age']);
@@ -1516,8 +1569,16 @@ function dhca_crew_tiles_html($crew, $art) {
 	foreach ($crew as $f) {
 		$t    = json_decode((string)$f['traits'], true);
 		$fell = !empty($f['fell']);
-		$cls  = 'a-rf' . ($fell ? ' fell' : '');
-		$note = ' · ' . number_format((int)$f['dealt']) . ' damage';
+		/*
+		 * THE CROWN IS ITS OWN CLASS, not a replacement for fell or for
+		 * the survivor's lit edge. A Fighter can deal the most damage in
+		 * its Crew AND still have fallen -- that is a common and
+		 * interesting row, so the three states have to compose rather
+		 * than override one another.
+		 */
+		$cls  = 'a-rf' . ($fell ? ' fell' : '') . (!empty($f['top']) ? ' top' : '');
+		$note = ' · ' . number_format((int)$f['dealt']) . ' damage'
+		      . (!empty($f['top']) ? ' (most in this Crew)' : '');
 		if (!is_array($t) || !$t) {
 			$h .= '<span class="' . $cls . ' gone" title="'
 			    . htmlspecialchars('A Fighter since disassembled · '
@@ -1559,20 +1620,49 @@ function dhca_battle_rows_html($rows, $art) {
 		elseif ($r['won'])   { $cls = 'won';  $word = 'Won'; }
 		else                 { $cls = 'lost'; $word = 'Lost'; }
 		$h .= '<div class="a-bt" data-id="' . (int)$r['id'] . '">'
-		    . '<div class="a-btop">'
-		    . '<div class="a-runwho">'
+		    /*
+		     * EACH SIDE CARRIES ITS OWN NAME, DIRECTLY OVER ITS OWN CREW.
+		     *
+		     * REPORTED: "you're putting the opponent's avatar and name over
+		     * the player's NFTs... it needs to be readily apparent what's
+		     * going on at a glance, not analyzing everything to figure out
+		     * who's who and which fighters are yours."
+		     *
+		     * Exactly right, and it was a proximity mistake: the row had
+		     * one name, top left, with YOUR three Fighters underneath it.
+		     * Nothing in the row said the name belonged to the other
+		     * column of Fighters, so the only reading available was the
+		     * wrong one.
+		     *
+		     * So the row is two sides either side of the result. Yours is
+		     * on the left in BOTH feeds, labelled You, and theirs is on
+		     * the right with the avatar and the name hard against that
+		     * edge -- above the Fighters they actually own.
+		     */
+		    . '<div class="a-btside mine">'
+		    . '<div class="a-btwho"><span class="a-btyou">You</span>'
+		    . '<span class="a-btdmg"><b>' . number_format((int)$r['mine_dealt']) . '</b> dmg</span></div>'
+		    . '<div class="a-btcrew">' . dhca_crew_tiles_html($r['mine'], $art) . '</div>'
+		    . '</div>'
+		    /*
+		     * THE RESULT GOES IN THE MIDDLE, where "vs" was. It is the one
+		     * thing that is about both sides rather than either, and it
+		     * reads as the relationship between them: You ... Won ...
+		     * them.
+		     */
+		    . '<div class="a-btmid">'
+		    . '<span class="a-btout ' . $cls . '">' . $word . '</span>'
+		    . '<span class="a-btwhen">' . htmlspecialchars($r['when']) . '</span>'
+		    . '</div>'
+		    . '<div class="a-btside theirs">'
+		    . '<div class="a-btwho">'
 		    . ($r['av'] !== '' ? '<img class="a-av" loading="lazy" alt="" src="'
 		        . htmlspecialchars($r['av']) . '" onerror="this.remove()">' : '')
-		    . '<span>' . htmlspecialchars($r['foe']) . '</span></div>'
-		    . '<div class="a-btmeta">'
-		    . '<span class="a-btwhen">' . htmlspecialchars($r['when']) . '</span>'
-		    . '<span class="a-btout ' . $cls . '">' . $word . '</span>'
-		    . '</div></div>'
-		    . '<div class="a-btcrews">'
-		    . '<div class="a-btcrew mine">' . dhca_crew_tiles_html($r['mine'], $art) . '</div>'
-		    . '<span class="a-btvs">vs</span>'
-		    . '<div class="a-btcrew theirs">' . dhca_crew_tiles_html($r['theirs'], $art) . '</div>'
-		    . '</div></div>';
+		    . '<span>' . htmlspecialchars($r['foe']) . '</span>'
+		    . '<span class="a-btdmg"><b>' . number_format((int)$r['foe_dealt']) . '</b> dmg</span></div>'
+		    . '<div class="a-btcrew">' . dhca_crew_tiles_html($r['theirs'], $art) . '</div>'
+		    . '</div>'
+		    . '</div>';
 	}
 	return $h;
 }

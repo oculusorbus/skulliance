@@ -31,6 +31,11 @@ function ok($c, $w) { global $fails; if (!$c) { $fails++; echo "FAIL  $w\n"; } }
 require_once __DIR__ . '/harness-strip.php';
 require_once __DIR__ . '/dhcarena-lib.php';
 
+/* The page's stylesheet, comment-stripped, read once. Stripped because the
+   rules below carry comments explaining what they must and must not set,
+   and a check that matches its own justification passes on anything. */
+$pgcCss = harness_strip_comments((string)@file_get_contents(__DIR__ . '/dhcarena.php'));
+
 /* ---------- a connection that answers the two queries, and remembers them -- */
 class AFRes {
 	private $r; private $i = 0; public $num_rows = 0;
@@ -66,7 +71,12 @@ function af_battle($id, $outcome, $foe = 9, $age = 120) {
 	return array('id' => $id, 'outcome' => $outcome, 'rounds' => 11,
 	             'started_at' => '2026-12-23 09:00:00', 'ended_at' => '2026-12-23 09:04:00',
 	             'foe_id' => $foe, 'foe_name' => 'rival' . $foe,
-	             'foe_discord' => null, 'foe_avatar' => null, 'age' => $age);
+	             /* A REAL avatar pair, so the check that the picture sits on
+	                the opponent's side has something to find. With both null
+	                no <img> is drawn at all and that check passes on the bug
+	                it exists to catch -- which it did, until mutation. */
+	             'foe_discord' => '883476827237130310',
+	             'foe_avatar' => '5cb0a791e4fc87d2f96dad0ae86573cd', 'age' => $age);
 }
 
 /* ME is 7. In battle 50 I attacked and won; in battle 51 I was attacked and
@@ -184,22 +194,140 @@ $html = dhca_battle_rows_html($out['rows'], 'dhc/web');
 ok(substr_count($html, 'a-rf') === 6,
    'a row draws ' . substr_count($html, 'a-rf') . ' Fighters, not the six that fought. The '
  . 'whole row is the comparison between the two Crews');
-ok(substr_count($html, 'a-btcrew mine') === 1 && substr_count($html, 'a-btcrew theirs') === 1,
-   'the two Crews are not marked, so nothing says which three are yours');
-ok(strpos($html, 'a-btcrew mine') < strpos($html, 'a-btcrew theirs'),
-   'the opponent\'s Crew is drawn before yours. Yours reads first in BOTH columns -- the '
- . 'question is what you fielded, not what the ledger calls you');
 /*
- * THE GREYING IS THE FEATURE. Four of the six in this fixture fell, and
+ * EACH SIDE OWNS ITS OWN NAME, AND THAT IS A REPORTED BUG.
+ *
+ * "You're putting the opponent's avatar and name over the player's NFTs.
+ * It needs to be readily apparent what's going on at a glance." The row
+ * had ONE name, top left, with YOUR three Fighters underneath it -- so the
+ * only reading available was the wrong one. A label belongs to whatever it
+ * is nearest, and it was nearest the wrong Crew.
+ */
+ok(substr_count($html, 'a-btside mine') === 1 && substr_count($html, 'a-btside theirs') === 1,
+   'the row is not built as two sides, so nothing ties a name to the Crew it belongs to');
+ok(strpos($html, 'a-btside mine') < strpos($html, 'a-btside theirs'),
+   'the opponent\'s side is drawn before yours. Yours reads first in BOTH columns -- the '
+ . 'question is what you fielded, not what the ledger calls you');
+/* YOURS SAYS SO. Without it the row names one player and leaves the reader
+   inferring that the unnamed three must be theirs. */
+ok(substr_count($html, 'a-btyou') === 1, 'your own side is unlabelled');
+$mineAt = strpos($html, 'a-btside mine');
+$midAt  = strpos($html, 'a-btmid');
+$theirAt = strpos($html, 'a-btside theirs');
+ok(strpos($html, 'a-btyou') > $mineAt && strpos($html, 'a-btyou') < $midAt,
+   'the You label is not inside your own side, so it is not over your Fighters');
+ok(strpos($html, 'rival9') > $theirAt,
+   'the opponent\'s name is outside their own side -- which is exactly the bug: the name '
+ . 'sits over the other player\'s Fighters and the row cannot be read at a glance');
+ok(strpos($html, 'class="a-av"') > $theirAt,
+   'the opponent\'s avatar is not on the opponent\'s side');
+/*
+ * THE GREYING IS THE FEATURE. Five of the six in this fixture fell, and
  * .a-rf.fell is what greys them.
  */
-ok(substr_count($html, 'class="a-rf fell"') === 5,
+ok(substr_count($html, 'a-rf fell') === 5,
    'the fallen Fighters are not marked, so a wipe and a clean sweep look identical -- which '
  . 'is the one thing the row exists to show at a glance');
-ok(strpos($html, 'a-rf"') !== false, 'the Fighter that survived is greyed too');
+ok(preg_match('~class="a-rf(?! fell)~', $html) === 1,
+   'the Fighter that survived is greyed too');
 ok(substr_count($html, 'data-serial') === 6, 'the tiles cannot be opened in the panel');
-ok(substr_count($html, '<img') === 6,
+/* THE TRAIT LAYERS, not every <img> in the row -- the avatar is one too, and
+   counting those together let the avatar stand in for a missing Fighter. */
+ok(substr_count($html, 'src="dhc/web/250/') === 6,
    'the Fighters are not drawn from their trait layers, so the row is six empty squares');
+
+echo "\nthe damage, and the deadliest Fighter in each Crew\n";
+/*
+ * REQUESTED: "where's the damage inflicted? Can we highlight the deadliest
+ * fighter in the crew?"
+ *
+ * dealt is on every participant row and the schema notes say why it is
+ * stored rather than inferred: survival is a PROXY for contribution and
+ * dealt IS contribution -- a Fighter can survive a win without having
+ * carried it. It was only in the tooltip, which answers the question one
+ * hover at a time.
+ */
+/* The outgoing fixture: mine deal 900/80/0, theirs 40/10/0. */
+ok((int)$r['mine_dealt'] === 980 && (int)$r['foe_dealt'] === 50,
+   'the side totals are ' . (int)$r['mine_dealt'] . ' and ' . (int)$r['foe_dealt']
+ . ', not the sum of what each Crew dealt');
+ok($r['mine'][0]['top'] === true && $r['mine'][1]['top'] === false
+   && $r['mine'][2]['top'] === false,
+   'the deadliest Fighter in the Crew is not the one that dealt the most damage');
+ok($r['theirs'][0]['top'] === true,
+   'the crown is only worked out for one side, so the opponent\'s Crew never has one');
+/*
+ * TIES ALL GET IT. Picking one of two equals would be inventing a ranking
+ * the ledger does not have.
+ */
+$ct = new AFConn();
+$ct->battles = array(af_battle(70, 1));
+$ct->parts = array(af_part(70,1,0,false,500,101,$MINE_T), af_part(70,1,1,true,500,102,$MINE_T),
+                   af_part(70,1,2,true,10,103,$MINE_T));
+$rt = dhca_recent_battles($ct, 7, 'out')['rows'][0];
+ok($rt['mine'][0]['top'] === true && $rt['mine'][1]['top'] === true
+   && $rt['mine'][2]['top'] === false,
+   'two Fighters that dealt exactly the same damage are not both marked, so one of them is '
+ . 'crowned over an equal on nothing');
+/*
+ * AND NOBODY IS CROWNED AT ZERO. A battle still being played has no damage
+ * on any row yet, and a Crew can genuinely land nothing -- "deadliest" on a
+ * three-way tie at nought says something false about all three.
+ */
+$cz = new AFConn();
+$cz->battles = array(af_battle(71, 1));
+$cz->parts = array(af_part(71,1,0,true,0,101,$MINE_T), af_part(71,1,1,true,0,102,$MINE_T));
+$rz = dhca_recent_battles($cz, 7, 'out')['rows'][0];
+ok($rz['mine'][0]['top'] === false && $rz['mine'][1]['top'] === false,
+   'a Crew that landed nothing still has a deadliest Fighter, which is three Fighters '
+ . 'sharing a crown for doing nothing');
+ok((int)$rz['mine_dealt'] === 0, 'a Crew that landed nothing does not total zero');
+/* The row says both numbers, beside the name each belongs to. */
+ok(substr_count($html, 'a-btdmg') === 2,
+   'the row shows ' . substr_count($html, 'a-btdmg') . ' damage figures, not one per side');
+ok(strpos($html, '>980<') !== false && strpos($html, '>50<') !== false,
+   'the side totals are not printed in the row');
+ok(substr_count($html, 'a-rf fell top') + substr_count($html, 'a-rf top') === 2,
+   'the deadliest Fighter is not marked in the markup, so the highlight exists only in the '
+ . 'data');
+/*
+ * THE CROWN COMPOSES WITH THE OTHER TWO STATES. A Fighter can deal the most
+ * damage in its Crew AND have fallen -- the most interesting row there is --
+ * so `top` must not replace `fell` or the survivor's lit edge.
+ */
+ok(strpos($html, 'class="a-rf fell top"') !== false,
+   'a Fighter that dealt the most damage and still went down loses one of the two marks, so '
+ . 'the best row in the feed is the one that cannot be read');
+ok(preg_match('~\.arena-wrap \.a-bt \.a-rf\.top:after\{~', $pgcCss) === 1,
+   'the deadliest Fighter has no mark drawn, so the class is inert');
+
+echo "\nan unfinished battle is yours to see, not theirs\n";
+/*
+ * REPORTED off the live feed: a row three days old reading "In progress"
+ * with six empty squares, asked about as an unaccepted live challenge. It
+ * is not one -- dhcarena-live.php reads and writes dhc_arena_live and never
+ * touches dhc_arena_battles. It is an ordinary battle somebody started
+ * against this player and walked away from: dhca_start() writes the row
+ * with outcome 0 BEFORE the first move, and the Crews are only written by
+ * dhca_log_participants() from inside dhca_finish().
+ *
+ * It stays on the OUTGOING feed, where it is your own open battle -- the
+ * one dhca_entry_block() will not let you past until you resume or forfeit
+ * it. On the incoming feed there are no Crews, no result, and nothing the
+ * player can do about somebody else's unfinished battle.
+ */
+$cu = new AFConn(); $cu->battles = array(af_battle(72, 0)); $cu->parts = array();
+dhca_recent_battles($cu, 7, 'in');
+ok(strpos($cu->stmt('FROM dhc_arena_battles'), 'b.outcome <> 0') !== false,
+   'an unfinished battle somebody started against you is listed on the incoming feed: a '
+ . 'blank row with six empty squares that sits there until they come back to it');
+$cv = new AFConn(); $cv->battles = array(af_battle(73, 0)); $cv->parts = array();
+$rv = dhca_recent_battles($cv, 7, 'out');
+ok(strpos($cv->stmt('FROM dhc_arena_battles'), 'b.outcome <> 0') === false,
+   'your own open battle is hidden from the outgoing feed too -- that is the one the Arena '
+ . 'is refusing to let you past, so it is the one you most need to see');
+ok(count($rv['rows']) === 1 && $rv['rows'][0]['live'] === true,
+   'your own unfinished battle no longer appears at all');
 
 echo "\na Fighter disassembled after the battle, and a Crew that predates the ledger\n";
 /*
@@ -332,9 +460,12 @@ ok(preg_match("~document\.addEventListener\('click'.*?closest\('\.a-feed'\)~s", 
  * as a label on your Crew rather than as the line between two sides. Seen
  * at 609px, which is what one of these columns is on a laptop.
  */
-ok(preg_match('~\.arena-wrap \.a-btcrews\{[^}]*justify-content:space-between~s', $pgc) === 1,
-   'the two Crews are packed to one side instead of spread, so the separator sits against '
- . 'yours and reads as a label on it');
+ok(preg_match('~\.arena-wrap \.a-bt\{[^}]*justify-content:space-between~s', $pgc) === 1,
+   'the two sides are packed together instead of spread to the two ends, so the result does '
+ . 'not fall between them');
+ok(preg_match('~\.arena-wrap \.a-btside\.theirs\{[^}]*align-items:flex-end~s', $pgc) === 1,
+   'the opponent\'s name is not mirrored to the right edge, so it floats away from its own '
+ . 'Crew and the row reads as one block again -- which is the reported bug');
 ok(strpos($pgc, "fetch('ajax/dhcarena-feed.php?side=") !== false,
    'the Load more button is not wired to the endpoint');
 ok(strpos($pgc, "btn.getAttribute('data-last')") !== false,

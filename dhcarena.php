@@ -1944,9 +1944,7 @@ $ART = dhca_art_root(__DIR__);
 /*
  * TWO COLUMNS OR ONE, NEVER ONE AND A HALF. auto-fit on .a-panels is right
  * for a bag of panels of different sizes; these two are a PAIR and are read
- * against each other, so the breakpoint is explicit. 760 is where two
- * columns stop holding six 30px tiles, a "vs" and a name without the Crews
- * wrapping -- measured, not chosen.
+ * against each other, so the breakpoint is explicit.
  */
 .arena-wrap .a-duo{display:grid;grid-template-columns:1fr;gap:14px}
 @media (min-width:760px){ .arena-wrap .a-duo{grid-template-columns:1fr 1fr} }
@@ -1954,50 +1952,98 @@ $ART = dhca_art_root(__DIR__);
 /* .a-feed sets its own margin-top for the full-width boss feed; inside the
    grid the gap does that job and the margin would double it. */
 .arena-wrap .a-duo .a-feed{margin-top:0}
-.arena-wrap .a-bt{padding:7px 0;border-bottom:1px solid var(--line)}
+/*
+ * A ROW IS TWO SIDES WITH THE RESULT BETWEEN THEM.
+ *
+ * REPORTED: the opponent's avatar and name sat over the PLAYER's Fighters.
+ * There was one name in the row, top left, with your own three underneath
+ * it -- so the only reading available was the wrong one. A label belongs to
+ * whatever it is nearest, and it was nearest the wrong Crew.
+ *
+ * Each side now owns its own identity line directly above its own Fighters,
+ * yours on the left in both feeds, theirs hard against the right edge.
+ */
+.arena-wrap .a-bt{display:flex;align-items:center;gap:10px;
+  justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .arena-wrap .a-bt:last-child{border-bottom:0}
-.arena-wrap .a-btop{display:flex;align-items:center;gap:8px;margin:0 0 5px}
-/* The name takes what is left; the meta is sized by its content and pinned
-   right, so "Won" lands on the same column down the whole feed however long
-   the opponent's name is. */
-.arena-wrap .a-bt .a-runwho{flex:1 1 auto;min-width:0}
-.arena-wrap .a-btmeta{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-left:auto}
+.arena-wrap .a-btside{display:flex;flex-direction:column;gap:4px;min-width:0;flex:0 0 auto}
+/* The right-hand side is mirrored, so its name ends on the same edge its
+   last Fighter does. Left-aligned it floated away from its own Crew and the
+   row read as one block again. */
+.arena-wrap .a-btside.theirs{align-items:flex-end;text-align:right}
+/* min-height IS THE AVATAR'S HEIGHT, and it has to be stated. The opponent's
+   line carries a 24px picture and yours carries a 14px chip, so without it
+   the two identity rows are different heights and the two Crews start 5px
+   apart -- measured. Both sides level, whatever is in them. */
+.arena-wrap .a-btwho{display:flex;align-items:center;gap:6px;max-width:100%;
+  min-height:24px;font-size:11.5px;color:#e8eaed}
+.arena-wrap .a-btwho > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* YOU, SAID OUT LOUD. The left Crew is yours on both feeds, and a row that
+   names only the other player leaves the reader inferring it. */
+.arena-wrap .a-btyou{font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--dim);border:1px solid var(--line);border-radius:2px;padding:1px 5px}
+/*
+ * WHAT THAT SIDE DEALT, on the identity line and beside the name it belongs
+ * to. REQUESTED: the damage was only in a tooltip, which answers the
+ * question one hover at a time.
+ */
+/* tabular-nums so the figures line up down the column rather than jittering
+   with the digits. The unit is SPELLED, because a bare number beside a name
+   could be anything -- rank, wins, rating -- and this row is supposed to be
+   readable without working anything out. */
+.arena-wrap .a-btdmg{font-size:10px;color:var(--dim);white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+.arena-wrap .a-btdmg b{font-weight:600;color:#b9c6ce}
+.arena-wrap .a-btcrew{display:flex;gap:3px;flex:0 0 auto}
+/* 30 AND NOT 38. Six tiles, two names and a result have to fit a column that
+   is half the page; at the feed's own 38px that is 240px of Fighter before
+   anything else and the row wraps on a laptop. */
+.arena-wrap .a-bt .a-rf{width:30px;height:30px}
+/*
+ * THE DEADLIEST FIGHTER IN THE CREW, as a corner mark and not a border.
+ *
+ * It has to COMPOSE with the other two states rather than replace either:
+ * a survivor already has a teal edge and a fallen Fighter is greyed, and
+ * the most interesting row of all is the one where the Fighter that dealt
+ * the most damage is also the one that went down. So the crown is drawn
+ * inside the tile, in its own corner, where neither of those can reach it.
+ */
+/*
+ * AMBER, AND SPELLED OUT RATHER THAN var(--ochre). In .arena-wrap the ochre
+ * token is #00c8a0 -- a green -- which is also the survivor's lit edge and
+ * was the damage bullet, so the crown came out as a third green thing in a
+ * row full of them and marked nothing. This is the amber the BOARD's own
+ * palette calls ochre (#arenaBattle --ochre), which appears nowhere else out
+ * here and therefore reads instantly.
+ */
+.arena-wrap .a-bt .a-rf.top:after{content:'';position:absolute;right:1px;top:1px;
+  width:7px;height:7px;border-radius:50%;background:#f5a623;
+  box-shadow:0 0 0 1px rgba(0,0,0,.65);pointer-events:none;z-index:2}
+/* The grey is on the IMG, not the tile, so the mark survives it -- but the
+   opacity has to be held up or a dot on a fallen Fighter is half gone. */
+.arena-wrap .a-bt .a-rf.top.fell:after{opacity:1}
+/* THE RESULT SITS BETWEEN THE TWO SIDES. It is the one thing in the row
+   that is about both of them rather than either, so it reads as the
+   relationship: You ... Won ... them. */
+.arena-wrap .a-btmid{display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:2px;flex:1 1 auto;min-width:0;text-align:center}
 .arena-wrap .a-btwhen{font-size:10px;color:var(--dim);white-space:nowrap}
 .arena-wrap .a-btout{font-size:9px;letter-spacing:.12em;text-transform:uppercase;
-  white-space:nowrap;color:var(--dim)}
+  white-space:nowrap;color:var(--dim);font-weight:600}
 .arena-wrap .a-btout.won{color:var(--ochre)}
 .arena-wrap .a-btout.lost{color:var(--warn)}
 .arena-wrap .a-btout.live{color:var(--shield)}
-/*
- * BOTH CREWS ON ONE LINE, YOURS FIRST. The whole point of the row is the
- * comparison, so they have to be side by side -- and yours is on the left
- * in both columns, which is the question being asked ("what did I field")
- * rather than the ledger's own attacker/defender order.
- */
-/*
- * SPREAD, NOT PACKED. The two Crews are pushed to the two ends and the
- * separator falls between them -- with the opponent pulled right by
- * margin-left:auto instead, the "vs" sat against YOUR Crew with the whole
- * gap after it, which reads as a label on your three rather than as the
- * line between two sides. Seen in a render at 609px, which is what a
- * column of this pair actually is on a laptop.
- */
-.arena-wrap .a-btcrews{display:flex;align-items:center;gap:8px;
-  justify-content:space-between}
-.arena-wrap .a-btcrew{display:flex;gap:3px;flex:0 0 auto}
-/* 30 AND NOT 38. Six tiles, a separator and a gap have to fit a column that
-   is half the page; at the feed's own 38px that is 240px of Fighter before
-   anything else and the pair wraps on a laptop. */
-.arena-wrap .a-bt .a-rf{width:30px;height:30px}
-.arena-wrap .a-btvs{font-size:9px;letter-spacing:.1em;text-transform:uppercase;
-  color:var(--dim);flex:0 0 auto}
 .arena-wrap .a-btmore{margin-top:8px}
-@media (max-width:420px){
-  /* A phone column cannot hold six tiles and the separator. The Crews stack,
-     and the "vs" turns into the line between them. */
-  .arena-wrap .a-btcrews{flex-wrap:wrap;gap:4px}
-  .arena-wrap .a-btvs{flex:1 0 100%;order:1;margin:1px 0}
-  .arena-wrap .a-btcrew.theirs{order:2}
+@media (max-width:430px){
+  /* A phone column cannot hold six tiles, two names and a result on one
+     line. The two sides stack, the result becomes the line between them,
+     and each name stays with its own Crew -- which is the whole point of
+     the arrangement and the part that must not be lost to a squeeze. */
+  .arena-wrap .a-bt{flex-wrap:wrap;gap:4px}
+  .arena-wrap .a-btside{flex:1 0 100%;align-items:flex-start}
+  .arena-wrap .a-btside.theirs{order:3;align-items:flex-start;text-align:left}
+  .arena-wrap .a-btmid{flex:1 0 100%;order:2;flex-direction:row;gap:8px;
+    justify-content:flex-start;margin:2px 0}
 }
 .arena-wrap .a-runkills{display:flex;gap:4px;flex:0 0 122px;justify-content:flex-end}
 /* A STACK, not one picture: the layers sit on top of each other inside the
