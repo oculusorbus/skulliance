@@ -2076,9 +2076,10 @@ $rg_theme_img = $rg_theme > 0
    * 260ms of anything reads as a big tracer, and this is the moment the
    * wall fell.
    */
-  var FPV_NUKE_MS    = 2600;   /* ten tracers long, because it is not one */
-  var FPV_NUKE_FLASH = 0.08;   /* of that: the light, and only the light */
-  var FPV_NUKE_WAVE  = 0.10;   /* ...and the ground wave arrives after it */
+  var FPV_NUKE_MS    = 2900;   /* eleven tracers long, because it is not one */
+  var FPV_NUKE_FLASH = 0.07;   /* of that: the light, and only the light */
+  var FPV_NUKE_WAVE  = 0.10;   /* ...then the crack of it reaches the tower */
+  var FPV_NUKE_HIT   = 0.62;   /* ...and then the front itself does */
 
   /**
    * The whole detonation as a function of how far through it is, 0..1.
@@ -2087,10 +2088,22 @@ $rg_theme_img = $rg_theme > 0
    * without a canvas -- the same reason fpvAt() and fpvRay() are pure. The
    * draw below reads these numbers and does nothing else with the clock.
    *
-   * THE LIGHT COMES BEFORE THE SOUND. The flash is already fading by the
-   * time the ground wave reaches the tower, which is both what actually
-   * happens at distance and the thing that makes it read as FAR AWAY
-   * rather than as something going off in your face.
+   * THREE ARRIVALS, IN THE ORDER THEY TRAVEL. Light, then sound, then the
+   * blast front itself -- and each one is slower than the last, which is
+   * the whole of why this reads as happening FAR AWAY rather than in the
+   * player's face:
+   *
+   *   u 0            the sky goes white, and nothing has reached you
+   *   u FPV_NUKE_WAVE  the crack arrives: a jolt, and the flash is over
+   *   u ..             the front rolls up the field, in plain sight
+   *   u FPV_NUKE_HIT   it reaches the wall and hits HARDER than the crack
+   *
+   * REPORTED: "I don't see a wave after the explosion that goes across the
+   * field then shakes the tower one more time." The front was there and
+   * was faded out as it travelled, so it was dimmest at the one moment it
+   * mattered -- arriving -- and there was a single shake envelope with no
+   * second impact in it. It now holds full strength the whole way in and
+   * the arrival is its own blow.
    *
    * EVERY BRIGHTNESS IS ZERO AT u = 1 -- flash, fire, glow, cloud, ringA
    * and shake all land on nothing. Something still lit when its clock runs
@@ -2115,20 +2128,36 @@ $rg_theme_img = $rg_theme > 0
     var rise = 1 - (1 - u) * (1 - u);
     var cap  = u <= 0.18 ? 0 : (u - 0.18) / 0.82;
 
-    /* The shock front, running at you along the ground: 1 at the horizon,
-       0 underfoot, and spent before the clock is. */
-    var ring = u >= 0.78 ? 0 : 1 - u / 0.78;
-    var ringA = u >= 0.78 ? 0 : Math.min(1, u / 0.06) * (1 - u / 0.78);
+    /* THE FRONT, running at you along the ground: 1 at the horizon, 0
+       underfoot. It is GONE AT THE MOMENT IT ARRIVES rather than before
+       -- it does not fade out in the middle distance, it passes over you.
+       Faded as it travelled, it was faintest exactly where it was closest
+       and biggest, which is the one place it had to be seen. */
+    var ring  = u >= FPV_NUKE_HIT ? 0 : 1 - u / FPV_NUKE_HIT;
+    var ringA = (u < 0.02 || u >= FPV_NUKE_HIT) ? 0
+              : Math.min(1, (u - 0.02) / 0.05);
 
-    /* The ground wave, which is the shake, and which has not reached you
-       yet while the sky is still white. */
-    var sh = u <= FPV_NUKE_WAVE ? 0
-           : Math.min(1, (u - FPV_NUKE_WAVE) / 0.05) * fade;
+    /* THE CRACK, then THE BLOW. Two impulses, not one envelope: the sound
+       gets to you long before the air does, and what finally arrives is
+       the harder of the two because it is the thing that actually reaches
+       the wall. One envelope over the whole run is a rumble that starts
+       loud and tails off, which is a different event entirely. */
+    var crack = u <= FPV_NUKE_WAVE ? 0
+              : Math.min(1, (u - FPV_NUKE_WAVE) / 0.03)
+                * Math.max(0, 1 - (u - FPV_NUKE_WAVE) / 0.26);
+    var blow  = u <= FPV_NUKE_HIT ? 0
+              : Math.min(1, (u - FPV_NUKE_HIT) / 0.02)
+                * Math.max(0, 1 - (u - FPV_NUKE_HIT) / (1 - FPV_NUKE_HIT));
+
+    /* AND THE DUST GOES OVER THE PARAPET as it passes. Short: it is the
+       front crossing the wall, not weather. */
+    var hit = u <= FPV_NUKE_HIT ? 0
+            : Math.max(0, 1 - (u - FPV_NUKE_HIT) / 0.26);
 
     return { flash: fl * fl, fire: fire, rise: rise, cap: cap * cap,
              cloud: Math.min(1, u / 0.12) * fade,
              ring: ring, ringA: ringA, glow: Math.min(1, u / 0.04) * fade,
-             shake: sh };
+             hit: hit * hit, shake: Math.max(crack * 0.5, blow) };
   }
 
   /**
@@ -3252,18 +3281,29 @@ $rg_theme_img = $rg_theme > 0
        */
       if (nuke.ringA > 0) {
         var ra = fpvAt(nuke.ring);
+        var rw = (fpvX(nuke.ring, 1) - nx) * 1.25;
+        var rh = Math.max(2, 26 * ra.s);
         /* THE NEAR HALF ONLY. A whole ellipse is a ring lying on the
            ground and reads as a halo around the blast; the half that
            bulges toward you is a FRONT, and a front is the thing that is
            about to arrive. */
-        g.strokeStyle = 'rgba(255,196,110,' + (0.7 * nuke.ringA).toFixed(3) + ')';
-        g.lineWidth = Math.max(1, 6 * ra.s);
-        g.lineCap = 'round';
-        g.shadowColor = 'rgba(255,170,80,' + (0.8 * nuke.ringA).toFixed(3) + ')';
-        g.shadowBlur = 18 * ra.s + 4;
+        /* A BODY BEHIND THE EDGE. A stroke on its own is a wire hoop
+           crossing the field; what is coming is a wall of dust, so the
+           ground behind the near edge is dirtied as well. */
+        var dust = g.createLinearGradient(0, ra.y - rh, 0, ra.y + rh * 1.6);
+        dust.addColorStop(0, 'rgba(188,132,74,0)');
+        dust.addColorStop(1, 'rgba(214,158,92,' + (0.45 * nuke.ringA).toFixed(3) + ')');
+        g.fillStyle = dust;
         g.beginPath();
-        g.ellipse(nx, ra.y, (fpvX(nuke.ring, 1) - nx) * 1.25,
-                  Math.max(2, 26 * ra.s), 0, 0, Math.PI);
+        g.ellipse(nx, ra.y, rw, rh * 1.5, 0, 0, Math.PI);
+        g.fill();
+        g.strokeStyle = 'rgba(255,205,125,' + (0.85 * nuke.ringA).toFixed(3) + ')';
+        g.lineWidth = Math.max(1.5, 7 * ra.s);
+        g.lineCap = 'round';
+        g.shadowColor = 'rgba(255,170,80,' + (0.9 * nuke.ringA).toFixed(3) + ')';
+        g.shadowBlur = 20 * ra.s + 5;
+        g.beginPath();
+        g.ellipse(nx, ra.y, rw, rh, 0, 0, Math.PI);
         g.stroke();
         g.shadowBlur = 0;
       }
@@ -3462,6 +3502,17 @@ $rg_theme_img = $rg_theme > 0
       g.fillRect(mid + k * merGap, FPV_H * 0.9, merW, FPV_H * 0.1 + 20);
     g.strokeStyle = 'rgba(255,255,255,.07)';
     g.beginPath(); g.moveTo(-FPV_BLEED, FPV_H * 0.9); g.lineTo(FPV_W + FPV_BLEED, FPV_H * 0.9); g.stroke();
+
+    /* AND THE FRONT CROSSING THE WALL. Over the merlons, because it is
+       going over them -- a dust wash that stopped at the parapet would be
+       a front that politely broke against it. */
+    if (nuke && nuke.hit > 0) {
+      var dw = g.createLinearGradient(0, FPV_H * 0.58, 0, FPV_H);
+      dw.addColorStop(0, 'rgba(206,152,88,0)');
+      dw.addColorStop(1, 'rgba(226,170,104,' + (0.5 * nuke.hit).toFixed(3) + ')');
+      g.fillStyle = dw;
+      g.fillRect(-FPV_BLEED, FPV_H * 0.58, FPV_W + FPV_BLEED * 2, FPV_H * 0.42 + 20);
+    }
     g.restore();   /* end of the field; everything below turns with you */
     fpvTurret(g);
 

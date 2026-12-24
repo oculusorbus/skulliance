@@ -1011,10 +1011,10 @@ console.log('\nthe last stand goes off on the horizon, once, and leaves nothing 
  * and a shake that lands with the flash turns a distant detonation into
  * one going off in the player's face. None of that throws.
  */
-const { fpvNukeAt, FPV_NUKE_MS, FPV_NUKE_FLASH, FPV_NUKE_WAVE } = sandbox;
+const { fpvNukeAt, FPV_NUKE_MS, FPV_NUKE_FLASH, FPV_NUKE_WAVE, FPV_NUKE_HIT } = sandbox;
 ok(typeof fpvNukeAt === 'function', 'there is no detonation curve to drive');
 if (typeof fpvNukeAt === 'function') {
-  const LIT = ['flash', 'fire', 'glow', 'cloud', 'ringA', 'shake'];
+  const LIT = ['flash', 'fire', 'glow', 'cloud', 'ringA', 'hit', 'shake'];
 
   /* NOTHING SURVIVES THE CLOCK. The counter stops at zero, so whatever a
      term is worth at u = 1 is what stays painted on the horizon. */
@@ -1071,6 +1071,58 @@ if (typeof fpvNukeAt === 'function') {
      'the shock front fades out in the far distance, so it never reads as coming at you');
   ok(fpvNukeAt(0).ring === 1,
      'the shock front does not start at the horizon, where the blast is');
+
+  /*
+   * AND IT IS STILL THERE WHEN IT GETS HERE.
+   *
+   * REPORTED: "I don't see a wave after the explosion that goes across the
+   * field then shakes the tower one more time." It was faded out AS it
+   * travelled, so it was faintest at the one moment it was closest,
+   * biggest and about to hit -- which is the moment it exists for.
+   */
+  let nearA = 0, farA = 0;
+  for (let i = 0; i <= 1000; i++) {
+    const e = fpvNukeAt(i / 1000);
+    if (e.ringA > 0 && e.ring < 0.15) nearA = Math.max(nearA, e.ringA);
+    if (e.ringA > 0 && e.ring > 0.70) farA  = Math.max(farA,  e.ringA);
+  }
+  ok(nearA >= farA && nearA > 0.9,
+     'the shock front dims as it closes, so it is faintest at the one moment it is about '
+   + 'to reach the wall');
+
+  /*
+   * TWO BLOWS, NOT ONE RUMBLE. The crack of it gets to the tower long
+   * before the air does, and what finally arrives hits harder, because it
+   * is the thing that actually reaches the wall.
+   */
+  let peak1 = 0, peak1At = 0, peak2 = 0, peak2At = 0, trough = 1;
+  for (let i = 0; i <= 1000; i++) {
+    const u = i / 1000, sh = fpvNukeAt(u).shake;
+    if (u < FPV_NUKE_HIT) { if (sh > peak1) { peak1 = sh; peak1At = u; } }
+    else                  { if (sh > peak2) { peak2 = sh; peak2At = u; } }
+  }
+  for (let i = Math.round(peak1At * 1000); i <= Math.round(peak2At * 1000); i++)
+    trough = Math.min(trough, fpvNukeAt(i / 1000).shake);
+  ok(peak1 > 0 && peak2 > 0,
+     'there is only one shake in the whole detonation, so the wave crosses the field and '
+   + 'arrives at nothing');
+  ok(trough < peak1 * 0.25 && trough < peak2 * 0.25,
+     'the two shakes run into each other, so it reads as one long rumble rather than a blow, '
+   + 'a pause, and a second blow');
+  ok(peak2 > peak1,
+     'the arrival of the front is a smaller jolt than the distant crack was, so the thing '
+   + 'that actually reaches the wall is the gentler of the two');
+
+  /* AND THE SECOND BLOW IS THE ARRIVAL, not a number that happens to sit
+     near it: the front must still be travelling the instant before. */
+  ok(fpvNukeAt(FPV_NUKE_HIT - 0.01).ringA > 0 && fpvNukeAt(FPV_NUKE_HIT + 0.01).ringA === 0,
+     'the front does not end where it reaches the wall, so the shake it causes is unrelated '
+   + 'to anything on screen');
+  ok(peak2At > FPV_NUKE_HIT && peak2At < FPV_NUKE_HIT + 0.08,
+     'the second shake is not the front arriving -- it lands somewhere else in the sequence');
+  ok(fpvNukeAt(FPV_NUKE_HIT + 0.01).hit > 0 && fpvNukeAt(FPV_NUKE_HIT - 0.01).hit === 0,
+     'nothing crosses the parapet when the front reaches it, so the wall is shaken by '
+   + 'something invisible');
 
   /* THE FIREBALL IS THE FIRST THING AND THE SHORTEST. It is swallowed by
      its own cloud long before the cloud has gone. */
@@ -1142,6 +1194,15 @@ ok(blastAt > page.indexOf('g.translate(panX, 0);')
 ok(/var ra = fpvAt\(nuke\.ring\);/.test(page) && /fpvX\(nuke\.ring, 1\)/.test(page),
    'the shock front is placed by hand rather than on the ground plane, so it can float '
  + 'above the field or sink through it');
+/* A WALL OF DUST, NOT A WIRE HOOP. A lone stroke crossing the field reads
+   as a hoop; the ground behind the near edge is dirtied as well. */
+ok(/g\.fillStyle = dust;/.test(page),
+   'the front is a bare outline, so what crosses the field is a wire hoop rather than a '
+ + 'wall of dust');
+ok(/if \(nuke && nuke\.hit > 0\) \{/.test(page)
+   && page.indexOf('if (nuke && nuke.hit > 0) {') > page.indexOf('mid + k * merGap'),
+   'nothing washes over the parapet as the front crosses it, or it is drawn under the '
+ + 'merlons -- a front that breaks politely against the wall');
 
 /* REDUCED MOTION, THE SAME SPLIT AS A HIT -- except the white flash is
    SOFTENED rather than kept at full strength, because unlike the red wash
