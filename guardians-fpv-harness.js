@@ -624,31 +624,77 @@ console.log('\nthe muzzle tracks the aim, and the fire leaves it');
 ok(muzzleAt(0, 0.95).y < muzzleAt(0, 0.2).y,
    'the barrel does not elevate as the aim reaches out, so nothing about it moves at all');
 
-/* A YAW IS A PAN: one translate on the world rather than a lateral term
-   on every object, so the ground, the lane, the Portal, the horde and
-   the wall swing together and cannot drift apart. */
-ok(/var panX = -fpvBarrel \* FPV_YAW_PX \* FPV_W;/.test(css),
-   'nothing pans the field, so aiming sideways does nothing visible at all');
+/*
+ * A YAW IS A PAN, AND THE PAN HAS TO LAND THE TARGET UNDER THE GUN.
+ *
+ * REPORTED: "the turret fire doesn't seem to connect very often with the
+ * enemies on the field. It rotates and fires off in empty parts of the
+ * field... it feels like wasted ammunition and that their volley is not
+ * dealing the extra damage they paid for."
+ *
+ * It was true, and nothing here caught it, because every check in this
+ * section tested the pan against ITSELF -- the shape of the expression,
+ * the direction of the sign, the size of the bleed. None of them asked
+ * the only question that matters: after the world has been panned, is
+ * the thing being aimed at where the shot is drawn?
+ *
+ * The old pan was `lateral x 0.17 x width`, flat in depth, on the
+ * reasoning that a yaw shifts every point equally. A yaw does -- by
+ * f x tan(angle) -- but a lane lateral is not an angle, and the angle to
+ * a given lane position depends entirely on how far away it is. So it
+ * lined up at exactly one depth (0.19, right on the wall) and was out by
+ * up to 119px at the horizon, which is where the fight is.
+ */
+const panAt = (lat, d) => sandbox.fpvPan(lat, d);
+ok(typeof sandbox.fpvPan === 'function', 'there is no pan function to drive');
+/* THE WHOLE THING, DRIVEN: aim anywhere, and the aim point must land on
+   the centre line, which is where the rail is drawn. */
+let panWorst = 0, panWorstAt = '';
+for (const lat of [-1, -0.75, -0.3, 0, 0.3, 0.75, 1]) {
+  for (let d = 0; d <= 1.0001; d += 0.05) {
+    const landed = fpvX(d, lat) + panAt(lat, d);
+    const off = Math.abs(landed - FPV_W / 2);
+    if (off > panWorst) { panWorst = off; panWorstAt = 'lateral ' + lat + ' depth ' + d.toFixed(2); }
+  }
+}
+ok(panWorst < 1e-9,
+   'the tower fire misses what it is aimed at by up to ' + Math.round(panWorst) + 'px (at '
+ + panWorstAt + '). The rail is drawn up the middle of the view, so whatever is being aimed '
+ + 'at has to be panned TO the middle, or every shot is drawn going into empty field');
+/* AND THE PAN DEPENDS ON THE DEPTH. This is the regression guard: a pan
+   computed from the lateral alone passes every other check here. */
+ok(Math.abs(panAt(1, 0.15) - panAt(1, 0.85)) > 50,
+   'the pan is the same at the near end of the field as at the far end, so it is being '
+ + 'worked out from a lane position as though that were an angle -- which is the bug this '
+ + 'whole block exists to stop coming back');
+/* It is the SAME fpvX the horde is placed with, so the two cannot drift. */
+ok(/function fpvPan\(lat, d\) \{ return -\(fpvX\(d, lat\) - FPV_W \/ 2\); \}/.test(css),
+   'the pan is derived from its own arithmetic rather than from fpvX, so where the world '
+ + 'puts a target and where the gun thinks it is can drift apart');
+ok(/var panX = fpvPan\(fpvBarrel, fpvBarrelD\);/.test(css),
+   'the draw does not pan by the aim it is actually holding -- both axes of it');
+/* Turning right must slide the field LEFT. */
+ok(panAt(1, 0.5) < 0 && panAt(-1, 0.5) > 0,
+   'the world pans the same way the turret turns, so the view moves away from what is being '
+ + 'aimed at');
 ok(/g\.save\(\);\s*\n\s*g\.translate\(panX, 0\);/.test(css),
    'the pan is not applied as a transform, so each object would have to carry it and they '
  + 'can drift apart');
 ok(/g\.restore\(\);\s*\/\* end of the field[^\n]*\n\s*fpvTurret\(g\);/.test(css),
    'the pan is still in force when the gun is drawn, so the one thing bolted to you slides '
  + 'across the screen');
-/* Turning right must slide the field LEFT. */
-ok(/-fpvBarrel \*/.test(css),
-   'the world pans the same way the turret turns, so the view moves away from what is being '
- + 'aimed at');
-/* AND THE WORLD IS DRAWN WIDER THAN THE PAN, or turning exposes the end
-   of the sky and the end of the parapet. */
-const bleed = /var FPV_BLEED = ([\d.]+) \* 960 \+ (\d+);/.exec(css);
-ok(bleed, 'there is no bleed constant, so nothing guarantees the field is drawn wider than '
-        + 'the view');
-const yawPx = parseFloat(/var FPV_YAW_PX = ([\d.]+);/.exec(css)[1]) * FPV_W;
-ok(bleed && parseFloat(bleed[1]) * 960 + parseInt(bleed[2], 10) > yawPx + 40,
-   'the field is drawn only ' + (bleed ? Math.round(parseFloat(bleed[1]) * 960 + +bleed[2]) : '?')
- + 'px wider than the view against a pan of ' + Math.round(yawPx) + 'px, so turning exposes '
- + 'the edge of the sky');
+/* AND THE WORLD IS DRAWN WIDER THAN THE WIDEST PAN, or turning exposes
+   the end of the sky and the end of the parapet. The widest pan is now a
+   target at full lateral on the wall, not a constant. */
+const widest = Math.max(Math.abs(panAt(1, 0)), Math.abs(panAt(-1, 0)));
+ok(sandbox.FPV_BLEED >= widest,
+   'the field is drawn ' + Math.round(sandbox.FPV_BLEED) + 'px wider than the view against '
+ + 'a widest pan of ' + Math.round(widest) + 'px, so turning far enough exposes the edge of '
+ + 'the sky and the end of the parapet');
+ok(/var FPV_BLEED = FPV_SPREAD \* FPV_W \+ \d+;/.test(css),
+   'the bleed is a number somebody has to remember to raise rather than being read from the '
+ + 'same spread the pan is');
+
 /* The shot leaves the barrel straight out, not off to a world lateral. */
 ok(/var head = fpvRay\(0, 1, uu\);/.test(css),
    'the shot still carries a sideways component, so it curves away from the gun that fired '

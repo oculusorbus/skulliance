@@ -33,6 +33,24 @@
     <language>en</language>
 
     <item>
+      <title>Tower fire now lines up with what it is shooting at</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-guardians-aim-fix</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>In the tower view the turret was swinging around and firing into empty ground, which made volleys look like wasted ammunition. The shots were always landing - the damage was never affected - but the view was drawing them in the wrong place, and it was only ever correct for attackers right on top of the wall. It points where it is firing now.</description>
+      <content:encoded><![CDATA[If you have been playing Realm Guardians with the tower view open, you will have seen the turret swing around and send a shot into a patch of empty field with nothing in it. It looks like the gun is missing, and worse, it makes a volley look like money spent on nothing.
+
+**The shots were always landing.** The damage, the volley multiplier, every kill - all of that is worked out by the siege itself, and the tower view only ever reads it. Nothing about the fight was wrong. What was wrong was where the picture drew the shot.
+
+**The cause, for anyone who likes this sort of thing.** When the turret turns, the whole field slides past the gun, and the gun stays still - you are sitting inside the thing that rotates. How far the field slides was being worked out from how far across the lane the target was. But how far across your view something appears depends on how far *away* it is, too: a target at the edge of the lane right in front of you is off to one side, and the same target at the horizon is almost straight ahead.
+
+So the slide was correct for attackers right on top of the wall and increasingly wrong the further out they were - out by a quarter of the half-width of the view by the time you reached the horizon. Which is exactly where most of the fight happens.
+
+It now works out the slide from where the target actually appears, using the same calculation that places the horde, so the two cannot disagree. The gun points at what it is shooting.]]></content:encoded>
+    </item>
+
+    <item>
       <title>The Guardians board now ranks on the wave you reached</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-guardians-board-ranks-wave</guid>

@@ -2261,19 +2261,40 @@ $rg_theme_img = $rg_theme > 0
    * bolted inside the thing that rotates, so the gun is the ONE thing
    * that never moves in your view and everything else swings past it.
    *
-   * A YAW IS A PAN. For a camera turning on the spot, a small rotation
-   * moves the whole projected image sideways by very nearly a constant
-   * number of pixels -- the angle each point subtends shifts by the same
-   * amount whatever its distance. So the world is drawn translated, in
-   * one go, rather than every object being re-placed.
+   * A YAW IS A PAN, and the pan is exactly as far as the thing being
+   * aimed at has to move to reach the middle of the slot.
    *
-   * 0.17 of the width at full lock: enough to feel the tower come round,
-   * not so much that the field slides out of the slot.
+   * REPORTED: "the turret fire doesn't seem to connect very often with
+   * the enemies on the field. It rotates and fires off in empty parts of
+   * the field... it feels like wasted ammunition and that their volley is
+   * not dealing the extra damage they paid for."
+   *
+   * IT WAS, AND THE REASON IS WORTH KEEPING. The pan used to be a flat
+   * `lateral x 0.17 x width`, on the reasoning that a camera yaw shifts
+   * every point by the same number of pixels whatever its distance. That
+   * is true of a yaw -- but the shift is f x tan(angle), and the number
+   * being fed in was NOT an angle. `fpvBarrel` is a position across the
+   * lane in -1..1, and the angle to a point at a given lane position
+   * depends entirely on how far away it is.
+   *
+   * So the pan was right at exactly one depth and wrong everywhere else.
+   * Measured: it lined up at depth 0.19 -- right on top of the wall --
+   * and the error grew with distance to 119px at the horizon, which is a
+   * quarter of the half-width of the view. The fight happens out in the
+   * field, so nearly every shot was drawn missing.
+   *
+   * The fix is to stop deriving the pan and just ASK WHERE THE TARGET IS.
+   * fpvX() is the one function that places everything out there; the pan
+   * is whatever it takes to bring its answer to the middle. That cannot
+   * disagree with where the horde is drawn, because it is the same call.
    */
-  var FPV_YAW_PX = 0.17;     /* of the width, at lateral 1 */
-  /* The world is drawn wider than the view by at least the pan, or
-     turning exposes the edge of the sky and the end of the parapet. */
-  var FPV_BLEED = 0.17 * 960 + 60;
+  function fpvPan(lat, d) { return -(fpvX(d, lat) - FPV_W / 2); }
+  /* The world is drawn wider than the view by at least the widest pan,
+     or turning exposes the edge of the sky and the end of the parapet.
+     The widest pan is a target at full lateral right on the wall, which
+     is fpvX(0, 1) -- so the bleed is read from the same numbers rather
+     than from a constant somebody has to remember to raise. */
+  var FPV_BLEED = FPV_SPREAD * FPV_W + 60;
   /* How far below the eye the muzzle sits, as a multiple of the ground's
      own drop. Over 1 because the weapon is held below the line of sight,
      which is what keeps it out of the middle of the view. */
@@ -3230,7 +3251,7 @@ $rg_theme_img = $rg_theme > 0
      * Portal, the horde and the wall all swing together and cannot drift
      * apart.
      */
-    var panX = -fpvBarrel * FPV_YAW_PX * FPV_W;
+    var panX = fpvPan(fpvBarrel, fpvBarrelD);
     g.save();
     g.translate(panX, 0);
 
