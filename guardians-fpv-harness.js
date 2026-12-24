@@ -344,11 +344,22 @@ function FPV_GUN_Y_OF(c) { return parseFloat(/var FPV_GUN_Y = ([\d.]+);/.exec(c)
  * the time: 47% of the way to the horizon aiming near, 72% aiming far.
  * That is a mortar.
  */
+/*
+ * THE HONEST CONSTRAINT IS WHERE THE MUZZLE SITS, not how long the
+ * barrel is on screen. The original complaint was a barrel ANGLING UP --
+ * which it was, because the muzzle rode the ground plane toward the
+ * horizon. Now that the barrel is centred and tapers ten to one, length
+ * reads as depth rather than elevation; what must never happen is the
+ * mouth drifting up into the sky.
+ */
 [0.2, 0.55, 0.95].forEach(function (d) {
-  const climb = (gunY - muzzleAt(0, d).y) / (gunY - hyPx);
-  ok(climb < 0.55,
-     'aimed at depth ' + d + ' the barrel climbs ' + Math.round(climb * 100) + '% of the way '
-   + 'from the grip to the horizon, which reads as pointing up rather than out');
+  const below = (muzzleAt(0, d).y - hyPx) / ((FPV_GROUND - FPV_HORIZON) * FPV_H);
+  ok(below > 0.25,
+     'aimed at depth ' + d + ' the mouth sits only ' + Math.round(below * 100) + '% of the '
+   + 'ground band below the horizon, so the barrel is pointing at the sky');
+  ok(below < 0.95,
+     'aimed at depth ' + d + ' the mouth is practically on the breech, so there is no barrel '
+   + 'to see');
 });
 /* The barrel is a FIXED length in the world: it must not grow as the
    target recedes, which is what put it into the steep part of the
@@ -362,18 +373,27 @@ ok(muzzleAt(0, 0.95).y < muzzleAt(0, 0.2).y,
  + 'angle');
 
 /*
- * TWO: IT IS HELD, so it comes in from a lower corner. A barrel rising
- * out of the bottom MIDDLE is a weapon on a pintle that you are standing
- * beside; the diagonal across the near field is most of what says a
- * person is holding it.
+ * TWO: YOU ARE SITTING IN IT, LOOKING DOWN IT. Settled after two wrong
+ * readings -- a pintle gun rising out of the bottom middle (you standing
+ * beside it) and a weapon slung in from the lower right (you carrying
+ * it). It is neither: "the player sits inside and controls/rotates from
+ * within the tower... the barrel as if it's in their line of sight."
+ *
+ * So the barrel IS the eyeline. Centred, and the depth comes from the
+ * TAPER rather than from any angle.
  */
 const gunX = parseFloat(/var FPV_GUN_X = ([\d.]+);/.exec(css)[1]);
-ok(gunX > 0.6 || gunX < 0.4,
-   'the weapon is gripped at the middle of the frame, so it rises vertically out of the '
- + 'bottom and reads as mounted rather than carried');
+ok(Math.abs(gunX - 0.5) < 0.02,
+   'the barrel is off to one side, so it reads as a gun beside you or carried by you rather '
+ + 'than one you are sitting behind and looking along');
 ok(FPV_GUN_Y_OF(css) > 1,
-   'the grip is inside the frame, so the breech sits in the middle of the view instead of '
- + 'being out of the way below it');
+   'the breech is inside the frame, so it sits in the middle of the view instead of being '
+ + 'just below it where your own gun would be');
+/* THE TURRET AROUND YOU. Without it the barrel floats in the open and
+   the one thing asked for -- being INSIDE something -- is missing. */
+ok(/var arch = FPV_H \* 0\.955;/.test(css),
+   'there is no turret interior framing the view, so the barrel hangs in open air and you '
+ + 'are not inside anything');
 /* THE GRIP DOES NOT MOVE. Only what it points at does. */
 ok(/var bx = FPV_W \* FPV_GUN_X, by = FPV_H \* FPV_GUN_Y;/.test(css),
    'the grip is no longer a fixed point, so the whole weapon slides across the screen as it '
@@ -398,8 +418,26 @@ ok(!/g\.rotate\(/.test(barrelPart),
    'the barrel is rotated in the picture plane, which is the clock hand that was reported');
 ok(/g\.moveTo\(bx \+ nx \* wNear, by \+ ny \* wNear\)/.test(turret),
    'the barrel is not built as a quad between the grip and the projected muzzle');
-ok(/var wNear = \d+, wFar = Math\.max\(4, \d+ \* \(0\.30 \+ 0\.70 \* mz\.s\)\)/.test(turret),
-   'the barrel does not taper with distance, so it never appears to point away from you');
+/*
+ * THE TAPER IS THE WHOLE EFFECT. Looking along a barrel, what says it
+ * recedes is not its angle -- it has almost none -- but that the near end
+ * fills the bottom of the frame and the far end is a small mouth. The
+ * first centred attempt tapered about three to one and read as a pole.
+ */
+ok(/var wNear = FPV_BREECH_W, wFar = Math\.max\(7, FPV_BREECH_W \* 0\.14/.test(turret),
+   'the barrel does not taper hard enough to read as receding, so it is a pole standing in '
+ + 'the middle of the view');
+const breechW = parseFloat(/var FPV_BREECH_W = (\d+);/.exec(css)[1]);
+ok(breechW > FPV_W * 0.08,
+   'the breech is ' + breechW + ' half-widths across, which is too narrow to read as the end '
+ + 'of a barrel a foot from your face');
+/* near : far must be a big ratio at any aim depth. */
+[0.15, 0.55, 0.95].forEach(function (d) {
+  const far = Math.max(7, breechW * 0.14 * (0.45 + 0.55 * muzzleAt(0, d).s));
+  ok(breechW / far > 5,
+     'at aim depth ' + d + ' the barrel is only ' + (breechW / far).toFixed(1) + ':1 from '
+   + 'breech to mouth, which is a tube rather than a barrel going away from you');
+});
 
 console.log('\nthe muzzle tracks the aim, and the fire leaves it');
 ok(muzzleAt(-1, 0.55).x < muzzleAt(0, 0.55).x && muzzleAt(0, 0.55).x < muzzleAt(1, 0.55).x,

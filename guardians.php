@@ -2058,24 +2058,35 @@ $rg_theme_img = $rg_theme > 0
    * aim depth, so a distant target to one side is a shallow angle and a
    * close one is a wide swing, which is also what a gun actually does.
    */
-  var FPV_BARREL_D = 0.05;    /* the muzzle's depth: a stub, not a reach */
+  /* The muzzle's depth. Longer than a stub: sitting in a turret you see a
+     good length of your own gun, and the barrel needs enough screen to
+     taper across or the strong taper just makes a cone. */
+  var FPV_BARREL_D = 0.12;
   /*
-   * WHERE IT IS HELD.
+   * YOU ARE SITTING IN THE TURRET, LOOKING DOWN THE BARREL.
    *
-   * REQUESTED: "the player would be holding and aiming the turret. So it
-   * should be more in line with the player's vision, not an accessory."
+   * REQUESTED, after two wrong readings of it: "the tower has a mounted
+   * turret that the player sits inside and controls/rotates from within.
+   * Imagine a player sitting inside of the turret... The player needs to
+   * see the barrel as if it's in their line of sight and they're
+   * controlling it from inside the base of the turret."
    *
-   * THAT IS WHY A CENTRED BARREL READ WRONG. A gun rising vertically out
-   * of the bottom middle of the frame is a weapon on a pintle -- you are
-   * standing beside it. A weapon somebody is HOLDING comes in from a
-   * lower corner, angled across the near field, and recedes toward what
-   * they are looking at. The diagonal is most of what says "held".
+   * SO IT IS CENTRED, AND IT IS FORESHORTENED. Both earlier attempts put
+   * the barrel somewhere the eye is not: a pintle gun rising out of the
+   * bottom middle (you standing beside it) and then a weapon slung in
+   * from the lower right (you carrying it). This is neither -- the barrel
+   * IS the line of sight, so it runs away from you down the middle of the
+   * view.
    *
-   * Right-hand side and below the frame, so the breech is out of the way
-   * and what you see is the barrel going away from you.
+   * THE TAPER IS THE WHOLE EFFECT. Looking along a barrel, what tells you
+   * it recedes is not its angle -- it has almost none -- it is that the
+   * near end fills the bottom of the frame and the far end is a small
+   * mouth. The first centred version tapered about three to one and read
+   * as a pole; this is nearer ten to one.
    */
-  var FPV_GUN_X = 0.76;      /* of the width */
-  var FPV_GUN_Y = 1.12;      /* of the height -- below the frame */
+  var FPV_GUN_X = 0.50;      /* of the width -- dead centre: it is your eyeline */
+  var FPV_GUN_Y = 1.05;      /* of the height -- the breech, just below the frame */
+  var FPV_BREECH_W = 96;     /* half-width where it meets you */
   /* How far below the eye the muzzle sits, as a multiple of the ground's
      own drop. Over 1 because the weapon is held below the line of sight,
      which is what keeps it out of the middle of the view. */
@@ -3033,7 +3044,9 @@ $rg_theme_img = $rg_theme > 0
     var nx = -dy / len, ny = dx / len;
     /* Thick at the breech, because it is right in front of you. The taper
        to the muzzle is the foreshortening you actually read. */
-    var wNear = 30, wFar = Math.max(4, 30 * (0.30 + 0.70 * mz.s));
+    /* TEN TO ONE, not three. The near end is the breech a foot from your
+       face; the far end is the mouth, out in the field. */
+    var wNear = FPV_BREECH_W, wFar = Math.max(7, FPV_BREECH_W * 0.14 * (0.45 + 0.55 * mz.s));
 
     g.fillStyle = '#13273a';
     g.strokeStyle = 'rgba(255,255,255,.12)';
@@ -3062,22 +3075,30 @@ $rg_theme_img = $rg_theme > 0
     g.stroke();
 
     /*
-     * THE RECEIVER, over the breech end so the barrel comes out of it --
-     * a squared body square to the barrel, not a turret ring. A ring is
-     * the one shape that says "this is bolted to something", which is
-     * exactly what it is not.
+     * AND THE INSIDE OF THE TURRET AROUND IT. You are in a steel box
+     * looking out of a slot, so the bottom corners of the view are the
+     * box, not the field -- without them the barrel floats in the open
+     * and the one thing the request asked for, the sense of being INSIDE
+     * something, is missing.
+     *
+     * Drawn as a shallow arch sitting on the bottom edge: the mantlet the
+     * barrel passes through, with the hull falling away either side of
+     * it.
      */
-    g.save();
-    g.translate(bx, by);
-    g.rotate(Math.atan2(my - by, mx - bx) + Math.PI / 2);
-    g.fillStyle = '#132434';
-    g.strokeStyle = 'rgba(255,255,255,.12)';
+    var arch = FPV_H * 0.955;
+    g.fillStyle = '#0a1521';
+    g.beginPath();
+    g.moveTo(-20, FPV_H + 20);
+    g.lineTo(-20, arch);
+    g.quadraticCurveTo(FPV_W * 0.22, arch - FPV_H * 0.055, FPV_W * 0.37, arch - FPV_H * 0.052);
+    g.lineTo(FPV_W * 0.63, arch - FPV_H * 0.052);
+    g.quadraticCurveTo(FPV_W * 0.78, arch - FPV_H * 0.055, FPV_W + 20, arch);
+    g.lineTo(FPV_W + 20, FPV_H + 20);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.10)';
     g.lineWidth = 1.5;
-    g.beginPath(); g.rect(-44, -66, 88, 132); g.fill(); g.stroke();
-    /* A foregrip, so the near end reads as something hands are on. */
-    g.fillStyle = '#0d1c2b';
-    g.beginPath(); g.rect(-20, -104, 40, 44); g.fill(); g.stroke();
-    g.restore();
+    g.stroke();
   }
 
   var fieldEl   = document.getElementById('rg-field');

@@ -538,9 +538,17 @@ So the same attacker is in the same place in both views at the same instant. The
 
 **The turret aims at the majority of the horde**, weighted by how near each attacker is, because a wall is defended against what is about to reach it rather than against a headcount. It traverses at a fixed rate — a full sweep of the lane takes about four steps — and **shots leave from where the barrel actually points**, not from where it is heading, so a shot taken mid-swing goes where the gun was.
 
-**It is a weapon being held, not one bolted down.** Three separate reports got it there. It was a rectangle rotated in the picture plane — a clock hand. Then, projected properly, it still climbed 47–72% of the way from the grip to the horizon, because the muzzle was pinned to the **ground plane** at a depth that scaled with the aim: reach further out, the ground rises toward the horizon and drags the muzzle up with it. That is a mortar. The muzzle now sits at a **fixed depth and a fixed height**, elevating only slightly as the aim reaches out, which is what a gun does.
+**You are sitting in the turret, looking down the barrel.** That took three wrong readings to arrive at, and each one is worth recording because each looked plausible on its own:
 
-And it is **gripped at the lower right, below the frame**. A barrel rising out of the bottom middle is a weapon on a pintle that you are standing beside; the diagonal across the near field is most of what says a person is carrying it. The lateral is scaled by the barrel's depth over the aim's, so a distant target to one side is a shallow angle and a close one is a wide swing.
+1. **A rectangle rotated in the picture plane** — a clock hand, pivoting about a point below the frame. Replaced with a projected quad.
+2. **Projected, but climbing.** The muzzle was pinned to the **ground plane** at a depth that scaled with the aim, so reaching further out let the rising ground drag the mouth toward the horizon: 47–72% of the way to it. A mortar.
+3. **Slung in from the lower right**, as a weapon being carried. Also wrong — *"the tower has a mounted turret that the player sits inside and controls from within."*
+
+The settled shape: the barrel **is the eyeline**. Dead centre, breech just below the frame, mouth out in the field at a **fixed depth and height** that elevates only slightly with the aim. **The depth comes from the taper, not from an angle** — about ten to one from breech to mouth, because looking along a barrel what tells you it recedes is that the near end fills the bottom of the frame and the far end is a small mouth. The first centred attempt tapered three to one and read as a pole.
+
+A **mantlet arch** sits on the bottom edge with the hull falling away either side, so the view is out of a slot in a steel box rather than into open air — without it the barrel floats and the one thing asked for, being *inside* something, is missing.
+
+The lateral is scaled by the barrel's depth over the aim's, so a distant target to one side is a shallow angle and a close one is a wide swing.
 
 **The barrel is a line in the world, not a rotated rectangle.** The first version pivoted a rectangle in the picture plane about a point below the frame, which is literally a clock hand and is not what a gun pointing away from you does — and the bolts held a constant lateral and ran straight up the lane, so the fire left in a direction the gun was not pointing. Both were the same mistake. The barrel is now drawn from a fixed mount to a point at *(lateral, depth)*, projected; the muzzle sits a fixed fraction along that line so the gun keeps one length in the world however far away it is aiming; and the bolts fly the same ray, which is what makes them leave the muzzle and fan outward along the barrel. One function, two users, and they cannot disagree.
 
