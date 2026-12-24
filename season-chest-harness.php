@@ -129,18 +129,64 @@ ok(isset($EV['halloween2027']) && $EV['halloween2027']['tint']['chest'] === 'non
 ok(isset($EV['halloween2027']) && strpos($EV['halloween2027']['tint']['glow'], 'sepia(') === 0,
    'the Halloween glow is not tinted orange');
 
-echo "\nthe present\n";
+echo "\nthe present, and it is rolled rather than listed\n";
+/*
+ * ASKED: "why aren't the items, weapons, and armor random?" They were
+ * not -- the payload named the exact items and the exact tiers, so every
+ * member opened a chest holding the same four things. A present whose
+ * contents everybody knows before they open it is a delivery.
+ */
+$NAMES = season_consumable_names();
 foreach ($EV as $k => $e) {
 	$p = $e['payload'];
 	ok(!empty($p['diamond']) && $p['diamond'] > 0, "$k pays no DIAMOND");
-	ok(!empty($p['consumables']), "$k has no items in it");
-	ok(!empty($p['weapons']) && !empty($p['armor']), "$k has no gear in it");
-	foreach (array_keys($p['consumables']) as $cid) {
-		ok(isset(season_consumable_names()[$cid]),
-		   "$k holds consumable id $cid, which is not one of the seven the Factory makes "
+	foreach (array('consumables' => 'from', 'weapons' => 'tiers', 'armor' => 'tiers') as $slot => $pool) {
+		ok(isset($p[$slot]['count']) && $p[$slot]['count'] > 0,
+		   "$k rolls no $slot at all");
+		ok(isset($p[$slot][$pool]) && count($p[$slot][$pool]) > 1,
+		   "$k draws its $slot from a pool of " . (isset($p[$slot][$pool]) ? count($p[$slot][$pool]) : 0)
+		 . ' -- with one option there is nothing to roll and every chest is identical');
+	}
+	foreach ($p['consumables']['from'] as $cid) {
+		ok(isset($NAMES[$cid]),
+		   "$k can roll consumable id $cid, which is not one of the seven the Factory makes "
 		 . '-- it would be claimed as a blank line');
 	}
 }
+/* DRIVEN: roll the same chest many times and it must not come out the
+   same every time. */
+foreach (array('xmas2026', 'halloween2027') as $k) {
+	$seen = array();
+	for ($i = 0; $i < 40; $i++) {
+		$r = season_roll_items($EV[$k]['payload']['consumables'], $NAMES);
+		$sig = array();
+		foreach ($r as $x) $sig[] = $x[3] . 'x' . $x[2];
+		sort($sig);
+		$seen[implode(',', $sig)] = 1;
+	}
+	ok(count($seen) > 3,
+	   "the $k items came out in only " . count($seen) . ' different combinations across 40 '
+	 . 'rolls, so the chest is effectively fixed');
+}
+/* The roll has to total what the payload asked for. */
+for ($i = 0; $i < 20; $i++) {
+	$r = season_roll_items($EV['xmas2026']['payload']['consumables'], $NAMES);
+	$n = 0; foreach ($r as $x) $n += $x[2];
+	ok($n === $EV['xmas2026']['payload']['consumables']['count'],
+	   'a roll produced ' . $n . ' items where the payload asked for '
+	 . $EV['xmas2026']['payload']['consumables']['count']);
+}
+/* AND THE ROLL IS CARRIED, NOT REPEATED. The id travels in the tuple so
+   the writer uses the very items that were named. */
+ok(strpos($lib, "\$cid = intval(\$c[3]); \$qty = intval(\$c[2]);") !== false,
+   'the items are rolled again when they are written, so the chest can name one set and '
+ . 'deliver another');
+ok(strpos($lib, "\$out['consumables'] = season_roll_items(") !== false,
+   'the items are not rolled into the payload that gets shown');
+/* The gear rolls its TIER, not just the row inside a fixed tier. */
+ok(strpos($lib, '$tier = intval($tiers[mt_rand(0, count($tiers) - 1)]);') !== false,
+   'the gear tier is fixed, so every member gets the same grade of weapon and only the '
+ . 'specific sword varies');
 /* The big two are the big two. If every holiday paid the same, none of
    them would feel like anything. */
 ok($EV['xmas2026']['payload']['diamond'] >= 1000
@@ -212,6 +258,57 @@ ok(strpos($body, '(recap || shut).focus();') !== false,
 ok(stripos($EV['xmas2026']['eyebrow'], 'Merry Christmas') !== false,
    'the Christmas chest carries no Christmas message');
 
+echo "\nthe partial actually renders, which is not the same as existing\n";
+/*
+ * RENDERED, NOT GREPPED, and this is scar tissue.
+ *
+ * season-chest-body.php opens with `if (!isset($season_e) || !$season_e)
+ * return;` -- it is HANDED an event, it does not look one up. The admin
+ * page set only $season_preview, so every include returned instantly and
+ * the page rendered ZERO chests. Every Open button then searched for a
+ * wrapper that did not exist, which looks exactly like a dead button and
+ * nothing in the console. The old check asserted the loop existed; it
+ * said nothing about whether anything came out of it.
+ */
+function season_render($vars) {
+	extract($vars);
+	ob_start();
+	include __DIR__ . '/season-chest-body.php';
+	return (string) ob_get_clean();
+}
+/* Handed nothing, it must render nothing -- that is the guard working. */
+ok(trim(season_render(array('season_preview' => 'xmas2026'))) === '',
+   'the body renders markup without being handed an event, so the guard that keeps it off '
+ . 'ordinary pages is not doing anything');
+/* Handed an event, it must render that event. */
+foreach ($EV as $k => $e) {
+	$html = season_render(array('season_e' => $e, 'season_key' => $k,
+	                            'season_preview' => $k));
+	ok(strpos($html, 'xm-veil') !== false,
+	   "the $k chest renders nothing at all when it is handed its event");
+	ok(strpos($html, 'filter:' . $e['tint']['chest']) !== false,
+	   "the $k chest does not carry its own chest tint, so it would come out the colour of "
+	 . 'whichever holiday rendered last');
+	ok(strpos($html, 'filter:' . $e['tint']['glow']) !== false,
+	   "the $k chest does not carry its own glow tint");
+	ok(strpos($html, $e['title']) !== false, "the $k chest does not carry its own title");
+	ok(strpos($html, 'data-preview="1"') !== false,
+	   "the $k preview is not marked as a preview, so opening it in the admin would try to "
+	 . 'claim a real present');
+	$wantRecap = !empty($e['recap']);
+	ok((strpos($html, 'href="wrapped.php"') !== false) === $wantRecap,
+	   "the $k chest " . ($wantRecap ? 'has lost' : 'carries') . ' the Yearly Recap link');
+}
+/* And the admin loop hands over all three, which is what it got wrong. */
+ok(preg_match('/\$season_preview = \$as_k;\s*\n\s*\$season_key     = \$as_k;\s*\n\s*\$season_e       = \$as_e;/', $admin) === 1,
+   'the admin loop does not hand the body its event, so every include returns immediately '
+ . 'and the page renders no chests while looking perfectly fine');
+/* THE LIVE CHEST MUST NOT SIT ON THE PREVIEW PAGE. It is claimable, and
+   one stray click would spend the admin's own once-a-year claim. */
+ok(strpos($admin, "define('SEASON_CHEST_RENDERED', 1);") !== false,
+   'header.php will put the live, claimable chest on the preview page during a holiday, '
+ . "where a stray click spends the admin's own claim");
+
 echo "\neight on one page, which is what the admin preview needs\n";
 /*
  * IDS AND A SHARED STYLESHEET BOTH BREAK AT EIGHT. Duplicated ids make
@@ -264,7 +361,7 @@ ok(strpos($body, 'need a realm to land in') !== false,
 ok(substr_count($body, 'if (d.realm_id > 0) {') === 2,
    'the gear and items are listed to a member with no realm, so the chest names presents '
  . 'that were never delivered');
-ok(strpos($lib, 'if (!$r) continue;') !== false,
+ok(strpos($lib, 'if (!$r || $r->num_rows === 0) continue;') !== false,
    'a gear tier with no row in the catalogue is invented rather than skipped, which '
  . 'writes a realm log line that renders blank forever');
 ok(strpos($lib, "season_give(\$conn, \$realm_id, 'weapon', \$out['weapons'])") !== false,

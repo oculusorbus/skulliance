@@ -99,9 +99,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 1000,
-				'consumables' => array(7 => 1, 6 => 1, 3 => 1, 1 => 1),
-				'weapons'     => array(4 => 1, 3 => 1),
-				'armor'       => array(4 => 1, 3 => 1),
+				'consumables' => array('count' => 4, 'from' => array(1, 3, 5, 6, 7)),
+				'weapons'     => array('count' => 2, 'tiers' => array(3, 4, 5)),
+				'armor'       => array('count' => 2, 'tiers' => array(3, 4, 5)),
 			),
 		),
 
@@ -125,9 +125,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 1000,
-				'consumables' => array(7 => 1, 5 => 1, 6 => 1, 3 => 1),
-				'weapons'     => array(5 => 1, 4 => 1),
-				'armor'       => array(5 => 1, 4 => 1),
+				'consumables' => array('count' => 4, 'from' => array(1, 3, 5, 6, 7)),
+				'weapons'     => array('count' => 2, 'tiers' => array(4, 5)),
+				'armor'       => array('count' => 2, 'tiers' => array(4, 5)),
 			),
 		),
 
@@ -164,9 +164,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(6 => 1, 2 => 1),
-				'weapons'     => array(3 => 1),
-				'armor'       => array(3 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 2, 3, 4, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(2, 3, 4)),
+				'armor'       => array('count' => 1, 'tiers' => array(2, 3, 4)),
 			),
 		),
 
@@ -186,9 +186,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(1 => 1, 3 => 1),
-				'weapons'     => array(3 => 1),
-				'armor'       => array(3 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 2, 3, 4, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(2, 3, 4)),
+				'armor'       => array('count' => 1, 'tiers' => array(2, 3, 4)),
 			),
 		),
 
@@ -208,9 +208,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(4 => 1, 1 => 1),
-				'weapons'     => array(3 => 1),
-				'armor'       => array(3 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 2, 3, 4, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(2, 3, 4)),
+				'armor'       => array('count' => 1, 'tiers' => array(2, 3, 4)),
 			),
 		),
 
@@ -232,9 +232,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(5 => 1, 3 => 1),
-				'weapons'     => array(4 => 1),
-				'armor'       => array(3 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 3, 4, 5, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(3, 4, 5)),
+				'armor'       => array('count' => 1, 'tiers' => array(3, 4, 5)),
 			),
 		),
 
@@ -262,9 +262,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(6 => 1, 1 => 1),
-				'weapons'     => array(4 => 1),
-				'armor'       => array(4 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 3, 4, 5, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(3, 4, 5)),
+				'armor'       => array('count' => 1, 'tiers' => array(3, 4, 5)),
 			),
 		),
 
@@ -289,9 +289,9 @@ function season_events() {
 			),
 			'payload' => array(
 				'diamond'     => 250,
-				'consumables' => array(7 => 1, 3 => 1),
-				'weapons'     => array(4 => 1),
-				'armor'       => array(4 => 1),
+				'consumables' => array('count' => 2, 'from' => array(1, 3, 4, 5, 6)),
+				'weapons'     => array('count' => 1, 'tiers' => array(3, 4, 5)),
+				'armor'       => array('count' => 1, 'tiers' => array(3, 4, 5)),
 			),
 		),
 
@@ -438,12 +438,15 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 	$realm_id = season_realm_id($conn, $user_id);
 	$out['realm_id'] = $realm_id;
 
-	/* The present itself, built the same way whether or not it is paid. */
-	foreach ($pay['consumables'] as $cid => $qty) {
-		$cid = intval($cid);
-		if (!isset($names[$cid])) continue;
-		$out['consumables'][] = array($names[$cid][0], $names[$cid][1], intval($qty));
-	}
+	/*
+	 * THE PRESENT IS ROLLED ONCE, HERE, and the same roll is both shown
+	 * and written. Two rolls -- one to display and one to pay -- is how a
+	 * chest ends up naming a sword it did not hand over.
+	 *
+	 * The tuple carries the consumable id as well as its name and icon,
+	 * so the writer below does not have to look anything up again.
+	 */
+	$out['consumables'] = season_roll_items($pay['consumables'], $names);
 	$out['diamond'] = intval($pay['diamond']);
 	/*
 	 * THE GEAR IS NAMED, NOT COUNTED.
@@ -478,8 +481,9 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 	}
 
 	if ($realm_id > 0) {
-		foreach ($pay['consumables'] as $cid => $qty) {
-			$cid = intval($cid); $qty = intval($qty);
+		/* The very items that were named above. */
+		foreach ($out['consumables'] as $c) {
+			$cid = intval($c[3]); $qty = intval($c[2]);
 			if ($cid <= 0 || $qty <= 0) continue;
 			$conn->query("INSERT INTO realms_logs (realm_id, type, item_id, quantity, claimed)
 			              VALUES ($realm_id, 'consumable', $cid, $qty, 0)");
@@ -490,6 +494,36 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 	}
 
 	$out['claimed'] = true;
+	return $out;
+}
+
+/**
+ * Roll the consumables.
+ *
+ * ASKED: "why aren't the items, weapons, and armor random?" They were
+ * not -- the payload named the exact items and the exact tiers, so every
+ * member opened a chest holding the same four things and only the
+ * specific sword of a tier varied. A present everybody knows the
+ * contents of before they open it is a delivery.
+ *
+ * `count` picks are drawn from `from`, with repeats allowed and then
+ * ADDED UP, so two of something is a possible and pleasant outcome
+ * rather than a bug. The roll happens once per claim, in season_grant(),
+ * and the result is what is both shown and written.
+ */
+function season_roll_items($spec, $names) {
+	$count = isset($spec['count']) ? intval($spec['count']) : 0;
+	$from  = isset($spec['from']) && is_array($spec['from']) ? array_values($spec['from']) : array();
+	$rolled = array();
+	for ($i = 0; $i < $count && $from; $i++) {
+		$cid = intval($from[mt_rand(0, count($from) - 1)]);
+		if (!isset($names[$cid])) continue;
+		$rolled[$cid] = isset($rolled[$cid]) ? $rolled[$cid] + 1 : 1;
+	}
+	$out = array();
+	foreach ($rolled as $cid => $qty) {
+		$out[] = array($names[$cid][0], $names[$cid][1], $qty, $cid);
+	}
 	return $out;
 }
 
@@ -525,22 +559,26 @@ function season_gear_icon($name) {
  * ORDER BY RAND() so the same tier is not the same sword for everybody.
  * A present everyone got an identical copy of reads as a mailshot.
  */
-function season_pick($conn, $table, $tiers) {
+function season_pick($conn, $table, $spec) {
 	$table = ($table === 'weapons') ? 'weapons' : 'armor';
+	$count = isset($spec['count']) ? intval($spec['count']) : 0;
+	$tiers = isset($spec['tiers']) && is_array($spec['tiers'])
+	       ? array_values($spec['tiers']) : array();
 	$out = array();
-	foreach ($tiers as $tier => $qty) {
-		$tier = intval($tier);
-		$qty  = intval($qty);
-		if ($qty <= 0) continue;
+	for ($i = 0; $i < $count && $tiers; $i++) {
+		/* A TIER PER PIECE, then a row of that tier. Rolling the tier is
+		   what makes two members' chests actually differ; rolling only
+		   the row inside a fixed tier meant everyone got the same grade
+		   of weapon every time. */
+		$tier = intval($tiers[mt_rand(0, count($tiers) - 1)]);
 		$r = $conn->query("SELECT id, name, level FROM $table
-		                   WHERE level = $tier ORDER BY RAND() LIMIT $qty");
-		if (!$r) continue;
-		while ($row = $r->fetch_assoc()) {
-			$out[] = array('id'    => intval($row['id']),
-			               'name'  => (string) $row['name'],
-			               'level' => intval($row['level']),
-			               'icon'  => season_gear_icon($row['name']));
-		}
+		                   WHERE level = $tier ORDER BY RAND() LIMIT 1");
+		if (!$r || $r->num_rows === 0) continue;
+		$row = $r->fetch_assoc();
+		$out[] = array('id'    => intval($row['id']),
+		               'name'  => (string) $row['name'],
+		               'level' => intval($row['level']),
+		               'icon'  => season_gear_icon($row['name']));
 	}
 	return $out;
 }

@@ -30,6 +30,16 @@ include 'skulliance.php';
 require_once __DIR__ . '/admin-lib.php';
 admin_require();   // before any output, and before header.php
 
+/*
+ * NO REAL CHEST ON THE PREVIEW PAGE. header.php includes
+ * season-chest.php, which would put the LIVE chest on this page during a
+ * holiday -- claimable, on top of everything, and one stray click from
+ * spending the admin's own once-a-year claim while they were trying to
+ * look at Easter. Claiming the constant first makes that include a no-op
+ * here and nowhere else.
+ */
+define('SEASON_CHEST_RENDERED', 1);
+
 require_once __DIR__ . '/lib/season-chest.php';
 
 $as_uid = intval($_SESSION['userData']['user_id'] ?? 0);
@@ -119,7 +129,7 @@ admin_chrome('season');
 		     : 'none - you would get DIAMOND only'; ?></strong>.</p>
 		<table class="ax-t">
 			<tr><th>Holiday</th><th>Opens</th><th>Closes</th><th>Taken</th>
-			    <th>DIAMOND</th><th>Items</th><th>Weapon / armor</th><th></th></tr>
+			    <th>DIAMOND</th><th>Items (rolled)</th><th>Weapon / armor (rolled)</th><th></th></tr>
 <?php foreach ($as_events as $as_k => $as_e):
 	$as_d = $as_dry[$as_k];
 	$as_c = array();
@@ -152,12 +162,16 @@ admin_chrome('season');
 		   <code>weapons</code> and <code>armor</code> tables - the same catalogue the Armory
 		   draws a night's gear from - and the icon is derived from the name exactly as the
 		   Armory derives it. A skull here means that piece has no art yet.</p>
+		<p class="adm-note"><strong>Everything in the Items and Weapon / armor columns is a
+		   fresh roll</strong> - reload the page and it changes, which is the point. The
+		   payload says how many and from which pool; the tier is rolled per piece and then a
+		   row of that tier. The roll happens once at claim time and that same roll is both
+		   shown and written, so a chest cannot name one sword and hand over another. A tier
+		   with no row in the catalogue is skipped rather than faked, so <strong>none</strong>
+		   means that tier does not exist yet.</p>
 		<p class="adm-note"><strong>Taken</strong> is how many members have claimed that chest -
 		   one row each in <code>season_chest</code>, which is also the lock that stops a second
-		   claim. The gear names change on every reload because each tier is picked at random:
-		   a present everybody got an identical copy of reads as a mailshot. A tier with no row
-		   in the catalogue is skipped rather than faked, so <strong>none</strong> means that
-		   tier does not exist yet.</p>
+		   claim.</p>
 		<p class="adm-note">Windows, colours, copy and payloads all live in
 		   <code>season_events()</code> in <code>lib/season-chest.php</code>. Adding a ninth
 		   holiday is one entry there and nothing else.</p>
@@ -178,12 +192,17 @@ admin_chrome('season');
  * so this page is also the only thing that would catch a holiday whose
  * tint or copy was broken without waiting for the day it goes live.
  *
- * SEASON_CHEST_RENDERED is defined by the first include, so the guard
- * that keeps the partial idempotent on a normal page has to be lifted
- * here -- deliberately, and only here.
+ * ALL THREE VARIABLES, NOT JUST THE KEY. season-chest-body.php opens
+ * with `if (!isset($season_e) || !$season_e) return;` -- it is handed an
+ * event, it does not look one up. Setting only $season_preview made
+ * every include return instantly, so this page rendered zero chests and
+ * every Open button searched for a wrapper that was not there. It looked
+ * exactly like a dead button.
  */
 foreach ($as_events as $as_k => $as_e) {
 	$season_preview = $as_k;
+	$season_key     = $as_k;
+	$season_e       = $as_e;
 	echo '<div class="as-wrap" data-key="' . htmlspecialchars($as_k) . '" hidden>';
 	include __DIR__ . '/season-chest-body.php';
 	echo '</div>';
