@@ -2247,7 +2247,16 @@ $rg_theme_img = $rg_theme > 0
      * sized to hold it rather than the other way round. The stacked
      * version needed 58px and would have hung into the view.
      */
-    var pad = 22, base = 27;         /* text baseline */
+    /*
+     * ALONG THE BOTTOM LIP. It sat on the top plate first; the owner's
+     * call, and the better side -- instruments belong under the slot, and
+     * the top of the view is where the horizon and the far end of the
+     * field are.
+     *
+     * The baseline is measured from the BOTTOM of the canvas, so it stays
+     * in the lip if the lip moves.
+     */
+    var pad = 22, base = FPV_H - 13;   /* text baseline, up from the floor */
     g.textBaseline = 'alphabetic';
 
     function pair(label, value, x, align) {
@@ -3169,12 +3178,21 @@ $rg_theme_img = $rg_theme > 0
    */
   function fpvViewport(g) {
     var L = FPV_W * 0.035, R = FPV_W - L;
-    /* T IS SIZED TO HOLD THE READOUT. "The fps stats should fall within
-       the lip of the tower viewport" -- so the top plate is as deep as
-       the instrument row needs, and fpvHud() draws inside it. */
-    var T = FPV_H * 0.145, B = FPV_H * 0.90;
+    /*
+     * THE BOTTOM LIP IS THE DEEP ONE, because that is where the readout
+     * went: "the stats should go along the bottom lip of the viewport,
+     * not the top." It is the better side for it -- a gunner's
+     * instruments sit under the slot, not over it, and the top of the
+     * view is where the horizon and the far end of the field are.
+     *
+     * The slot keeps the same height; the depth simply moved from one
+     * side to the other.
+     */
+    var T = FPV_H * 0.085, B = FPV_H * 0.84;
     var cx = FPV_W * 0.10, cy = FPV_H * 0.17;    /* corner cuts */
-    var mW = FPV_W * 0.17, mH = FPV_H * 0.10;    /* the mantlet dip */
+    /* The dip is shallower now: it has to clear the instrument row below
+       it rather than reach down into it. */
+    var mW = FPV_W * 0.17, mH = FPV_H * 0.055;   /* the mantlet dip */
 
     /*
      * NO beginPath() IN HERE. It is used twice as a SUBPATH -- once after

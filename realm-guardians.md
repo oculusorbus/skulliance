@@ -595,7 +595,7 @@ The view is **on by default** now and closed by a button on the armour in the co
 
 **The turret sits inside an armoured shell.** The surround is drawn as the **negative of the aperture** — the whole canvas minus the slot, filled `evenodd` — so the plate is whatever the slot is not and the two can never disagree about where the edge is. Four separate bars would seam at the corners and could not take an angled shape at all. The aperture is an **octagon**: cut corners are what make armour read as armour rather than as a picture frame. The bottom edge dips around the mantlet so the barrel comes out *through* the shell rather than in front of it, and the plate carries panel seams and bolts mirrored about the centre.
 
-**The readout lives in the top lip**, as instruments on the plate rather than figures floating over the field — and the lip is sized to hold the row, not the other way round. The harness reads both numbers and compares them.
+**The readout lives along the bottom lip**, as instruments on the plate rather than figures floating over the field. It sat on the top plate first; under the slot is the better side — a gunner's instruments go below the glass, and the top of the view is where the horizon and the far end of the field are. The lip is sized to hold the row rather than the other way round, the mantlet dip is shallow enough to clear it, and the harness reads all three numbers out and compares them, so moving any one without the others fails there.
 
 **The barrel is one tapered body, shaded across its width** — dark at both silhouette edges, bright along the centre line, which is how a cylinder is lit. It previously stroked a highlight down *one* side, which is what made it lopsided.
 

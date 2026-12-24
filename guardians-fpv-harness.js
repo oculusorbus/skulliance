@@ -642,12 +642,31 @@ ok(css.indexOf('fpvHud(g);') > css.indexOf("'rgba(192,57,43,' + (0.42 * fpvFlash
  * Both numbers are read out and compared, so moving either one without
  * the other fails here instead of hanging the figures over the field.
  */
-const lipT = parseFloat(/var T = FPV_H \* ([\d.]+), B = FPV_H/.exec(css)[1]) * FPV_H;
-const rowM = /var pad = (\d+), base = (\d+);/.exec(css);
-ok(rowM, 'the readout is not a single instrument row, so it cannot fit in the lip');
-ok(rowM && parseInt(rowM[2], 10) + 5 < lipT,
-   'the readout reaches ' + (rowM ? +rowM[2] + 5 : '?') + 'px and the lip is only '
- + Math.round(lipT) + 'px deep, so the figures hang out of the armour and over the field');
+/*
+ * THE BOTTOM LIP NOW. "The stats should go along the bottom lip of the
+ * viewport, not the top" -- and it is the better side: a gunner's
+ * instruments sit under the slot, and the top of the view is where the
+ * horizon and the far end of the field are.
+ *
+ * Both numbers are read out of the source and compared, so moving the
+ * lip or the row without the other fails here rather than hanging the
+ * figures over the field.
+ */
+const lipB = parseFloat(/var T = FPV_H \* [\d.]+, B = FPV_H \* ([\d.]+);/.exec(css)[1]) * FPV_H;
+const rowM = /var pad = (\d+), base = FPV_H - (\d+);/.exec(css);
+ok(rowM, 'the readout is not a single instrument row measured from the floor, so it cannot '
+       + 'sit in the bottom lip');
+const rowTop = rowM ? FPV_H - parseInt(rowM[2], 10) - 15 : -1;   /* cap height above baseline */
+ok(rowM && rowTop > lipB,
+   'the readout starts at ' + Math.round(rowTop) + 'px and the bottom lip only begins at '
+ + Math.round(lipB) + 'px, so the figures hang out of the armour and over the field');
+ok(rowM && FPV_H - parseInt(rowM[2], 10) + 5 < FPV_H,
+   'the readout runs off the bottom edge of the view');
+/* And the mantlet dip must clear the row rather than reach down into it. */
+const dipM = /var mW = FPV_W \* [\d.]+, mH = FPV_H \* ([\d.]+);/.exec(css);
+ok(dipM && lipB + parseFloat(dipM[1]) * FPV_H < rowTop,
+   'the mantlet dips down into the instrument row, so the barrel housing and the figures '
+ + 'are drawn on top of each other');
 
 console.log('\nit runs the full width, and stays sharp doing it');
 /*
