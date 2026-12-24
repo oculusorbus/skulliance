@@ -1886,10 +1886,21 @@ $rg_theme_img = $rg_theme > 0
      Math.random().
      =================================================================== */
   var FPV_W = 960, FPV_H = 320;
-  /* Where the eye sits. The horizon is high because you are up on a wall
-     looking down a field, and the ground meets the bottom edge just in
-     front of the parapet. */
-  var FPV_HORIZON = 0.42;        /* of the canvas height */
+  /*
+   * Where the eye sits. The ground meets the bottom edge just in front of
+   * the parapet.
+   *
+   * THE SKY IS A THIRD OF WHAT IT WAS. At 0.42 it was 134px of a 320px
+   * view with nothing in it but the readout -- dead space, and it was
+   * taking half the height away from the field, which is the thing you
+   * are actually looking at. At 0.14 the ground plane runs 0.14 to 0.92
+   * instead of 0.42 to 0.92: half again as much room for the approach,
+   * and the horde has somewhere to come from.
+   *
+   * The readout had to become a single compact row to fit above it; see
+   * fpvHud(), and the harness checks it still clears the horizon.
+   */
+  var FPV_HORIZON = 0.14;        /* of the canvas height */
   var FPV_GROUND  = 0.92;
   /* How hard distance bites. Larger pushes the far end further away; 9
      puts the horizon at about a tenth of full size, which is enough for a
@@ -2881,39 +2892,57 @@ $rg_theme_img = $rg_theme > 0
    * glance in a way three digits do not.
    */
   function fpvHud(g) {
-    var pad = 22, top = 18;
-
-    g.font = '600 11px Arial, sans-serif';
+    /*
+     * ONE ROW, because the sky is now 45px tall. The stacked version --
+     * label over a 26px figure over a bar -- needed 58px and would have
+     * hung over the far end of the field, which is exactly where the
+     * horde comes from.
+     */
+    var pad = 22, base = 27;         /* text baseline */
     g.textBaseline = 'alphabetic';
 
-    /* WAVE, hard left. */
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'left';
-    g.fillText('WAVE', pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.wave || 0), pad, top + 26);
+    function pair(label, value, x, align) {
+      g.textAlign = align;
+      g.font = '600 10px Arial, sans-serif';
+      g.fillStyle = 'rgba(255,255,255,.45)';
+      var lw = g.measureText(label).width;
+      g.font = '700 19px Arial, sans-serif';
+      var vw = g.measureText(value).width;
+      var lx = align === 'right' ? x - vw - 7 : x;
+      var vx = align === 'right' ? x : x + lw + 7;
+      g.font = '600 10px Arial, sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = 'rgba(255,255,255,.45)';
+      g.fillText(label, align === 'right' ? lx - lw : lx, base);
+      g.font = '700 19px Arial, sans-serif';
+      g.fillStyle = '#e8eef4';
+      g.textAlign = align === 'right' ? 'right' : 'left';
+      g.fillText(value, vx, base);
+    }
 
-    /* CARBON, hard right. */
-    g.font = '600 11px Arial, sans-serif';
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'right';
-    g.fillText('CARBON', FPV_W - pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
+    pair('WAVE', String(S.wave || 0), pad, 'left');
+    pair('CARBON', String(S.carbon || 0), FPV_W - pad, 'right');
 
-    /* THE WALL, in the middle, where the eye already is. */
+    /* THE WALL, in the middle where the eye already is: label, bar and
+       figure on the same line. The bar is the part that answers "how
+       close is it to falling" at a glance. */
     var hp = Math.max(0, Math.round(S.hp || 0));
     var max = S.maxhp || 100;
     var frac = Math.max(0, Math.min(1, hp / max));
-    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
+    var bw = 170, bh = 8, by = base - 13;
+    var txt = hp + ' / ' + Math.round(max);
+    g.font = '700 15px Arial, sans-serif';
+    var tw = g.measureText(txt).width;
+    g.font = '600 10px Arial, sans-serif';
+    var lw2 = g.measureText('WALL').width;
+    var total = lw2 + 8 + bw + 8 + tw;
+    var sx = (FPV_W - total) / 2;
 
-    g.textAlign = 'center';
-    g.font = '600 11px Arial, sans-serif';
+    g.textAlign = 'left';
     g.fillStyle = 'rgba(255,255,255,.45)';
-    g.fillText('WALL', FPV_W / 2, top);
+    g.fillText('WALL', sx, base);
 
+    var bx = sx + lw2 + 8;
     g.fillStyle = 'rgba(0,0,0,.45)';
     g.fillRect(bx, by, bw, bh);
     /* The same thresholds the foe bars and the breach glow already use, so
@@ -2924,12 +2953,13 @@ $rg_theme_img = $rg_theme > 0
     g.lineWidth = 1;
     g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
-    g.font = '700 17px Arial, sans-serif';
+    g.font = '700 15px Arial, sans-serif';
     g.fillStyle = '#e8eef4';
-    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
+    g.fillText(txt, bx + bw + 8, base);
 
     g.textAlign = 'left';
   }
+
 
   /**
    * The turret, seen from behind, pointing at what it is aiming at.
