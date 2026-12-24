@@ -1890,17 +1890,22 @@ $rg_theme_img = $rg_theme > 0
    * Where the eye sits. The ground meets the bottom edge just in front of
    * the parapet.
    *
-   * THE SKY IS A THIRD OF WHAT IT WAS. At 0.42 it was 134px of a 320px
-   * view with nothing in it but the readout -- dead space, and it was
-   * taking half the height away from the field, which is the thing you
-   * are actually looking at. At 0.14 the ground plane runs 0.14 to 0.92
-   * instead of 0.42 to 0.92: half again as much room for the approach,
-   * and the horde has somewhere to come from.
+   * THE SKY IS HALF WHAT IT WAS. At 0.42 it was 134px of a 320px view
+   * with nothing in it but the readout -- dead space, and it was taking
+   * half the height away from the field, which is the thing you are
+   * actually looking at.
    *
-   * The readout had to become a single compact row to fit above it; see
+   * Cut to a third first (0.14), which was further than it wanted to go:
+   * a sliver of sky reads as a wall rather than as distance, and the
+   * horizon needs a little air above it for the horde to come over. 0.21
+   * is the settled figure -- the ground plane runs 0.21 to 0.92 instead
+   * of 0.42 to 0.92, which is still about forty per cent more room for
+   * the approach.
+   *
+   * The readout became a single compact row to fit above it; see
    * fpvHud(), and the harness checks it still clears the horizon.
    */
-  var FPV_HORIZON = 0.14;        /* of the canvas height */
+  var FPV_HORIZON = 0.21;        /* of the canvas height */
   var FPV_GROUND  = 0.92;
   /* How hard distance bites. Larger pushes the far end further away; 9
      puts the horizon at about a tenth of full size, which is enough for a
@@ -2893,10 +2898,12 @@ $rg_theme_img = $rg_theme > 0
    */
   function fpvHud(g) {
     /*
-     * ONE ROW, because the sky is now 45px tall. The stacked version --
-     * label over a 26px figure over a bar -- needed 58px and would have
-     * hung over the far end of the field, which is exactly where the
-     * horde comes from.
+     * ONE ROW. The stacked version -- label over a 26px figure over a bar
+     * -- needed 58px against the 45 the sky had when it was cut to a
+     * third, and would have hung over the far end of the field. The sky
+     * has since settled at 67px, which it would fit in; it stays one row
+     * because that is the better readout either way. The stacked one was
+     * using the space because the space was there.
      */
     var pad = 22, base = 27;         /* text baseline */
     g.textBaseline = 'alphabetic';
