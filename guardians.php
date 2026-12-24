@@ -2612,6 +2612,40 @@ $rg_theme_img = $rg_theme > 0
 
   var PORTAL_X = 25;
   var TICK = 100;
+
+  /*
+   * THE PACE. One number, and everything measured in TICKS goes through it.
+   *
+   * REPORTED, after the waves were shortened: "the dead time is what allowed a
+   * player to recover from the wave that just happened. With the shorter time
+   * frame, realms are getting bludgeoned with no chance to restock their
+   * management. I just played a round with a head start for my realm in the
+   * 70s and I got nuked after 1 round."
+   *
+   * Exactly right, and it was a bug rather than a balance opinion. EVERY
+   * PRODUCTION LINE IN THIS GAME IS DENOMINATED IN TICKS, and the wave-length
+   * change touched none of them -- so a wave got 64% as long and delivered 65%
+   * as much of everything, while the horde hit just as hard and the prices
+   * stayed where they were. Measured at a strong realm: CARBON per wave fell
+   * from 3064 to 1997. That is not a timing change, it is a pay cut.
+   *
+   * THE OWNER'S FRAME, AND IT IS THE RIGHT ONE: "shorter enemy waves should be
+   * paired with shorter breaks and the production across the board adjusted to
+   * accommodate the faster play time... if done elegantly, we may be able to
+   * maintain the feel of the longer grind." Which is this: if every
+   * tick-priced number moves by the same factor, it is the SAME GAME PLAYED
+   * FASTER rather than a different game. A wave delivers what it always did,
+   * the rest between waves delivers what it always did, and only the wall
+   * clock is shorter.
+   *
+   * 0.64 is not a taste: it is the measured ratio of the new wave length to
+   * the old one, and realm-guardians-balance.js checks that it still matches
+   * -- so retuning wave length again without repacing fails there rather than
+   * quietly repeating this.
+   */
+  var PACE = 0.64;
+  /* Ticks per unit, paced. Never below 1, or a line delivers every tick. */
+  function paced(ticks) { return Math.max(1, Math.round(ticks * PACE)); }
   var actionLog = [];
 
   var S = {};
@@ -2818,7 +2852,13 @@ $rg_theme_img = $rg_theme > 0
        * rather than just in name, and it is the ratio a player can hold in
        * their head: the number on the tin is the number of tenths of a second.
        */
-      S.boostFor = Math.round(pct * 100);
+      /* PACED, so a volley covers the same SLICE OF A WAVE it always did.
+         Left alone it would have gone from covering about a sixth of a wave
+         to about a quarter -- a 50% buff to the most expensive thing in the
+         game, arriving by accident inside a timing change. The mnemonic
+         below is the casualty: the number on the tin is no longer the
+         number of tenths of a second, it is that times the pace. */
+      S.boostFor = paced(Math.round(pct * 100));
       S.boostMax = S.boostFor;   // what the countdown on the shelf divides by
       /*
        * The patch scales too, on the same rule as the duration: the number on
@@ -2941,6 +2981,7 @@ $rg_theme_img = $rg_theme > 0
     pool.sort(function (x, y) { return y.lvl - x.lvl; });   // best first
   }
 
+
   /* Every level is a RATE or a CAP -- never one power number. That is the whole
      point of mapping realm locations onto a siege. */
   function L(k) { return Math.max(1, S.lvl[k] || 1); }
@@ -2953,18 +2994,18 @@ $rg_theme_img = $rg_theme > 0
    */
   function weaponCap(l)   { return 4 + (l === undefined ? L('armory') : l) * 3; }
   function itemCap(l)     { return 1 + Math.ceil((l === undefined ? L('factory') : l) / 2); }
-  function barracksRate() { return Math.max(12, 62 - L('barracks') * 5); }
-  function armoryRate()   { return Math.max(16, 72 - L('armory') * 5); }
+  function barracksRate() { return paced(Math.max(12, 62 - L('barracks') * 5)); }
+  function armoryRate()   { return paced(Math.max(16, 72 - L('armory') * 5)); }
   // Armor comes slower than weapons and is capped lower: it is the resource
   // that turns a breach into a scratch, so it should never be abundant.
-  function forgeRate()    { return Math.max(34, 150 - L('armory') * 9); }
+  function forgeRate()    { return paced(Math.max(34, 150 - L('armory') * 9)); }
   function armorCap(l)    { return 2 + Math.ceil((l === undefined ? L('armory') : l) / 2); }
-  function factoryRate()  { return Math.max(60, 240 - L('factory') * 16); }
-  function mineRate()     { return Math.max(6, 26 - L('mine') * 2); }
-  function portalRate()   { return Math.max(40, 170 - L('portal') * 12); }
+  function factoryRate()  { return paced(Math.max(60, 240 - L('factory') * 16)); }
+  function mineRate()     { return paced(Math.max(6, 26 - L('mine') * 2)); }
+  function portalRate()   { return paced(Math.max(40, 170 - L('portal') * 12)); }
   // How fast the Tower refills itself from the Barracks. Faster with Barracks
   // level, so investing there is felt as resilience rather than a bigger number.
-  function reinforceRate()  { return Math.max(4, 20 - L('barracks') * 1.5); }
+  function reinforceRate()  { return paced(Math.max(4, 20 - L('barracks') * 1.5)); }
   function sortieSize()   { return Math.max(1, Math.ceil(L('portal') / 2)); }
   /*
    * THE CRYPT COSTS TIME, NOT CARBON.
@@ -2987,7 +3028,7 @@ $rg_theme_img = $rg_theme > 0
    * The Crypt holds unlimited dead, so this line can never be blocked by
    * capacity -- only by having nobody left to bring back.
    */
-  function cryptRate()    { return Math.max(50, 320 - L('crypt') * 15); }
+  function cryptRate()    { return paced(Math.max(50, 320 - L('crypt') * 15)); }
   /*
    * Quadratic, not linear. At 18*level a wave's kills paid for two or three
    * upgrades, so defense compounded faster than the ladder climbed and the run
@@ -4565,7 +4606,10 @@ $rg_theme_img = $rg_theme > 0
       // realm always had time to fully restock, which is the other half of why
       // it stopped being a fight.
       if (S.betweenWaves <= 0) {
-        S.betweenWaves = Math.max(14, 45 - S.wave);
+        /* PACED TOO. "Shorter breaks... recover quicker during faster
+           rests" -- a rest that is 64% as long and feeds a line that is 64%
+           as slow hands back exactly what the old rest did. */
+        S.betweenWaves = paced(Math.max(14, 45 - S.wave));
         // A LITERAL dash, not an entity: this is textContent, which does not
         // decode HTML -- "&mdash;" was being displayed verbatim in the HUD.
         // The log() line below can keep its entity, because log writes innerHTML.
@@ -4585,7 +4629,10 @@ $rg_theme_img = $rg_theme > 0
   function kill(f) {
     var i = S.foes.indexOf(f);
     if (i >= 0) S.foes.splice(i, 1);
-    S.carbon += f.tough ? 4 : 1;   // tighter than it was; the economy was flooding
+    /* PER BODY, not per tick -- so this one is paced by WAVE_BODIES rather
+       than by PACE. Half as many attackers arrive, so each is worth twice as
+       much and a wave pays out what it always did. */
+    S.carbon += Math.round((f.tough ? 4 : 1) / WAVE_BODIES);
     sfxPlay('kill', 0.09);
   }
 

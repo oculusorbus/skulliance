@@ -21,7 +21,91 @@ function shipped(name) {
 }
 var WAVE_BODIES = shipped('WAVE_BODIES'),
     LEAK_MUL    = shipped('LEAK_MUL'),
-    TOWER_EVERY = shipped('TOWER_EVERY');
+    TOWER_EVERY = shipped('TOWER_EVERY'),
+    PACE        = shipped('PACE');
+
+/*
+ * AND THE PRODUCTION LINES, read the same way -- base and all.
+ *
+ * Every one of them is `paced(Math.max(floor, base - L('x') * step))`, so the
+ * three numbers are pulled out of the page rather than copied here. A model
+ * that restates the economy agrees with the game until somebody retunes one
+ * of them, which is precisely the day it stops being evidence.
+ */
+function line(name) {
+	var re = new RegExp('function ' + name +
+		'\\s*\\(\\)\\s*\\{\\s*return paced\\(Math\\.max\\(([\\d.]+), ([\\d.]+) - ' +
+		"L\\('\\w+'\\) \\* ([\\d.]+)\\)\\);");
+	var m = re.exec(PAGE);
+	if (!m) throw new Error(name + ' is not a paced Math.max rate in guardians.php any more '
+	                      + '-- this model is stale, or that line stopped being paced');
+	var floor = parseFloat(m[1]), base = parseFloat(m[2]), step = parseFloat(m[3]);
+	return function (lvl, pace) {
+		return Math.max(1, Math.round(Math.max(floor, base - lvl * step) * pace));
+	};
+}
+/*
+ * The volley's duration, by the same rule: pulled out of the page, and it
+ * must go through paced() or this throws. A fixed-length volley against a
+ * shorter wave is a silent 50% buff to the most expensive thing in the game.
+ */
+var respiteTicks = (function () {
+	var m = /S\.betweenWaves = paced\(Math\.max\((\d+), (\d+) - S\.wave\)\);/.exec(PAGE);
+	if (!m) {
+		if (/S\.betweenWaves = Math\.max\(/.test(PAGE))
+			throw new Error('the between-wave respite is not paced -- a rest that keeps its '
+			              + 'old length while production runs faster hands back more than it '
+			              + 'used to, and the owner asked for shorter breaks, not longer ones');
+		throw new Error('the between-wave respite could not be found in guardians.php');
+	}
+	var floor = parseFloat(m[1]), base = parseFloat(m[2]);
+	return function (wave, pace) {
+		return Math.max(1, Math.round(Math.max(floor, base - wave) * pace));
+	};
+})();
+
+/*
+ * CARBON FROM KILLS is priced PER BODY, not per tick, so it is paced by the
+ * body count rather than by PACE -- half as many arrive, so each is worth
+ * twice as much. Read from the page for the same reason as everything else:
+ * a model that recomputed it would agree with itself while the game paid half.
+ */
+var killCarbon = (function () {
+	var m = /S\.carbon \+= Math\.round\(\((?:f\.tough \? )?(\d+) : (\d+)\) \/ WAVE_BODIES\);/
+		.exec(PAGE);
+	if (!m) {
+		if (/S\.carbon \+= f\.tough \? \d+ : \d+;/.test(PAGE))
+			throw new Error('kill CARBON is not scaled to the body count -- halving the horde '
+			              + 'halves what a wave pays out, which is a pay cut hiding inside a '
+			              + 'timing change');
+		throw new Error('the kill CARBON award could not be found in guardians.php');
+	}
+	return { tough: parseFloat(m[1]), normal: parseFloat(m[2]) };
+})();
+
+var volleyTicks = (function () {
+	var m = /S\.boostFor = paced\(Math\.round\(pct \* (\d+)\)\);/.exec(PAGE);
+	if (!m) {
+		if (/S\.boostFor = Math\.round\(pct \* \d+\);/.test(PAGE))
+			throw new Error('the volley duration is not paced -- a fixed-length volley '
+			              + 'against a shorter wave covers more of it, which is a buff '
+			              + 'nobody asked for arriving inside a timing change');
+		throw new Error('the volley duration could not be found in guardians.php');
+	}
+	var per = parseFloat(m[1]);
+	return function (pace) { return Math.max(1, Math.round(Math.round(1 * per) * pace)); };
+})();
+
+var LINES = {
+	barracks:  line('barracksRate'),
+	armory:    line('armoryRate'),
+	forge:     line('forgeRate'),
+	factory:   line('factoryRate'),
+	mine:      line('mineRate'),
+	portal:    line('portalRate'),
+	crypt:     line('cryptRate'),
+	reinforce: line('reinforceRate'),
+};
 
 function buildWave(n, rand, spacing, countMul, hpAdd, P) {
   P = P || {};
@@ -215,6 +299,91 @@ console.log('  bodies x toughness; shots available go as the wave\'s LENGTH over
 console.log('  interval, and the length is itself proportional to the bodies. The bodies');
 console.log('  cancel. So the leak rate is set by toughness x interval and nothing else --');
 console.log('  which is why halving the horde is free, and why making it tougher is not.');
+/*
+ * ---- WHAT A WAVE DELIVERS -------------------------------------------
+ *
+ * REPORTED, after the waves were shortened: "the dead time is what
+ * allowed a player to recover from the wave that just happened. With the
+ * shorter time frame, realms are getting bludgeoned with no chance to
+ * restock their management. I just played a round with a head start for
+ * my realm in the 70s and I got nuked after 1 round."
+ *
+ * THIS TABLE IS WHY THAT HAPPENED AND WHY IT CANNOT HAPPEN AGAIN. The
+ * section above measures what a wave COSTS the player. Nothing measured
+ * what a wave PAYS them -- and every production line in the game is
+ * denominated in ticks, so shortening a wave cut all of them by a third
+ * while the horde hit exactly as hard and the prices stayed put.
+ *
+ * The reference is THE ORIGINAL LONG GAME. Every number below is a
+ * percentage of what a wave delivered before any of this, and the whole
+ * point of pacing is that they all come out at 100: same wave, same pay,
+ * shorter clock.
+ */
+var REALM_LVL = 28;    /* a realm around wave 70; every rate is at its floor */
+var REF_WAVE  = 70;
+function delivered(pace, waveSecs, gapTicks, bodies) {
+	var ticks = waveSecs * 10 + gapTicks;
+	var out = {};
+	for (var k in LINES) out[k] = ticks / LINES[k](REALM_LVL, pace);
+	/* Every attacker is tough by wave 70: the roll is 0.16 + n*0.015. */
+	var count = Math.max(4, Math.round((4 + Math.floor(REF_WAVE * 1.75)) * bodies));
+	out.kills = count * Math.round(killCarbon.tough / bodies);
+	out.carbon = out.mine * REALM_LVL + out.kills;      /* mine, plus what it kills */
+	/* What fraction of a wave a +100% volley covers -- READ FROM THE PAGE,
+	   not recomputed here. Working it out from PACE meant the model agreed
+	   with itself while the volley sat unpaced in the game, which is exactly
+	   the shape of the bug this whole table exists to catch. */
+	out.volley = volleyTicks(pace) / (waveSecs * 10);
+	return out;
+}
+var thenD = delivered(1, then.secs / 15, respiteTicks(REF_WAVE, 1), 1);
+var nowD  = delivered(PACE, now.secs / 15, respiteTicks(REF_WAVE, PACE), WAVE_BODIES);
+console.log('\nWHAT A WAVE DELIVERS, against the original long game  (realm level '
+	+ REALM_LVL + ')');
+console.log('  line         THEN            SHIPPED         of the original');
+var keys = ['barracks', 'armory', 'forge', 'factory', 'mine', 'portal', 'crypt',
+            'reinforce', 'kills', 'carbon', 'volley'];
+/*
+ * REINFORCE IS REPORTED BUT NOT ALARMED ON, and the reason is stated rather
+ * than left as a convenient exclusion: its timer is never the binding
+ * constraint. The Tower refills from the Barracks only while there is a
+ * recruit in reserve AND the garrison is under its cap, so what limits the
+ * wall is barracksRate and garrisonCap. At a strong realm this line delivers
+ * 141 refills a wave against a garrison of about 31. Its floor is 4 ticks, so
+ * pacing it rounds 2.56 to 3 and the ratio comes out coarse -- on a line
+ * nobody can feel.
+ */
+var ALARM_EXEMPT = { reinforce: 1 };
+var offBy = 100, offName = 'nothing';
+keys.forEach(function (k) {
+	var a = thenD[k], b = nowD[k], pc = 100 * b / a;
+	if (!ALARM_EXEMPT[k] && Math.abs(pc - 100) > Math.abs(offBy - 100)) {
+		offBy = pc; offName = k;
+	}
+	var shown = (k === 'volley')
+		? (a * 100).toFixed(0) + '% of a wave'
+		: a.toFixed(1);
+	var shownNow = (k === 'volley')
+		? (b * 100).toFixed(0) + '% of a wave'
+		: b.toFixed(1);
+	console.log('  ' + k.padEnd(13) + shown.padEnd(16) + shownNow.padEnd(16)
+		+ Math.round(pc) + '%' + (ALARM_EXEMPT[k] ? '   (not alarmed -- see note)' : ''));
+});
+console.log('\n  worst drift: ' + offName + ' at ' + Math.round(offBy)
+	+ '% of the original.');
+if (Math.abs(offBy - 100) > 12) {
+	console.log('  *** THAT IS A PAY CUT (or a raise) HIDING INSIDE A TIMING CHANGE. ***');
+	console.log('  *** PACE is ' + PACE + '; the wave length ratio is '
+		+ (now.secs / then.secs).toFixed(2) + '. They have to agree. ***');
+}
+/* And the pace must BE the wave-length ratio, or the two drift apart on the
+   next retune even if the table happens to read well today. */
+var ratio = now.secs / then.secs;
+console.log('\n  PACE is ' + PACE.toFixed(2) + ' and waves run at '
+	+ ratio.toFixed(2) + ' of their old length'
+	+ (Math.abs(PACE - ratio) < 0.05 ? ' -- in step.'
+	   : ' -- OUT OF STEP. Repace, or the economy drifts from the clock.'));
+
 console.log('\n  The trade, stated: the clock comes down and the wall takes about the same');
 console.log('  punishment at both ends. What pays for it is how many attackers are on');
 console.log('  screen at once. Nothing in the sweep held all three.');

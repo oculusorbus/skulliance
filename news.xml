@@ -69,6 +69,24 @@ The end-of-run screen moved with it, and now leads with the wave you reached. No
     </item>
 
     <item>
+      <title>Fixed: shorter waves were quietly paying you less</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-guardians-pace-fix</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>When waves got shorter this morning, everything your realm produces kept running on the old clock - so a wave paid out about a third less CARBON, armor and recruits while the horde hit exactly as hard. Strong realms were being overrun in a single wave. Production now runs at the same pace as the waves, so a wave gives you what it always did.</description>
+      <content:encoded><![CDATA[Waves got shorter this morning. What went out with them, and should not have, was about a third of everything your realm produces during one.
+
+**Every production line in Realm Guardians runs on a clock** - the Barracks, the Armory, the Forge, the Factory, the Mine, the Portal cooldown, the Crypt. Making a wave shorter meant fewer of those cycles completed before the next wave arrived, so a wave handed back around 65% of the CARBON, armor, weapons and recruits it used to. The horde was unchanged and so were the prices. A realm with a strong head start could be overrun in a single wave, which is exactly what was reported.
+
+**Production now runs at the same pace as the waves.** One number drives all of it, and it is the measured ratio of the new wave length to the old, so a wave delivers what it always delivered and only the clock is shorter. The rest between waves is shorter too, and because production is faster it hands back exactly what the longer rest used to.
+
+Two things came along for the ride that were worth catching. **Volleys** last a fixed stretch of time, so against a shorter wave they were quietly covering half again as much of it - a large buff to the most expensive thing you can buy, which nobody asked for. They are paced now, so a volley covers the same slice of a fight it always did. And **CARBON earned from kills** is paid per attacker, so halving the size of a wave halved it; each attacker is now worth twice as much and a wave pays out the same.
+
+Apologies for the few hours this was live. The modelling that justified the shorter waves measured what a wave costs you and never measured what a wave pays you, which is why it got through. It measures both now.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Realm Guardians waves are a third shorter</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-guardians-shorter-waves</guid>

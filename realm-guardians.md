@@ -548,6 +548,20 @@ Reported: *"a decent player is going about 80 rounds and that is taking over an 
 
 **The ladder and `start = power/5` are deliberately untouched.** A wave number still means what it always meant, so "waves held" is on the same scale and the monthly board stays comparable. Compressing the ladder as well - each new wave equal to two of today's - would roughly halve the run again, but it rescales everyone's score and wants a monthly boundary.
 
+### The pace: everything in ticks, or none of it
+
+Reported the same day the shorter waves shipped: *"the dead time is what allowed a player to recover from the wave that just happened. With the shorter time frame, realms are getting bludgeoned with no chance to restock their management. I just played a round with a head start for my realm in the 70s and I got nuked after 1 round."*
+
+Exactly right, and it was a bug rather than a balance opinion. **Every production line in this game is denominated in ticks**, and the wave-length change touched none of them. A wave became 64% as long and delivered 65% as much of everything - guardians, armor, weapons, items, Portal cycles, Crypt cycles - while the horde hit exactly as hard and the prices stayed where they were. Measured at a strong realm, CARBON per wave fell from 3,064 to 1,997. That is not a timing change, it is a pay cut, and it bites hardest on the opening wave of a run, where you face a wave-70 horde with nothing banked.
+
+**The fix is one number.** `PACE` is the measured ratio of the new wave length to the old, and everything priced in ticks goes through it: all eight production rates, the between-wave respite, and the volley's duration. CARBON from kills is priced per *body* rather than per tick, so it is scaled by the body count instead - half as many arrive, each worth twice as much.
+
+The result is the owner's own framing: *"if done elegantly, we may be able to maintain the feel of the longer grind."* Every per-wave quantity is back within a few percent of the original long game - a wave delivers what it always did, the rest between waves delivers what it always did, and only the wall clock is shorter.
+
+Two of those were not obvious and would have gone unnoticed. **The volley** is a fixed number of ticks, so against a shorter wave it went from covering about a sixth of a wave to about a quarter - a 50% buff to the most expensive thing in the game, arriving by accident inside a timing change. **CARBON from kills** is per body, so halving the horde halved it. Neither shows up in any measurement of what a wave *costs* you.
+
+**And that is what the model was missing.** It measured what a wave takes out of the wall and nothing at all about what a wave pays. There is a second table now - *what a wave delivers* - with the original long game as the reference and every line reported as a percentage of it. It reads the production formulas, the respite, the volley duration and the kill award out of `guardians.php` rather than restating them, and throws if any of them stops being paced. The bug as shipped now fails it: with nothing repaced, the volley reads 155% and the alarm fires.
+
 ### How the first attempt passed while being wrong at both ends
 
 Worth recording, because the mistake is not in the game, it is in how it was measured.
