@@ -698,50 +698,32 @@ ok(css.indexOf('for (i = fpvBolts.length - 1; i >= 0; i--)')
    'the tower fire is drawn under the horde, so a rail that goes through an attacker '
  + 'disappears behind them');
 /*
- * AND THE WHOLE LINE IS DRAWN, not a dash walking up it.
+ * A ROUND TRAVELLING, NOT A LINE SWITCHED ON.
  *
- * MEASURED: the field's entire depth, muzzle to vanishing point, is about
- * fifty pixels of screen -- a short streak travelling that far is a
- * flicker, and it cannot show a rail passing THROUGH what is in the way,
- * which is the thing that was asked for.
+ * The whole rail was drawn at once for one version -- tail held at the
+ * muzzle while the head ran out -- and REPORTED: "that doesn't look
+ * natural. It looks like a line going straight up. Your original
+ * trajectory was just fine. It just stopped shy of opponents."
+ *
+ * The gun points down the middle and the world pans, so the muzzle and
+ * the vanishing point SHARE AN X: anything drawn between them is a
+ * vertical bar. A short streak walking that line reads as a round going
+ * away from you because the eye follows the movement; the same line held
+ * still has nothing to follow. So the streak trails the head rather than
+ * being anchored, and the only thing that changed from the original is
+ * where it stops.
  */
-const muzzleY = fpvRay(0, 1, sandbox.FPV_BARREL_D).y;
-const vanishY = fpvRay(0, 1, 1).y;
-ok(Math.abs(muzzleY - vanishY) < 80,
-   'the shot has ' + Math.round(Math.abs(muzzleY - vanishY)) + 'px of screen to cross, so a '
- + 'travelling dash would be plenty -- this check is stale and the drawing should be '
- + 'reconsidered');
-ok(/var tail = fpvRay\(0, 1, u0\);/.test(css),
-   'the tail follows the head up the lane, so what is drawn is a short dash crossing fifty '
- + 'pixels rather than a rail from the gun to the horizon');
-ok(/var uu = u0 \+ \(1 - u0\) \* Math\.min\(1, u \/ 0\.55\);/.test(css),
-   'the head does not reach the horizon inside the shot\'s life, so the rail never arrives '
- + 'or arrives and then keeps being redrawn');
-ok(/var fade = u <= 0\.55 \? 1 : Math\.max\(0, 1 - \(u - 0\.55\) \/ 0\.45\)/.test(css),
-   'the rail does not fade after it lands, so it either vanishes mid-flight or is cut off '
- + 'at full brightness');
-/* IT TAPERS, because it is a straight thing going away from you. A stroke
-   cannot taper, so it is a quad -- wide at the muzzle, thin at the
-   vanishing point. */
-ok(/var wT = Math\.max\(2, 7 \* \(0\.35 \+ 0\.65 \* tail\.s\)\) \/ 2;/.test(css)
-   && /var wH = Math\.max\(1\.2, 7 \* \(0\.35 \+ 0\.65 \* head\.s\)\) \/ 2;/.test(css),
-   'the rail is one width end to end, so a straight thing going away from you is drawn as a '
- + 'ribbon lying flat');
-ok(fpvAt(sandbox.FPV_BARREL_D).s > fpvAt(1).s,
-   'the muzzle end of the rail is no wider than the far end, so the taper runs backwards');
-/* IN THE BOLT LOOP, not anywhere in the file: fpvTurret fills a quad of
-   its own the same way, and an unanchored check passes on that one while
-   the rail is built and thrown away. */
+ok(/var tail = fpvRay\(0, 1, Math\.max\(u0, uu - 0\.18\)\);/.test(css),
+   'the streak is anchored at the muzzle rather than trailing the head, which draws a line '
+ + 'standing straight up the middle instead of a round going away from you');
+ok(/var uu = u0 \+ \(1 - u0\) \* u;/.test(css),
+   'the round does not cover the lane over its own lifetime, so it arrives early and then '
+ + 'sits at the horizon');
 const boltSlice = css.slice(css.indexOf('for (i = fpvBolts.length - 1; i >= 0; i--)'),
                             css.indexOf('BREACHED: the same 1.1s'));
 ok(boltSlice.length > 400, 'the bolt loop could not be found');
-ok(/g\.moveTo\(tail\.x - wT, ty\);[\s\S]{0,260}?g\.closePath\(\);\s*\n\s*g\.fill\(\);/
-     .test(boltSlice),
-   'the tapered rail is built and never filled, so the shot is a hot dot with no line '
- + 'behind it');
-ok(/g\.fillStyle = 'rgba\(255,245,210,/.test(boltSlice),
-   'the round has no hot head, so the rail reads as a line that was switched on rather than '
- + 'as something going somewhere');
+ok(/g\.moveTo\(tail\.x, tail\.y - 26 \* tail\.s\);[\s\S]{0,120}?g\.stroke\(\);/.test(boltSlice),
+   'the streak is built and never drawn');
 
 console.log('\nthe aim has a depth, which is the other half of the angle');
 ok(typeof fpvAimPoint === 'function', 'the aim is still sideways-only');

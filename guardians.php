@@ -3488,21 +3488,22 @@ $rg_theme_img = $rg_theme > 0
          no longer knows about. */
       var u0 = FPV_BARREL_D;
       /*
-       * AND THE WHOLE LINE IS DRAWN, not a dash walking up it.
+       * A ROUND TRAVELLING, NOT A LINE SWITCHED ON.
        *
-       * Measured: the field's entire depth, muzzle to vanishing point, is
-       * about fifty pixels of screen. A short streak travelling that far
-       * is a flicker nobody can follow, and it cannot show the one thing
-       * that was asked for -- a rail passing THROUGH what is in the way
-       * and carrying on. So the tail stays at the muzzle while the head
-       * races out, which draws a line from the gun to the horizon across
-       * everything standing between, and then the whole thing fades.
+       * Drawing the whole rail at once -- tail held at the muzzle while
+       * the head ran out -- was tried and REPORTED: "that doesn't look
+       * natural. It looks like a line going straight up. Your original
+       * trajectory was just fine. It just stopped shy of opponents."
        *
-       * Out in the first 55%, gone over the rest -- inside the same .26s
-       * the flat field's tracer runs for, which is the cadence that is
-       * not allowed to move.
+       * And it is: the gun points down the middle and the world pans, so
+       * the muzzle and the vanishing point share an x. Anything drawn
+       * between them IS a vertical bar. A short streak walking that line
+       * reads as a round going away from you, because the eye follows the
+       * movement; the same line held still has nothing to follow and is
+       * just a bar. So the streak is back exactly as it was, and the only
+       * thing that changed is where it STOPS.
        */
-      var uu = u0 + (1 - u0) * Math.min(1, u / 0.55);
+      var uu = u0 + (1 - u0) * u;
       /*
        * STRAIGHT AWAY FROM YOU, at lateral 0.
        *
@@ -3514,32 +3515,20 @@ $rg_theme_img = $rg_theme > 0
        * away from the gun that fired it.
        */
       var head = fpvRay(0, 1, uu);
-      var tail = fpvRay(0, 1, u0);
-      var fade = u <= 0.55 ? 1 : Math.max(0, 1 - (u - 0.55) / 0.45);
-      /* IT TAPERS, because it is a straight thing going away from you.
-         A stroke cannot taper, so the rail is a quad: wide at the muzzle,
-         thin at the vanishing point. The width falls off far more gently
-         than the world does, or the far half would be a hairline nobody
-         could see. */
-      var wT = Math.max(2, 7 * (0.35 + 0.65 * tail.s)) / 2;
-      var wH = Math.max(1.2, 7 * (0.35 + 0.65 * head.s)) / 2;
-      var ty = tail.y - 26 * tail.s, hyy = head.y - 26 * head.s;
-      g.fillStyle = 'rgba(255,214,102,' + (0.95 * fade).toFixed(3) + ')';
-      g.shadowColor = 'rgba(255,214,102,' + (0.8 * fade).toFixed(3) + ')';
-      g.shadowBlur = 9;
+      var tail = fpvRay(0, 1, Math.max(u0, uu - 0.18));
+      /* Bright and thick enough to read against the ground at distance.
+         The first pass scaled the width by the depth it had REACHED, so a
+         shot at the horizon was a hairline nobody saw -- the width now
+         falls off far more gently than the world does. */
+      g.strokeStyle = 'rgba(255,214,102,' + (0.95 * (1 - u * 0.4)).toFixed(3) + ')';
+      g.lineCap = 'round';
+      g.lineWidth = Math.max(2, 7 * (0.35 + 0.65 * head.s));
+      g.shadowColor = 'rgba(255,214,102,.8)';
+      g.shadowBlur = 8 * head.s + 2;
       g.beginPath();
-      g.moveTo(tail.x - wT, ty);
-      g.lineTo(head.x - wH, hyy);
-      g.lineTo(head.x + wH, hyy);
-      g.lineTo(tail.x + wT, ty);
-      g.closePath();
-      g.fill();
-      /* A hot head on it, so the round reads as being somewhere rather
-         than as a line that was switched on. */
-      g.beginPath();
-      g.ellipse(head.x, hyy, wH * 2.1, wH * 2.1, 0, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(255,245,210,' + (0.95 * fade).toFixed(3) + ')';
-      g.fill();
+      g.moveTo(tail.x, tail.y - 26 * tail.s);
+      g.lineTo(head.x, head.y - 26 * head.s);
+      g.stroke();
       g.shadowBlur = 0;
     }
     g.restore();
