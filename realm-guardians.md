@@ -540,6 +540,12 @@ So the same attacker is in the same place in both views at the same instant. The
 
 **The tower swivels, so the world slides past a gun that never moves.** The barrel used to swing inside a fixed frame, which is what a gun does when you are standing beside it. You are not — you are bolted inside the thing that rotates, so the gun is the one object in the picture that never moves relative to you, and the field swings past it.
 
+**The turret has mass.** It used to walk toward its bearing at a constant rate and stop dead on arrival — and the bearing it wants is a **staircase**, because `fpvAimPoint()` reads the foes and those only change on a simulation tick. Start, stop, start, stop, ten times a second: every individual step smooth, the whole thing juddering.
+
+It is a **critically damped spring** now, which answers both halves at once. It is a low-pass on the staircase, so the target's jumps come out as one continuous curve; it accelerates away and decelerates in, so there is no dead stop; and critically damped means it never overshoots and never hunts, which a tower should not. Measured against a staircase target, the old walker changed speed by **0.16 lane units in a single frame** and the spring changes by **0.0058**.
+
+Elevation gets its own, slightly quicker spring — it swings far less mass. The integration is semi-implicit and the timestep is clamped, because the explicit form goes unstable on a long frame and a frame *is* long whenever the tab has been in the background: coming back to a tab must not fling the turret.
+
 **A yaw is a pan.** For a camera turning on the spot, a small rotation shifts the whole projected image sideways by very nearly a constant number of pixels, whatever each point's distance. So the field is drawn through one `translate` rather than every object carrying a lateral term — the ground, the lane, the Portal, the horde and the wall swing together and cannot drift apart. The wall pans with them: the *top* of the tower turns, the wall it stands on does not.
 
 Everything after that translate — barrel, shell, instruments — is drawn without the pan, because none of it moves relative to you. The field is drawn wider than the view by more than the pan, or turning would expose the end of the sky. And **the shot leaves straight out of the middle**: aimed down your own barrel, a sideways component would be the round curving away from the gun that fired it.

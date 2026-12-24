@@ -2152,10 +2152,46 @@ $rg_theme_img = $rg_theme > 0
      the way to the horizon aiming far, which is the complaint this is
      answering -- a gun elevates a little, it does not rear up. */
   var FPV_GUN_ELEV = 0.20;
-  /* A full sweep of the lane in about four steps of the siege: fast enough
-     to answer a push, slow enough to read as a turret traversing. Tied to
-     FPV_STEP so it stays in the same rhythm as everything else. */
-  var FPV_TRAVERSE = 2 / (FPV_STEP * 4);    /* lane units per millisecond */
+  /*
+   * THE TURRET HAS MASS. It does not step, it accelerates and settles.
+   *
+   * REPORTED: "the panning needs to be smoother. It's too jerky." It was,
+   * and the cause was not the frame rate -- it was that the TARGET is a
+   * STAIRCASE. fpvAimPoint() reads S.foes, which only changes on a
+   * simulation tick, so the bearing it wants jumps ten times a second;
+   * and the old traverse walked toward it at a constant rate and then
+   * STOPPED DEAD on arrival. Start, stop, start, stop, at 10Hz -- every
+   * individual step smooth and the whole thing juddering.
+   *
+   * A CRITICALLY DAMPED SPRING answers both halves at once. It is a
+   * low-pass on the target, so the staircase comes out as one continuous
+   * curve; it accelerates away and decelerates in, so there is no dead
+   * stop; and critically damped means it never overshoots and never
+   * oscillates, which a heavy turret should not. Frequency is the only
+   * feel knob: lower is heavier.
+   */
+  var FPV_YAW_HZ   = 0.75;  /* the bearing: heavy, a tower is a big thing */
+  var FPV_PITCH_HZ = 1.10;  /* elevation moves a smaller mass, so a bit quicker */
+  var fpvYaw   = { x: 0,    v: 0, hz: 0.75 };
+  var fpvPitch = { x: 0.55, v: 0, hz: 1.10 };
+
+  /**
+   * One step of a critically damped spring, in place.
+   *
+   * SEMI-IMPLICIT -- velocity first, then position -- because the plain
+   * explicit form goes unstable when a frame is long, and a frame IS long
+   * whenever the tab has been in the background. dt is clamped for the
+   * same reason: coming back to a tab must not fling the turret.
+   */
+  function fpvSpring(st, target, ms, lo, hi) {
+    var dt = Math.max(0.001, Math.min(0.05, (ms || 16) / 1000));
+    var w  = 2 * Math.PI * st.hz;
+    st.v += (-(w * w) * (st.x - target) - 2 * w * st.v) * dt;
+    st.x += st.v * dt;
+    if (st.x < lo) { st.x = lo; st.v = 0; }
+    if (st.x > hi) { st.x = hi; st.v = 0; }
+    return st.x;
+  }
 
   function fpvFire(posPct) {
     if (fpvBolts.length >= 12) return;   /* a heavy wave is a burst, not one each */
@@ -2163,14 +2199,6 @@ $rg_theme_img = $rg_theme > 0
        barrel rather than up the lane. */
     fpvBolts.push({ d: Math.max(0, Math.min(100, posPct)) / 100, t: 0,
                     lat: fpvBarrel });
-  }
-
-  /** Walk the barrel toward the crowd, at most TRAVERSE per millisecond. */
-  function fpvAimStep(cur, want, ms) {
-    var max = FPV_TRAVERSE * Math.max(0, ms);
-    var d = want - cur;
-    if (d > max) d = max; else if (d < -max) d = -max;
-    return Math.max(-1, Math.min(1, cur + d));
   }
 
   /**
@@ -2928,8 +2956,8 @@ $rg_theme_img = $rg_theme > 0
        axes, because the angle you read is as much the depth as the
        sideways. */
     var aimP = fpvAimPoint(S.foes || []);
-    fpvBarrel  = fpvAimStep(fpvBarrel, aimP.lat, ms);
-    fpvBarrelD = fpvAimStep(fpvBarrelD, aimP.d, ms);
+    fpvBarrel  = fpvSpring(fpvYaw,   aimP.lat, ms, -1, 1);
+    fpvBarrelD = fpvSpring(fpvPitch, aimP.d,   ms,  0, 1);
 
     /* Impulses fall to zero on their own. Tied to the tracer's own .26s so
        a hit and a shot share one rhythm. */

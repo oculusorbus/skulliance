@@ -230,31 +230,112 @@ ok(fpvAimLat(nearLeft.concat(farRight)) < -0.2,
 ok(fpvAimLat([{ id: 1, pos: 140 }]) === 0,
    'an attacker that has not reached the field yet is already being aimed at');
 
-console.log('\nand it takes time to get there');
+console.log('\nand the turret has mass: it accelerates, settles, never overshoots');
 /*
- * REQUESTED: "the tower has a barrel... we should see it rotating back and
- * forth." A barrel that snaps is a barrel nobody sees rotate.
+ * REPORTED: "the panning needs to be smoother. It's too jerky. The fps
+ * view needs to feel fluid to be believable."
+ *
+ * THE FRAME RATE WAS NEVER THE PROBLEM. fpvAimPoint() reads S.foes,
+ * which only changes on a simulation tick, so the bearing the turret
+ * WANTS is a staircase at 10Hz -- and the old traverse walked toward it
+ * at a constant rate and then STOPPED DEAD on arrival. Start, stop,
+ * start, stop: every individual step smooth, the whole thing juddering.
+ *
+ * A critically damped spring is a low-pass on that staircase AND has no
+ * dead stop, which is why it answers both halves. The checks below are
+ * about the SHAPE of the motion, which is the thing that was wrong.
  */
-ok(fpvAimStep(0, 1, 16) > 0 && fpvAimStep(0, 1, 16) < 1,
-   'the barrel reaches the far side of the lane within a single frame, so the traverse is '
- + 'never seen');
-ok(fpvAimStep(0, 1, 16) < fpvAimStep(0, 1, 50),
-   'the traverse does not depend on elapsed time, so it runs at whatever the frame rate is');
-ok(fpvAimStep(0, -1, 16) < 0, 'the barrel will not swing left');
-ok(Math.abs(fpvAimStep(0, 1, 1e6)) <= 1, 'the barrel rotates past the edge of the lane');
-ok(fpvAimStep(0.5, 0.5, 16) === 0.5, 'a barrel already on target drifts off it');
-/* A full sweep should take a handful of steps: fast enough to answer a
-   push, slow enough to read as a turret. */
-const sweep = 2 / FPV_TRAVERSE;
-ok(sweep > FPV_STEP * 2 && sweep < FPV_STEP * 10,
-   'a full sweep of the lane takes ' + Math.round(sweep) + 'ms, which is either so fast it '
- + 'is a snap or so slow the turret never faces the fight');
-/* THE SHOT LEAVES FROM THE BARREL, not from the aim: a shot taken
-   mid-swing must go where the barrel actually points. */
-ok(/lat: fpvBarrel/.test(css),
-   'tower fire is aimed from the wanted direction rather than from where the barrel has '
- + 'actually swung to, which makes the rotation decorative and puts the shot somewhere the '
- + 'gun is not pointing');
+function spring(hz, x0, target, frames, ms) {
+  const sb = lift(false);
+  const st = { x: x0, v: 0, hz: hz };
+  const out = [];
+  for (let i = 0; i < frames; i++) out.push(sb.fpvSpring(st, target, ms || 16, -1, 1));
+  return out;
+}
+const YAW_HZ = parseFloat(/var FPV_YAW_HZ   = ([\d.]+);/.exec(css)[1]);
+
+/* It moves, both ways. */
+ok(spring(YAW_HZ, 0, 1, 1)[0] > 0, 'the turret will not swing right');
+ok(spring(YAW_HZ, 0, -1, 1)[0] < 0, 'the turret will not swing left');
+/* At rest on target it stays there. */
+ok(spring(YAW_HZ, 0.5, 0.5, 20).every(v => Math.abs(v - 0.5) < 1e-9),
+   'a turret already on target drifts off it');
+
+/*
+ * NO OVERSHOOT. Critically damped means it eases in and stops; an
+ * underdamped spring would hunt either side of the bearing, which on a
+ * tower reads as the whole world wobbling.
+ */
+const sweep = spring(YAW_HZ, -1, 1, 600);
+ok(sweep.every(v => v <= 1 + 1e-9),
+   'the turret overshoots its bearing, so the field swings past and comes back -- a heavy '
+ + 'thing does not hunt');
+ok(Math.abs(sweep[sweep.length - 1] - 1) < 0.02, 'the turret never arrives at its bearing');
+
+/*
+ * AND NO DEAD STOP, which is the half that actually read as jerky. A
+ * constant-rate walker arrives at full speed and is motionless the next
+ * frame: the last delta before arrival is the whole step and the one
+ * after is zero. A spring's deltas decay smoothly into the target.
+ */
+const d = [];
+for (let i = 1; i < sweep.length; i++) d.push(sweep[i] - sweep[i - 1]);
+const peak = Math.max.apply(null, d), at = d.indexOf(peak);
+let worst = 0;
+for (let i = at + 1; i < d.length; i++)
+  if (d[i - 1] > 1e-6) worst = Math.max(worst, 1 - d[i] / d[i - 1]);
+ok(worst < 0.25,
+   'the swing loses ' + Math.round(worst * 100) + '% of its speed in a single frame, which '
+ + 'is a dead stop rather than a settle -- the thing that read as jerky');
+
+/*
+ * THE STAIRCASE ITSELF. Driven with a target that jumps ten times a
+ * second, the way the real one is, the output must stay continuous.
+ */
+(function () {
+  const sb = lift(false);
+  const st = { x: 0, v: 0, hz: YAW_HZ };
+  const xs = [];
+  for (let f = 0; f < 300; f++) {
+    /* a new bearing every 6 frames ~= every sim tick at 60fps */
+    const target = (Math.floor(f / 6) % 2) ? 0.6 : -0.6;
+    xs.push(sb.fpvSpring(st, target, 16, -1, 1));
+  }
+  let maxJerk = 0;
+  for (let i = 2; i < xs.length; i++)
+    maxJerk = Math.max(maxJerk, Math.abs((xs[i] - xs[i - 1]) - (xs[i - 1] - xs[i - 2])));
+  ok(maxJerk < 0.01,
+     'against a target that jumps every sim tick the bearing changes speed by ' +
+     maxJerk.toFixed(4) + ' lane units in one frame, which is visible as a judder');
+})();
+
+/* Settling is in a believable band: not a snap, not a minute. */
+const t90 = spring(YAW_HZ, 0, 1, 600).findIndex(v => v > 0.9) * 16;
+ok(t90 > 250 && t90 < 2500,
+   'the turret reaches most of a full sweep in ' + t90 + 'ms, which is either a snap or so '
+ + 'slow it never faces the fight');
+
+/*
+ * A LONG FRAME MUST NOT FLING IT. The explicit form of this integration
+ * goes unstable when dt is large, and dt IS large whenever the tab has
+ * been in the background.
+ */
+ok(spring(YAW_HZ, 0, 1, 40, 5000).every(v => v >= -1 && v <= 1),
+   'a very long frame -- a backgrounded tab -- throws the turret out of its own range');
+ok(/Math\.min\(0\.05, \(ms \|\| 16\) \/ 1000\)/.test(css),
+   'the timestep is not clamped, so one long frame can make the spring explode');
+ok(/st\.v \+=[\s\S]{0,120}?st\.x \+= st\.v \* dt;/.test(css),
+   'the integration updates position before velocity, which is the explicit form and goes '
+ + 'unstable on a long frame');
+
+/* Elevation gets its own, slightly quicker, because it moves less mass. */
+ok(/var FPV_PITCH_HZ = ([\d.]+);/.test(css),
+   'elevation has no spring of its own, so it snaps while the bearing eases');
+ok(parseFloat(/var FPV_PITCH_HZ = ([\d.]+);/.exec(css)[1]) > YAW_HZ,
+   'elevation is not quicker than the bearing, though it swings far less mass');
+ok(/fpvBarrel  = fpvSpring\(fpvYaw,   aimP\.lat, ms, -1, 1\);/.test(css)
+   && /fpvBarrelD = fpvSpring\(fpvPitch, aimP\.d,   ms,  0, 1\);/.test(css),
+   'the turret is not actually driven by the springs');
 
 console.log('\ntaking damage is felt, and reduced motion keeps the half that informs');
 ok(/fpvHit\(!!f\.tough\)/.test(css),
@@ -594,9 +675,8 @@ const farCrowd  = [{ id: 3, pos: 85 }, { id: 10, pos: 88 }];
 ok(fpvAimPoint(nearCrowd).d < fpvAimPoint(farCrowd).d,
    'the gun aims at the same depth whether the horde is at the gate or on the horizon, so it '
  + 'never visibly depresses or elevates');
-ok(/fpvBarrelD = fpvAimStep\(fpvBarrelD, aimP\.d, ms\)/.test(css),
-   'the barrel does not traverse in depth, so half the angle snaps while the other half '
- + 'eases');
+/* Covered by the spring checks above, which assert both axes are driven
+   and that elevation has its own frequency. */
 
 console.log('\neverybody wears their own face, and the ring says whose side');
 /*
