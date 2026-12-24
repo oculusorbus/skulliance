@@ -1272,6 +1272,11 @@ function admin_tab_groups() {
 			/* The daily reward animation. It fires once a day for a player
 			   with a claimable day. Claims nothing. */
 			'chest' => array('admin-chest.php', 'Reward Reveal'),
+			/* The eight holiday chests. Each renders for one member once
+			   inside its week and is gone the moment it is taken, so the
+			   only way to see any of them twice -- or at all, out of
+			   season -- is here. Claims nothing. */
+			'season' => array('admin-season.php', 'Holiday Chests'),
 			/* The match-3 slide intro, gated on having no score on record
 			   for that game -- so the moment anybody has played once it is
 			   unreachable to them. */

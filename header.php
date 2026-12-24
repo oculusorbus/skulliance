@@ -2919,6 +2919,14 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
  */
 if (is_file(__DIR__ . '/dhc-dropmodal.php')) include __DIR__ . '/dhc-dropmodal.php';
 /*
+ * The holiday chests. Renders nothing on any day that is not one of the
+ * eight -- the first guard inside walks the calendar comparing
+ * timestamps, with no database behind it -- so this include costs a
+ * handful of strtotime calls for the rest of the year. See the file
+ * header.
+ */
+if (is_file(__DIR__ . '/season-chest.php')) include __DIR__ . '/season-chest.php';
+/*
  * Getting a picture out of a page: the daily digest's poster and the
  * Rivalries map both want it, and the iOS handling in it is subtle enough
  * that two copies would drift. Loaded here, once, for every page that

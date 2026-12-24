@@ -1,0 +1,255 @@
+<?php
+/**
+ * season-chest-harness.php -- the holiday chests, RUN rather than read.
+ *
+ * REQUESTED, over several passes: a Christmas chest packed with diamond,
+ * items, weapons and armor for anyone who visits on the day, hued for
+ * the holiday, linking to the Yearly Recap -- then a gold one for New
+ * Year, then "a chest for every major holiday... Valentines day, st
+ * patricks, easter, halloween, thanksgiving... Independence day", each
+ * with "like a week's timeframe to claim", and admin previews for all.
+ *
+ * WHY THIS IS RUN. A holiday feature is the worst thing in a codebase to
+ * get wrong: unobservable for 51 weeks and unrepeatable on the one that
+ * matters. Every way of getting it wrong is silent:
+ *
+ *   PAYING TWICE. mysqli_report is OFF, so a duplicate-key insert
+ *   returns false rather than throwing. A claim written as "SELECT then
+ *   pay" has a window between the two, and the failure mode is handing
+ *   out a thousand DIAMOND again on a double tap.
+ *
+ *   TWO WINDOWS OVERLAPPING. season_active() returns the first match, so
+ *   the loser simply never appears. With eight holidays and more to
+ *   come, this is the mistake the calendar invites.
+ *
+ *   A CHEST THAT IS NOT THE HOLIDAY. The source art is GREYSCALE, so the
+ *   obvious hue-rotate() does nothing at all to it. It still renders; it
+ *   is just a black chest, and nobody finds out until the day.
+ *
+ *   A PREVIEW THAT LIES. The whole point of the admin page is to see the
+ *   real thing; a preview with its own payload can promise what the
+ *   chest does not hold.
+ *
+ *   php season-chest-harness.php
+ */
+
+$fails = 0;
+function ok($cond, $what) {
+	global $fails;
+	if (!$cond) { $fails++; echo "FAIL  $what\n"; }
+}
+
+require_once __DIR__ . '/lib/season-chest.php';
+
+$lib   = (string) file_get_contents(__DIR__ . '/lib/season-chest.php');
+$body  = (string) file_get_contents(__DIR__ . '/season-chest-body.php');
+$shell = (string) file_get_contents(__DIR__ . '/season-chest.php');
+$ajax  = (string) file_get_contents(__DIR__ . '/ajax/season-claim.php');
+$admin = (string) file_get_contents(__DIR__ . '/admin-season.php');
+$head  = (string) file_get_contents(__DIR__ . '/header.php');
+
+$EV = season_events();
+
+echo "the calendar\n";
+ok(count($EV) >= 8, 'there are only ' . count($EV) . ' holidays in the registry');
+/* THE DAY ITSELF, AND A WEEK TO CLAIM IT. */
+foreach ($EV as $k => $e) {
+	$a = strtotime($e['opens']); $b = strtotime($e['closes']);
+	ok($a && $b, "$k has a window that cannot be parsed, so it never opens");
+	if (!$a || !$b) continue;
+	$days = ($b - $a) / 86400;
+	ok($days >= 6.5 && $days <= 9,
+	   "$k is claimable for " . round($days, 1) . ' days. The brief was about a week -- '
+	 . 'shorter and somebody who logs in at weekends loses theirs');
+	ok(date('H:i:s', $a) === '00:00:00',
+	   "$k does not open at midnight, so it arrives partway through its own holiday");
+	ok(season_open($k, $a + 3600), "$k is not open an hour after it opens");
+	ok(!season_open($k, $a - 3600), "$k is already open an hour before it should be");
+	ok(!season_open($k, $b), "$k is still open at the instant it closes");
+}
+/* NO TWO AT ONCE. season_active() returns the first match, so an overlap
+   means one holiday silently eats the other. */
+$keys = array_keys($EV);
+for ($i = 0; $i < count($keys); $i++) {
+	for ($j = $i + 1; $j < count($keys); $j++) {
+		$a = $EV[$keys[$i]]; $b = $EV[$keys[$j]];
+		ok(!(strtotime($a['opens']) < strtotime($b['closes'])
+		  && strtotime($b['opens']) < strtotime($a['closes'])),
+		   $a['label'] . ' and ' . $b['label'] . ' overlap, so only the first will ever '
+		 . 'appear and the other is dead code');
+	}
+}
+/* The dates are the real ones. Easter is lunar and Thanksgiving is an
+   ordinal weekday -- both are wrong every few years in a way nobody
+   notices until the day. */
+ok(isset($EV['easter2027']) && $EV['easter2027']['opens'] === '2027-03-28 00:00:00',
+   'Easter 2027 is not on 28 March, which is the actual date of Easter Sunday');
+ok(isset($EV['thanksgiving2027'])
+   && date('N', strtotime($EV['thanksgiving2027']['opens'])) === '4'
+   && (int) date('j', strtotime($EV['thanksgiving2027']['opens'])) > 21,
+   'Thanksgiving 2027 is not the fourth Thursday of November');
+ok(isset($EV['xmas2026']) && $EV['xmas2026']['opens'] === '2026-12-25 00:00:00',
+   'Christmas does not open on Christmas Day');
+/* And nothing is live on an ordinary day. */
+ok(season_active('2027-05-14 12:00:00') === '',
+   'a chest is live in the middle of May, so it is not a holiday present');
+
+echo "\nevery holiday is actually coloured, and differently\n";
+/*
+ * THE SOURCE ART IS GREYSCALE -- a black chest with silver fittings --
+ * so hue-rotate() on its own rotates nothing and the chest renders
+ * exactly as it does the rest of the year. sepia() is what injects a hue
+ * for the rotation to steer.
+ */
+$tints = array();
+foreach ($EV as $k => $e) {
+	ok(isset($e['tint']['chest'], $e['tint']['glow']), "$k has no tint at all");
+	$pair = $e['tint']['chest'] . '|' . $e['tint']['glow'];
+	ok(!in_array($pair, $tints, true),
+	   $e['label'] . ' is tinted exactly like an earlier holiday, so two of them are '
+	 . 'indistinguishable');
+	$tints[] = $pair;
+	foreach (array('chest', 'glow') as $part) {
+		$f = $e['tint'][$part];
+		if ($f === 'none') continue;   /* Halloween's body is the art as it is */
+		ok(strpos($f, 'sepia(') !== false || strpos($f, 'hue-rotate(') === false,
+		   $e['label'] . "'s $part filter rotates a hue without injecting one first. The "
+		 . 'art is greyscale, so that leaves it exactly the colour it is all year');
+	}
+	ok(!empty($e['accent']) && $e['accent'][0] === '#', "$k has no accent colour");
+	foreach (array('eyebrow', 'title', 'blurb', 'opened', 'label') as $f) {
+		ok(!empty($e[$f]), "$k has no $f, so the chest would render blank copy");
+	}
+}
+/* HALLOWEEN IS THE ONE THAT WANTS NO TINT: the art is already a black
+   chest, so anything applied to the body is a worse version of it. */
+ok(isset($EV['halloween2027']) && $EV['halloween2027']['tint']['chest'] === 'none',
+   'the Halloween chest is tinted. It was asked for black with an orange glow, and the '
+ . 'art is already black -- so the body wants no filter at all');
+ok(isset($EV['halloween2027']) && strpos($EV['halloween2027']['tint']['glow'], 'sepia(') === 0,
+   'the Halloween glow is not tinted orange');
+
+echo "\nthe present\n";
+foreach ($EV as $k => $e) {
+	$p = $e['payload'];
+	ok(!empty($p['diamond']) && $p['diamond'] > 0, "$k pays no DIAMOND");
+	ok(!empty($p['consumables']), "$k has no items in it");
+	ok(!empty($p['weapons']) && !empty($p['armor']), "$k has no gear in it");
+	foreach (array_keys($p['consumables']) as $cid) {
+		ok(isset(season_consumable_names()[$cid]),
+		   "$k holds consumable id $cid, which is not one of the seven the Factory makes "
+		 . '-- it would be claimed as a blank line');
+	}
+}
+/* The big two are the big two. If every holiday paid the same, none of
+   them would feel like anything. */
+ok($EV['xmas2026']['payload']['diamond'] >= 1000
+   && $EV['newyear2027']['payload']['diamond'] >= 1000,
+   'Christmas and New Year do not pay the headline amount');
+ok($EV['valentines2027']['payload']['diamond'] < $EV['xmas2026']['payload']['diamond'],
+   'every holiday pays the same as Christmas, which makes none of them special');
+
+echo "\nthe claim is the insert, which is what makes it once\n";
+ok(strpos($lib, 'UNIQUE KEY one_per_event (user_id, event)') !== false,
+   'the migration has no unique key, so nothing but timing stops a double claim');
+ok(strpos(season_schema(), 'UNIQUE KEY one_per_event (user_id, event)') !== false,
+   'the migration the admin button runs does not carry the unique key, so the lock would '
+ . 'be missing on exactly the install that used the button');
+$ins = strpos($lib, 'INSERT INTO season_chest');
+$pay = strpos($lib, 'updateBalance($conn, $user_id, 7, $dia)');
+$gear = strpos($lib, "season_give(\$conn, \$realm_id, 'weapon'");
+ok($ins !== false && $pay !== false && $ins < $pay,
+   'the DIAMOND is paid before the claim is recorded, so a failed insert still pays');
+ok($gear !== false && $ins < $gear, 'the gear is written before the claim is recorded');
+ok(preg_match('/\$ok === false \|\| \$conn->affected_rows < 1\) return \$out;/', $lib) === 1,
+   'the payout does not check that the insert actually created a row -- with '
+ . 'mysqli_report off a duplicate key returns false quietly, and the second claim pays');
+ok(strpos($lib, 'if ($r === false) return true;') !== false,
+   'a missing season_chest table reads as NOT claimed, so the feature hands out presents '
+ . 'on repeat instead of going quiet');
+
+echo "\nnothing is decided by the page\n";
+ok(strpos($body, 'ajax/season-claim.php') !== false,
+   'the modal does not ask the server for the present');
+ok(!preg_match('/diamond\s*[:=]\s*\d{3,}/', $body),
+   'the modal carries a DIAMOND number of its own. A page that computes the payload is a '
+ . 'page that can be told to pay more');
+ok(strpos($ajax, "REQUEST_METHOD'] ?? 'GET') !== 'POST'") !== false,
+   'the claim endpoint answers GET, so a link prefetcher can open somebody\'s present');
+/* AND THE CLOCK NAMES THE HOLIDAY, NOT THE CALLER. */
+ok(strpos($ajax, '$sc_key = season_active();') !== false,
+   'the endpoint does not pick the event itself');
+ok(!preg_match('/\$_(POST|GET|REQUEST)\[[^\]]*(event|key)/i', $ajax),
+   'the endpoint takes the holiday from the request, so somebody can claim Christmas in '
+ . 'July');
+
+echo "\nthe recap link, with a message\n";
+ok(strpos($body, 'href="wrapped.php"') !== false, 'there is no link to the Yearly Recap');
+ok(preg_match('/class="xm-btn xm-recap"[^>]*hidden/', $body) === 1,
+   'the recap link is shown before the chest is opened, which gives away the moment');
+ok(stripos($EV['xmas2026']['eyebrow'], 'Merry Christmas') !== false,
+   'the Christmas chest carries no Christmas message');
+
+echo "\neight on one page, which is what the admin preview needs\n";
+/*
+ * IDS AND A SHARED STYLESHEET BOTH BREAK AT EIGHT. Duplicated ids make
+ * getElementById answer with the first, so seven chests would be driven
+ * by one chest's buttons; eight copies of `.xm-closed { filter: }` means
+ * the last one wins and every chest comes out the same colour.
+ */
+ok(strpos($body, 'id="xm-veil"') === false && strpos($body, 'id="xm-chest"') === false,
+   'the chest still uses fixed ids, so eight on one page all answer to the first one');
+ok(strpos($body, 'style="filter:') !== false,
+   'the tint is in the stylesheet rather than on the element, so with eight chests on a '
+ . 'page the last holiday wins and they all come out the same colour');
+ok(strpos($body, "defined('SEASON_CHEST_CSS')") !== false,
+   'the stylesheet is emitted once per chest, so the admin page carries eight copies');
+ok(strpos($body, 'DOMContentLoaded') !== false,
+   'the binding runs at parse time, but the stylesheet-and-script block is emitted by the '
+ . 'FIRST chest only -- so on the admin page the other seven would have dead buttons');
+ok(strpos($body, "veil.dataset.bound") !== false,
+   'nothing stops a chest being bound twice');
+/* The admin page previews EVERY holiday, not just the live one. */
+ok(preg_match('/foreach \(\$as_events as \$as_k => \$as_e\) \{\s*\n\s*\$season_preview = \$as_k;/', $admin) === 1,
+   'the admin page does not render every holiday, so seven of them can only be seen by '
+ . 'waiting for the day');
+ok(strpos($admin, "season_grant(\$conn, \$as_uid, \$as_k, true)") !== false,
+   'the admin preview builds its own present instead of running the real one with the '
+ . 'writes off, so it can promise what the chest does not hold');
+ok(strpos($admin, "include __DIR__ . '/season-chest-body.php'") !== false,
+   'the admin page renders its own copy of the modal rather than the real partial');
+ok(strpos($admin, 'season_taken($conn, $as_k)') !== false,
+   'the admin page does not show how many members have claimed each chest');
+ok(strpos($admin, '$as_clash') !== false,
+   'the admin page does not warn about overlapping windows, which is the mistake a '
+ . 'growing calendar invites');
+
+echo "\nit costs nothing on the other 51 weeks\n";
+ok(strpos($head, "include __DIR__ . '/season-chest.php'") !== false,
+   'the chest is never included, so nobody sees it');
+ok(preg_match('/\$season_key = season_active\(\);\s*\/\* clock only \*\//', $shell) === 1,
+   'the shell asks the database before it asks the clock, so every page load on every day '
+ . 'of the year pays for a query to answer "no"');
+ok(strpos($shell, "defined('SEASON_CHEST_RENDERED')") !== false,
+   'the shell is not idempotent, so a page that includes it as well as the header renders '
+ . 'two chests and two claim buttons');
+
+echo "\nand a member with no realm is not handed an empty box\n";
+ok(strpos($lib, 'if ($realm_id > 0) {') !== false,
+   'gear is written without checking there is a realm to write it to');
+ok(strpos($body, 'need a realm to land in') !== false,
+   'a member with no realm is not told why their chest was lighter');
+ok(substr_count($body, 'if (d.realm_id > 0) {') === 2,
+   'the gear and items are listed to a member with no realm, so the chest names presents '
+ . 'that were never delivered');
+ok(strpos($lib, 'if (!$r) continue;') !== false,
+   'a gear tier with no row in the catalogue is invented rather than skipped, which '
+ . 'writes a realm log line that renders blank forever');
+ok(strpos($lib, "season_give(\$conn, \$realm_id, 'weapon', \$out['weapons'])") !== false,
+   'the gear is picked again when it is written, so the chest can name one item and '
+ . 'deliver a different one');
+ok(strpos($lib, 'ORDER BY RAND()') !== false,
+   'every member gets an identical sword, which reads as a mailshot rather than a gift');
+
+echo "\n" . ($fails ? "$fails FAILED" : 'all passed') . "\n";
+exit($fails ? 1 : 0);
