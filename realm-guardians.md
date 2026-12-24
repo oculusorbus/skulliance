@@ -597,7 +597,9 @@ The view is **on by default** now and closed by a button on the armour in the co
 
 **The readout lives in the top lip**, as instruments on the plate rather than figures floating over the field — and the lip is sized to hold the row, not the other way round. The harness reads both numbers and compares them.
 
-**The barrel is shaded across its width**, dark at both silhouette edges and bright along the centre line, which is how a cylinder is lit. It previously stroked a highlight down *one* side, which is what made it lopsided. Its cross-sections are ellipses square to the axis — a fume extractor two thirds along, a band near the mouth, and a bright rim with a dark bore at the end.
+**The barrel is one tapered body, shaded across its width** — dark at both silhouette edges, bright along the centre line, which is how a cylinder is lit. It previously stroked a highlight down *one* side, which is what made it lopsided.
+
+It was briefly built properly, out of cross-sections: a fume extractor two thirds along, a band near the mouth, a rimmed bore at the end, each an ellipse square to the axis. That is how a barrel is really shaped, and at this size it **read as a stack of ellipses** — the rings are a large fraction of the barrel's length, so they stop being detail on a tube and become the tube. Reverted to the plain wedge. The shading is the one piece of that attempt worth keeping, and it is the piece that fixed the asymmetry.
 
 **Everybody wears their own face.** Guardians draw their NFT art the same way the horde does, from the same `UNITS` list the flat field reads and indexed the same way, so one guardian is one face in both views. The ring is what says whose side somebody is on: teal for yours, red for theirs. The **Portal** is its own icon rather than a drawn oval, with the oval kept as a fallback — it is the one landmark out there and a missing file must not make it vanish.
 

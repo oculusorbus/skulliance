@@ -446,25 +446,47 @@ const turret = css.slice(turretAt, turretAt + 3200);
  * barrel read as a tube rather than a wedge. So the check is on the
  * body, not on the function.
  */
-const barrelPart = turret.slice(turret.indexOf('THE BODY'), turret.indexOf('THE FUME'));
-ok(barrelPart.length > 200, 'the barrel body could not be found');
-ok(!/g\.rotate\(/.test(barrelPart),
-   'the barrel body is rotated in the picture plane, which is the clock hand that was '
- + 'reported');
+ok(!/g\.rotate\(/.test(turret),
+   'the barrel is rotated in the picture plane, which is the clock hand that was reported');
 /*
- * AND IT IS SHADED ACROSS ITS WIDTH, not down one edge. The old one
- * stroked a highlight along a single side, which is what made it
- * lopsided -- reported as "not symmetrical with a line on the right
- * side". A cylinder is lit symmetrically about its axis.
+ * ONE TAPERED BODY, AND NOTHING ELSE ON IT.
+ *
+ * It was briefly built out of cross-sections -- a fume extractor, a
+ * band, a rimmed mouth, each an ellipse square to the axis. That is how
+ * a barrel is really shaped and at this size it read as A STACK OF
+ * ELLIPSES: the rings are a large fraction of the barrel's length, so
+ * they stop being detail on a tube and become the tube. Reverted on the
+ * owner's call -- the plain wedge was better.
  */
-ok(/body\.addColorStop\(0\.00, '#060d15'\)/.test(css)
-   && /body\.addColorStop\(1\.00, '#060d15'\)/.test(css),
+ok(!/function ring\(/.test(turret),
+   'the barrel is built from cross-section rings again, which at this size reads as a stack '
+ + 'of ellipses rather than as one barrel');
+/* THE DECLARATION, not the words. The comment in that function explains
+   why the extractor was removed, and a prose search matched its own
+   justification -- the oldest trap in this repo's harnesses. */
+ok(!/var feT = /.test(turret),
+   'the fume extractor is back on a barrel too short to carry it');
+ok((turret.match(/g\.ellipse\(/g) || []).length === 0,
+   'there are ellipses on the barrel, which is what made it read as stacked discs');
+/*
+ * WHAT SURVIVED THE 3D ATTEMPT IS THE SHADING, and it should. The wedge
+ * used to carry a highlight stroked down ONE edge -- reported as "not
+ * symmetrical with a line on the right side". A cylinder is lit
+ * symmetrically about its axis, which is a gradient ACROSS the barrel.
+ */
+ok(/body\.addColorStop\(0\.00, '#091420'\)/.test(turret)
+   && /body\.addColorStop\(1\.00, '#091420'\)/.test(turret),
    'the barrel is not shaded symmetrically about its axis, so one edge is lit and the other '
  + 'is not');
+ok(/body\.addColorStop\(0\.50, '#24445e'\)/.test(turret),
+   'there is no bright centre line, so the barrel is a flat slab rather than something round');
+/* BUILT IS NOT USED -- the third time that gap has turned up in this
+   file. Defining the gradient and then filling a flat colour leaves the
+   slab exactly as it was. */
+ok(/g\.fillStyle = body; g\.fill\(\);/.test(turret),
+   'the shading is built and then not used as the fill, so the barrel is still a flat slab');
 ok(!/A highlight down one side/.test(css),
-   'the single-sided highlight is still there, which is the asymmetry that was reported');
-ok(/function ring\(t, w, fill, line\)/.test(css),
-   'the barrel has no cross-sections, so it is a flat wedge rather than a tube');
+   'the single-sided highlight is back, which is the asymmetry that was reported');
 ok(/g\.moveTo\(bx \+ nx \* wNear, by \+ ny \* wNear\)/.test(turret),
    'the barrel is not built as a quad between the grip and the projected muzzle');
 /*

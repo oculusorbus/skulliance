@@ -3276,53 +3276,36 @@ $rg_theme_img = $rg_theme > 0
 
     var dx = mx - bx, dy = my - by;
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    var ux = dx / len, uy = dy / len;        /* along the barrel */
-    var nx = -uy, ny = ux;                   /* across it */
+    var nx = -dy / len, ny = dx / len;        /* across the barrel */
     /* TEN TO ONE, not three. The near end is the breech a foot from your
        face; the far end is the mouth, out in the field. */
     var wNear = FPV_BREECH_W, wFar = Math.max(7, FPV_BREECH_W * 0.14 * (0.45 + 0.55 * mz.s));
 
-    /**
-     * One cross-section of the barrel, as a flattened ellipse square to
-     * the axis. This is what makes it a tube rather than a wedge: a
-     * cylinder seen from the side shows its rings as ellipses whose minor
-     * axis runs ALONG the barrel.
-     */
-    function ring(t, w, fill, line) {
-      var cx2 = bx + ux * len * t, cy2 = by + uy * len * t;
-      g.save();
-      g.translate(cx2, cy2);
-      g.rotate(Math.atan2(uy, ux));
-      g.beginPath();
-      g.ellipse(0, 0, w * 0.30, w, 0, 0, Math.PI * 2);
-      if (fill) { g.fillStyle = fill; g.fill(); }
-      if (line) { g.strokeStyle = line; g.lineWidth = 1.5; g.stroke(); }
-      g.restore();
-      return { x: cx2, y: cy2 };
-    }
-
     /*
-     * THE BODY, SHADED ACROSS ITS WIDTH.
+     * ONE TAPERED BODY, SHADED ACROSS ITS WIDTH. Nothing else.
      *
-     * REPORTED: "model the barrel to be more realistic... it is also not
-     * symmetrical with a line on the right side. Treat it like a 3d model
-     * and draw it in canvas."
+     * It was briefly built out of cross-sections -- a fume extractor, a
+     * band, a rimmed mouth, each an ellipse square to the axis. That is
+     * how a barrel is actually shaped and it read as a STACK OF
+     * ELLIPSES: at this size the rings are a large fraction of the
+     * barrel's length, so they stop being detail on a tube and become
+     * the tube. Reverted to the plain wedge, which was better.
      *
-     * It was a flat quad with a highlight stroked down ONE edge, which is
-     * what made it lopsided. A cylinder is lit symmetrically about its
-     * axis: dark at both silhouette edges, bright along the centre line.
-     * That is a gradient ACROSS the barrel, and it is the whole of
-     * reading as round.
+     * WHAT STAYS FROM THAT ATTEMPT IS THE SHADING. The wedge used to
+     * carry a highlight stroked down ONE edge, which is the asymmetry
+     * that was reported -- "not symmetrical with a line on the right
+     * side". A cylinder is lit symmetrically about its axis: dark at
+     * both silhouette edges, bright along the centre line. That is a
+     * gradient ACROSS the barrel, it costs nothing, and it is the one
+     * piece of the 3D attempt that was an improvement.
      */
-    var gx0 = bx - nx * wNear, gy0 = by - ny * wNear;
-    var gx1 = bx + nx * wNear, gy1 = by + ny * wNear;
-    var body = g.createLinearGradient(gx0, gy0, gx1, gy1);
-    body.addColorStop(0.00, '#060d15');
-    body.addColorStop(0.16, '#13293c');
-    body.addColorStop(0.45, '#2b4f6d');
-    body.addColorStop(0.55, '#2b4f6d');
-    body.addColorStop(0.84, '#13293c');
-    body.addColorStop(1.00, '#060d15');
+    var body = g.createLinearGradient(bx - nx * wNear, by - ny * wNear,
+                                      bx + nx * wNear, by + ny * wNear);
+    body.addColorStop(0.00, '#091420');
+    body.addColorStop(0.18, '#15293c');
+    body.addColorStop(0.50, '#24445e');
+    body.addColorStop(0.82, '#15293c');
+    body.addColorStop(1.00, '#091420');
 
     g.beginPath();
     g.moveTo(bx + nx * wNear, by + ny * wNear);
@@ -3331,31 +3314,19 @@ $rg_theme_img = $rg_theme > 0
     g.lineTo(bx - nx * wNear, by - ny * wNear);
     g.closePath();
     g.fillStyle = body; g.fill();
-    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
+    g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 1.5; g.stroke();
 
-    /*
-     * THE FUME EXTRACTOR, the bulge two thirds along. It is the one piece
-     * of a tank gun everybody recognises, and a plain cone reads as a
-     * traffic bollard without it.
-     */
-    var feT = 0.56, feW = wNear + (wFar - wNear) * feT;
-    /* SHALLOW. At 1.26 and filled solid the extractor read as a disc
-       stacked on the barrel rather than as a swelling in it; the body
-       has to stay the thing you see. */
-    ring(feT - 0.07, feW * 1.13, 'rgba(32,62,86,.85)', 'rgba(0,0,0,.35)');
-    ring(feT + 0.07, feW * 1.09, 'rgba(24,48,70,.85)', 'rgba(0,0,0,.35)');
-
-    /* A band nearer the mouth, for a second read on the taper. */
-    ring(0.82, wNear + (wFar - wNear) * 0.82, null, 'rgba(255,255,255,.09)');
-
-    /*
-     * THE MOUTH: a bright rim and a dark bore. Square to the barrel, so
-     * it foreshortens with everything else -- and it is what the shot
-     * comes out of, so it had better be where the shot starts.
-     */
-    ring(1, wFar * 1.14, '#0b1119', 'rgba(255,255,255,.26)');
-    ring(1, wFar * 0.58, '#03070c', 'rgba(0,0,0,.65)');
+    /* The mouth: one line square to the barrel, which is all it needs.
+       An ellipse here was the first of the stack. */
+    g.strokeStyle = 'rgba(255,255,255,.20)';
+    g.lineWidth = Math.max(1, 2 * mz.s);
+    g.beginPath();
+    g.moveTo(mx + nx * wFar, my + ny * wFar);
+    g.lineTo(mx - nx * wFar, my - ny * wFar);
+    g.stroke();
   }
+
+
 
 
 
