@@ -542,6 +542,10 @@ So the same attacker is in the same place in both views at the same instant. The
 
 **The aim therefore carries a depth as well as a sideways**, which is the other half of the angle: leaving it out is what made the whole thing read as a clock hand. With nothing on the field the gun points out at mid-range rather than at your own feet.
 
+**Wave, wall and CARBON are drawn into the view**, because with the view open the flat HUD is pushed off the top of the screen and "where does the wall stand" becomes a scroll. They sit in the sky — the one part of the picture with nothing in it, since the horizon is at 0.42 and the furthest attacker draws just below it — and the wall gets a **bar as well as a number**, colour-shifting teal to yellow to red, because the question is how close it is to falling and three digits answer that worse than a bar does.
+
+It is a **copy, not a move**: the flat HUD is the only one there is when the view is off, and both read from the same state on the same frame so they cannot disagree. The readout is drawn **over** the damage flash rather than under it — rendered first, the wall number washed red at exactly the moment the wall number matters most.
+
 **Taking damage flashes red; the wall being hit also jolts the camera.** Both are driven from the moment the wall actually loses health. `prefers-reduced-motion` removes the jolt and **keeps the flash** — a shaking viewport is what makes people ill, and the wash is information.
 
 ---

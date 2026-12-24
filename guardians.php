@@ -2838,19 +2838,97 @@ $rg_theme_img = $rg_theme > 0
     g.beginPath(); g.moveTo(-20, FPV_H * 0.9); g.lineTo(FPV_W + 20, FPV_H * 0.9); g.stroke();
     fpvTurret(g);
 
-    /* TAKING DAMAGE, over everything: the wash is the last thing drawn so
-       it covers the parapet too -- a red flash behind the furniture reads
-       as something happening out in the field, not to you. */
+    /* TAKING DAMAGE, over everything: the wash covers the parapet too --
+       a red flash behind the furniture reads as something happening out
+       in the field, not to you. */
     if (fpvFlash > 0) {
       g.fillStyle = 'rgba(192,57,43,' + (0.42 * fpvFlash).toFixed(3) + ')';
       g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
     }
+
+    /* THE READOUT GOES OVER THE FLASH, not under it. Rendered first, the
+       wall number was tinted red exactly when the wall number matters
+       most -- which is the moment this readout exists for. The wash is
+       for the world; the figures stay legible through it. */
+    fpvHud(g);
     g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
   }
 
   /** Where the barrel's mouth is, in world terms, for the bolts to match. */
   function fpvMuzzle() {
     return fpvRay(fpvBarrel, fpvBarrelD, FPV_BARREL_LEN);
+  }
+
+  /**
+   * Wave, wall and CARBON, drawn into the view.
+   *
+   * REQUESTED: "since the stats like wave, wall, and carbon are up top,
+   * the fps view pushes everything else down... we need to incorporate
+   * those stats in the fps view so they can be seen with that view
+   * activated without having to scroll up."
+   *
+   * IT IS A COPY, NOT A MOVE. The flat HUD stays exactly where it is --
+   * it is the only one there is when this view is off, and the two read
+   * from the same S on the same frame so they cannot disagree.
+   *
+   * IN THE SKY, which is the one part of this picture with nothing in it:
+   * the horizon sits at 0.42 and the furthest attacker draws just below
+   * it, so the top strip is free at every stage of a wave. Nothing here
+   * can cover something you need to see.
+   *
+   * THE WALL GETS A BAR as well as a number, because the question being
+   * asked is "where the wall stands" -- and a bar answers that at a
+   * glance in a way three digits do not.
+   */
+  function fpvHud(g) {
+    var pad = 22, top = 18;
+
+    g.font = '600 11px Arial, sans-serif';
+    g.textBaseline = 'alphabetic';
+
+    /* WAVE, hard left. */
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'left';
+    g.fillText('WAVE', pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.wave || 0), pad, top + 26);
+
+    /* CARBON, hard right. */
+    g.font = '600 11px Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'right';
+    g.fillText('CARBON', FPV_W - pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
+
+    /* THE WALL, in the middle, where the eye already is. */
+    var hp = Math.max(0, Math.round(S.hp || 0));
+    var max = S.maxhp || 100;
+    var frac = Math.max(0, Math.min(1, hp / max));
+    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
+
+    g.textAlign = 'center';
+    g.font = '600 11px Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.fillText('WALL', FPV_W / 2, top);
+
+    g.fillStyle = 'rgba(0,0,0,.45)';
+    g.fillRect(bx, by, bw, bh);
+    /* The same thresholds the foe bars and the breach glow already use, so
+       "the wall is in trouble" looks the same wherever it is shown. */
+    g.fillStyle = frac > 0.5 ? '#00c8a0' : (frac > 0.25 ? '#ffc800' : '#c0392b');
+    g.fillRect(bx, by, bw * frac, bh);
+    g.strokeStyle = 'rgba(255,255,255,.18)';
+    g.lineWidth = 1;
+    g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+    g.font = '700 17px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
+
+    g.textAlign = 'left';
   }
 
   /**

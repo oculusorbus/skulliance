@@ -446,6 +446,59 @@ ok(/fpvBarrelD = fpvAimStep\(fpvBarrelD, aimP\.d, ms\)/.test(css),
    'the barrel does not traverse in depth, so half the angle snaps while the other half '
  + 'eases');
 
+console.log('\nthe stats are in the view, so nothing has to be scrolled to');
+/*
+ * REQUESTED: "since the stats like wave, wall, and carbon are up top, the
+ * fps view pushes everything else down... we need to incorporate those
+ * stats in the fps view so they can be seen with that view activated
+ * without having to scroll up to see where the wall stands or what wave
+ * you're on."
+ *
+ * A COPY, NOT A MOVE: the flat HUD is the only one there is when this
+ * view is off.
+ */
+ok(/function fpvHud\(g\)/.test(css), 'the readout function is gone');
+/* DEFINED IS NOT CALLED. Deleting the call leaves the function, and the
+   order check below only happened to notice -- caught by mutation. */
+ok(/\n    fpvHud\(g\);/.test(css), 'the readout is never drawn, so the view shows no stats');
+ok(/<span>Wave <strong id="rg-wave">/.test(css),
+   'the flat HUD has been moved rather than copied, so turning the view off leaves no stats '
+ + 'anywhere');
+['WAVE', 'WALL', 'CARBON'].forEach(function (w) {
+  ok(css.indexOf("fillText('" + w + "'") !== -1,
+     'the view does not show ' + w + ', which was named as one of the three worth having');
+});
+/* READ FROM S, not scraped out of the DOM: two readouts of one number
+   that get it from different places is how they come to disagree. */
+ok(/String\(S\.wave \|\| 0\)/.test(css) && /S\.carbon \|\| 0/.test(css)
+   && /Math\.round\(S\.hp \|\| 0\)/.test(css),
+   'the readout reads the page instead of the simulation, so it can disagree with the HUD '
+ + 'above it');
+/* THE WALL GETS A BAR. The question is "where the wall stands", and three
+   digits answer that worse than a bar does. */
+ok(/g\.fillRect\(bx, by, bw \* frac, bh\)/.test(css),
+   'the wall is a number with no bar, so how close it is to falling has to be worked out '
+ + 'rather than seen');
+ok(/frac > 0\.5 \? '#00c8a0' : \(frac > 0\.25 \? '#ffc800' : '#c0392b'\)/.test(css),
+   'the wall bar does not change colour as it empties, so a wall in trouble looks like a '
+ + 'wall that is fine');
+/*
+ * OVER THE FLASH, NOT UNDER IT. Drawn first, the wall number was tinted
+ * red exactly when the wall number matters most -- which is the moment
+ * the readout exists for. Seen in a render.
+ */
+ok(css.indexOf('fpvHud(g);') > css.indexOf("'rgba(192,57,43,' + (0.42 * fpvFlash)"),
+   'the readout is drawn under the damage flash, so it washes out at the one moment somebody '
+ + 'is looking at it');
+/* IN THE SKY, which is the only empty part of the picture: the horizon is
+   at 0.42 and the furthest attacker draws just below it. */
+ok(/var pad = 22, top = 18;/.test(css), 'the readout is not pinned to the top strip');
+const hudBottom = 18 + 14 + 9 + 17;      /* top + bar offset + bar + the figure under it */
+ok(hudBottom < FPV_HORIZON * FPV_H,
+   'the readout reaches ' + hudBottom + 'px, past the horizon at '
+ + Math.round(FPV_HORIZON * FPV_H) + ' -- so it covers the far end of the field, which is '
+ + 'where the horde comes from');
+
 console.log('\nit runs the full width, and stays sharp doing it');
 /*
  * REQUESTED: "make tower view full width like the other battlefield."
