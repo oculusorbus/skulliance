@@ -1296,13 +1296,20 @@ $rg_theme_img = $rg_theme > 0
    canvas keeps its shape at every width; the backing store is a constant
    960x320 and the browser scales it, which is also why nothing below has to
    know the element's real size. */
-/* TIGHT TO THE FIELD BELOW IT. Reported as wasted room: the two views
-   are one thing and the gap between them was reading as a separator. */
-#rg-fpv-wrap { position:relative; margin:0 0 4px; }
+/* WELDED TO THE FIELD BELOW IT.
+   REQUESTED: "remove this gap so that the linear view feels like a radar
+   on the fps view." It was 4px, which is small and still a seam -- two
+   panels with a line of page showing between them. At zero, with the
+   edges between them taken off, the flat field stops being a second
+   picture and becomes the instrument along the bottom of the first. */
+#rg-fpv-wrap { position:relative; margin:0; }
+/* ...and only while the view is actually open: shut, the field is on its
+   own again and takes its own top edge back. */
+#rg-fpv-wrap:not([hidden]) + #rg-field { border-top:0; border-radius:0 0 8px 8px; }
 /* SQUARE AT THE TOP, because the toggle sits on it: the two are one
    panel and a rounded corner under a flat bar reads as a seam. */
 #rg-fpv { display:block; width:100%; aspect-ratio:3/1; border:1px solid rgba(255,255,255,.08);
-  border-top:0; border-radius:0 0 8px 8px; background:#070e18; }
+  border-top:0; border-bottom:0; border-radius:0; background:#070e18; }
 /*
  * THE LID. One control for one state, the full width of the panel it
  * opens, with its bottom edge against the view so the two read as one
@@ -2351,12 +2358,27 @@ $rg_theme_img = $rg_theme > 0
     return st.x;
   }
 
-  function fpvFire(posPct) {
+  /*
+   * THE ROUND DOES NOT STOP AT WHAT IT HIT.
+   *
+   * REQUESTED: "it would be more realistic if the turret rails shot all
+   * the way into the horizon instead of trying to stop before the
+   * enemies. The rails will go right through the enemies and that is
+   * fine. The bullets are powerful enough to rip through them and keep
+   * going."
+   *
+   * So the bolt carries NOTHING about its target. It had a depth, and the
+   * only thing that depth ever did was end the streak early -- the start
+   * was already the muzzle for every shot, at the barrel's own depth. A
+   * rail that stops where the thing it killed was standing is a rail
+   * being polite about it.
+   *
+   * Which leaves the bolt with nothing but its own age, and that is the
+   * point: every shot out of this gun is the same shot.
+   */
+  function fpvFire() {
     if (fpvBolts.length >= 12) return;   /* a heavy wave is a burst, not one each */
-    /* The bolt is given the barrel's CURRENT line, so it leaves along the
-       barrel rather than up the lane. */
-    fpvBolts.push({ d: Math.max(0, Math.min(100, posPct)) / 100, t: 0,
-                    lat: fpvBarrel });
+    fpvBolts.push({ t: 0 });
   }
 
   /**
@@ -2429,7 +2451,6 @@ $rg_theme_img = $rg_theme > 0
     };
   }
   /** Where a bolt starts: the same depth the muzzle sits at. */
-  function fpvMuzzleU(d) { return Math.min(0.9, FPV_BARREL_D / Math.max(d, 0.05)); }
 
   /**
    * Wave, wall and CARBON, drawn into the view.
@@ -3458,9 +3479,30 @@ $rg_theme_img = $rg_theme > 0
          pointing where the gun points -- the old version held a constant
          lateral and ran straight out, which is the half of the report
          about the fire not matching the angle. Starts at the muzzle
-         rather than at the breech. */
-      var u0 = fpvMuzzleU(bo.d);
-      var uu = u0 + (1 - u0) * u;
+         rather than at the breech.
+
+         AND IT RUNS TO THE HORIZON. Because the ray goes the whole depth
+         of the field, u IS depth here -- so the muzzle is simply the
+         barrel's own depth, the SAME constant fpvMuzzle() places the
+         muzzle at, rather than a ratio worked out from a target the bolt
+         no longer knows about. */
+      var u0 = FPV_BARREL_D;
+      /*
+       * AND THE WHOLE LINE IS DRAWN, not a dash walking up it.
+       *
+       * Measured: the field's entire depth, muzzle to vanishing point, is
+       * about fifty pixels of screen. A short streak travelling that far
+       * is a flicker nobody can follow, and it cannot show the one thing
+       * that was asked for -- a rail passing THROUGH what is in the way
+       * and carrying on. So the tail stays at the muzzle while the head
+       * races out, which draws a line from the gun to the horizon across
+       * everything standing between, and then the whole thing fades.
+       *
+       * Out in the first 55%, gone over the rest -- inside the same .26s
+       * the flat field's tracer runs for, which is the cadence that is
+       * not allowed to move.
+       */
+      var uu = u0 + (1 - u0) * Math.min(1, u / 0.55);
       /*
        * STRAIGHT AWAY FROM YOU, at lateral 0.
        *
@@ -3471,21 +3513,33 @@ $rg_theme_img = $rg_theme > 0
        * panning instead, a sideways component would be the shot curving
        * away from the gun that fired it.
        */
-      var head = fpvRay(0, bo.d, uu);
-      var tail = fpvRay(0, bo.d, Math.max(u0, uu - 0.18));
-      /* Bright and thick enough to read against the ground at distance.
-         The first pass scaled the width by the depth it had REACHED, so a
-         shot at the horizon was a hairline nobody saw -- the width now
-         falls off far more gently than the world does. */
-      g.strokeStyle = 'rgba(255,214,102,' + (0.95 * (1 - u * 0.4)).toFixed(3) + ')';
-      g.lineCap = 'round';
-      g.lineWidth = Math.max(2, 7 * (0.35 + 0.65 * head.s));
-      g.shadowColor = 'rgba(255,214,102,.8)';
-      g.shadowBlur = 8 * head.s + 2;
+      var head = fpvRay(0, 1, uu);
+      var tail = fpvRay(0, 1, u0);
+      var fade = u <= 0.55 ? 1 : Math.max(0, 1 - (u - 0.55) / 0.45);
+      /* IT TAPERS, because it is a straight thing going away from you.
+         A stroke cannot taper, so the rail is a quad: wide at the muzzle,
+         thin at the vanishing point. The width falls off far more gently
+         than the world does, or the far half would be a hairline nobody
+         could see. */
+      var wT = Math.max(2, 7 * (0.35 + 0.65 * tail.s)) / 2;
+      var wH = Math.max(1.2, 7 * (0.35 + 0.65 * head.s)) / 2;
+      var ty = tail.y - 26 * tail.s, hyy = head.y - 26 * head.s;
+      g.fillStyle = 'rgba(255,214,102,' + (0.95 * fade).toFixed(3) + ')';
+      g.shadowColor = 'rgba(255,214,102,' + (0.8 * fade).toFixed(3) + ')';
+      g.shadowBlur = 9;
       g.beginPath();
-      g.moveTo(tail.x, tail.y - 26 * tail.s);
-      g.lineTo(head.x, head.y - 26 * head.s);
-      g.stroke();
+      g.moveTo(tail.x - wT, ty);
+      g.lineTo(head.x - wH, hyy);
+      g.lineTo(head.x + wH, hyy);
+      g.lineTo(tail.x + wT, ty);
+      g.closePath();
+      g.fill();
+      /* A hot head on it, so the round reads as being somewhere rather
+         than as a line that was switched on. */
+      g.beginPath();
+      g.ellipse(head.x, hyy, wH * 2.1, wH * 2.1, 0, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,245,210,' + (0.95 * fade).toFixed(3) + ')';
+      g.fill();
       g.shadowBlur = 0;
     }
     g.restore();
@@ -4280,7 +4334,7 @@ $rg_theme_img = $rg_theme > 0
        * guard is cheap and firing at something nobody can see would be a
        * streak to nowhere.
        */
-      if (target.pos <= 100) { tracer(target.pos); fpvFire(target.pos); }
+      if (target.pos <= 100) { tracer(target.pos); fpvFire(); }
       if (target.hp <= 0) { kill(target); }
     }
 

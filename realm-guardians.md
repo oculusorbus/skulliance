@@ -629,6 +629,12 @@ The rim glows, **not the slot** — washing the aperture would tint the whole fi
 
 **The merlons are centred.** They stepped from the canvas edge, so where a gap fell was an accident of the width and the two halves of the wall never matched.
 
+**The rails go all the way to the horizon.** A round used to carry the depth of whatever it was fired at and stop there, and the only thing that depth ever did was end the streak early - the start was already the muzzle for every shot. A rail that stops where the thing it killed was standing is a rail being polite about it. The bolt now carries nothing but its own age: every shot out of this gun is the same shot, and it goes through whatever is in the way.
+
+**And the whole line is drawn, not a dash walking up it.** Measured: the field's entire depth, muzzle to vanishing point, is about fifty pixels of screen. A short streak travelling that far is a flicker nobody can follow, and it cannot show the thing that matters - a rail passing *through* what is in front of it and carrying on. So the tail stays at the muzzle while the head races out, which draws a line from the gun to the horizon across everything standing between, and then the whole thing fades. Out in the first 55%, gone over the rest, inside the same .26s the flat field's tracer runs for. It is a quad rather than a stroke, because a stroke cannot taper and a straight thing going away from you has to.
+
+**The flat field is welded to the bottom of the view.** It was 4px, which is small and is still a seam - two panels with a line of page showing between them. At zero, with the facing edges taken off, the flat battlefield stops being a second picture and becomes the readout along the bottom of the first. The join is keyed on the view actually being open: shut, the field takes its own top edge back rather than sitting there as a box missing a side.
+
 ---
 
 ## The last stand, seen from the tower

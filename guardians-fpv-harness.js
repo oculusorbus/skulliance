@@ -355,7 +355,7 @@ ok(/S\.hp -= f\.tough \? 12 : 5;\s*\n[\s\S]{0,400}?fpvHit\(/.test(css),
  * Tower's range. About a third of the real shots were visible, all of
  * them bunched on one line.
  */
-ok(/if \(target\.pos <= 100\) \{ tracer\(target\.pos\); fpvFire\(target\.pos\); \}/.test(css),
+ok(/if \(target\.pos <= 100\) \{ tracer\(target\.pos\); fpvFire\(\); \}/.test(css),
    'the tower fire is not drawn from the shot that was actually taken, so the picture does '
  + 'not show where or how often the Tower really fires');
 ok(/target\.hp -= towerDamage\(\);[\s\S]{0,900}?tracer\(target\.pos\)/.test(css),
@@ -365,7 +365,7 @@ ok(!/wasBeyondPortal/.test(css),
    'the Portal-crossing flash is still there. It was the ONLY tower fire anybody saw, which '
  + 'made the Portal look like the Tower\'s range and made volleys look wasted until '
  + 'something crossed the line');
-ok(/fpvFire\(target\.pos\)/.test(css) && /tracer\(target\.pos\)/.test(css),
+ok(/tracer\(target\.pos\); fpvFire\(\);/.test(css),
    'the two views do not fire from the same event, so one shows a shot the other does not');
 /*
  * THE SHAKE IS WHAT REDUCED MOTION TAKES, AND THE FLASH IS WHAT IT KEEPS.
@@ -644,7 +644,7 @@ ok(bleed && parseFloat(bleed[1]) * 960 + parseInt(bleed[2], 10) > yawPx + 40,
  + 'px wider than the view against a pan of ' + Math.round(yawPx) + 'px, so turning exposes '
  + 'the edge of the sky');
 /* The shot leaves the barrel straight out, not off to a world lateral. */
-ok(/var head = fpvRay\(0, bo\.d, uu\);/.test(css),
+ok(/var head = fpvRay\(0, 1, uu\);/.test(css),
    'the shot still carries a sideways component, so it curves away from the gun that fired '
  + 'it');
 ok(/g\.translate\(-panX, 0\);/.test(css),
@@ -657,18 +657,91 @@ ok(/g\.translate\(-panX, 0\);/.test(css),
  * starts at the u the muzzle sits at rather than at the grip, so it is
  * never drawn passing through the weapon.
  */
-const tgtLat = 0.8, tgtD = 0.9;
-const u0 = sandbox.fpvMuzzleU(tgtD);
-ok(u0 > 0 && u0 < 0.5,
-   'the bolt starts at ' + u0.toFixed(2) + ' of the way to the target, which is either at '
- + 'the grip or most of the way there');
-const startPt = fpvRay(tgtLat, tgtD, u0), endPt2 = fpvRay(tgtLat, tgtD, 1);
+const startPt = fpvRay(0, 1, sandbox.FPV_BARREL_D), endPt2 = fpvRay(0, 1, 1);
+ok(startPt.d === sandbox.FPV_BARREL_D,
+   'the bolt does not start at the barrel\'s own depth, so it is drawn leaving the weapon '
+ + 'somewhere other than the muzzle');
+ok(startPt.d > 0 && startPt.d < 0.5,
+   'the bolt starts at ' + startPt.d.toFixed(2) + ' of the way out, which is either at the '
+ + 'grip or most of the way down the field');
 ok(startPt.d < endPt2.d, 'the shot does not travel away from the gun');
-ok(/var u0 = fpvMuzzleU\(bo\.d\);/.test(css),
+ok(/var u0 = FPV_BARREL_D;/.test(css),
    'the bolt does not start at the muzzle, so it is drawn passing through the weapon');
-ok(/function fpvMuzzleU\(d\)/.test(css) && /FPV_BARREL_D \/ Math\.max\(d, 0\.05\)/.test(css),
-   'the bolt start and the muzzle are worked out separately, so the two can disagree about '
- + 'where the gun is pointing');
+/*
+ * AND IT RUNS ALL THE WAY OUT.
+ *
+ * REQUESTED: "it would be more realistic if the turret rails shot all the
+ * way into the horizon instead of trying to stop before the enemies. The
+ * rails will go right through the enemies and that is fine."
+ *
+ * The bolt used to carry the depth of what it was fired at, and the only
+ * thing that depth ever did was END THE STREAK EARLY -- the start was
+ * already the muzzle for every shot. So the bolt now carries nothing but
+ * its own age, and a target depth coming back is the regression.
+ */
+ok(endPt2.d === 1,
+   'the shot does not reach the horizon, so it still stops somewhere short of the end of '
+ + 'the field');
+ok(/fpvBolts\.push\(\{ t: 0 \}\);/.test(css),
+   'the bolt carries something besides its own age -- a target it is meant to stop at, or a '
+ + 'lateral nothing reads');
+ok(!/bo\.d/.test(css),
+   'the bolt is still drawn to a depth of its own, so it stops where the thing it killed '
+ + 'was standing');
+ok(!/fpvMuzzleU/.test(css),
+   'the muzzle ratio is still here with nothing calling it: u is depth now, so the muzzle '
+ + 'is just the barrel\'s depth');
+/* IT GOES THROUGH WHATEVER IS IN THE WAY. Drawn after the horde, or a
+   rail passing through an attacker would be hidden behind them. */
+ok(css.indexOf('for (i = fpvBolts.length - 1; i >= 0; i--)')
+   > css.indexOf('var scene = fpvScene('),
+   'the tower fire is drawn under the horde, so a rail that goes through an attacker '
+ + 'disappears behind them');
+/*
+ * AND THE WHOLE LINE IS DRAWN, not a dash walking up it.
+ *
+ * MEASURED: the field's entire depth, muzzle to vanishing point, is about
+ * fifty pixels of screen -- a short streak travelling that far is a
+ * flicker, and it cannot show a rail passing THROUGH what is in the way,
+ * which is the thing that was asked for.
+ */
+const muzzleY = fpvRay(0, 1, sandbox.FPV_BARREL_D).y;
+const vanishY = fpvRay(0, 1, 1).y;
+ok(Math.abs(muzzleY - vanishY) < 80,
+   'the shot has ' + Math.round(Math.abs(muzzleY - vanishY)) + 'px of screen to cross, so a '
+ + 'travelling dash would be plenty -- this check is stale and the drawing should be '
+ + 'reconsidered');
+ok(/var tail = fpvRay\(0, 1, u0\);/.test(css),
+   'the tail follows the head up the lane, so what is drawn is a short dash crossing fifty '
+ + 'pixels rather than a rail from the gun to the horizon');
+ok(/var uu = u0 \+ \(1 - u0\) \* Math\.min\(1, u \/ 0\.55\);/.test(css),
+   'the head does not reach the horizon inside the shot\'s life, so the rail never arrives '
+ + 'or arrives and then keeps being redrawn');
+ok(/var fade = u <= 0\.55 \? 1 : Math\.max\(0, 1 - \(u - 0\.55\) \/ 0\.45\)/.test(css),
+   'the rail does not fade after it lands, so it either vanishes mid-flight or is cut off '
+ + 'at full brightness');
+/* IT TAPERS, because it is a straight thing going away from you. A stroke
+   cannot taper, so it is a quad -- wide at the muzzle, thin at the
+   vanishing point. */
+ok(/var wT = Math\.max\(2, 7 \* \(0\.35 \+ 0\.65 \* tail\.s\)\) \/ 2;/.test(css)
+   && /var wH = Math\.max\(1\.2, 7 \* \(0\.35 \+ 0\.65 \* head\.s\)\) \/ 2;/.test(css),
+   'the rail is one width end to end, so a straight thing going away from you is drawn as a '
+ + 'ribbon lying flat');
+ok(fpvAt(sandbox.FPV_BARREL_D).s > fpvAt(1).s,
+   'the muzzle end of the rail is no wider than the far end, so the taper runs backwards');
+/* IN THE BOLT LOOP, not anywhere in the file: fpvTurret fills a quad of
+   its own the same way, and an unanchored check passes on that one while
+   the rail is built and thrown away. */
+const boltSlice = css.slice(css.indexOf('for (i = fpvBolts.length - 1; i >= 0; i--)'),
+                            css.indexOf('BREACHED: the same 1.1s'));
+ok(boltSlice.length > 400, 'the bolt loop could not be found');
+ok(/g\.moveTo\(tail\.x - wT, ty\);[\s\S]{0,260}?g\.closePath\(\);\s*\n\s*g\.fill\(\);/
+     .test(boltSlice),
+   'the tapered rail is built and never filled, so the shot is a hot dot with no line '
+ + 'behind it');
+ok(/g\.fillStyle = 'rgba\(255,245,210,/.test(boltSlice),
+   'the round has no hot head, so the rail reads as a line that was switched on rather than '
+ + 'as something going somewhere');
 
 console.log('\nthe aim has a depth, which is the other half of the angle');
 ok(typeof fpvAimPoint === 'function', 'the aim is still sideways-only');
@@ -962,8 +1035,9 @@ ok(/lid\.setAttribute\('aria-expanded', fpvOn \? 'true' : 'false'\)/.test(page),
 /* ATTACHED: the lid's bottom edge is the view's top edge. */
 ok(/#rg-fpv-toggle \{[^}]*border-bottom:0;[^}]*border-radius:7px 7px 0 0;/.test(page),
    'the toggle is not joined to the top of the view, so the two read as separate things');
-ok(/#rg-fpv \{[^}]*border-top:0;[^}]*border-radius:0 0 8px 8px;/.test(page),
-   'the view keeps its own top border and rounding under the toggle, which reads as a seam');
+ok(/#rg-fpv \{[^}]*border-top:0; border-bottom:0; border-radius:0;/.test(page),
+   'the view keeps an edge of its own above or below it, which reads as a seam between it '
+ + 'and the thing it is joined to');
 /* Shut, it has to be a complete shape rather than a bar missing an edge. */
 ok(/#rg-fpv-toggle\.rg-shut \{ border-bottom:1px solid[^}]*border-radius:7px;/.test(page),
    'closed, the toggle keeps its open-state edges and reads as a broken box');
@@ -973,11 +1047,29 @@ ok(/lid\.classList\.toggle\('rg-shut', !fpvOn\)/.test(page),
    of them notices if pressing it does nothing. */
 ok(/fpvLid\.addEventListener\('click', function \(\) \{ fpvSet\(!fpvOn\); \}\)/.test(page),
    'the toggle is not bound to anything, so pressing it leaves the view exactly as it was');
-/* TIGHT TO THE FIELD BELOW. "Close the gap... we need the precious real
-   estate." */
-const gapM = /#rg-fpv-wrap \{ position:relative; margin:0 0 (\d+)px; \}/.exec(page);
-ok(gapM && parseInt(gapM[1], 10) <= 6,
-   'there is still a gap under the tower view, and the two views are one thing');
+/*
+ * WELDED TO THE FIELD BELOW.
+ *
+ * REQUESTED: "close the gap... we need the precious real estate", and
+ * then "remove this gap so that the linear view feels like a radar on the
+ * fps view." 4px is small and is still a seam: two panels with a line of
+ * page showing between them. Zero, with the facing edges taken off, is
+ * one instrument.
+ */
+ok(/#rg-fpv-wrap \{ position:relative; margin:0; \}/.test(page),
+   'there is still a gap under the tower view, so the flat field reads as a second picture '
+ + 'rather than as the readout along the bottom of this one');
+ok(/#rg-fpv-wrap:not\(\[hidden\]\) \+ #rg-field \{ border-top:0; border-radius:0 0 8px 8px; \}/
+     .test(page),
+   'the field keeps its own top border and rounding under the view, so the two are joined '
+ + 'but still read as two panels');
+/* AND IT TAKES THEM BACK WHEN THE VIEW IS SHUT. The join is keyed on the
+   wrap NOT being hidden, so a closed view leaves a field with its top
+   edge missing and nothing above it. */
+ok(/#rg-fpv-wrap:not\(\[hidden\]\)/.test(page)
+   && !/#rg-fpv-wrap \+ #rg-field/.test(page),
+   'the field gives up its top edge whether or not the view is open, so with the view shut '
+ + 'it is a box missing a side');
 ok(/if \(!fpvOn \|\| !fpvCtx \|\| \(fpvWrap && fpvWrap\.hidden\)\) return;/.test(page),
    'the frame still draws when the view is hidden, so a canvas nobody is looking at is '
  + 'painted sixty times a second on somebody\'s phone');
