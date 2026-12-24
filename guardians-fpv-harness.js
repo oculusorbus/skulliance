@@ -1158,11 +1158,38 @@ ok(!/fpvDetonate\(\)/.test(standSlice),
  + 'before the player can see it');
 /* THE BANG GOES WITH THE PICTURE. It used to play when the modal
    appeared, which put the sound seconds before the explosion. */
-ok((page.match(/sfxPlay\('demolition'/g) || []).length === 1,
-   'the demolition sound plays from more than one place, so it can be heard twice or at the '
- + 'wrong moment');
 ok(/sfxPlay\('demolition'/.test(okSlice),
    'the bang does not play with the explosion it belongs to');
+/*
+ * AND IT IS HEARD TWICE, BECAUSE IT IS FELT TWICE. The detonation on
+ * dismissal, which everybody gets whether this view is open or not, and
+ * the front ARRIVING, which belongs to the animation and is fired from
+ * it. Exactly two: a third call site is a bang at some moment nobody
+ * designed.
+ */
+ok((page.match(/sfxPlay\('demolition'/g) || []).length === 2,
+   'the demolition sound does not play exactly twice -- either the arrival of the front is '
+ + 'silent, or there is a bang at a moment nobody designed');
+const drawSlice = page.slice(page.indexOf('function fpvDraw'), page.indexOf('var fieldEl   ='));
+ok(/sfxPlay\('demolition'/.test(drawSlice),
+   'the front reaches the wall in silence, so the blow that shakes the tower is the only '
+ + 'one you cannot hear');
+/*
+ * A LATCH, NOT A WINDOW. `u >= FPV_NUKE_HIT` is true for EVERY frame of
+ * the last third of the blast -- roughly twenty of them -- so without
+ * something to spend, the arrival fires once per frame and sounds like a
+ * machine gun. This is the one mistake here that is loud rather than
+ * silent, and it is still worth pinning.
+ */
+ok(/if \(nuke && fpvNukeBang && nukeU >= FPV_NUKE_HIT\) \{\s*\n\s*fpvNukeBang = false;/
+     .test(drawSlice),
+   'the arrival bang is not spent when it fires, so it retriggers on every frame for the '
+ + 'rest of the blast');
+ok(/function fpvDetonate\(\) \{[\s\S]{0,220}?fpvNukeBang = true;/.test(page),
+   'the bang is never re-armed, so the arrival is heard once per page load at best');
+ok(/nukeU >= FPV_NUKE_HIT/.test(drawSlice),
+   'the arrival bang is timed by a number of its own rather than by the moment the front '
+ + 'lands, so the sound and the blow can drift apart');
 
 /* ARMED ONLY IF SOMEBODY IS LOOKING. The counter runs down inside the
    frame and the frame does not run while the lid is shut, so arming it
@@ -1176,7 +1203,8 @@ ok(/if \(!fpvOn \|\| !fpvCtx \|\| \(fpvWrap && fpvWrap\.hidden\)\) return;/.test
 ok(/fpvNuke = Math\.max\(0, fpvNuke - ms\);/.test(page),
    'the detonation clock is not counted down against real time, so it runs at the frame '
  + 'rate or never ends');
-ok(/var nuke = fpvNuke > 0 \? fpvNukeAt\(1 - fpvNuke \/ FPV_NUKE_MS\) : null;/.test(page),
+ok(/var nukeU = 1 - fpvNuke \/ FPV_NUKE_MS;/.test(page)
+   && /var nuke = fpvNuke > 0 \? fpvNukeAt\(nukeU\) : null;/.test(page),
    'the draw does not read the curve, so the sequence above is decoration');
 
 /* IN THE WORLD, AND FURTHEST FIRST. It is beyond the horde, so the horde

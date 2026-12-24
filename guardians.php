@@ -2040,6 +2040,7 @@ $rg_theme_img = $rg_theme > 0
   var fpvShake = 0;     /* 0..1, camera offset */
   var fpvBolts = [];    /* tower fire in flight */
   var fpvNuke  = 0;     /* ms LEFT of the last stand's detonation */
+  var fpvNukeBang = false;  /* the arrival bang, still owed */
 
   /**
    * The wall took a hit. `heavy` is a tough attacker, which hurts more and
@@ -3102,6 +3103,7 @@ $rg_theme_img = $rg_theme > 0
   function fpvDetonate() {
     if (!fpvOn || !fpvCtx || (fpvWrap && fpvWrap.hidden)) return;
     fpvNuke = FPV_NUKE_MS;
+    fpvNukeBang = true;
   }
 
   /**
@@ -3151,7 +3153,29 @@ $rg_theme_img = $rg_theme > 0
        the one thing a dropped frame or a backgrounded tab can do is end it
        early -- never leave it running. */
     fpvNuke = Math.max(0, fpvNuke - ms);
-    var nuke = fpvNuke > 0 ? fpvNukeAt(1 - fpvNuke / FPV_NUKE_MS) : null;
+    var nukeU = 1 - fpvNuke / FPV_NUKE_MS;
+    var nuke = fpvNuke > 0 ? fpvNukeAt(nukeU) : null;
+
+    /*
+     * AND IT IS HEARD TWICE, because it is felt twice.
+     *
+     * REQUESTED: "the nuke sound should fire again on the fps animation
+     * too." The first bang goes with the dismissal, out in the siege,
+     * where everybody gets it whether this view is open or not. This one
+     * is the front ARRIVING -- it belongs to the animation, so it is
+     * fired from the animation, on the same frame as the blow that shakes
+     * the tower and the dust that goes over the merlons. Louder: the
+     * first was a long way off and this one is at the wall.
+     *
+     * A LATCH, NOT A WINDOW. `u >= FPV_NUKE_HIT` is true for every frame
+     * of the last third of the blast, so without something to spend, this
+     * would retrigger about twenty times and the arrival would sound like
+     * a machine gun. Set when the blast is armed, spent here.
+     */
+    if (nuke && fpvNukeBang && nukeU >= FPV_NUKE_HIT) {
+      fpvNukeBang = false;
+      sfxPlay('demolition', 0.42);
+    }
 
     /* Everything below is written in 960x320; this maps it onto whatever
        the element actually is. */
