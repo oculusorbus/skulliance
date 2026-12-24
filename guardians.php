@@ -2725,13 +2725,27 @@ $rg_theme_img = $rg_theme > 0
     grd.addColorStop(0, '#16222e'); grd.addColorStop(1, '#070d15');
     g.fillStyle = grd; g.fillRect(-20, hy, FPV_W + 40, FPV_H - hy + 20);
 
-    /* The lane edges, converging on the vanishing point: without them
-       there is no distance, only things getting smaller. */
+    /*
+     * The lane edges, converging on the vanishing point: without them
+     * there is no distance, only things getting smaller.
+     *
+     * THEY RUN TO THE HORIZON, NOT TO d=1. Reported as a band of land
+     * where the lines stop early -- and that is exactly what it was.
+     * Depth 1 is the furthest an ATTACKER can be (pos 100), not the
+     * furthest the GROUND goes: at d=1 the scale is 0.1, which still
+     * leaves a tenth of the ground band between the end of the lines and
+     * the horizon. Twenty-three pixels of ground with no lane on it, and
+     * it read as unfinished.
+     *
+     * The vanishing point is where scale reaches zero, so the lateral
+     * term vanishes with it and both edges meet at the centre of the
+     * horizon. Drawing to that point is exact rather than an extension.
+     */
     g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
     for (var e = -1; e <= 1; e += 2) {
       g.beginPath();
       g.moveTo(fpvX(0, e), fpvAt(0).y);
-      g.lineTo(fpvX(1, e), fpvAt(1).y);
+      g.lineTo(FPV_W / 2, hy);
       g.stroke();
     }
 

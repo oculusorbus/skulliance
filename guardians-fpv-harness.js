@@ -446,6 +446,34 @@ ok(/fpvBarrelD = fpvAimStep\(fpvBarrelD, aimP\.d, ms\)/.test(css),
    'the barrel does not traverse in depth, so half the angle snaps while the other half '
  + 'eases');
 
+console.log('\nthe lane runs all the way to the horizon');
+/*
+ * REPORTED as "dead land space where the land lines end prematurely",
+ * with the band circled. It was not the sky: depth 1 is the furthest an
+ * ATTACKER can be (pos 100), not the furthest the GROUND goes. At d=1 the
+ * scale is still 0.1, which leaves a tenth of the ground band between the
+ * end of the lane lines and the horizon -- about 23px of ground with no
+ * lane drawn on it, which reads as unfinished.
+ *
+ * The vanishing point is where scale reaches zero: the lateral term goes
+ * with it, so both edges meet at the centre of the horizon. Drawing to
+ * that point is exact, not an extrapolation.
+ */
+ok(/g\.lineTo\(FPV_W \/ 2, hy\);/.test(css),
+   'the lane edges stop at the furthest attacker rather than at the horizon, leaving a band '
+ + 'of ground with no lane drawn on it');
+ok(!/g\.lineTo\(fpvX\(1, e\), fpvAt\(1\)\.y\);/.test(css),
+   'the old short lane edge is still there');
+/* The gap this closes, computed rather than asserted as a magic number:
+   at d=1 the ground is still a tenth of the way from the horizon. */
+const shortfall = fpvAt(1).y - FPV_HORIZON * FPV_H;
+ok(shortfall > 5,
+   'this check is describing a projection where d=1 already reaches the horizon, so it '
+ + 'proves nothing');
+/* Both edges must meet, or the lane is a wedge that never closes. */
+ok(Math.abs(fpvX(0, -1) - FPV_W / 2) > 100 && Math.abs(fpvX(0, 1) - FPV_W / 2) > 100,
+   'the lane has no width at the near end');
+
 console.log('\nthe stats are in the view, so nothing has to be scrolled to');
 /*
  * REQUESTED: "since the stats like wave, wall, and carbon are up top, the
