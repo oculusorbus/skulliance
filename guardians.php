@@ -4119,8 +4119,63 @@ $rg_theme_img = $rg_theme > 0
    * comes from being outnumbered rather than from any single attacker being
    * tough. That is where the frenetic part of a tower defense actually lives.
    */
+  /*
+   * HOW LONG A WAVE TAKES, AND WHY IT IS THESE FOUR NUMBERS.
+   *
+   * REPORTED: "a decent player is going about 80 rounds and that is taking
+   * over an hour... I'd rather have more players than a long grind that
+   * gets abandoned."
+   *
+   * MEASURED, in realm-guardians-balance.js: waves 1 to 80 came to 83
+   * minutes, which matches the report. The time was NOT dead air -- only
+   * 6% of a late wave had fewer than three attackers on the field. It was
+   * BODY COUNT. Wave 80 sent 144 attackers at a field that only ever holds
+   * about 33 at once, so the other 111 were queued behind the horizon
+   * walking in, and the Tower's damage over a wave came out almost exactly
+   * equal to the horde's total health -- the queue and the chewing were
+   * binding at the same time.
+   *
+   * SO: HALF THE BODIES, the Tower firing less often to match, and each
+   * one that gets through hitting the wall half again as hard. The wall
+   * takes the same punishment over a wave as it always did -- that is the
+   * number that was held fixed while everything else was swept -- and the
+   * wave is over in about two thirds of the time.
+   *
+   * EACH ATTACKER IS EXACTLY AS TOUGH AS IT WAS, and that is a correction,
+   * not an omission. The first attempt made them 30% tougher and the Tower
+   * 20% faster, on the reasoning that a thinner horde needs more weight
+   * behind it. Averaged over forty seeds per wave, that tuning did not
+   * hold the pressure at all -- it BACK-LOADED it. Waves up to 50 took
+   * essentially no damage while waves 60 to 80 took three to five times
+   * what they used to. The single-seed number that made it look correct
+   * (98%) was two opposite errors cancelling in a sum.
+   *
+   * The reason is one line of arithmetic: shots needed to clear a wave go
+   * as bodies x toughness, and shots available go as the wave's LENGTH
+   * over the firing interval -- and the length is itself proportional to
+   * the bodies. The bodies cancel, so the leak rate is set by toughness x
+   * interval and NOTHING ELSE. Hold that product and the fight is the
+   * fight it always was; move it, and the shortfall lands all at once at
+   * whatever wave the Tower stops keeping up.
+   *
+   * WHAT IT COSTS, stated plainly because it was weighed and not
+   * overlooked: the horde is thinner on screen, about 10.8 attackers at
+   * once against 13.1. Being outnumbered is where the frenetic part
+   * lives, so that is the trade, and nothing in the sweep held the clock,
+   * the pressure AND the crowd at the same time.
+   *
+   * WHAT IS DELIBERATELY UNTOUCHED: the wave ladder and `start = power/5`.
+   * A wave number still means what it always meant, so "waves held" is on
+   * the same scale and the monthly board stays comparable.
+   */
+  var WAVE_BODIES = 0.5;   /* of the bodies a wave used to send */
+  var TOWER_EVERY = 8;     /* ticks between Tower shots. Was 6 */
+  var LEAK_MUL    = 1.5;   /* what one getting through now costs the wall */
+
   function buildWave(n) {
-    var q = [], count = 4 + Math.floor(n * 1.75);
+    /* Never below four: a wave of one or two is not a wave, and the floor
+       only ever binds in the opening rounds of a realm with no power. */
+    var q = [], count = Math.max(4, Math.round((4 + Math.floor(n * 1.75)) * WAVE_BODIES));
     for (var i = 0; i < count; i++) {
       var tough = n >= 3 && rand() < 0.16 + n * 0.015;
       var hp = (tough ? 24 : 10) + n * 4;
@@ -4304,7 +4359,7 @@ $rg_theme_img = $rg_theme > 0
     // The Tower fires on the closest foe still short of the wall.
     S.nextAttack--;
     if (S.nextAttack <= 0 && S.foes.length && S.garrison.length) {
-      S.nextAttack = 6;
+      S.nextAttack = TOWER_EVERY;
       var target = S.foes[0];
       for (var i = 1; i < S.foes.length; i++) if (S.foes[i].pos < target.pos) target = S.foes[i];
       target.hp -= towerDamage();
@@ -4379,8 +4434,9 @@ $rg_theme_img = $rg_theme > 0
        * reasonably concluded a volley was wasted until something crossed
        * the line.
        *
-       * The Tower actually fires every six ticks at the nearest attacker,
-       * at ANY distance. On a wave of twenty-one that is about sixty-two
+       * The Tower actually fires every TOWER_EVERY ticks at the nearest
+       * attacker, at ANY distance. On the wave of twenty-one this was
+       * measured against, that was about sixty-two
        * shots against twenty-one streaks: you were watching a third of
        * the Tower's fire, all of it bunched on one arbitrary mark.
        *
@@ -4390,7 +4446,12 @@ $rg_theme_img = $rg_theme > 0
       if (f.pos <= 0) {
         S.foes.splice(j, 1);
         var hpBefore = S.hp;
-        S.hp -= f.tough ? 12 : 5;
+        /* ONE NUMBER FOR THE HIT, read by the wall, the shield and the
+           armor alike. They used to carry three copies of `tough ? 12 : 5`
+           between them, which is three chances for a change to land in two
+           places. */
+        var hit = Math.round((f.tough ? 12 : 5) * LEAK_MUL);
+        S.hp -= hit;
         /* The tower view feels it: a red wash, and a jolt. Driven from the
            moment the wall actually loses health rather than from a guess
            at one, so the two views cannot disagree about when it happened. */
@@ -4413,7 +4474,7 @@ $rg_theme_img = $rg_theme > 0
          */
         if (S.shield > 0) {
           S.shield--;
-          S.hp += (f.tough ? 12 : 5);   // fully absorbed
+          S.hp += hit;   // fully absorbed
           log('The shield takes it. ' + escAttr(foeIdentity(f).name) + ' is thrown back.');
           sfxPlay('melee', 0.14);
         } else {
@@ -4425,7 +4486,11 @@ $rg_theme_img = $rg_theme > 0
           }
           if (best >= 0) {
             S.garrison[best].a--;
-            S.hp += Math.min(f.tough ? 12 : 5, 1 + bestA);   // better armor, more absorbed
+            /* ARMOR SCALES WITH THE HIT. Absorbing a flat 1+bestA out of a
+               blow that is now twice as big would have quietly halved what
+               every piece of armor in the game is worth -- a difficulty
+               change nobody asked for, hidden inside a timing change. */
+            S.hp += Math.min(hit, Math.round((1 + bestA) * LEAK_MUL));   // better armor, more absorbed
             log(escAttr(foeIdentity(f).name) + ' breaks against the armor.');
             sfxPlay('melee', 0.14);
           } else if (S.garrison.length) {

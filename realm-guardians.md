@@ -516,6 +516,32 @@ worth knowing before anything commercially sensitive goes in it.
 
 ---
 
+## How long a run takes
+
+Reported: *"a decent player is going about 80 rounds and that is taking over an hour... many players just go 10 rounds and let the enemies overwhelm them so they can get a trait. I'd rather have more players than a long grind that gets abandoned."*
+
+**Measured first.** Waves 1 to 80 came to 83 minutes, which matches the report. The time was *not* dead air - only 6% of a late wave had fewer than three attackers on the field. It was body count. Wave 80 sent **144 attackers** at a field that only ever holds about 33 at once, so the other 111 were queued up behind the horizon walking in, and the Tower's total damage over a wave came out almost exactly equal to the horde's total health. The queue and the chewing were binding at the same time.
+
+**The whole thing turns on one line of arithmetic.** Shots needed to clear a wave go as bodies × toughness. Shots available go as the wave's *length* over the firing interval - and the length is itself proportional to the bodies. The bodies cancel. So the leak rate is set by **toughness × firing interval and nothing else**, which is why halving the horde is free and why making it tougher is not.
+
+**So: half the bodies, the Tower firing every 8 ticks instead of 6, and each attacker that gets through costing the wall half again as much.** Each one is exactly as tough as it always was. The wall takes about the same punishment over a wave - that is the number held fixed while everything else was swept - and the wave is over in **64% of the time**. Armor absorbs 1.5× along with the hit, or every piece of armor in the game would have been quietly halved in value inside what is supposed to be a timing change.
+
+**What it costs**, because it was weighed rather than overlooked: the horde is thinner on screen, about 10.8 attackers at once against 13.1. Being outnumbered is where the frenetic part lives, so that is the trade, and nothing in the sweep held the clock, the pressure and the crowd at the same time.
+
+**The ladder and `start = power/5` are deliberately untouched.** A wave number still means what it always meant, so "waves held" is on the same scale and the monthly board stays comparable. Compressing the ladder as well - each new wave equal to two of today's - would roughly halve the run again, but it rescales everyone's score and wants a monthly boundary.
+
+### How the first attempt passed while being wrong at both ends
+
+Worth recording, because the mistake is not in the game, it is in how it was measured.
+
+The first tuning made attackers 30% tougher and the Tower 20% faster, on the reasoning that a thinner horde needs more weight behind it. Measured at one seed per wave and reported as one total, it read **98% of the old wall pressure** and looked correct.
+
+It was two opposite errors cancelling. Averaged over forty seeds and split at wave 50, that tuning was taking **no damage at all below wave 50** and **three to five times** the old damage above it. The giveaway was in the single-seed table all along: waves 60 and 70 both reported exactly zero wall damage, which is not a difficulty curve, it is a coin landing twice.
+
+The model now averages over 24 seeds and prints the early and late halves apart, because a total cannot see a curve that has been bent. And it parses the three constants out of `guardians.php` instead of restating them, so a model that has drifted from the game throws rather than quietly reporting on a game that no longer exists.
+
+---
+
 ## The tower view (on by default, hideable)
 
 A first-person window above the flat battlefield: you are in the Tower, above the wall, looking up the field. The horde comes over the horizon and spreads out; the Portal glows in the middle distance where guardians step through; the turret sits in the foreground and traverses.
