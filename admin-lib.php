@@ -1328,6 +1328,14 @@ function admin_tab_groups() {
 			   which is the only way to see a fault that depends on how
 			   somebody's account is set up. */
 			'viewas'   => array('admin-impersonate.php', 'View as Player'),
+			/* Pull the latest commit onto the live server without cPanel.
+			   Requested: the hosting login is several steps and the Git
+			   Version Control page times out. Fast-forward only, and the
+			   page says plainly when the host will not let PHP run a
+			   command at all -- which is a real possibility it detects
+			   rather than assumes. LAST in Diagnostics because it is the
+			   only tab here that CHANGES anything. */
+			'deploy'   => array('admin-deploy.php', 'Deploy'),
 		),
 	);
 }
