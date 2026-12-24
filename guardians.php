@@ -778,6 +778,33 @@ $rg_theme_img = $rg_theme > 0
 			arbitrary offset, so "ride out through the Portal" is something you
 			watch rather than something the log claims.
 		-->
+		<!--
+			THE FIRST-PERSON VIEW, OFF UNTIL SOMEBODY ASKS FOR IT.
+
+			REQUESTED as an experiment: "first person perspective with a field
+			of view. The hoard is coming over the horizon and is spread out.
+			The view is from inside the tower above the wall and the portal is
+			in the distance where the soldiers deploy out of it... an
+			experimental optional view in addition to the current battlefield."
+
+			IT IS A VIEW, NOT A SECOND GAME. The siege is one dimension -- every
+			foe and guardian owns a `pos` from 100 (the horizon) down to 0 (the
+			wall under your feet) -- and that line is exactly what a corridor
+			looks like from one end of it. So this reads the same S.foes and
+			S.sortied the field below does and projects them; it decides
+			nothing, and turning it off cannot change a run.
+
+			ABOVE the field rather than instead of it, because the flat view is
+			the one you can actually read a fight from. This is the window.
+		-->
+		<label id="rg-fpv-toggle">
+			<input type="checkbox" id="rg-fpv-check"> Tower view <span class="rg-exp">experimental</span>
+		</label>
+		<div id="rg-fpv-wrap" hidden>
+			<canvas id="rg-fpv" width="960" height="320"
+			        aria-label="The siege from the tower"></canvas>
+		</div>
+
 		<div id="rg-field">
 			<div id="rg-wall"></div>
 			<!-- Shields stack and never expire, and the wall glows the same for one
@@ -1238,6 +1265,19 @@ $rg_theme_img = $rg_theme > 0
            --rg-barh:4px; --rg-tower:52px; --rg-portal:60px;
            --rg-tracer-w:24px; --rg-tracer-h:4px; --rg-field-h:160px; }
 #rg-field { position:relative; height:var(--rg-field-h); background:#0a1929; border:1px solid rgba(255,255,255,.08); border-radius:8px; overflow:hidden; margin-bottom:12px; }
+/* The first-person window. aspect-ratio rather than a fixed height so the
+   canvas keeps its shape at every width; the backing store is a constant
+   960x320 and the browser scales it, which is also why nothing below has to
+   know the element's real size. */
+#rg-fpv-wrap { margin-bottom:12px; }
+#rg-fpv { display:block; width:100%; aspect-ratio:3/1; border:1px solid rgba(255,255,255,.08);
+  border-radius:8px; background:#070e18; }
+#rg-fpv-toggle { display:inline-flex; align-items:center; gap:7px; cursor:pointer;
+  font-size:11px; letter-spacing:.04em; color:rgba(255,255,255,.55); margin:0 0 8px; }
+#rg-fpv-toggle input { cursor:pointer; }
+#rg-fpv-toggle .rg-exp { font-size:9px; letter-spacing:.12em; text-transform:uppercase;
+  color:rgba(255,255,255,.35); border:1px solid rgba(255,255,255,.14); border-radius:3px;
+  padding:1px 5px; }
 #rg-wall.rg-fortified { background:linear-gradient(180deg,#ffcc44,#c79a1e) !important; box-shadow:0 0 14px rgba(255,204,68,.8); }
 /* ---- THE WALL TAKING A HIT ------------------------------------------------
    Fires only when the wall NET loses health -- a shield refunds the hit in full
@@ -1820,6 +1860,244 @@ $rg_theme_img = $rg_theme > 0
     return 1;
   }
 
+  /* ===================================================================
+     THE FIRST-PERSON VIEW.
+
+     A PROJECTION OF THE SIEGE, NOT A SECOND SIMULATION. Everything below
+     reads S and draws; it writes nothing, decides nothing, and switching
+     it off mid-run changes no outcome. The flat field underneath stays
+     the thing you read a fight from.
+
+     THE SIEGE IS ALREADY ONE-DIMENSIONAL, which is why this is possible
+     at all: every foe and guardian owns a `pos` from 100 down to 0, and
+     0 is the wall. Stand at 0 facing up the line and that IS a corridor
+     seen from one end -- so `pos` becomes depth and the projection is a
+     dozen lines of arithmetic rather than a renderer.
+
+     THE ONE THING THE SIM DOES NOT HAVE IS A SIDEWAYS. The horde arrives
+     "spread out" in the request and the line has no width to spread
+     across, so the spread is INVENTED here -- derived from the entity's
+     own id, so it is the same every frame. A random offset per frame
+     would read as every attacker vibrating, which is the obvious way to
+     get this wrong and the reason fpvLateral() is a hash and not
+     Math.random().
+     =================================================================== */
+  var FPV_W = 960, FPV_H = 320;
+  /* Where the eye sits. The horizon is high because you are up on a wall
+     looking down a field, and the ground meets the bottom edge just in
+     front of the parapet. */
+  var FPV_HORIZON = 0.42;        /* of the canvas height */
+  var FPV_GROUND  = 0.92;
+  /* How hard distance bites. Larger pushes the far end further away; 9
+     puts the horizon at about a tenth of full size, which is enough for a
+     foe at 100 to read as a speck and still be visible. */
+  var FPV_K = 9;
+  var FPV_SPREAD = 0.46;         /* half-width of the lane, at the wall */
+  /*
+   * THE CADENCES ARE THE FLAT FIELD'S, NOT NEW ONES.
+   *
+   * REQUESTED: "the cadence of everything should match the other
+   * battlefield view." So every number here is read off that view rather
+   * than chosen:
+   *
+   *   .rg-foe  transition: left .1s linear   -> FPV_STEP, and LINEAR, which
+   *            is why the interpolation below is not an ease. An
+   *            exponential lerp lags behind and never quite arrives, so the
+   *            same attacker would sit in two different places in the two
+   *            views at the same instant.
+   *   .rg-tracer animation: .26s linear      -> FPV_BOLT_MS
+   *   @keyframes rg-breached  1.1s ease-in-out infinite -> FPV_BREACH_MS
+   *
+   * TICK is 100, which is where .1s came from in the first place -- so the
+   * step is taken from TICK and the stylesheet is the cross-check.
+   */
+  var FPV_STEP      = 100;   /* = TICK; one simulation step */
+  var FPV_BOLT_MS   = 260;   /* = .rg-tracer */
+  var FPV_BREACH_MS = 1100;  /* = @keyframes rg-breached */
+
+  /**
+   * Depth 0..1 (0 at the wall, 1 at the horizon) -> how big and where.
+   *
+   * ONE FUNCTION, so the ground, the portal, the horde and the guardians
+   * cannot disagree about where a given depth lands. s is the scale a
+   * thing at that depth is drawn at, and everything else follows from it.
+   */
+  function fpvAt(d) {
+    d = d < 0 ? 0 : (d > 1 ? 1 : d);
+    var s  = 1 / (1 + d * FPV_K);
+    var hy = FPV_HORIZON * FPV_H;
+    return { s: s, y: hy + (FPV_GROUND * FPV_H - hy) * s };
+  }
+
+  /**
+   * A stable sideways offset in -1..1 for an entity id.
+   *
+   * THE SAME ID MUST ALWAYS ANSWER THE SAME NUMBER. This is called every
+   * frame; anything random here is a horde that shakes.
+   */
+  function fpvLateral(id) {
+    var h = (id | 0) * 2654435761 % 2147483647;
+    if (h < 0) h += 2147483647;
+    return ((h % 2000) / 1000) - 1;
+  }
+
+  /** Screen x for an entity at depth d with lateral l. */
+  function fpvX(d, l) {
+    return FPV_W / 2 + l * FPV_SPREAD * FPV_W * fpvAt(d).s;
+  }
+
+  /*
+   * Pictures are loaded once and kept. The flat field learned this the
+   * hard way -- rebuilding the nodes re-decoded every avatar each tick and
+   * read as flashing placeholders -- and a canvas has the same problem
+   * with a fresh Image per frame.
+   */
+  var fpvImgs = {};
+  function fpvImg(src) {
+    if (!src) return null;
+    var im = fpvImgs[src];
+    if (im === undefined) {
+      im = new Image();
+      im.onerror = function () { fpvImgs[src] = null; };
+      im.src = src;
+      fpvImgs[src] = im;
+    }
+    return (im && im.complete && im.naturalWidth) ? im : null;
+  }
+
+  /**
+   * Everything to draw, furthest first.
+   *
+   * PAINTER'S ORDER IS NOT OPTIONAL: these overlap, and sorted the other
+   * way a raider at the horizon is drawn on top of one at the wall.
+   */
+  /* ---- what the tower feels: hits, shake, and its own fire ---------
+   *
+   * REQUESTED: "flash red when taking damage and shake when the wall is
+   * damaged", and "see the tower fire coming out at the enemies".
+   *
+   * ALL THREE ARE DRIVEN BY EVENTS THE SIEGE ALREADY HAS, not by the view
+   * guessing from state. The wall losing health and the Tower taking a
+   * shot are both moments the simulation already knows about -- the flat
+   * field draws a tracer from the same call -- so the two views cannot
+   * disagree about when something happened.
+   *
+   * IMPULSES THAT DECAY, not flags that get cleared. A flag has to be
+   * turned off by somebody, and whoever forgets leaves the screen red.
+   * These are numbers that fall to zero on their own, so the worst case
+   * of a missed call is one effect that does not play.
+   */
+  var fpvFlash = 0;     /* 0..1, red overlay */
+  var fpvShake = 0;     /* 0..1, camera offset */
+  var fpvBolts = [];    /* tower fire in flight */
+
+  /**
+   * The wall took a hit. `heavy` is a tough attacker, which hurts more and
+   * is worth more of a jolt.
+   *
+   * REDUCED MOTION TAKES THE SHAKE, NOT THE FLASH. A shaking viewport is
+   * the thing that makes people ill; a red wash is information, and
+   * removing it would leave somebody who asked for less movement with no
+   * idea they were being hit. Same split the tracers already make.
+   */
+  function fpvHit(heavy) {
+    fpvFlash = Math.min(1, fpvFlash + (heavy ? 1 : 0.7));
+    if (!FPV_REDUCED) fpvShake = Math.min(1, fpvShake + (heavy ? 1 : 0.65));
+  }
+
+  /**
+   * The Tower fired at something at `posPct`.
+   *
+   * THE BOLT LEAVES FROM UNDER THE EYE because that is where you are: the
+   * Tower stands on the wall and you are in it, so its fire starts at the
+   * parapet in front of you and goes out, getting smaller. In the flat
+   * field the same shot is drawn left to right.
+   */
+  /*
+   * THE BARREL. Where the Tower is actually pointing, in the same -1..1
+   * lane units everything else uses.
+   *
+   * REQUESTED: "the tower has a barrel, so I guess we should see it
+   * rotating back and forth for the various shots."
+   *
+   * SHOTS LEAVE FROM WHERE IT IS POINTING, NOT FROM WHERE IT WANTS TO BE.
+   * The barrel eases toward the crowd and fpvFire() reads its CURRENT
+   * angle -- so a shot taken mid-swing goes where the barrel was, and the
+   * traverse is something you watch rather than something that happens
+   * between frames. Snapping it to the aim on every shot would make the
+   * rotation decorative and the two would disagree on screen.
+   */
+  var fpvBarrel = 0;        /* current angle, -1..1 */
+  /* A full sweep of the lane in about four steps of the siege: fast enough
+     to answer a push, slow enough to read as a turret traversing. Tied to
+     FPV_STEP so it stays in the same rhythm as everything else. */
+  var FPV_TRAVERSE = 2 / (FPV_STEP * 4);    /* lane units per millisecond */
+
+  function fpvFire(posPct) {
+    if (fpvBolts.length >= 12) return;   /* a heavy wave is a burst, not one each */
+    fpvBolts.push({ d: Math.max(0, Math.min(100, posPct)) / 100, t: 0,
+                    lat: fpvBarrel });
+  }
+
+  /** Walk the barrel toward the crowd, at most TRAVERSE per millisecond. */
+  function fpvAimStep(cur, want, ms) {
+    var max = FPV_TRAVERSE * Math.max(0, ms);
+    var d = want - cur;
+    if (d > max) d = max; else if (d < -max) d = -max;
+    return Math.max(-1, Math.min(1, cur + d));
+  }
+
+  /**
+   * Where the horde actually is, across the lane: the mean of the sideways
+   * offsets of everything still on the field, in -1..1.
+   *
+   * REQUESTED: "the tower shots should go out in different directions
+   * depending on the majority of the hoard on the field."
+   *
+   * THE MEAN, NOT THE NEAREST. Aiming at one attacker makes the Tower look
+   * like it is duelling; the mean swings toward whichever side the mass of
+   * them is on, which is what "the majority" means and what reads as the
+   * Tower answering a push.
+   *
+   * WEIGHTED BY NEARNESS, because a wall is defended against what is about
+   * to reach it. Something at the horizon counts for a fraction of
+   * something at the gate, so the aim follows the threat rather than the
+   * headcount.
+   *
+   * Empty field answers 0 -- straight down the middle, which is where a
+   * Tower with nothing to shoot at should be pointing.
+   */
+  function fpvAimLat(foes) {
+    var sum = 0, wt = 0;
+    for (var i = 0; i < foes.length; i++) {
+      var p = foes[i].pos;
+      if (p > 100 || p < 0) continue;
+      var w = 1 - (p / 100) * 0.85;          /* 1 at the wall, .15 at the horizon */
+      sum += fpvLateral(foes[i].id) * w;
+      wt  += w;
+    }
+    return wt > 0 ? sum / wt : 0;
+  }
+
+  var FPV_REDUCED = !!(window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function fpvScene(foes, sortied) {
+    var out = [], i;
+    for (i = 0; i < foes.length; i++) {
+      if (foes[i].pos > 100) continue;         /* not on the field yet */
+      out.push({ d: Math.max(0, foes[i].pos) / 100, id: foes[i].id, foe: true,
+                 hp: foes[i].hp, max: foes[i].max, tough: !!foes[i].tough });
+    }
+    for (i = 0; i < sortied.length; i++) {
+      out.push({ d: Math.max(0, sortied[i].pos) / 100, id: 100000 + (sortied[i].slot | 0),
+                 foe: false, hp: sortied[i].hp, max: sortied[i].max || sortied[i].hp,
+                 slot: sortied[i].slot });
+    }
+    out.sort(function (a, b) { return b.d - a.d; });
+    return out;
+  }
+
   var PORTAL_X = 25;
   var TICK = 100;
   var actionLog = [];
@@ -2253,6 +2531,270 @@ $rg_theme_img = $rg_theme > 0
    * run plays and replays identically whether or not a single one is drawn.
    */
   var tracersEl = document.getElementById('rg-tracers');
+  /* ---- the first-person window: toggle, and the draw ---------------- */
+  var fpvWrap = document.getElementById('rg-fpv-wrap');
+  var fpvCv   = document.getElementById('rg-fpv');
+  var fpvCtx  = (fpvCv && fpvCv.getContext) ? fpvCv.getContext('2d') : null;
+  var fpvOn   = false, fpvRaf = 0;
+  /*
+   * WHERE EACH THING WAS AT THE LAST STEP, so the draw can walk it to
+   * where it is now -- LINEARLY, over exactly one tick.
+   *
+   * This is `transition: left .1s linear` done by hand, because that is
+   * what the flat field does and the two have to agree. The first version
+   * eased exponentially toward the target, which looks fine on its own and
+   * puts the same attacker in two different places in the two views at the
+   * same instant.
+   *
+   * View only: the number being walked toward is always the sim's.
+   */
+  var fpvPrev = {};    /* id -> depth at the previous step */
+  var fpvNow  = {};    /* id -> depth at the current step */
+  var fpvStepAt = 0;   /* when that step landed */
+
+  function fpvSave(on) { try { localStorage.setItem('rg-fpv', on ? '1' : '0'); } catch (e) {} }
+  function fpvLoad() {
+    /* OFF BY DEFAULT, as asked. A storage read that throws -- a private
+       window -- is also off, which is the right way round. */
+    try { return localStorage.getItem('rg-fpv') === '1'; } catch (e) { return false; }
+  }
+
+  function fpvSet(on) {
+    fpvOn = !!on;
+    if (fpvWrap) fpvWrap.hidden = !fpvOn;
+    fpvSave(fpvOn);
+    if (fpvOn) { if (!fpvRaf) fpvRaf = requestAnimationFrame(fpvFrame); }
+    else if (fpvRaf) { cancelAnimationFrame(fpvRaf); fpvRaf = 0; }
+  }
+
+  function fpvFrame(now) {
+    fpvRaf = fpvOn ? requestAnimationFrame(fpvFrame) : 0;
+    /* HIDDEN MEANS NO WORK. A canvas nobody is looking at is still a
+       canvas being painted sixty times a second on somebody's phone. */
+    if (!fpvOn || !fpvCtx || (fpvWrap && fpvWrap.hidden)) return;
+    fpvDraw(now || (window.performance ? performance.now() : Date.now()));
+  }
+
+  /**
+   * Snapshot the field at a simulation step.
+   *
+   * Called from step(), so the draw has a FROM and a TO to walk between --
+   * which is the whole of matching the flat field's `transition .1s
+   * linear`. Without it the canvas would jump ten times a second while the
+   * field below glided.
+   */
+  function fpvStep(now) {
+    if (!fpvOn) return;
+    fpvPrev = fpvNow; fpvNow = {};
+    var i;
+    for (i = 0; i < (S.foes || []).length; i++)
+      fpvNow[S.foes[i].id] = Math.max(0, S.foes[i].pos) / 100;
+    for (i = 0; i < (S.sortied || []).length; i++)
+      fpvNow[100000 + (S.sortied[i].slot | 0)] = Math.max(0, S.sortied[i].pos) / 100;
+    fpvStepAt = now;
+  }
+
+  var fpvLast = 0;
+  function fpvDraw(now) {
+    var g = fpvCtx, i;
+    var ms = fpvLast ? Math.min(100, now - fpvLast) : 16;
+    fpvLast = now;
+    var hy = FPV_HORIZON * FPV_H;
+
+    /* How far through the current step we are: 0..1, LINEAR, exactly as
+       `transition: left .1s linear` walks the flat field. */
+    var k = fpvStepAt ? Math.max(0, Math.min(1, (now - fpvStepAt) / FPV_STEP)) : 1;
+
+    /* The turret follows the crowd whether or not it is firing. */
+    fpvBarrel = fpvAimStep(fpvBarrel, fpvAimLat(S.foes || []), ms);
+
+    /* Impulses fall to zero on their own. Tied to the tracer's own .26s so
+       a hit and a shot share one rhythm. */
+    var decay = ms / FPV_BOLT_MS;
+    fpvFlash = Math.max(0, fpvFlash - decay);
+    fpvShake = Math.max(0, fpvShake - decay);
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    /* THE SHAKE IS THE CAMERA, so everything moves together -- the horde,
+       the portal and the parapet. Shaking only the contents would read as
+       the world wobbling inside a steady window. */
+    if (fpvShake > 0) {
+      var amp = fpvShake * fpvShake * 14;
+      g.translate((Math.random() * 2 - 1) * amp, (Math.random() * 2 - 1) * amp * 0.6);
+    }
+    g.clearRect(-20, -20, FPV_W + 40, FPV_H + 40);
+
+    /* Sky, then ground. */
+    var sky = g.createLinearGradient(0, 0, 0, hy);
+    sky.addColorStop(0, '#060b14'); sky.addColorStop(1, '#17293d');
+    g.fillStyle = sky; g.fillRect(-20, -20, FPV_W + 40, hy + 20);
+    var grd = g.createLinearGradient(0, hy, 0, FPV_H);
+    grd.addColorStop(0, '#16222e'); grd.addColorStop(1, '#070d15');
+    g.fillStyle = grd; g.fillRect(-20, hy, FPV_W + 40, FPV_H - hy + 20);
+
+    /* The lane edges, converging on the vanishing point: without them
+       there is no distance, only things getting smaller. */
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+    for (var e = -1; e <= 1; e += 2) {
+      g.beginPath();
+      g.moveTo(fpvX(0, e), fpvAt(0).y);
+      g.lineTo(fpvX(1, e), fpvAt(1).y);
+      g.stroke();
+    }
+
+    /* The Portal, at PORTAL_X -- the same constant the sortie spawns on,
+       so where you see it and where guardians step through cannot drift. */
+    var pa = fpvAt(PORTAL_X / 100), pr = 54 * pa.s;
+    var hal = g.createRadialGradient(FPV_W / 2, pa.y - pr * 0.6, 0,
+                                     FPV_W / 2, pa.y - pr * 0.6, pr * 2.6);
+    hal.addColorStop(0, 'rgba(0,200,160,.5)');
+    hal.addColorStop(1, 'rgba(0,200,160,0)');
+    g.fillStyle = hal;
+    g.fillRect(FPV_W / 2 - pr * 3, pa.y - pr * 3.4, pr * 6, pr * 4.4);
+    g.strokeStyle = 'rgba(0,200,160,.85)'; g.lineWidth = Math.max(1, 3 * pa.s);
+    g.beginPath();
+    g.ellipse(FPV_W / 2, pa.y - pr * 0.6, pr * 0.62, pr, 0, 0, Math.PI * 2);
+    g.stroke();
+
+    /* The horde and the guardians, furthest first. */
+    var scene = fpvScene(S.foes || [], S.sortied || []);
+    for (i = 0; i < scene.length; i++) {
+      var it = scene[i];
+      /* FROM the last step TO this one, linearly. A thing with no previous
+         position is new, and is simply drawn where it is. */
+      var from = fpvPrev[it.id];
+      var d = (from === undefined) ? it.d : from + (it.d - from) * k;
+
+      var at = fpvAt(d);
+      var lat = it.foe ? fpvLateral(it.id) : fpvLateral(it.id) * 0.5;
+      var x = fpvX(d, lat);
+      var r = (it.foe ? (it.tough ? 30 : 23) : 25) * at.s;
+      if (r < 0.7) continue;
+
+      g.fillStyle = 'rgba(0,0,0,.33)';
+      g.beginPath();
+      g.ellipse(x, at.y + r * 0.1, r * 0.9, r * 0.3, 0, 0, Math.PI * 2);
+      g.fill();
+
+      var who = it.foe ? foeIdentity({ id: it.id }) : null;
+      var im  = who ? fpvImg(who.img) : null;
+      g.save();
+      g.beginPath(); g.arc(x, at.y - r, r, 0, Math.PI * 2); g.closePath();
+      if (im) { g.clip(); g.drawImage(im, x - r, at.y - r * 2, r * 2, r * 2); }
+      else    { g.fillStyle = it.foe ? '#c0392b' : '#00c8a0'; g.fill(); }
+      g.restore();
+      g.strokeStyle = it.foe ? (it.tough ? '#c39bd3' : '#c0392b') : '#00c8a0';
+      g.lineWidth = Math.max(1, 2 * at.s);
+      g.beginPath(); g.arc(x, at.y - r, r, 0, Math.PI * 2); g.stroke();
+
+      if (r > 7 && it.max) {
+        var frac = Math.max(0, Math.min(1, it.hp / it.max));
+        g.fillStyle = 'rgba(0,0,0,.55)';
+        g.fillRect(x - r, at.y - r * 2.45, r * 2, Math.max(2, 3 * at.s));
+        g.fillStyle = it.foe ? '#ff6b6b' : '#00c8a0';
+        g.fillRect(x - r, at.y - r * 2.45, r * 2 * frac, Math.max(2, 3 * at.s));
+      }
+    }
+    /* Anything that died stops being tracked, or the maps grow all run. */
+    var alive = {};
+    for (i = 0; i < scene.length; i++) alive[scene[i].id] = 1;
+    for (var kk in fpvPrev) if (!alive[kk]) delete fpvPrev[kk];
+
+    /*
+     * TOWER FIRE, GOING OUT. The bolt leaves the muzzle in front of you and
+     * travels to its target over .26s, LINEAR -- the same duration and the
+     * same easing as .rg-tracer in the flat field, so one shot is one shot
+     * in both views.
+     */
+    var muzzle = fpvMuzzle();
+    for (i = fpvBolts.length - 1; i >= 0; i--) {
+      var bo = fpvBolts[i];
+      bo.t += ms;
+      var u = bo.t / FPV_BOLT_MS;
+      if (u >= 1) { fpvBolts.splice(i, 1); continue; }
+      var hd = bo.d * u;                       /* depth reached so far */
+      var head = fpvAt(hd), tail = fpvAt(Math.max(0, bo.d * (u - 0.22)));
+      /* Bright and thick enough to read against the ground at distance.
+         The first pass scaled the width by the depth it had REACHED, so a
+         shot at the horizon was a hairline nobody saw -- the width now
+         falls off far more gently than the world does. */
+      g.strokeStyle = 'rgba(255,214,102,' + (0.95 * (1 - u * 0.4)).toFixed(3) + ')';
+      g.lineCap = 'round';
+      g.lineWidth = Math.max(2, 7 * (0.35 + 0.65 * head.s));
+      g.shadowColor = 'rgba(255,214,102,.8)';
+      g.shadowBlur = 8 * head.s + 2;
+      g.beginPath();
+      g.moveTo(fpvX(Math.max(0, bo.d * (u - 0.22)), bo.lat), tail.y - 10 * tail.s);
+      g.lineTo(fpvX(hd, bo.lat), head.y - 10 * head.s);
+      g.stroke();
+      g.shadowBlur = 0;
+    }
+
+    /*
+     * BREACHED: the same 1.1s ease-in-out pulse @keyframes rg-breached
+     * gives the flat field, as a vignette rather than an inset box-shadow.
+     */
+    if (fieldEl && fieldEl.classList.contains('rg-breached')) {
+      var ph = (Math.sin((now % FPV_BREACH_MS) / FPV_BREACH_MS * Math.PI * 2 - Math.PI / 2) + 1) / 2;
+      var vg = g.createRadialGradient(FPV_W / 2, FPV_H / 2, FPV_H * 0.25,
+                                      FPV_W / 2, FPV_H / 2, FPV_W * 0.62);
+      vg.addColorStop(0, 'rgba(192,57,43,0)');
+      vg.addColorStop(1, 'rgba(192,57,43,' + (0.30 + 0.42 * ph).toFixed(3) + ')');
+      g.fillStyle = vg; g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
+    }
+
+    /* The parapet, and the turret you are standing behind. */
+    var pgd = g.createLinearGradient(0, FPV_H * 0.86, 0, FPV_H);
+    pgd.addColorStop(0, 'rgba(10,18,28,0)');
+    pgd.addColorStop(0.35, 'rgba(10,18,28,.95)');
+    pgd.addColorStop(1, '#070d15');
+    g.fillStyle = pgd; g.fillRect(-20, FPV_H * 0.86, FPV_W + 40, FPV_H * 0.14 + 20);
+    g.fillStyle = '#0d1c2b';
+    for (var m = -20; m < FPV_W + 20; m += 96) g.fillRect(m, FPV_H * 0.9, 54, FPV_H * 0.1 + 20);
+    g.strokeStyle = 'rgba(255,255,255,.07)';
+    g.beginPath(); g.moveTo(-20, FPV_H * 0.9); g.lineTo(FPV_W + 20, FPV_H * 0.9); g.stroke();
+    fpvTurret(g, muzzle);
+
+    /* TAKING DAMAGE, over everything: the wash is the last thing drawn so
+       it covers the parapet too -- a red flash behind the furniture reads
+       as something happening out in the field, not to you. */
+    if (fpvFlash > 0) {
+      g.fillStyle = 'rgba(192,57,43,' + (0.42 * fpvFlash).toFixed(3) + ')';
+      g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Where the barrel's mouth is on screen, for the bolts to start from. */
+  function fpvMuzzle() {
+    return { x: FPV_W / 2 + fpvBarrel * FPV_W * 0.17, y: FPV_H * 0.985 };
+  }
+
+  /**
+   * The turret, in the foreground, pointing where fpvBarrel says.
+   *
+   * Drawn from behind and below -- you are in the Tower, so what you see is
+   * the back of your own gun. It is deliberately dark and low: it frames
+   * the view and must not become the thing you are looking at.
+   */
+  function fpvTurret(g, mz) {
+    var base = { x: FPV_W / 2, y: FPV_H * 1.06 };
+    var ang = Math.atan2(mz.y - base.y, mz.x - base.x);
+    g.save();
+    g.translate(base.x, base.y);
+    g.rotate(ang + Math.PI / 2);
+    g.fillStyle = '#10212f';
+    g.strokeStyle = 'rgba(255,255,255,.10)';
+    g.lineWidth = 1.5;
+    g.beginPath(); g.rect(-13, -FPV_H * 0.30, 26, FPV_H * 0.30); g.fill(); g.stroke();
+    g.fillStyle = '#1a3346';
+    g.beginPath(); g.rect(-19, -FPV_H * 0.32, 38, 12); g.fill(); g.stroke();
+    g.restore();
+    g.fillStyle = '#0a1724';
+    g.beginPath(); g.ellipse(base.x, base.y, 62, 30, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.09)'; g.stroke();
+  }
+
   var fieldEl   = document.getElementById('rg-field');
   var towerEl   = document.getElementById('rg-tower-icon');
   var TRACERS = (function () {
@@ -2707,11 +3249,15 @@ $rg_theme_img = $rg_theme > 0
       // Crossing the Portal is the moment the Tower has a clear shot. Cosmetic
       // only, and deliberately edge-triggered: one tracer per attacker per run,
       // not one per frame while it is inside the line.
-      if (wasBeyondPortal && f.pos <= PORTAL_X) tracer(f.pos);
+      if (wasBeyondPortal && f.pos <= PORTAL_X) { tracer(f.pos); fpvFire(f.pos); }
       if (f.pos <= 0) {
         S.foes.splice(j, 1);
         var hpBefore = S.hp;
         S.hp -= f.tough ? 12 : 5;
+        /* The tower view feels it: a red wash, and a jolt. Driven from the
+           moment the wall actually loses health rather than from a guess
+           at one, so the two views cannot disagree about when it happened. */
+        fpvHit(!!f.tough);
         /*
          * ARMOR IS WHAT A GUARDIAN WALKS AWAY IN.
          *
@@ -2804,6 +3350,11 @@ $rg_theme_img = $rg_theme > 0
       if (S.betweenWaves <= 0) startWave();
     }
     render();
+    /* AFTER render(), so the snapshot is of the state the flat field has
+       just been told to draw. The tower view then walks between this
+       snapshot and the last one over exactly one tick, which is what
+       `transition: left .1s linear` does below. */
+    fpvStep(window.performance ? performance.now() : Date.now());
   }
 
   function kill(f) {
@@ -3771,6 +4322,19 @@ $rg_theme_img = $rg_theme > 0
     }
     musicStart();
     S.timer = setInterval(step, TICK);
+  }
+
+  var fpvCheck = document.getElementById('rg-fpv-check');
+  if (fpvCheck && fpvCtx) {
+    fpvCheck.checked = fpvLoad();
+    fpvSet(fpvCheck.checked);
+    fpvCheck.addEventListener('change', function () { fpvSet(fpvCheck.checked); });
+  } else if (fpvCheck) {
+    /* No 2D context at all -- an ancient browser, or a canvas the device
+       refused. Hide the control rather than offer a view that cannot be
+       drawn. */
+    var lab = document.getElementById('rg-fpv-toggle');
+    if (lab) lab.hidden = true;
   }
 
   beginBtn.addEventListener('click', function () {

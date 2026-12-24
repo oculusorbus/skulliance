@@ -513,3 +513,29 @@ Rough order:
 Note: this file sits in the repo, which is pulled to the webroot — it is
 technically fetchable at `/staking/realm-guardians.md`. Nothing sensitive here, but
 worth knowing before anything commercially sensitive goes in it.
+
+---
+
+## The tower view (experimental, off by default)
+
+A first-person window above the flat battlefield: you are in the Tower, above the wall, looking up the field. The horde comes over the horizon and spreads out; the Portal glows in the middle distance where guardians step through; the turret sits in the foreground and traverses.
+
+**It is a view, not a second simulation.** It reads `S.foes` and `S.sortied` and draws them. It decides nothing, writes nothing, and turning it off mid-run cannot change an outcome. The flat field stays the thing you read a fight from — this is the window.
+
+**It works because the siege is already one-dimensional.** Every foe and guardian owns a `pos` from 100 (the horizon) down to 0 (the wall under your feet). Stand at 0 facing up the line and that *is* a corridor seen from one end, so `pos` becomes depth and the projection is arithmetic rather than a renderer.
+
+**The one thing the simulation does not have is a sideways.** The horde has to arrive spread out, and the line has no width, so the spread is invented here — derived from each entity's own id, so it is identical every frame. A random offset per frame would read as every attacker vibrating in place.
+
+**Every cadence is the flat field's**, read off its own stylesheet rather than chosen:
+
+| What | Where it comes from |
+|---|---|
+| Movement, 100ms linear | `.rg-foe { transition: left .1s linear }` — and `TICK` is 100 |
+| Tower fire, 260ms linear | `.rg-tracer { animation: .26s linear }` |
+| Breach pulse, 1.1s | `@keyframes rg-breached` |
+
+So the same attacker is in the same place in both views at the same instant. The interpolation is a straight linear walk from the last step to this one for exactly that reason — an exponential ease looks fine alone and lags behind the field below it.
+
+**The turret aims at the majority of the horde**, weighted by how near each attacker is, because a wall is defended against what is about to reach it rather than against a headcount. It traverses at a fixed rate — a full sweep of the lane takes about four steps — and **shots leave from where the barrel actually points**, not from where it is heading, so a shot taken mid-swing goes where the gun was.
+
+**Taking damage flashes red; the wall being hit also jolts the camera.** Both are driven from the moment the wall actually loses health. `prefers-reduced-motion` removes the jolt and **keeps the flash** — a shaking viewport is what makes people ill, and the wash is information.
