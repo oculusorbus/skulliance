@@ -17274,30 +17274,75 @@ define('GUARDIANS_CARBON', 100000);
  * hitting rewards.php?guardians=1 once a month is what triggers it. Nothing in
  * this codebase schedules that itself; see MAINTENANCE.md.
  *
- * Ranked by WAVES HELD -- how far past your own starting wave you got -- and
- * not by the wave number reached. The wave you start on is handed to you by
- * your realm (power/5), so ranking on the raw number would rank realms rather
- * than play, and a brand-new player could never place regardless of how well
- * they held. Ties break on the raw wave, then on fewest guardians lost.
+ * RANKED BY THE WAVE REACHED, AND TIED ON WAVES HELD.
+ *
+ * REQUESTED: "if a powerful realm reaches a high wave count but with less
+ * actual waves, they should still be ranked next to a new player that reached
+ * that level from scratch. In the case of a wave tie, the new player with more
+ * waves actually played gets the edge. But I don't want a player that invested
+ * in their realm for a head start feeling slighted."
+ *
+ * It used to rank on waves HELD alone, which is the opposite bias and the
+ * reason this changed: a realm that had been built up for months started at
+ * wave 80 and could only ever hold a handful, so the board read as a list of
+ * people who had NOT invested. Both numbers say something true -- the wave is
+ * how far the siege got, the held is how much of it you played -- so the wave
+ * ranks and the held breaks the tie. Two players who both fell at wave 92 sit
+ * together, and the one who climbed there from wave 3 is listed first.
+ *
+ * THE TIEBREAK IS TAKEN FROM THE RUN THAT SET THE BEST WAVE, not from the
+ * player's best held anywhere. Those are routinely different sieges, because
+ * realm power grows DURING a month: an early run might start at wave 40 and
+ * hold 20, a later one start at 70 and hold 5. Comparing that player's 20
+ * against somebody who genuinely held 20 on the tying wave would credit a
+ * tiebreak they did not earn on the run being ranked. Hence the derived table
+ * and the CASE -- the row being ranked is one siege, and every number on it
+ * comes from that siege.
+ *
+ * Last tiebreak is fewest guardians lost, again on that same siege.
  */
 function checkGuardiansLeaderboard($conn, $monthly=false, $rewards=false) {
 	$carbon = GUARDIANS_CARBON;
 	$where  = ($monthly || $rewards) ? "AND g.reward = 0" : "";
+	/* The same filter, unaliased, for the derived table. If these two ever
+	   disagree the board ranks this month's sieges against all-time bests. */
+	$wsub   = ($monthly || $rewards) ? "AND reward = 0" : "";
 
+	/* ---- GUARDIANS RANKING SQL (lifted and RUN by guardians-board-harness.php) ---- */
 	$sql = "
 		SELECT
 			u.id AS user_id, u.username, u.discord_id, u.avatar, u.visibility,
-			MAX(g.held)  AS best_held,
-			MAX(g.wave)  AS best_wave,
-			MIN(g.lost)  AS fewest_lost,
-			COUNT(*)     AS sieges
+			MAX(b.best_wave) AS best_wave,
+			MAX(CASE WHEN g.wave = b.best_wave THEN g.held END) AS tie_held,
+			MIN(CASE WHEN g.wave = b.best_wave THEN g.lost END) AS tie_lost,
+			COUNT(*) AS sieges
 		FROM guardians_scores g
 		INNER JOIN users u ON u.id = g.user_id
+		INNER JOIN (
+			SELECT user_id, MAX(wave) AS best_wave
+			FROM guardians_scores
+			WHERE 1 $wsub
+			GROUP BY user_id
+		) b ON b.user_id = g.user_id
 		WHERE 1 $where
 		GROUP BY u.id
-		ORDER BY best_held DESC, best_wave DESC, fewest_lost ASC
+		ORDER BY best_wave DESC, tie_held DESC, tie_lost ASC
 	";
+	/* ---- END GUARDIANS RANKING SQL ---- */
 	$result = $conn->query($sql);
+
+	/*
+	 * A FAILED QUERY IS NOT AN EMPTY BOARD. mysqli_report is off, so a query
+	 * naming a column that does not exist returns FALSE rather than throwing --
+	 * and the old shape fell straight through to "no sieges have been fought
+	 * yet", which is a board quietly lying about a month of play. Say it.
+	 */
+	if ($result === false) {
+		echo "<p>The leaderboard could not be read just now. Nothing has been lost -- "
+		   . "every siege is still recorded. Please try again shortly.</p>";
+		error_log('checkGuardiansLeaderboard: ' . $conn->error);
+		return;
+	}
 
 	if ($result && $result->num_rows > 0) {
 		$fireworks          = false;
@@ -17311,7 +17356,11 @@ function checkGuardiansLeaderboard($conn, $monthly=false, $rewards=false) {
 		while ($row = $result->fetch_assoc()) {
 			$leaderboardCounter++;
 			$counter++;
-			$score = [intval($row['best_held']), intval($row['best_wave']), intval($row['fewest_lost'])];
+			/* SAME THREE, IN THE SAME ORDER AS THE ORDER BY. This drives the
+			   shared-rank logic below, so if it ever disagrees with the sort,
+			   two rows that tie are given different ranks and two that do not
+			   are given the same one. The harness compares them. */
+			$score = [intval($row['best_wave']), intval($row['tie_held']), intval($row['tie_lost'])];
 
 			if ($leaderboardCounter <= 3) {
 				global $leaderboard_top3;
@@ -17320,7 +17369,7 @@ function checkGuardiansLeaderboard($conn, $monthly=false, $rewards=false) {
 					'discord_id' => $row['discord_id'],
 					'avatar'     => $row['avatar'],
 					'visibility' => $row['visibility'],
-					'score'      => number_format($row['best_held']) . ' waves held',
+					'score'      => 'wave ' . number_format($row['best_wave']),
 				];
 			}
 
@@ -17345,9 +17394,12 @@ function checkGuardiansLeaderboard($conn, $monthly=false, $rewards=false) {
 			$avatar_url = avatar_url($row['discord_id'], $row['avatar']);
 			$name_html  = "<a href='profile.php?username=" . urlencode($row['username']) . "'>" . htmlspecialchars($row['username']) . "</a>";
 			$reward_col = ($monthly || $rewards) ? number_format(round($carbon / $leaderboardCounter)) . " CARBON = " . number_format(floor(round($carbon / $leaderboardCounter) / 100)) . " DIAMOND" : '';
+			/* Reached Wave first, because that is what the rank is. Waves Held
+			   is the held of THAT siege -- the number that broke the tie -- not
+			   the player's best from some other run. */
 			$stats      = [
-				'Waves Held'   => number_format($row['best_held']),
 				'Reached Wave' => number_format($row['best_wave']),
+				'Waves Held'   => number_format($row['tie_held']),
 				'Sieges'       => number_format($row['sieges']),
 			];
 			$lb_rows[] = ['rank' => $leaderboardCounter, 'trophy' => $trophy, 'avatar_url' => $avatar_url, 'name' => $name_html, 'highlight' => $highlight, 'stats' => $stats, 'reward' => $reward_col];
@@ -17357,7 +17409,7 @@ function checkGuardiansLeaderboard($conn, $monthly=false, $rewards=false) {
 				updateBalance($conn, $row['user_id'], 15, round($carbon / $leaderboardCounter));
 				logCredit($conn, $row['user_id'], round($carbon / $leaderboardCounter), 15);
 				if ($counter <= 45) {
-					$description .= "- " . (($leaderboardCounter < 10) ? "0" : "") . $leaderboardCounter . " <@" . $row['discord_id'] . "> Waves Held: " . $row['best_held'] . ", Reached Wave: " . $row['best_wave'] . "\r\n";
+					$description .= "- " . (($leaderboardCounter < 10) ? "0" : "") . $leaderboardCounter . " <@" . $row['discord_id'] . "> Reached Wave: " . $row['best_wave'] . ", Waves Held: " . $row['tie_held'] . "\r\n";
 					$description .= "        " . number_format(round($carbon / $leaderboardCounter)) . " CARBON = " . number_format(floor(round($carbon / $leaderboardCounter) / 100)) . " DIAMOND\r\n";
 				}
 			}

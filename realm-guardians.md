@@ -516,6 +516,24 @@ worth knowing before anything commercially sensitive goes in it.
 
 ---
 
+## What the board ranks
+
+Reported: *"if a powerful realm reaches a high wave count but with less actual waves, they should still be ranked next to a new player that reached that level from scratch. In the case of a wave tie, the new player with more waves actually played gets the edge. But I don't want a player that invested in their realm for a head start feeling slighted."*
+
+**The wave reached ranks; waves held breaks the tie.** Two players who both fell at wave 92 sit next to each other, and the one who climbed there from wave 3 is listed first.
+
+It used to rank on waves held alone, which is the opposite bias and the reason this changed. A realm built up over months starts at wave 80 and can only ever hold a handful, so the board read as a list of people who had *not* invested. Both numbers say something true - the wave is how far the siege got, the held is how much of it you played - so one ranks and the other ties.
+
+**The tiebreak is taken from the siege that set the best wave**, not from the player's best held anywhere. Those are routinely different runs, because realm power grows *during* a month: an early run might start at wave 40 and hold 20, a later one start at 70 and hold 5. Comparing that player's 20 against somebody who genuinely held 20 on the tying wave would credit a tiebreak they did not earn on the run being ranked. Hence the derived table and the `CASE` in the query - the row being ranked is one siege, and every number on it comes from that siege. The last tiebreak, fewest guardians lost, comes from that same siege too.
+
+The defeat screen moved with it: the wave reached is the headline and the waves held is the line under it, in the same order the board uses, so the screen that tells you how you did and the screen that ranks you cannot tell different stories.
+
+**A failed query is not an empty board.** `mysqli_report` is off, so a query naming a column that no longer exists returns `false` rather than throwing - and the old shape fell straight through to "no sieges have been fought yet", which is a board quietly lying about a month of play. It says so now.
+
+`guardians-board-harness.php` lifts the real SQL out of `db.php` by its markers and runs it against SQLite with rows built for each case: the tie that caused the change, an invested realm that must *not* be slighted, a tiebreak that must come from the ranked siege rather than another one, and a monthly filter that has to reach the derived table or the monthly board is an all-time board wearing a monthly label.
+
+---
+
 ## How long a run takes
 
 Reported: *"a decent player is going about 80 rounds and that is taking over an hour... many players just go 10 rounds and let the enemies overwhelm them so they can get a trait. I'd rather have more players than a long grind that gets abandoned."*

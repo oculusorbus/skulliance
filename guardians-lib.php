@@ -230,7 +230,7 @@ function guardiansRecordDefeat($conn, $user_id, $wave, $lost, $played = 0,
 	 *
 	 * NOTE rows written before this change hold wall clock in this column.
 	 * The leaderboard does not read it -- checkGuardiansLeaderboard() ranks on
-	 * held/wave/lost -- so the mixed history only ever affected these posts.
+	 * wave/held/lost -- so the mixed history only ever affected these posts.
 	 */
 	$shown = ($played > 0) ? min($played, $secs) : $secs;
 

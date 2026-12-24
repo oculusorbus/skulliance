@@ -33,6 +33,24 @@
     <language>en</language>
 
     <item>
+      <title>The Guardians board now ranks on the wave you reached</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-guardians-board-ranks-wave</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>The monthly Realm Guardians board used to rank on waves held past your starting wave, which quietly punished anyone who had built up a realm. It now ranks on the wave you actually reached, and when two players fall on the same wave the one who played more of it is listed first. Both of you end up side by side, which is where you belong.</description>
+      <content:encoded><![CDATA[The monthly Realm Guardians board ranked on waves **held** - how far past your own starting wave you got. The thinking was that the wave you start on is handed to you by your realm's power, so ranking on the raw number would rank realms instead of play.
+
+**It had the opposite problem.** A realm built up over months starts you around wave 80 and can realistically hold a handful of waves from there. Someone starting at wave 3 can hold eighty. So the board turned into a list of people who had *not* invested in a realm, and the players who had were looking at a wall they could not climb no matter how well they played.
+
+**So the wave you reached ranks, and waves held breaks the tie.** Fall at wave 92 from a strong realm and you sit next to the player who climbed to 92 from nothing - and they are listed first, because they played more of it. Both numbers are true and both are shown; one decides the order and the other decides who wins a tie.
+
+One detail worth saying because it is easy to get wrong: the tiebreak is taken from the siege that set your best wave, not from your best run of the month. Your realm grows while you play, so an early run might start at wave 40 and hold 20 while a later one starts at 70 and holds 5. Every number on your row comes from one siege - the one that earned you the place.
+
+The end-of-run screen moved with it, and now leads with the wave you reached. Nothing already recorded has changed; the same sieges are simply sorted by a fairer rule.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Realm Guardians waves are a third shorter</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-guardians-shorter-waves</guid>

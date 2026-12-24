@@ -1092,18 +1092,20 @@ $rg_theme_img = $rg_theme > 0
 		rather than what went wrong. It led with the Begin button reappearing,
 		which reads as "again?" when the honest reading is "you held 37 waves".
 
-		WAVES HELD is the headline, not the wave reached, for the same reason
-		the leaderboard ranks on it: the wave you started on was handed to you
-		by your realm, and what you did is the distance past it.
+		THE WAVE REACHED IS THE HEADLINE, and the waves held is the line under
+		it -- the same two numbers the board now ranks and ties on, in the same
+		order, so the screen that tells you how you did and the screen that
+		ranks you cannot tell different stories. It led with waves held while
+		the board ranked on waves held; both moved together.
 	-->
 	<div id="rg-defeat" hidden role="dialog" aria-modal="true" aria-labelledby="rg-defeat-title">
 		<div class="rg-nuke-card">
 			<div class="rg-nuke-emoji" aria-hidden="true">&#127993;</div>
 			<h3 id="rg-defeat-title">The realm has fallen</h3>
-			<p class="rg-defeat-hero"><strong id="rg-defeat-held">0</strong>
-				<span>waves held</span></p>
-			<p>You began at wave <strong id="rg-defeat-start">1</strong> and the wall
-			came down at wave <strong id="rg-defeat-wave">1</strong>.</p>
+			<p class="rg-defeat-hero"><strong id="rg-defeat-wave">1</strong>
+				<span>wave reached</span></p>
+			<p>You began at wave <strong id="rg-defeat-start">1</strong> and held
+			<strong id="rg-defeat-held">0</strong> waves to get there.</p>
 			<p class="rg-nuke-sub"><span id="rg-defeat-lost">0</span> guardians lost
 			over <span id="rg-defeat-time">0m</span>.
 			<span id="rg-defeat-scored"></span></p>
