@@ -233,3 +233,198 @@ function dep_blocking($dirty) {
 	}
 	return $out;
 }
+
+/* ---------------------------------------------------------------------------
+   DEPLOYING WITHOUT PRESSING THE BUTTON.
+   ---------------------------------------------------------------------------
+
+   REQUESTED: "can you deploy without clicking the button? Set up some code
+   mechanism that can't be exploited by a third party."
+
+   A GITHUB WEBHOOK, AND THE REASON IS WHO HOLDS WHAT. The obvious shape --
+   an endpoint with a token that I call from my machine -- means the token
+   exists somewhere a person or an agent can read it, and anybody who ever
+   sees it can deploy this site forever. A webhook inverts that: the secret
+   is known only to GitHub and this server, it NEVER TRAVELS (what travels
+   is an HMAC of the body), and nothing outside those two can produce a
+   signature that verifies. The trigger becomes `git push`, which is a
+   thing I already do and which is already authenticated by GitHub.
+
+   SO THE ANSWER TO "CAN YOU DEPLOY" IS YES, AND I STILL HOLD NO
+   CREDENTIAL. Pushing is deploying.
+
+   WHAT AN ATTACKER CAN DO WITH THIS ENDPOINT: nothing. Without the secret
+   they cannot forge a signature, and every path below refuses before
+   touching git. With the secret they could replay a real push payload --
+   which runs `git pull --ff-only` again, on a repository they do not
+   control, and a second fast-forward to the same commit is a no-op. There
+   is no input anywhere that reaches a command line; the payload is read
+   for ONE thing, the branch name, and that is COMPARED against what the
+   server is on rather than passed to git.
+*/
+
+/** Where the shared secret lives. Gitignored, like every other credential. */
+function dep_secret_file() { return dirname(__DIR__) . '/credentials/deploy_credentials.php'; }
+
+/**
+ * The webhook secret, or '' when it has not been set up.
+ *
+ * '' MUST MEAN REFUSE, never "allow because nothing is configured" -- an
+ * unconfigured deploy endpoint that deploys is the whole vulnerability.
+ */
+function dep_hook_secret() {
+	static $memo = null;
+	if ($memo !== null) return $memo;
+	$memo = '';
+	$f = dep_secret_file();
+	if (is_file($f)) {
+		$deploy_hook_secret = '';
+		include $f;
+		$memo = trim((string) $deploy_hook_secret);
+	}
+	return $memo;
+}
+
+/**
+ * Does this signature prove the body came from somebody holding the secret?
+ *
+ * OVER THE RAW BODY. Signing anything else -- a parsed array, a re-encoded
+ * JSON -- means verifying something other than what arrived, and the gap
+ * between the two is where a forgery lives.
+ *
+ * hash_equals, NOT ==. A normal comparison returns as soon as two bytes
+ * differ, which leaks how much of a guess was right and makes the secret
+ * recoverable one byte at a time.
+ */
+function dep_hook_verify($raw, $sig, $secret) {
+	$secret = (string) $secret;
+	if ($secret === '') return false;                 /* unconfigured refuses */
+	$sig = (string) $sig;
+	if (strpos($sig, 'sha256=') !== 0) return false;  /* sha1 is GitHub's old one; not accepted */
+	$want = 'sha256=' . hash_hmac('sha256', (string) $raw, $secret);
+	return hash_equals($want, $sig);
+}
+
+/** `refs/heads/main` -> `main`. Read to COMPARE, never to pass to git. */
+function dep_ref_branch($ref) {
+	$ref = (string) $ref;
+	if (strpos($ref, 'refs/heads/') !== 0) return '';
+	return substr($ref, strlen('refs/heads/'));
+}
+
+/**
+ * Decide what a delivery means, without doing anything.
+ *
+ * Separated so every refusal can be driven. The order matters: the
+ * signature is checked before the body is looked at, so an unsigned
+ * payload never reaches a parser.
+ *
+ * @return string 'no-secret' | 'bad-sig' | 'ping' | 'ignore-event'
+ *                | 'ignore-branch' | 'deploy'
+ */
+function dep_hook_plan($event, $raw, $sig, $secret, $branch_here) {
+	if ((string) $secret === '')                return 'no-secret';
+	if (!dep_hook_verify($raw, $sig, $secret))  return 'bad-sig';
+	/* ping is GitHub's "Test delivery"; answering it is how he can confirm
+	   the hook is wired without pushing anything. */
+	if ($event === 'ping')                      return 'ping';
+	if ($event !== 'push')                      return 'ignore-event';
+	$body = json_decode((string) $raw, true);
+	if (!is_array($body))                       return 'ignore-event';
+	$branch = dep_ref_branch(isset($body['ref']) ? $body['ref'] : '');
+	if ($branch === '' || $branch !== (string) $branch_here) return 'ignore-branch';
+	return 'deploy';
+}
+
+/** Where the last delivery's outcome is recorded, for the admin page. */
+function dep_log_file() { return sys_get_temp_dir() . '/sk-deploy-last.txt'; }
+
+function dep_log($line) {
+	@file_put_contents(dep_log_file(),
+		gmdate('Y-m-d H:i:s') . " UTC  " . dep_redact($line) . "\n", LOCK_EX);
+}
+function dep_log_read() {
+	$t = @file_get_contents(dep_log_file());
+	return $t === false ? '' : trim((string) $t);
+}
+
+/**
+ * Fetch and fast-forward. THE ONE ROUTINE, shared by the button and the
+ * hook, so the two can never drift into deploying differently.
+ *
+ * ONE AT A TIME. Two pushes a second apart would otherwise run two pulls
+ * over the same working tree; the second waits, finds itself already up to
+ * date, and does nothing. Non-blocking, so a stuck one cannot pile up
+ * requests behind it.
+ *
+ * @return array('ok' => bool, 'msg' => string, 'out' => string)
+ */
+function dep_deploy($root) {
+	$lock = @fopen(sys_get_temp_dir() . '/sk-deploy.lock', 'c');
+	if ($lock && !@flock($lock, LOCK_EX | LOCK_NB)) {
+		@fclose($lock);
+		return array('ok' => false, 'msg' => 'A deploy is already running.', 'out' => '');
+	}
+	$done = function ($ok, $msg, $out) use ($lock) {
+		if ($lock) { @flock($lock, LOCK_UN); @fclose($lock); }
+		return array('ok' => $ok, 'msg' => $msg, 'out' => $out);
+	};
+
+	$pre  = dep_status($root);
+	$plan = dep_plan($pre, dep_blocking($pre['dirty']));
+	if ($plan === 'no-tree')
+		return $done(false, $pre['error'] !== '' ? $pre['error'] : 'Could not read the checkout.', '');
+	if ($plan === 'blocked')
+		return $done(false, 'Tracked files have been edited on the server, so nothing was pulled.',
+		             implode("\n", dep_blocking($pre['dirty'])));
+
+	$f = dep_git($root, array('fetch', '--prune', 'origin'));
+	if (!$f['ok']) return $done(false, 'Could not reach the remote.', $f['out']);
+
+	$p = dep_git($root, array('pull', '--ff-only', '--no-rebase', 'origin', $pre['branch']));
+	return $done($p['ok'],
+		$p['ok'] ? 'Pulled.'
+		         : 'The pull was refused. A fast-forward was not possible, which means the '
+		         . 'server is on a commit that is not in the remote history.',
+		$p['out']);
+}
+
+/**
+ * Write the webhook secret, from the admin page.
+ *
+ * THE PAGE DOES THIS SO HE DOES NOT HAVE TO. Creating the file by hand
+ * means cPanel's File Manager or SSH, which is precisely the trip this
+ * whole feature exists to remove -- a setup step that sends you back to
+ * the thing you were escaping is not a setup step anybody completes.
+ *
+ * ATOMIC: written to a temp name in the same directory and renamed, so a
+ * request that reads this file while it is being replaced gets the old
+ * one or the new one and never half of either.
+ *
+ * NO CLOSING TAG, deliberately, for the reason koios_credentials.php
+ * records: a stray newline after one is output, and this file is read
+ * mid-request.
+ */
+function dep_secret_write($secret) {
+	$secret = trim((string) $secret);
+	if (!preg_match('~^[A-Za-z0-9_\-]{32,128}$~', $secret))
+		return 'That does not look like a secret this would have generated.';
+	$f   = dep_secret_file();
+	$dir = dirname($f);
+	if (!@is_dir($dir)) return 'There is no credentials folder at ' . $dir . '.';
+	if (!@is_writable($dir)) return 'The credentials folder is not writable by the web user.';
+	$body = "<?php\n"
+	      . "/* DHC deploy webhook secret. Written by admin-deploy.php.\n"
+	      . "   The same string is set on the GitHub webhook; it is never sent anywhere --\n"
+	      . "   what travels is an HMAC of the request body. Delete this file to turn\n"
+	      . "   auto-deploy off: with no secret the endpoint refuses everything. */\n"
+	      . "\$deploy_hook_secret = '" . $secret . "';\n";
+	$tmp = $f . '.' . getmypid() . '.tmp';
+	if (@file_put_contents($tmp, $body, LOCK_EX) === false) return 'Could not write the file.';
+	@chmod($tmp, 0600);
+	if (!@rename($tmp, $f)) { @unlink($tmp); return 'Could not replace the existing file.'; }
+	return '';
+}
+
+/** A secret worth having: 32 random bytes, hex, no characters to escape. */
+function dep_secret_make() { return bin2hex(random_bytes(32)); }

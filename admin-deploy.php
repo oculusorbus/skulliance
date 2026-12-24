@@ -41,38 +41,32 @@ $dp_ok   = null;
  * a crawler finds it.
  */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pull'])) {
-	$pre = dep_status($dp_root);
-	$blocking = dep_blocking($pre['dirty']);
-	/* THE DECISION IS dep_plan(), not an if-chain in this template: whether
-	   a dirty tree stops the pull is the safety behaviour, and it is driven
-	   in the harness rather than reviewed here. */
-	$plan = dep_plan($pre, $blocking);
-	if ($plan === 'no-tree') {
-		$dp_ok = false; $dp_msg = $pre['error'] !== '' ? $pre['error'] : 'Could not read the checkout.';
-	} elseif ($plan === 'blocked') {
-		/* REFUSED, NOT FORCED. Something on the server has been edited in
-		   place; a pull is not the thing that should decide its fate. */
-		$dp_ok = false;
-		$dp_msg = 'Tracked files have been edited on the server, so nothing was pulled. '
-		        . 'Sort those out first -- this page will not discard them.';
-		$dp_out = implode("\n", $blocking);
+	/* THE SAME ROUTINE THE WEBHOOK RUNS. Two code paths that both "pull"
+	   drift the first time either is touched, and the one nobody watches
+	   is the one that drifts. dep_deploy() holds the decision, the lock
+	   and the two git calls. */
+	$r = dep_deploy($dp_root);
+	$dp_ok  = $r['ok'];
+	$dp_msg = $r['msg'];
+	$dp_out = $r['out'];
+	dep_log(($r['ok'] ? 'button: ' : 'button FAILED: ') . $r['msg']);
+}
+
+/* Setting up, or rotating, the webhook secret. Shown once and not stored
+   anywhere this page can read back -- the file is the only copy, and
+   GitHub holds the other. */
+$dp_new_secret = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mksecret'])) {
+	$cand = dep_secret_make();
+	$err  = dep_secret_write($cand);
+	if ($err === '') {
+		$dp_new_secret = $cand;
+		$dp_ok  = true;
+		$dp_msg = 'Secret written. Paste it into the GitHub webhook below -- this is the '
+		        . 'only time it is shown.';
 	} else {
-		/* Fetch and fast-forward, as two steps, so a network failure reads
-		   differently from a history that cannot fast-forward. */
-		$f = dep_git($dp_root, array('fetch', '--prune', 'origin'));
-		if (!$f['ok']) {
-			$dp_ok = false;
-			$dp_msg = 'Could not reach the remote.';
-			$dp_out = $f['out'];
-		} else {
-			$p = dep_git($dp_root, array('pull', '--ff-only', '--no-rebase', 'origin', $pre['branch']));
-			$dp_ok  = $p['ok'];
-			$dp_out = $p['out'];
-			$dp_msg = $p['ok']
-				? 'Pulled.'
-				: 'The pull was refused. A fast-forward was not possible, which means the '
-				. 'server is on a commit that is not in the remote history.';
-		}
+		$dp_ok = false;
+		$dp_msg = $err;
 	}
 }
 
@@ -170,6 +164,70 @@ admin_chrome('deploy');
     <span class="adm-sub" style="margin-left:10px">Fast-forward only. Nothing is reset,
       checked out or forced.</span>
   </form>
+
+  <?php /* ---- deploying without pressing the button ------------------- */ ?>
+  <h2 style="margin:26px 0 6px">Deploy on push</h2>
+  <p class="adm-sub" style="margin:0 0 12px">GitHub tells this server when something is
+     pushed, and it pulls itself. <b>No deploy password exists anywhere</b> &mdash; the
+     secret below is known only to GitHub and this server, it is never sent over the wire
+     (what travels is a signature of the message), and nothing without it can make this
+     endpoint do anything at all.</p>
+
+  <?php $dp_secret_set = (dep_hook_secret() !== ''); ?>
+
+  <?php if ($dp_new_secret !== ''): ?>
+    <div class="dp-yes">
+      <p><b>Copy this now.</b> It is written on the server and shown here once; the only
+         other place it needs to go is the GitHub webhook.</p>
+      <div class="dp-out"><?php echo htmlspecialchars($dp_new_secret); ?></div>
+    </div>
+  <?php endif; ?>
+
+  <dl class="dp-grid">
+    <dt>Payload URL</dt>
+    <dd><code>https://<?php echo htmlspecialchars($_SERVER['HTTP_HOST'] ?? 'www.skulliance.io');
+        echo htmlspecialchars(rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/staking/x'), '/')); ?>/deploy-hook.php</code></dd>
+    <dt>Content type</dt><dd><code>application/json</code></dd>
+    <dt>Events</dt><dd>Just the push event</dd>
+    <dt>Secret</dt>
+    <dd><?php echo $dp_secret_set
+          ? '<b style="color:#00c8a0">set on this server</b>'
+          : '<b style="color:#d0463a">not set &mdash; the endpoint refuses everything</b>'; ?></dd>
+  </dl>
+
+  <form method="post" style="margin:0 0 14px">
+    <button type="submit" name="mksecret" value="1" class="button"><?php
+      echo $dp_secret_set ? 'Generate a new secret' : 'Generate the secret'; ?></button>
+    <span class="adm-sub" style="margin-left:10px"><?php echo $dp_secret_set
+      ? 'Replaces the current one. The GitHub webhook has to be updated to match, or '
+      . 'deliveries start failing.'
+      : 'Writes credentials/deploy_credentials.php for you, so there is no file to make by hand.'; ?></span>
+  </form>
+
+  <?php /* THE LAST DELIVERY, so a hook that is wired wrong is visible here
+           rather than only in GitHub's delivery log. Refusals are recorded
+           too -- a signature that never verifies looks exactly like silence
+           otherwise. */ ?>
+  <?php $dp_last = dep_log_read(); ?>
+  <?php if ($dp_last !== ''): ?>
+    <p class="adm-sub" style="margin:0 0 4px">Last deploy activity on this server</p>
+    <div class="dp-out"><?php echo htmlspecialchars($dp_last); ?></div>
+  <?php endif; ?>
+
+  <details class="adm-note" style="margin-top:14px">
+    <summary>Turning it off, and what it can and cannot do</summary>
+    <p><b>To pause auto-deploy:</b> untick <b>Active</b> on the webhook in GitHub, or press
+       Generate a new secret and do not update GitHub &mdash; deliveries then fail the
+       signature check and nothing happens.</p>
+    <p><b>A third party cannot use this endpoint.</b> Without the secret they cannot produce
+       a signature that verifies, and every refusal happens before git is touched. Nothing
+       from the message reaches a command line: it is read for one thing, the branch name,
+       and that is compared against the branch this server is on rather than passed to git.
+       The pull is the same fast-forward the button runs, so the worst a replayed message
+       can do is fast-forward to a commit that is already checked out.</p>
+    <p><b>It still refuses what the button refuses.</b> Edited tracked files hold the deploy;
+       a push that cannot fast-forward is reported rather than merged.</p>
+  </details>
 <?php endif; ?>
 
 </div></div>

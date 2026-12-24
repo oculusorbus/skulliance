@@ -73,7 +73,9 @@ ok(preg_match('~dep_git\([^)]*\$_(GET|POST|REQUEST|COOKIE|SERVER)~', $page . $li
 ok(preg_match('~\$_(GET|POST|REQUEST|COOKIE)\[[^\]]*\][^;]*(escapeshell|proc_open|exec|shell_exec)~', $page . $lib) === 0,
    'request input reaches a process function');
 /* The branch is the one git itself reported, not one that was asked for. */
-ok(strpos($page, "array('pull', '--ff-only', '--no-rebase', 'origin', \$pre['branch'])") !== false,
+/* THE PULL MOVED INTO dep_deploy(), shared by the button and the hook, so
+   these properties are asserted where they now live. */
+ok(strpos($lib, "array('pull', '--ff-only', '--no-rebase', 'origin', \$pre['branch'])") !== false,
    'the pull no longer takes its branch from what the checkout says it is on');
 ok(preg_match("~\\\$_POST\\['branch'\\]|\\\$_GET\\['branch'\\]|name=[\"']branch~", $page) === 0,
    'the page offers a branch field, which is a ref the caller chooses and git will act on');
@@ -90,7 +92,7 @@ foreach (array('reset', 'checkout', 'clean', 'stash') as $verb)
 	 . 'than refusing and saying so');
 ok(preg_match('~--hard|--force|-f\b~', $lib) === 0,
    'a forcing flag reached the deploy library');
-ok(strpos($page, "'--ff-only'") !== false,
+ok(strpos($lib, "'--ff-only'") !== false,
    'the pull is not fast-forward only, so it can merge -- which can conflict, and leaves '
  . 'the live site on a commit that exists nowhere else');
 ok(strpos($page, "\$_SERVER['REQUEST_METHOD'] === 'POST'") !== false,
@@ -139,22 +141,22 @@ ok(dep_plan(array('ok' => false), array()) === 'no-tree',
    'git could not read the checkout and the page tried to pull anyway');
 ok(dep_plan(array('ok' => false), array(' M db.php')) === 'no-tree',
    'an unreadable checkout is reported as a dirty one');
-ok(strpos($page, "dep_plan(\$pre, \$blocking)") !== false,
-   'the page no longer asks dep_plan() what to do, so the decision is back in a template '
- . 'where nothing can drive it');
+ok(strpos($lib, 'dep_plan($pre, dep_blocking($pre[\'dirty\']))') !== false,
+   'dep_deploy() no longer asks dep_plan() what to do, so the decision is back inline where '
+ . 'nothing can drive it');
 /*
  * AND IT HAS TO ACT ON THE ANSWER. Asking dep_plan() and then branching on
  * something else is the same bug one level up -- mutation replaced the
  * blocked branch with `false` and every other check here still passed.
  */
 foreach (array('no-tree', 'blocked') as $verdict)
-	ok(strpos($page, "\$plan === '" . $verdict . "'") !== false,
-	   'the page does not branch on the "' . $verdict . '" verdict, so dep_plan() is asked '
-	 . 'and its answer thrown away');
-$pullAt = strpos($page, "array('pull', '--ff-only'");
+	ok(strpos($lib, "\$plan === '" . $verdict . "'") !== false,
+	   'dep_deploy() does not branch on the "' . $verdict . '" verdict, so dep_plan() is '
+	 . 'asked and its answer thrown away');
+$pullAt = strpos($lib, "array('pull', '--ff-only'");
 ok($pullAt !== false
-   && $pullAt > strpos($page, "\$plan === 'no-tree'")
-   && $pullAt > strpos($page, "\$plan === 'blocked'"),
+   && $pullAt > strpos($lib, "\$plan === 'no-tree'")
+   && $pullAt > strpos($lib, "\$plan === 'blocked'"),
    'the pull is reached before both refusals have been considered');
 ok(in_array(dep_runner(), array('proc_open', 'exec', 'shell_exec', ''), true),
    'dep_runner() answered something that is not one of the three ways to run a command');
@@ -251,6 +253,147 @@ $rm = function ($d) use (&$rm) {
 };
 $rm($tmp);
 ok(!is_dir($tmp), 'the throwaway repository was left behind in the temp directory');
+
+echo "\nthe signature is the whole security boundary\n";
+/*
+ * REQUESTED: "set up some code mechanism that can't be exploited by a
+ * third party." This is that mechanism, so every way of getting it wrong
+ * is driven rather than read.
+ *
+ * A WEBHOOK RATHER THAN A TOKEN I HOLD. An endpoint with a bearer token
+ * puts a permanent deploy credential somewhere a person or an agent can
+ * read it, and anybody who ever sees it can deploy this site forever. The
+ * secret here is known only to GitHub and the server, and what travels is
+ * an HMAC of the body -- so the trigger becomes `git push`, which is
+ * already authenticated and happens anyway.
+ */
+$secret = 'a-test-secret-not-the-real-one';
+$body   = '{"ref":"refs/heads/main"}';
+$good   = 'sha256=' . hash_hmac('sha256', $body, $secret);
+
+ok(dep_hook_verify($body, $good, $secret) === true,
+   'a correctly signed body is rejected, so the hook can never fire');
+ok(dep_hook_verify($body, $good, 'the-wrong-secret') === false,
+   'a body signed with a DIFFERENT secret verifies, which means the secret is not actually '
+ . 'being used');
+ok(dep_hook_verify($body . ' ', $good, $secret) === false,
+   'the body can be changed without invalidating the signature');
+ok(dep_hook_verify($body, '', $secret) === false, 'an unsigned delivery is accepted');
+ok(dep_hook_verify($body, 'garbage', $secret) === false, 'a malformed signature is accepted');
+/*
+ * UNCONFIGURED MUST MEAN REFUSE. "No secret set, so allow it" is the whole
+ * vulnerability -- the endpoint is live from the moment the file is
+ * deployed, and the secret arrives later.
+ */
+ok(dep_hook_verify($body, $good, '') === false,
+   'with NO secret configured the endpoint accepts a delivery. That is the vulnerability: '
+ . 'the endpoint is live the moment the file lands and the secret is set afterwards');
+ok(dep_hook_verify($body, 'sha256=' . hash_hmac('sha256', $body, ''), '') === false,
+   'an empty secret can be signed against, so anybody who knows it is unconfigured can '
+ . 'deploy');
+/*
+ * SHA-1 IS NOT ACCEPTED. GitHub still sends X-Hub-Signature (sha1)
+ * alongside the sha256 one; taking either means the weaker is the real
+ * bar.
+ */
+ok(dep_hook_verify($body, 'sha1=' . hash_hmac('sha1', $body, $secret), $secret) === false,
+   'a sha1 signature is accepted. GitHub sends one for compatibility, and accepting it '
+ . 'makes the weaker hash the actual security of this endpoint');
+/* hash_equals, not ==: a byte-at-a-time comparison leaks how much of a
+   guess was right and makes the secret recoverable. */
+ok(strpos($lib, 'hash_equals(') !== false,
+   'the signature is compared with == or strcmp, which returns as soon as two bytes differ '
+ . '-- that leaks how much of a guess was correct, one byte at a time');
+
+echo "\nand what a signed delivery is allowed to mean\n";
+$plan = function ($event, $b, $sig, $sec = null, $here = 'main') use ($secret) {
+	return dep_hook_plan($event, $b, $sig, $sec === null ? $secret : $sec, $here);
+};
+ok($plan('push', $body, $good) === 'deploy', 'a signed push to this branch does not deploy');
+ok($plan('push', $body, $good, '') === 'no-secret', 'no secret did not refuse');
+ok($plan('push', $body, 'sha256=00') === 'bad-sig', 'a bad signature did not refuse');
+/*
+ * THE SIGNATURE IS CHECKED BEFORE THE BODY IS PARSED. An unsigned payload
+ * must never reach a JSON decoder.
+ */
+ok($plan('push', '{"ref":', 'sha256=00') === 'bad-sig',
+   'an unsigned, malformed body was parsed before its signature was checked');
+/* Only push, and only this branch. */
+ok($plan('ping', $body, 'sha256=' . hash_hmac('sha256', $body, $secret)) === 'ping',
+   'GitHub\'s test delivery is not answered, so there is no way to confirm the hook is '
+ . 'wired without pushing something');
+$prb = '{"action":"opened"}';
+ok($plan('pull_request', $prb, 'sha256=' . hash_hmac('sha256', $prb, $secret)) === 'ignore-event',
+   'an event other than a push deploys the site');
+$other = '{"ref":"refs/heads/experiment"}';
+ok($plan('push', $other, 'sha256=' . hash_hmac('sha256', $other, $secret)) === 'ignore-branch',
+   'a push to ANY branch deploys the live site, so a throwaway branch goes straight to '
+ . 'production');
+$tag = '{"ref":"refs/tags/v1"}';
+ok($plan('push', $tag, 'sha256=' . hash_hmac('sha256', $tag, $secret)) === 'ignore-branch',
+   'a tag push is treated as a branch push');
+/* The branch is read to COMPARE, never to pass to git. */
+ok(dep_ref_branch('refs/heads/main') === 'main', 'the branch name is not read from the ref');
+ok(dep_ref_branch('refs/tags/v1') === '', 'a tag ref is read as a branch');
+ok(dep_ref_branch('main') === '', 'a bare name is accepted as a ref');
+ok(preg_match('~dep_git\([^)]*\$(body|payload|ref|branch_here)~', $lib) === 0,
+   'something from the webhook payload is being passed to git');
+
+echo "\nthe endpoint itself gives nothing away\n";
+$hook = harness_strip_comments((string)@file_get_contents(__DIR__ . '/deploy-hook.php'));
+ok($hook !== '', 'deploy-hook.php could not be read');
+ok(strpos($hook, "REQUEST_METHOD'] ?? '') !== 'POST'") !== false,
+   'the hook acts on a GET, so the URL deploys the site when it is crawled, prefetched or '
+ . 'pasted into a chat');
+ok(strpos($hook, "file_get_contents('php://input')") !== false,
+   'the hook does not read the RAW body, so it is verifying something other than what '
+ . 'arrived');
+ok(strpos($hook, 'HTTP_X_HUB_SIGNATURE_256') !== false, 'the hook reads no signature header');
+/*
+ * NO DATABASE, NO SESSION. This is an unauthenticated POST: it must not
+ * open a connection or run the login machinery before it has decided the
+ * caller is genuine.
+ */
+ok(strpos($hook, "include 'db.php'") === false && strpos($hook, "include '../db.php'") === false,
+   'the hook opens a database connection before verifying the signature, so an '
+ . 'unauthenticated POST can make the site do work');
+ok(strpos($hook, "skulliance.php") === false,
+   'the hook runs the login machinery for a request that has no session');
+/* git's output must not come back in the response: GitHub's delivery log
+   is readable by anybody with repository access. */
+ok(strpos($hook, "echo \$r['out']") === false && strpos($hook, 'echo $r["out"]') === false,
+   'git output is echoed back to the caller, which puts it in GitHub\'s delivery log');
+ok(strpos($hook, 'dep_deploy(') !== false,
+   'the hook pulls by itself rather than through the shared routine, so it can drift from '
+ . 'what the button does');
+
+echo "\nthe secret file is written for him, and only a real one\n";
+/*
+ * THE PAGE WRITES IT because making the file by hand means cPanel's File
+ * Manager or SSH -- the exact trip this feature exists to remove.
+ */
+ok(dep_secret_write('short') !== '', 'a too-short secret was accepted');
+ok(dep_secret_write("ok-length-but-has-a-quote'-in-it-xxxxxxxxxxx") !== '',
+   'a secret with a quote in it was accepted, and it is written into PHP source');
+ok(dep_secret_write(str_repeat('a', 300)) !== '', 'an absurdly long secret was accepted');
+$made = dep_secret_make();
+ok(strlen($made) === 64 && preg_match('~^[0-9a-f]+$~', $made) === 1,
+   'the generated secret is not 32 random bytes in hex');
+ok($made !== dep_secret_make(), 'two generated secrets came out the same');
+ok(strpos($lib, 'random_bytes(') !== false,
+   'the secret is not from a cryptographic source');
+ok(strpos($page, 'dep_secret_make()') !== false && strpos($page, 'dep_secret_write(') !== false,
+   'the page cannot set the secret up, so this still needs a trip to the hosting panel');
+
+echo "\nand one deploy at a time\n";
+/* Two pushes a second apart would otherwise run two pulls over one
+   working tree. */
+ok(strpos($lib, 'LOCK_EX | LOCK_NB') !== false,
+   'deploys are not serialised, so two pushes close together run two pulls over the same '
+ . 'working tree at once');
+ok(strpos($page, 'dep_deploy($dp_root)') !== false,
+   'the button no longer runs the shared deploy routine, so the button and the hook can '
+ . 'drift into pulling differently');
 
 echo "\nthe tab is registered\n";
 require_once __DIR__ . '/admin-lib.php';
