@@ -586,3 +586,19 @@ Two real constraints remain, and neither is about the Portal:
 **Volleys do not stack.** A second one overwrites both the multiplier and the timer, so a weaker one pressed over a stronger is a downgrade. The shelf marks that case in yellow while the countdown is draining.
 
 **The boost is Tower fire only.** Guardians sortied past the Portal swing exactly as hard during a volley as without one.
+
+---
+
+## Inside the machine
+
+The view is **on by default** now and closed by a button on the armour in the corner of the viewport — not a checkbox beside it. When it is down, one slim bar brings it back. Both are real `<button>`s with labels, because *elegant* is about where a control sits and what it looks like, not about giving up on being a control. The gap under it is 4px: the two views are one thing.
+
+**The turret sits inside an armoured shell.** The surround is drawn as the **negative of the aperture** — the whole canvas minus the slot, filled `evenodd` — so the plate is whatever the slot is not and the two can never disagree about where the edge is. Four separate bars would seam at the corners and could not take an angled shape at all. The aperture is an **octagon**: cut corners are what make armour read as armour rather than as a picture frame. The bottom edge dips around the mantlet so the barrel comes out *through* the shell rather than in front of it, and the plate carries panel seams and bolts mirrored about the centre.
+
+**The readout lives in the top lip**, as instruments on the plate rather than figures floating over the field — and the lip is sized to hold the row, not the other way round. The harness reads both numbers and compares them.
+
+**The barrel is shaded across its width**, dark at both silhouette edges and bright along the centre line, which is how a cylinder is lit. It previously stroked a highlight down *one* side, which is what made it lopsided. Its cross-sections are ellipses square to the axis — a fume extractor two thirds along, a band near the mouth, and a bright rim with a dark bore at the end.
+
+**Everybody wears their own face.** Guardians draw their NFT art the same way the horde does, from the same `UNITS` list the flat field reads and indexed the same way, so one guardian is one face in both views. The ring is what says whose side somebody is on: teal for yours, red for theirs. The **Portal** is its own icon rather than a drawn oval, with the oval kept as a fallback — it is the one landmark out there and a missing file must not make it vanish.
+
+**The merlons are centred.** They stepped from the canvas edge, so where a gap fell was an accident of the width and the two halves of the wall never matched.

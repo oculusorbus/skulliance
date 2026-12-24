@@ -391,9 +391,35 @@ ok(FPV_GUN_Y_OF(css) > 1,
  + 'just below it where your own gun would be');
 /* THE TURRET AROUND YOU. Without it the barrel floats in the open and
    the one thing asked for -- being INSIDE something -- is missing. */
-ok(/var arch = FPV_H \* 0\.955;/.test(css),
-   'there is no turret interior framing the view, so the barrel hangs in open air and you '
- + 'are not inside anything');
+/*
+ * THE SHELL, not just a lip. "The turret sits inside of a modern shell
+ * with a viewport. The lip should not just be on the bottom, it should
+ * be on the left/right/top with a stylized shape."
+ *
+ * Drawn as the NEGATIVE of the aperture -- the whole canvas minus the
+ * slot, filled evenodd -- so the plate is whatever the slot is not and
+ * the two cannot disagree about where the edge is. Four separate bars
+ * would seam at the corners and could not take an angled shape.
+ */
+ok(/function fpvViewport\(g\)/.test(css),
+   'there is no armoured shell around the view, so the barrel hangs in open air and you are '
+ + 'not inside anything');
+ok(/g\.fill\('evenodd'\)/.test(css),
+   'the surround is not cut from the plate as a negative, so the slot and the armour can '
+ + 'disagree about where the edge is');
+ok(/function aperture\(\)/.test(css) && (css.match(/aperture\(\);/g) || []).length >= 3,
+   'the aperture is described more than once rather than reused, so the plate, the bevel and '
+ + 'the shadow can drift apart');
+/* A lip on all four sides, not only the bottom. */
+ok(/var L = FPV_W \* 0\.035, R = FPV_W - L;/.test(css),
+   'the slot has no left and right lip, so the shell is open at the sides');
+ok(/var T = FPV_H \* [\d.]+, B = FPV_H \* [\d.]+;/.test(css),
+   'the slot has no top lip');
+/* ANGLED, which is the whole of "modern and edgy": cut corners are what
+   make armour read as armour rather than as a picture frame. */
+ok(/var cx = FPV_W \* 0\.10, cy = FPV_H \* 0\.17;/.test(css),
+   'the aperture has square corners, so it is a picture frame rather than an armoured slot');
+ok(/fpvViewport\(g\);/.test(css), 'the shell is never drawn');
 /* THE GRIP DOES NOT MOVE. Only what it points at does. */
 ok(/var bx = FPV_W \* FPV_GUN_X, by = FPV_H \* FPV_GUN_Y;/.test(css),
    'the grip is no longer a fixed point, so the whole weapon slides across the screen as it '
@@ -413,9 +439,32 @@ ok(/var bx = FPV_W \* FPV_GUN_X, by = FPV_H \* FPV_GUN_Y;/.test(css),
    against code that was correct. */
 const turretAt = css.indexOf('function fpvTurret');
 const turret = css.slice(turretAt, turretAt + 3200);
-const barrelPart = turret.slice(0, turret.indexOf('THE RECEIVER'));
+/*
+ * THE BODY is a quad between the grip and the projected muzzle. The
+ * RINGS are allowed to rotate -- a cross-section of a cylinder is an
+ * ellipse square to the axis, and squaring it is exactly what makes the
+ * barrel read as a tube rather than a wedge. So the check is on the
+ * body, not on the function.
+ */
+const barrelPart = turret.slice(turret.indexOf('THE BODY'), turret.indexOf('THE FUME'));
+ok(barrelPart.length > 200, 'the barrel body could not be found');
 ok(!/g\.rotate\(/.test(barrelPart),
-   'the barrel is rotated in the picture plane, which is the clock hand that was reported');
+   'the barrel body is rotated in the picture plane, which is the clock hand that was '
+ + 'reported');
+/*
+ * AND IT IS SHADED ACROSS ITS WIDTH, not down one edge. The old one
+ * stroked a highlight along a single side, which is what made it
+ * lopsided -- reported as "not symmetrical with a line on the right
+ * side". A cylinder is lit symmetrically about its axis.
+ */
+ok(/body\.addColorStop\(0\.00, '#060d15'\)/.test(css)
+   && /body\.addColorStop\(1\.00, '#060d15'\)/.test(css),
+   'the barrel is not shaded symmetrically about its axis, so one edge is lit and the other '
+ + 'is not');
+ok(!/A highlight down one side/.test(css),
+   'the single-sided highlight is still there, which is the asymmetry that was reported');
+ok(/function ring\(t, w, fill, line\)/.test(css),
+   'the barrel has no cross-sections, so it is a flat wedge rather than a tube');
 ok(/g\.moveTo\(bx \+ nx \* wNear, by \+ ny \* wNear\)/.test(turret),
    'the barrel is not built as a quad between the grip and the projected muzzle');
 /*
@@ -487,6 +536,36 @@ ok(/fpvBarrelD = fpvAimStep\(fpvBarrelD, aimP\.d, ms\)/.test(css),
    'the barrel does not traverse in depth, so half the angle snaps while the other half '
  + 'eases');
 
+console.log('\neverybody wears their own face, and the ring says whose side');
+/*
+ * REQUESTED: "can the soldiers have their avatars too? The green outline
+ * should be enough to distinguish from the enemy?" It is -- the ring is
+ * already drawn teal for yours and red for theirs, so the art inside it
+ * is free to be the art.
+ */
+ok(/var art = UNITS\.length \? UNITS\[\(it\.slot \| 0\) % UNITS\.length\] : null;/.test(css),
+   'guardians are drawn as flat discs rather than wearing their own NFT art');
+ok(/fpvImg\(art && art\.img \? art\.img : UNIT_FALLBACK\)/.test(css),
+   'a guardian with no art falls back to a bare coloured ring, which reads as art that '
+ + 'failed to load rather than as a guardian');
+/* The ring is what separates the sides, and it must still do that. */
+ok(/g\.strokeStyle = it\.foe \? \(it\.tough \? '#c39bd3' : '#c0392b'\) : '#00c8a0';/.test(css),
+   'the ring no longer distinguishes your guardians from the horde, which is the only thing '
+ + 'telling them apart now that both wear faces');
+/* Same list, same indexing as the flat field, so one guardian is one
+   face in both views. */
+ok(/UNITS\[un2\.slot % UNITS\.length\]/.test(css),
+   'the flat field indexes its guardian art some other way, so the same guardian can be two '
+ + 'different faces in the two views');
+
+console.log('\nthe Portal is its own icon out in the field');
+/* "Can the portal in fps be the portal icon instead of the oval?" */
+ok(/fpvImg\('icons\/locations\/portal\.png'\)/.test(css),
+   'the Portal is still a drawn oval rather than the icon every other screen uses for it');
+ok(/\} else \{\s*\n\s*g\.strokeStyle = 'rgba\(0,200,160,\.85\)'/.test(css),
+   'there is no fallback if the icon is missing, so the Portal would simply vanish -- and it '
+ + 'is the one landmark out there');
+
 console.log('\nthe stats are in the view, so nothing has to be scrolled to');
 /*
  * REQUESTED: "since the stats like wave, wall, and carbon are up top, the
@@ -505,10 +584,13 @@ ok(/\n    fpvHud\(g\);/.test(css), 'the readout is never drawn, so the view show
 ok(/<span>Wave <strong id="rg-wave">/.test(css),
    'the flat HUD has been moved rather than copied, so turning the view off leaves no stats '
  + 'anywhere');
-['WAVE', 'WALL', 'CARBON'].forEach(function (w) {
-  ok(css.indexOf("fillText('" + w + "'") !== -1,
+/* WAVE and CARBON go through pair(); WALL is drawn inline with its bar. */
+['WAVE', 'CARBON'].forEach(function (w) {
+  ok(css.indexOf("pair('" + w + "'") !== -1,
      'the view does not show ' + w + ', which was named as one of the three worth having');
 });
+ok(css.indexOf("fillText('WALL'") !== -1,
+   'the view does not show WALL, which was named as one of the three worth having');
 /* READ FROM S, not scraped out of the DOM: two readouts of one number
    that get it from different places is how they come to disagree. */
 ok(/String\(S\.wave \|\| 0\)/.test(css) && /S\.carbon \|\| 0/.test(css)
@@ -531,14 +613,19 @@ ok(/frac > 0\.5 \? '#00c8a0' : \(frac > 0\.25 \? '#ffc800' : '#c0392b'\)/.test(c
 ok(css.indexOf('fpvHud(g);') > css.indexOf("'rgba(192,57,43,' + (0.42 * fpvFlash)"),
    'the readout is drawn under the damage flash, so it washes out at the one moment somebody '
  + 'is looking at it');
-/* IN THE SKY, which is the only empty part of the picture: the horizon is
-   at 0.42 and the furthest attacker draws just below it. */
-ok(/var pad = 22, top = 18;/.test(css), 'the readout is not pinned to the top strip');
-const hudBottom = 18 + 14 + 9 + 17;      /* top + bar offset + bar + the figure under it */
-ok(hudBottom < FPV_HORIZON * FPV_H,
-   'the readout reaches ' + hudBottom + 'px, past the horizon at '
- + Math.round(FPV_HORIZON * FPV_H) + ' -- so it covers the far end of the field, which is '
- + 'where the horde comes from');
+/*
+ * IN THE LIP. "The fps stats should fall within the lip of the tower
+ * viewport" -- so it is instrumentation on the armour above the slot,
+ * and the top plate is sized to hold it rather than the other way round.
+ * Both numbers are read out and compared, so moving either one without
+ * the other fails here instead of hanging the figures over the field.
+ */
+const lipT = parseFloat(/var T = FPV_H \* ([\d.]+), B = FPV_H/.exec(css)[1]) * FPV_H;
+const rowM = /var pad = (\d+), base = (\d+);/.exec(css);
+ok(rowM, 'the readout is not a single instrument row, so it cannot fit in the lip');
+ok(rowM && parseInt(rowM[2], 10) + 5 < lipT,
+   'the readout reaches ' + (rowM ? +rowM[2] + 5 : '?') + 'px and the lip is only '
+ + Math.round(lipT) + 'px deep, so the figures hang out of the armour and over the field');
 
 console.log('\nit runs the full width, and stays sharp doing it');
 /*
@@ -593,13 +680,39 @@ ok(/#rg-fpv \{[^}]*aspect-ratio:3\/1/.test(css),
 
 console.log('\nit is off until asked for, and costs nothing while off');
 const page = src;
-ok(/id="rg-fpv-wrap" hidden/.test(page),
-   'the view is not hidden in the markup, so it is on by default -- it was asked for off');
-ok(/localStorage\.getItem\('rg-fpv'\) === '1'/.test(page),
-   'the remembered setting is not read as an explicit opt-in, so anything other than a '
- + 'stored "off" turns it on');
-ok(/catch \(e\) \{ return false; \}/.test(page),
-   'a browser with site data blocked does not fall back to OFF');
+/*
+ * ON BY DEFAULT NOW, and hidden by a control that is not a checkbox:
+ * "make it a default but hidable with an elegant UI that isn't a
+ * checkbox". It started off because it was an experiment; it is the main
+ * view.
+ */
+ok(!/id="rg-fpv-wrap" hidden/.test(page),
+   'the view is still hidden in the markup, so it is off by default');
+ok(/localStorage\.getItem\('rg-fpv'\) !== '0'/.test(page),
+   'anything but an explicit "off" has to leave the view on, or a first visit shows nothing');
+ok(/catch \(e\) \{ return true; \}/.test(page),
+   'a browser with site data blocked falls back to OFF rather than to the default');
+/* SCOPED TO THE VIEW'S OWN MARKUP. The page has an unrelated checkbox --
+   "Start from scratch" -- and a whole-page search for one failed against
+   a view that had none. */
+const fpvMarkup = page.slice(page.indexOf('THE CONTROL IS ON THE MACHINE'),
+                             page.indexOf('<div id="rg-field">'));
+ok(fpvMarkup.length > 200, 'the view markup could not be found');
+ok(!/type="checkbox"/.test(fpvMarkup),
+   'the control is still a checkbox, which is a form field beside a war machine');
+ok(/<button type="button" id="rg-fpv-hide"/.test(page)
+   && /<button type="button" id="rg-fpv-show"/.test(page),
+   'there is no way to close the view, or no way to bring it back');
+ok(/aria-label="Close the tower view"/.test(page),
+   'the close control says nothing to a screen reader -- elegant must not cost it being a '
+ + 'control');
+ok(/if \(showBtn && fpvCtx\) showBtn\.hidden = fpvOn;/.test(page),
+   'the reveal bar and the view can be on screen at the same time');
+/* TIGHT TO THE FIELD BELOW. "Close the gap... we need the precious real
+   estate." */
+const gapM = /#rg-fpv-wrap \{ position:relative; margin:0 0 (\d+)px; \}/.exec(page);
+ok(gapM && parseInt(gapM[1], 10) <= 6,
+   'there is still a gap under the tower view, and the two views are one thing');
 ok(/if \(!fpvOn \|\| !fpvCtx \|\| \(fpvWrap && fpvWrap\.hidden\)\) return;/.test(page),
    'the frame still draws when the view is hidden, so a canvas nobody is looking at is '
  + 'painted sixty times a second on somebody\'s phone');

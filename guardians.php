@@ -797,12 +797,28 @@ $rg_theme_img = $rg_theme > 0
 			ABOVE the field rather than instead of it, because the flat view is
 			the one you can actually read a fight from. This is the window.
 		-->
-		<label id="rg-fpv-toggle">
-			<input type="checkbox" id="rg-fpv-check"> Tower view <span class="rg-exp">experimental</span>
-		</label>
-		<div id="rg-fpv-wrap" hidden>
+		<!--
+			THE CONTROL IS ON THE MACHINE, NOT BESIDE IT.
+
+			REQUESTED: default on, "hidable with an elegant UI that isn't a
+			checkbox". A checkbox beside a war machine is a form field; this
+			is a button sitting on the armour plate, in the corner of the
+			viewport, where a control in a cockpit would be. It is a real
+			<button> so it still takes focus and announces itself -- elegant
+			is about where it sits and what it looks like, not about giving
+			up on being a control.
+
+			And when the view is down, one slim bar brings it back rather
+			than a tickbox that has to be found and read.
+		-->
+		<button type="button" id="rg-fpv-show" hidden>
+			<span aria-hidden="true">&#9650;</span> Tower view
+		</button>
+		<div id="rg-fpv-wrap">
 			<canvas id="rg-fpv" width="960" height="320"
 			        aria-label="The siege from the tower"></canvas>
+			<button type="button" id="rg-fpv-hide" title="Close the tower view"
+			        aria-label="Close the tower view"><span aria-hidden="true">&#10005;</span></button>
 		</div>
 
 		<div id="rg-field">
@@ -1269,15 +1285,30 @@ $rg_theme_img = $rg_theme > 0
    canvas keeps its shape at every width; the backing store is a constant
    960x320 and the browser scales it, which is also why nothing below has to
    know the element's real size. */
-#rg-fpv-wrap { margin-bottom:12px; }
+/* TIGHT TO THE FIELD BELOW IT. Reported as wasted room: the two views
+   are one thing and the gap between them was reading as a separator. */
+#rg-fpv-wrap { position:relative; margin:0 0 4px; }
 #rg-fpv { display:block; width:100%; aspect-ratio:3/1; border:1px solid rgba(255,255,255,.08);
   border-radius:8px; background:#070e18; }
-#rg-fpv-toggle { display:inline-flex; align-items:center; gap:7px; cursor:pointer;
-  font-size:11px; letter-spacing:.04em; color:rgba(255,255,255,.55); margin:0 0 8px; }
-#rg-fpv-toggle input { cursor:pointer; }
-#rg-fpv-toggle .rg-exp { font-size:9px; letter-spacing:.12em; text-transform:uppercase;
-  color:rgba(255,255,255,.35); border:1px solid rgba(255,255,255,.14); border-radius:3px;
-  padding:1px 5px; }
+/* The close control, on the plate in the corner of the viewport. Square
+   with a clipped corner, to match the armour rather than the platform's
+   rounded buttons. */
+#rg-fpv-hide { position:absolute; top:10px; right:10px; width:26px; height:26px;
+  display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer;
+  background:rgba(8,16,24,.72); color:rgba(190,215,235,.65); font-size:12px; line-height:1;
+  border:1px solid rgba(150,185,210,.28);
+  clip-path:polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
+  transition:color .15s, border-color .15s, background .15s; }
+#rg-fpv-hide:hover { color:#e8eef4; border-color:rgba(150,185,210,.6);
+  background:rgba(14,28,40,.92); }
+#rg-fpv-hide:focus-visible { outline:2px solid rgba(0,200,160,.8); outline-offset:1px; }
+/* And the way back: one slim bar, the width of the field it replaces. */
+#rg-fpv-show { display:block; width:100%; margin:0 0 4px; padding:5px 0; cursor:pointer;
+  background:linear-gradient(180deg, rgba(14,26,37,.9), rgba(8,16,24,.9));
+  border:1px solid rgba(150,185,210,.18); border-radius:6px;
+  color:rgba(190,215,235,.6); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+  transition:color .15s, border-color .15s; }
+#rg-fpv-show:hover { color:#e8eef4; border-color:rgba(150,185,210,.45); }
 #rg-wall.rg-fortified { background:linear-gradient(180deg,#ffcc44,#c79a1e) !important; box-shadow:0 0 14px rgba(255,204,68,.8); }
 /* ---- THE WALL TAKING A HIT ------------------------------------------------
    Fires only when the wall NET loses health -- a shield refunds the hit in full
@@ -2207,39 +2238,60 @@ $rg_theme_img = $rg_theme > 0
    * glance in a way three digits do not.
    */
   function fpvHud(g) {
-    var pad = 22, top = 18;
-
-    g.font = '600 11px Arial, sans-serif';
+    /*
+     * ONE ROW, ON THE PLATE.
+     *
+     * REQUESTED: "the fps stats should fall within the lip of the tower
+     * viewport." So this is instrumentation on the armour above the
+     * slot, not a label floating over the field -- and the top lip is
+     * sized to hold it rather than the other way round. The stacked
+     * version needed 58px and would have hung into the view.
+     */
+    var pad = 22, base = 27;         /* text baseline */
     g.textBaseline = 'alphabetic';
 
-    /* WAVE, hard left. */
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'left';
-    g.fillText('WAVE', pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.wave || 0), pad, top + 26);
+    function pair(label, value, x, align) {
+      g.textAlign = align;
+      g.font = '600 10px Arial, sans-serif';
+      g.fillStyle = 'rgba(255,255,255,.45)';
+      var lw = g.measureText(label).width;
+      g.font = '700 19px Arial, sans-serif';
+      var vw = g.measureText(value).width;
+      var lx = align === 'right' ? x - vw - 7 : x;
+      var vx = align === 'right' ? x : x + lw + 7;
+      g.font = '600 10px Arial, sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = 'rgba(255,255,255,.45)';
+      g.fillText(label, align === 'right' ? lx - lw : lx, base);
+      g.font = '700 19px Arial, sans-serif';
+      g.fillStyle = '#e8eef4';
+      g.textAlign = align === 'right' ? 'right' : 'left';
+      g.fillText(value, vx, base);
+    }
 
-    /* CARBON, hard right. */
-    g.font = '600 11px Arial, sans-serif';
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'right';
-    g.fillText('CARBON', FPV_W - pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
+    pair('WAVE', String(S.wave || 0), pad, 'left');
+    pair('CARBON', String(S.carbon || 0), FPV_W - pad, 'right');
 
-    /* THE WALL, in the middle, where the eye already is. */
+    /* THE WALL, in the middle where the eye already is: label, bar and
+       figure on the same line. The bar is the part that answers "how
+       close is it to falling" at a glance. */
     var hp = Math.max(0, Math.round(S.hp || 0));
     var max = S.maxhp || 100;
     var frac = Math.max(0, Math.min(1, hp / max));
-    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
+    var bw = 170, bh = 8, by = base - 13;
+    var txt = hp + ' / ' + Math.round(max);
+    g.font = '700 15px Arial, sans-serif';
+    var tw = g.measureText(txt).width;
+    g.font = '600 10px Arial, sans-serif';
+    var lw2 = g.measureText('WALL').width;
+    var total = lw2 + 8 + bw + 8 + tw;
+    var sx = (FPV_W - total) / 2;
 
-    g.textAlign = 'center';
-    g.font = '600 11px Arial, sans-serif';
+    g.textAlign = 'left';
     g.fillStyle = 'rgba(255,255,255,.45)';
-    g.fillText('WALL', FPV_W / 2, top);
+    g.fillText('WALL', sx, base);
 
+    var bx = sx + lw2 + 8;
     g.fillStyle = 'rgba(0,0,0,.45)';
     g.fillRect(bx, by, bw, bh);
     /* The same thresholds the foe bars and the breach glow already use, so
@@ -2250,9 +2302,9 @@ $rg_theme_img = $rg_theme > 0
     g.lineWidth = 1;
     g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
-    g.font = '700 17px Arial, sans-serif';
+    g.font = '700 15px Arial, sans-serif';
     g.fillStyle = '#e8eef4';
-    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
+    g.fillText(txt, bx + bw + 8, base);
 
     g.textAlign = 'left';
   }
@@ -2746,9 +2798,16 @@ $rg_theme_img = $rg_theme > 0
 
   function fpvSave(on) { try { localStorage.setItem('rg-fpv', on ? '1' : '0'); } catch (e) {} }
   function fpvLoad() {
-    /* OFF BY DEFAULT, as asked. A storage read that throws -- a private
-       window -- is also off, which is the right way round. */
-    try { return localStorage.getItem('rg-fpv') === '1'; } catch (e) { return false; }
+    /*
+     * ON BY DEFAULT NOW. It started off because it was an experiment; it
+     * is the main view.
+     *
+     * ONLY AN EXPLICIT '0' TURNS IT OFF, so a storage read that throws --
+     * a private window -- lands on the default rather than on the state
+     * somebody last chose in a different browser. The old reading had the
+     * same shape the other way round.
+     */
+    try { return localStorage.getItem('rg-fpv') !== '0'; } catch (e) { return true; }
   }
 
   /*
@@ -2779,6 +2838,9 @@ $rg_theme_img = $rg_theme > 0
   function fpvSet(on) {
     fpvOn = !!on;
     if (fpvWrap) fpvWrap.hidden = !fpvOn;
+    /* The way back appears exactly when the view goes, and never both. */
+    var showBtn = document.getElementById('rg-fpv-show');
+    if (showBtn && fpvCtx) showBtn.hidden = fpvOn;
     fpvSave(fpvOn);
     /* AFTER unhiding: a hidden element has no size to measure. */
     if (fpvOn) fpvResize();
@@ -2876,10 +2938,27 @@ $rg_theme_img = $rg_theme > 0
     hal.addColorStop(1, 'rgba(0,200,160,0)');
     g.fillStyle = hal;
     g.fillRect(FPV_W / 2 - pr * 3, pa.y - pr * 3.4, pr * 6, pr * 4.4);
-    g.strokeStyle = 'rgba(0,200,160,.85)'; g.lineWidth = Math.max(1, 3 * pa.s);
-    g.beginPath();
-    g.ellipse(FPV_W / 2, pa.y - pr * 0.6, pr * 0.62, pr, 0, 0, Math.PI * 2);
-    g.stroke();
+    /*
+     * THE PORTAL'S OWN ICON, not a drawn oval. It is the same picture the
+     * flat field puts on the mark and the same one the Realm screens use,
+     * so the thing you step through looks like itself in every view.
+     *
+     * The glow stays behind it: the icon is a flat sprite and the halo is
+     * what sits it in the field. Falls back to the oval if the file is
+     * not there yet -- a missing image must not leave the Portal
+     * invisible, since where guardians come from is the one landmark out
+     * there.
+     */
+    var pico = fpvImg('icons/locations/portal.png');
+    if (pico) {
+      var pw = pr * 1.9, ph = pw * (pico.naturalHeight / pico.naturalWidth || 1);
+      g.drawImage(pico, FPV_W / 2 - pw / 2, pa.y - ph, pw, ph);
+    } else {
+      g.strokeStyle = 'rgba(0,200,160,.85)'; g.lineWidth = Math.max(1, 3 * pa.s);
+      g.beginPath();
+      g.ellipse(FPV_W / 2, pa.y - pr * 0.6, pr * 0.62, pr, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
 
     /* The horde and the guardians, furthest first. */
     var scene = fpvScene(S.foes || [], S.sortied || []);
@@ -2901,8 +2980,29 @@ $rg_theme_img = $rg_theme > 0
       g.ellipse(x, at.y + r * 0.1, r * 0.9, r * 0.3, 0, 0, Math.PI * 2);
       g.fill();
 
-      var who = it.foe ? foeIdentity({ id: it.id }) : null;
-      var im  = who ? fpvImg(who.img) : null;
+      /*
+       * GUARDIANS WEAR THEIR OWN FACES TOO.
+       *
+       * REQUESTED: "can the soldiers have their avatars too? The green
+       * outline should be enough to distinguish from the enemy?" -- and
+       * it is: the ring is already the thing that says whose side
+       * somebody is on, drawn teal for yours and red for theirs, so the
+       * art inside it is free to be the art.
+       *
+       * The same UNITS list the flat field reads, indexed by slot the
+       * same way, so one guardian is the same face in both views. A
+       * guest, or a member who has enlisted nothing, falls back to the
+       * skull rather than to a bare ring -- a coloured circle reads as
+       * art that failed to load.
+       */
+      var who, im;
+      if (it.foe) {
+        who = foeIdentity({ id: it.id });
+        im  = fpvImg(who.img);
+      } else {
+        var art = UNITS.length ? UNITS[(it.slot | 0) % UNITS.length] : null;
+        im = fpvImg(art && art.img ? art.img : UNIT_FALLBACK);
+      }
       g.save();
       g.beginPath(); g.arc(x, at.y - r, r, 0, Math.PI * 2); g.closePath();
       if (im) { g.clip(); g.drawImage(im, x - r, at.y - r * 2, r * 2, r * 2); }
@@ -2981,8 +3081,18 @@ $rg_theme_img = $rg_theme > 0
     pgd.addColorStop(0.35, 'rgba(10,18,28,.95)');
     pgd.addColorStop(1, '#070d15');
     g.fillStyle = pgd; g.fillRect(-20, FPV_H * 0.86, FPV_W + 40, FPV_H * 0.14 + 20);
+    /*
+     * THE MERLONS ARE CENTRED. They used to start at -20 and step 96
+     * across, so where a gap fell was an accident of the canvas width and
+     * the two halves of the wall never matched -- reported as the stripes
+     * not being symmetrical. Stepping OUT from the middle makes the wall
+     * read as built rather than tiled, and it stays symmetrical at any
+     * width.
+     */
     g.fillStyle = '#0d1c2b';
-    for (var m = -20; m < FPV_W + 20; m += 96) g.fillRect(m, FPV_H * 0.9, 54, FPV_H * 0.1 + 20);
+    var merW = 54, merGap = 96, mid = FPV_W / 2 - merW / 2;
+    for (var k = -Math.ceil(FPV_W / merGap / 2) - 1; k <= Math.ceil(FPV_W / merGap / 2) + 1; k++)
+      g.fillRect(mid + k * merGap, FPV_H * 0.9, merW, FPV_H * 0.1 + 20);
     g.strokeStyle = 'rgba(255,255,255,.07)';
     g.beginPath(); g.moveTo(-20, FPV_H * 0.9); g.lineTo(FPV_W + 20, FPV_H * 0.9); g.stroke();
     fpvTurret(g);
@@ -2995,10 +3105,18 @@ $rg_theme_img = $rg_theme > 0
       g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
     }
 
-    /* THE READOUT GOES OVER THE FLASH, not under it. Rendered first, the
-       wall number was tinted red exactly when the wall number matters
-       most -- which is the moment this readout exists for. The wash is
-       for the world; the figures stay legible through it. */
+    /*
+     * THE SHELL GOES OVER THE FLASH. The world washes red when the wall
+     * is hit; the armour you are sitting in does not, which is what makes
+     * the flash read as something happening OUT THERE rather than as a
+     * filter over the whole picture.
+     */
+    fpvViewport(g);
+
+    /* THE READOUT GOES OVER EVERYTHING, including the plate -- it reads
+       as instruments on the shell rather than as a label floating in the
+       field. Rendered under the flash, the wall number was tinted red at
+       exactly the moment the wall number matters most. */
     fpvHud(g);
     g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
   }
@@ -3027,79 +3145,219 @@ $rg_theme_img = $rg_theme > 0
    * is out in the field, so the far end is narrower. That taper is the
    * foreshortening you actually read, more than the angle is.
    */
+  /**
+   * The armoured shell you are sitting in, and the slot you see out of.
+   *
+   * REQUESTED: "the tower is not just an open air platform with the
+   * turret on top. The turret sits inside of a modern shell with a
+   * viewport. The lip should not just be on the bottom, it should be on
+   * the left/right/top with a stylized shape for the view with nice
+   * angles to make it look modern and edgy... make it feel like you're
+   * sitting inside of a war machine in a reinforced armored tower."
+   *
+   * DRAWN AS THE NEGATIVE OF THE APERTURE. The armour is one fill with
+   * the 'evenodd' rule -- the whole canvas, minus the slot -- so the
+   * plate is whatever the slot is not and the two can never disagree
+   * about where the edge is. Adding four separate bars would leave seams
+   * at the corners and would not take an angled shape at all.
+   *
+   * THE SHAPE IS AN OCTAGON, not a rectangle: cut corners are what make
+   * armour read as armour rather than as a picture frame, and they are
+   * the whole of the "angular" the request asked for. The bottom edge
+   * dips around the mantlet, so the barrel comes out THROUGH the shell
+   * rather than in front of it.
+   */
+  function fpvViewport(g) {
+    var L = FPV_W * 0.035, R = FPV_W - L;
+    /* T IS SIZED TO HOLD THE READOUT. "The fps stats should fall within
+       the lip of the tower viewport" -- so the top plate is as deep as
+       the instrument row needs, and fpvHud() draws inside it. */
+    var T = FPV_H * 0.145, B = FPV_H * 0.90;
+    var cx = FPV_W * 0.10, cy = FPV_H * 0.17;    /* corner cuts */
+    var mW = FPV_W * 0.17, mH = FPV_H * 0.10;    /* the mantlet dip */
+
+    /*
+     * NO beginPath() IN HERE. It is used twice as a SUBPATH -- once after
+     * the outer rectangle, for the evenodd cut -- and starting a new path
+     * inside it threw that rectangle away, so the fill painted the slot
+     * instead of the surround and the whole view went black. Each caller
+     * opens its own path.
+     */
+    function aperture() {
+      g.moveTo(L + cx, T);
+      g.lineTo(R - cx, T);
+      g.lineTo(R, T + cy);
+      g.lineTo(R, B - cy);
+      g.lineTo(R - cx * 0.55, B);
+      /* the dip the barrel passes through */
+      g.lineTo(FPV_W / 2 + mW, B);
+      g.lineTo(FPV_W / 2 + mW * 0.62, B + mH);
+      g.lineTo(FPV_W / 2 - mW * 0.62, B + mH);
+      g.lineTo(FPV_W / 2 - mW, B);
+      g.lineTo(L + cx * 0.55, B);
+      g.lineTo(L, B - cy);
+      g.lineTo(L, T + cy);
+      g.closePath();
+    }
+
+    /* THE PLATE. Outer rectangle plus the aperture, filled evenodd, so
+       only the surround is painted and the view is untouched. */
+    g.save();
+    g.beginPath();
+    g.rect(-40, -40, FPV_W + 80, FPV_H + 80);
+    aperture();   /* a second subpath on the same path: the hole */
+    var plate = g.createLinearGradient(0, 0, 0, FPV_H);
+    plate.addColorStop(0,    '#16222e');
+    plate.addColorStop(0.45, '#0e1a25');
+    plate.addColorStop(1,    '#070e16');
+    g.fillStyle = plate;
+    g.fill('evenodd');
+    g.restore();
+
+    /* THE BEVEL. Light along the top of the slot and dark along the
+       bottom, so the plate reads as having thickness. Symmetric left to
+       right, because a slot is. */
+    g.beginPath(); aperture();
+    g.strokeStyle = 'rgba(150,185,210,.26)'; g.lineWidth = 2.5; g.stroke();
+    g.beginPath(); aperture();
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1; g.stroke();
+
+    /*
+     * PANEL SEAMS AND BOLTS, mirrored about the centre. They are what
+     * stop the surround reading as a flat mask: an armoured box is made
+     * of plates, and plates have joins and fasteners.
+     */
+    g.strokeStyle = 'rgba(255,255,255,.055)'; g.lineWidth = 1;
+    [-1, 1].forEach(function (sgn) {
+      var ex = FPV_W / 2 + sgn * FPV_W * 0.5;
+      g.beginPath();
+      g.moveTo(ex, 0);
+      g.lineTo(FPV_W / 2 + sgn * (L + cx) * 0.98, T * 0.55);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(FPV_W / 2 + sgn * FPV_W * 0.30, 0);
+      g.lineTo(FPV_W / 2 + sgn * FPV_W * 0.30, T);
+      g.stroke();
+    });
+    g.fillStyle = 'rgba(190,215,235,.16)';
+    for (var i = 0; i < 9; i++) {
+      var t = i / 8;
+      var bxp = L + cx * 0.4 + (R - L - cx * 0.8) * t;
+      g.beginPath(); g.arc(bxp, T * 0.46, 2.6, 0, Math.PI * 2); g.fill();
+    }
+    [-1, 1].forEach(function (sgn) {
+      for (var j = 0; j < 4; j++) {
+        var yy = T + cy * 0.5 + (B - T - cy) * (j / 3);
+        g.beginPath();
+        g.arc(FPV_W / 2 + sgn * (FPV_W / 2 - L * 0.46), yy, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+    });
+
+    /* THE MANTLET the barrel comes through, sitting in the dip. A rounded
+       block so the slot does not simply stop at a straight edge. */
+    var my2 = B + mH * 0.1;
+    g.fillStyle = '#101d29';
+    g.beginPath();
+    g.moveTo(FPV_W / 2 - mW * 1.05, FPV_H + 20);
+    g.lineTo(FPV_W / 2 - mW * 0.95, my2);
+    g.quadraticCurveTo(FPV_W / 2, my2 - mH * 0.55, FPV_W / 2 + mW * 0.95, my2);
+    g.lineTo(FPV_W / 2 + mW * 1.05, FPV_H + 20);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(150,185,210,.18)'; g.lineWidth = 2; g.stroke();
+  }
+
   function fpvTurret(g) {
-    /* HELD, so it comes in from the lower right rather than rising out of
-       the middle. The grip does not move across the screen -- only what
-       it is pointed at does. */
+    /* Dead centre: the barrel is your eyeline, not something beside you. */
     var bx = FPV_W * FPV_GUN_X, by = FPV_H * FPV_GUN_Y;
     var mz = fpvMuzzle();
-    /* fpvMuzzle() already places this at the gun's own height, so there
-       is no lift to apply here -- the old one added it on top of a point
-       that was sitting on the dirt. */
     var mx = mz.x, my = mz.y;
 
     var dx = mx - bx, dy = my - by;
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    /* The normal to the barrel, to give it width. */
-    var nx = -dy / len, ny = dx / len;
-    /* Thick at the breech, because it is right in front of you. The taper
-       to the muzzle is the foreshortening you actually read. */
+    var ux = dx / len, uy = dy / len;        /* along the barrel */
+    var nx = -uy, ny = ux;                   /* across it */
     /* TEN TO ONE, not three. The near end is the breech a foot from your
        face; the far end is the mouth, out in the field. */
     var wNear = FPV_BREECH_W, wFar = Math.max(7, FPV_BREECH_W * 0.14 * (0.45 + 0.55 * mz.s));
 
-    g.fillStyle = '#13273a';
-    g.strokeStyle = 'rgba(255,255,255,.12)';
-    g.lineWidth = 1.5;
+    /**
+     * One cross-section of the barrel, as a flattened ellipse square to
+     * the axis. This is what makes it a tube rather than a wedge: a
+     * cylinder seen from the side shows its rings as ellipses whose minor
+     * axis runs ALONG the barrel.
+     */
+    function ring(t, w, fill, line) {
+      var cx2 = bx + ux * len * t, cy2 = by + uy * len * t;
+      g.save();
+      g.translate(cx2, cy2);
+      g.rotate(Math.atan2(uy, ux));
+      g.beginPath();
+      g.ellipse(0, 0, w * 0.30, w, 0, 0, Math.PI * 2);
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      if (line) { g.strokeStyle = line; g.lineWidth = 1.5; g.stroke(); }
+      g.restore();
+      return { x: cx2, y: cy2 };
+    }
+
+    /*
+     * THE BODY, SHADED ACROSS ITS WIDTH.
+     *
+     * REPORTED: "model the barrel to be more realistic... it is also not
+     * symmetrical with a line on the right side. Treat it like a 3d model
+     * and draw it in canvas."
+     *
+     * It was a flat quad with a highlight stroked down ONE edge, which is
+     * what made it lopsided. A cylinder is lit symmetrically about its
+     * axis: dark at both silhouette edges, bright along the centre line.
+     * That is a gradient ACROSS the barrel, and it is the whole of
+     * reading as round.
+     */
+    var gx0 = bx - nx * wNear, gy0 = by - ny * wNear;
+    var gx1 = bx + nx * wNear, gy1 = by + ny * wNear;
+    var body = g.createLinearGradient(gx0, gy0, gx1, gy1);
+    body.addColorStop(0.00, '#060d15');
+    body.addColorStop(0.16, '#13293c');
+    body.addColorStop(0.45, '#2b4f6d');
+    body.addColorStop(0.55, '#2b4f6d');
+    body.addColorStop(0.84, '#13293c');
+    body.addColorStop(1.00, '#060d15');
+
     g.beginPath();
     g.moveTo(bx + nx * wNear, by + ny * wNear);
     g.lineTo(mx + nx * wFar,  my + ny * wFar);
     g.lineTo(mx - nx * wFar,  my - ny * wFar);
     g.lineTo(bx - nx * wNear, by - ny * wNear);
-    g.closePath(); g.fill(); g.stroke();
-
-    /* A highlight down one side, so the barrel reads as round rather than
-       as a flat wedge. */
-    g.strokeStyle = 'rgba(255,255,255,.08)';
-    g.beginPath();
-    g.moveTo(bx + nx * wNear * 0.45, by + ny * wNear * 0.45);
-    g.lineTo(mx + nx * wFar * 0.45,  my + ny * wFar * 0.45);
-    g.stroke();
-
-    /* The muzzle ring, square to the barrel. */
-    g.strokeStyle = 'rgba(255,255,255,.18)';
-    g.lineWidth = Math.max(1, 2 * mz.s);
-    g.beginPath();
-    g.moveTo(mx + nx * wFar, my + ny * wFar);
-    g.lineTo(mx - nx * wFar, my - ny * wFar);
-    g.stroke();
+    g.closePath();
+    g.fillStyle = body; g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1.5; g.stroke();
 
     /*
-     * AND THE INSIDE OF THE TURRET AROUND IT. You are in a steel box
-     * looking out of a slot, so the bottom corners of the view are the
-     * box, not the field -- without them the barrel floats in the open
-     * and the one thing the request asked for, the sense of being INSIDE
-     * something, is missing.
-     *
-     * Drawn as a shallow arch sitting on the bottom edge: the mantlet the
-     * barrel passes through, with the hull falling away either side of
-     * it.
+     * THE FUME EXTRACTOR, the bulge two thirds along. It is the one piece
+     * of a tank gun everybody recognises, and a plain cone reads as a
+     * traffic bollard without it.
      */
-    var arch = FPV_H * 0.955;
-    g.fillStyle = '#0a1521';
-    g.beginPath();
-    g.moveTo(-20, FPV_H + 20);
-    g.lineTo(-20, arch);
-    g.quadraticCurveTo(FPV_W * 0.22, arch - FPV_H * 0.055, FPV_W * 0.37, arch - FPV_H * 0.052);
-    g.lineTo(FPV_W * 0.63, arch - FPV_H * 0.052);
-    g.quadraticCurveTo(FPV_W * 0.78, arch - FPV_H * 0.055, FPV_W + 20, arch);
-    g.lineTo(FPV_W + 20, FPV_H + 20);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.10)';
-    g.lineWidth = 1.5;
-    g.stroke();
+    var feT = 0.56, feW = wNear + (wFar - wNear) * feT;
+    /* SHALLOW. At 1.26 and filled solid the extractor read as a disc
+       stacked on the barrel rather than as a swelling in it; the body
+       has to stay the thing you see. */
+    ring(feT - 0.07, feW * 1.13, 'rgba(32,62,86,.85)', 'rgba(0,0,0,.35)');
+    ring(feT + 0.07, feW * 1.09, 'rgba(24,48,70,.85)', 'rgba(0,0,0,.35)');
+
+    /* A band nearer the mouth, for a second read on the taper. */
+    ring(0.82, wNear + (wFar - wNear) * 0.82, null, 'rgba(255,255,255,.09)');
+
+    /*
+     * THE MOUTH: a bright rim and a dark bore. Square to the barrel, so
+     * it foreshortens with everything else -- and it is what the shot
+     * comes out of, so it had better be where the shot starts.
+     */
+    ring(1, wFar * 1.14, '#0b1119', 'rgba(255,255,255,.26)');
+    ring(1, wFar * 0.58, '#03070c', 'rgba(0,0,0,.65)');
   }
+
+
 
   var fieldEl   = document.getElementById('rg-field');
   var towerEl   = document.getElementById('rg-tower-icon');
@@ -4658,17 +4916,18 @@ $rg_theme_img = $rg_theme > 0
     S.timer = setInterval(step, TICK);
   }
 
-  var fpvCheck = document.getElementById('rg-fpv-check');
-  if (fpvCheck && fpvCtx) {
-    fpvCheck.checked = fpvLoad();
-    fpvSet(fpvCheck.checked);
-    fpvCheck.addEventListener('change', function () { fpvSet(fpvCheck.checked); });
-  } else if (fpvCheck) {
+  var fpvHideBtn = document.getElementById('rg-fpv-hide');
+  var fpvShowBtn = document.getElementById('rg-fpv-show');
+  if (fpvCtx) {
+    fpvSet(fpvLoad());
+    if (fpvHideBtn) fpvHideBtn.addEventListener('click', function () { fpvSet(false); });
+    if (fpvShowBtn) fpvShowBtn.addEventListener('click', function () { fpvSet(true); });
+  } else {
     /* No 2D context at all -- an ancient browser, or a canvas the device
-       refused. Hide the control rather than offer a view that cannot be
-       drawn. */
-    var lab = document.getElementById('rg-fpv-toggle');
-    if (lab) lab.hidden = true;
+       refused. Take both controls away rather than offer a view that
+       cannot be drawn. */
+    fpvSet(false);
+    if (fpvShowBtn) fpvShowBtn.hidden = true;
   }
 
   beginBtn.addEventListener('click', function () {
