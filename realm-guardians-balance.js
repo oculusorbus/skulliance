@@ -33,9 +33,11 @@ var WAVE_BODIES = shipped('WAVE_BODIES'),
  * of them, which is precisely the day it stops being evidence.
  */
 function line(name) {
+	/* The rates take an explicit level now, the same way the caps always have,
+	   so the HUD can ask what the NEXT one would buy. */
 	var re = new RegExp('function ' + name +
-		'\\s*\\(\\)\\s*\\{\\s*return paced\\(Math\\.max\\(([\\d.]+), ([\\d.]+) - ' +
-		"L\\('\\w+'\\) \\* ([\\d.]+)\\)\\);");
+		'\\s*\\(l\\)\\s*\\{\\s*return paced\\(Math\\.max\\(([\\d.]+), ([\\d.]+) - ' +
+		"lv\\('\\w+', l\\) \\* ([\\d.]+)\\)\\);");
 	var m = re.exec(PAGE);
 	if (!m) throw new Error(name + ' is not a paced Math.max rate in guardians.php any more '
 	                      + '-- this model is stale, or that line stopped being paced');

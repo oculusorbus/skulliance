@@ -1452,6 +1452,28 @@ $rg_theme_img = $rg_theme > 0
 #rg-locations { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .rg-loc { background:#0d1e30; border:1px solid rgba(255,255,255,.1); border-radius:8px; padding:9px 10px; }
 .rg-loc.rg-wide { grid-column:1 / -1; }
+/*
+ * MAXED OUT. A location whose next level would buy nothing.
+ *
+ * REQUESTED: "clearly mark locations as maxed out when they are maxed out and
+ * disable upgrade." MARKED AS WELL AS DISABLED, because a greyed button on its
+ * own reads as "you cannot afford this" -- which is the opposite of what is
+ * true, and would send a player off to earn CARBON for a purchase that does
+ * nothing. The chip says which it is.
+ *
+ * The chip is a ::after on the name rather than seven more spans in the
+ * markup: there is nothing to keep in sync that way, and a card that stops
+ * being maxed loses it on the same frame.
+ */
+.rg-loc.rg-loc-maxed { border-color:rgba(150,185,210,.16); background:#0b1724; }
+.rg-loc.rg-loc-maxed .rg-loc-name::after {
+  content:'MAXED'; margin-left:auto; font-size:.6rem; letter-spacing:.1em;
+  color:rgba(255,255,255,.4); border:1px solid rgba(255,255,255,.18);
+  border-radius:3px; padding:1px 5px; }
+/* The stat line stays readable -- it is still telling you what you HAVE. Only
+   the invitation to spend is dimmed. */
+.rg-loc.rg-loc-maxed .rg-act.rg-up-maxed {
+  opacity:.45; font-style:italic; cursor:default; }
 /* The Mine panel carries Begin. Stats on the left, the start control on the
    right, so the panel is one row deep instead of two stacked blocks -- the
    whole reason Begin lives here rather than in a cell of its own. */
@@ -2985,6 +3007,14 @@ $rg_theme_img = $rg_theme > 0
   /* Every level is a RATE or a CAP -- never one power number. That is the whole
      point of mapping realm locations onto a siege. */
   function L(k) { return Math.max(1, S.lvl[k] || 1); }
+  /*
+   * RATES TAKE AN EXPLICIT LEVEL TOO, exactly as the caps already do and for
+   * exactly the same reason: so the HUD can ask "would the NEXT upgrade
+   * actually change anything?" The caps could answer that and the rates could
+   * not, which is half of why a location could sit there inviting purchases
+   * that bought nothing at all.
+   */
+  function lv(k, l) { return l === undefined ? L(k) : l; }
   function garrisonCap()  { return 3 + L('tower'); }
   function reserveCap(l)  { return 6 + (l === undefined ? L('barracks') : l) * 3; }
   /*
@@ -2994,18 +3024,18 @@ $rg_theme_img = $rg_theme > 0
    */
   function weaponCap(l)   { return 4 + (l === undefined ? L('armory') : l) * 3; }
   function itemCap(l)     { return 1 + Math.ceil((l === undefined ? L('factory') : l) / 2); }
-  function barracksRate() { return paced(Math.max(12, 62 - L('barracks') * 5)); }
-  function armoryRate()   { return paced(Math.max(16, 72 - L('armory') * 5)); }
+  function barracksRate(l) { return paced(Math.max(12, 62 - lv('barracks', l) * 5)); }
+  function armoryRate(l)   { return paced(Math.max(16, 72 - lv('armory', l) * 5)); }
   // Armor comes slower than weapons and is capped lower: it is the resource
   // that turns a breach into a scratch, so it should never be abundant.
-  function forgeRate()    { return paced(Math.max(34, 150 - L('armory') * 9)); }
+  function forgeRate(l)    { return paced(Math.max(34, 150 - lv('armory', l) * 9)); }
   function armorCap(l)    { return 2 + Math.ceil((l === undefined ? L('armory') : l) / 2); }
-  function factoryRate()  { return paced(Math.max(60, 240 - L('factory') * 16)); }
-  function mineRate()     { return paced(Math.max(6, 26 - L('mine') * 2)); }
-  function portalRate()   { return paced(Math.max(40, 170 - L('portal') * 12)); }
+  function factoryRate(l)  { return paced(Math.max(60, 240 - lv('factory', l) * 16)); }
+  function mineRate(l)     { return paced(Math.max(6, 26 - lv('mine', l) * 2)); }
+  function portalRate(l)   { return paced(Math.max(40, 170 - lv('portal', l) * 12)); }
   // How fast the Tower refills itself from the Barracks. Faster with Barracks
   // level, so investing there is felt as resilience rather than a bigger number.
-  function reinforceRate()  { return paced(Math.max(4, 20 - L('barracks') * 1.5)); }
+  function reinforceRate(l)  { return paced(Math.max(4, 20 - lv('barracks', l) * 1.5)); }
   function sortieSize()   { return Math.max(1, Math.ceil(L('portal') / 2)); }
   /*
    * THE CRYPT COSTS TIME, NOT CARBON.
@@ -3028,7 +3058,7 @@ $rg_theme_img = $rg_theme > 0
    * The Crypt holds unlimited dead, so this line can never be blocked by
    * capacity -- only by having nobody left to bring back.
    */
-  function cryptRate()    { return paced(Math.max(50, 320 - L('crypt') * 15)); }
+  function cryptRate(l)    { return paced(Math.max(50, 320 - lv('crypt', l) * 15)); }
   /*
    * Quadratic, not linear. At 18*level a wave's kills paid for two or three
    * upgrades, so defense compounded faster than the ladder climbed and the run
@@ -3049,6 +3079,65 @@ $rg_theme_img = $rg_theme > 0
    * like, and each one after costs more. Spending is a live decision again
    * instead of a lottery.
    */
+  /* ---- MAXED OUT (lifted and RUN by guardians-maxed-harness.js) -----------
+   *
+   * REQUESTED: "in order for players to have a fighting chance, they need to
+   * know that certain locations are a sunk cost beyond a certain level.
+   * Disabling the upgrade button steers them to the locations that actually
+   * move the needle. It's still up to them to decide the order. Clearly mark
+   * locations as maxed out when they are maxed out and disable upgrade."
+   *
+   * WHY THIS EXISTS. Every rate in this game bottoms out at a Math.max floor,
+   * and a realm-fed player arrives PAST most of those floors before the siege
+   * starts. Measured on the owner's own realm -- Barracks 50, Armory 42,
+   * Factory 33, Crypt 34 -- all four were floored at levels 10, 12/13, 12 and
+   * 18 respectively, so every upgrade bought cap and nothing else, and the
+   * caps were nowhere near binding. Reconstructed from the prices in one run:
+   * 20,520 CARBON into the Factory and 11,350 into the Armory, roughly half
+   * the run's entire spend, for no effect whatsoever. The interface showed
+   * seven identical cards with seven identical buttons throughout.
+   *
+   * THE RULE: an upgrade is worth something if it SPEEDS A LINE UP, or if it
+   * CREATES ROOM IN A POOL THAT IS CURRENTLY FULL. Nothing else counts. Note
+   * the "currently" -- this is live state, not a level threshold. The moment a
+   * cache does fill up, that location stops being maxed and its button comes
+   * back, which is why the test is written against the pools rather than
+   * against a number somebody worked out once.
+   *
+   * TOWER AND MINE ARE NEVER MAXED, and that is the whole point of the
+   * feature: the Tower's cap IS your firepower (garrisonCap feeds the
+   * garrison, and towerDamage sums the garrison) and the Mine pays its own
+   * level in CARBON every delivery. Both are linear in level forever. The
+   * Portal is never maxed either -- sortieSize is ceil(L/2), so it grows every
+   * other level rather than stopping.
+   */
+  function locMaxed(k) {
+    var now = L(k), next = now + 1;
+    switch (k) {
+      /* Linear in level, forever. */
+      case 'tower': case 'mine': case 'portal':
+        return false;
+      case 'barracks':
+        return barracksRate(next) === barracksRate(now)
+            && reinforceRate(next) === reinforceRate(now)
+            && S.reserve.length < reserveCap();
+      case 'armory':
+        return armoryRate(next) === armoryRate(now)
+            && forgeRate(next) === forgeRate(now)
+            && S.wpool.length < weaponCap()
+            && S.apool.length < armorCap();
+      case 'factory':
+        return factoryRate(next) === factoryRate(now)
+            && S.items.length < itemCap();
+      /* One rite empties the whole Crypt, so past the rate floor a level buys
+         nothing at all -- there is no cap here to create room in. */
+      case 'crypt':
+        return cryptRate(next) === cryptRate(now);
+    }
+    return false;
+  }
+  /* ---- END MAXED OUT ---------------------------------------------------- */
+
   function upgradeCost(k) { return 45 + 55 * (S.bought[k] || 0); }
   // Weapon LEVEL matters, not just count -- a better cache hits harder.
   function towerDamage()  {
@@ -4953,8 +5042,16 @@ $rg_theme_img = $rg_theme > 0
       // where each has a button of its own and paintShelf() maintains it.
       else {
         var k = a.slice(3);
-        b.disabled = S.carbon < upgradeCost(k);
-        b.textContent = 'Upgrade (' + upgradeCost(k) + ')';
+        /* MAXED BEATS AFFORDABLE. A location that cannot be improved says so
+           instead of quoting a price for nothing, and the card is marked as
+           well as the button -- a greyed button alone reads as "you cannot
+           afford this", which is the opposite of what is true here. */
+        var maxed = locMaxed(k);
+        b.disabled = maxed || S.carbon < upgradeCost(k);
+        b.textContent = maxed ? 'Maxed' : 'Upgrade (' + upgradeCost(k) + ')';
+        b.classList.toggle('rg-up-maxed', maxed);
+        var card = b.closest ? b.closest('.rg-loc') : null;
+        if (card) card.classList.toggle('rg-loc-maxed', maxed);
       }
       // Greyed as well as inert while paused: act() already refuses, but a
       // button that looks live and does nothing reads as a broken game.
@@ -5038,6 +5135,10 @@ $rg_theme_img = $rg_theme > 0
       }
     } else if (a.indexOf('up-') === 0) {
       var k = a.slice(3);
+      /* REFUSED, not just greyed. A disabled button is a picture; this is the
+         rule. It is safe to refuse because being maxed is live state -- fill
+         the cache and the location stops being maxed on the same frame. */
+      if (locMaxed(k)) return;
       if (S.carbon >= upgradeCost(k)) { S.carbon -= upgradeCost(k); S.lvl[k]++; S.bought[k]++; log(k + ' raised to ' + S.lvl[k] + '.'); }
     }
     render();

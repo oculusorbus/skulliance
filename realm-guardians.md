@@ -516,6 +516,38 @@ worth knowing before anything commercially sensitive goes in it.
 
 ---
 
+## Maxed out: which locations are a sunk cost
+
+Reported, with a screenshot of a realm: *"in order for players to have a fighting chance, they need to know that certain locations are a sunk cost beyond a certain level... clearly mark locations as maxed out when they are maxed out and disable upgrade."*
+
+**Every rate in this game bottoms out at a `Math.max` floor, and a realm-fed player arrives past most of those floors before the siege starts.** On the realm this was reported from - Tower 29, Barracks 50, Armory 42, Crypt 34, Portal 34, Factory 33, Mine 35 - four of the seven locations were already inert:
+
+| location | floors at | what further levels buy |
+|---|---|---|
+| Tower | never | garrison cap `3 + L`, and the garrison **is** the damage |
+| Mine | 10 | CARBON per delivery `= L` - linear forever |
+| Portal | 11 | sortie size `ceil(L/2)` - grows every other level |
+| Barracks | 10 | reserve cap only |
+| Armory | 13 | weapon and armor caps only |
+| Factory | 12 | item cap only |
+| Crypt | 18 | nothing at all |
+
+Reconstructed from the upgrade prices in one of that realm's runs (`cost = 45 + 55 × bought this run`): **20,520 CARBON into the Factory and 11,350 into the Armory - about half the run's entire spend - for no effect whatsoever.** The interface showed seven identical cards with seven identical buttons throughout.
+
+**The rule is: an upgrade is worth something if it speeds a line up, or if it creates room in a pool that is currently full.** Nothing else counts.
+
+Note the *currently*. This is live state, not a level threshold. The moment a cache actually fills, that location stops being maxed and its button comes back - which is why the test is written against the pools rather than against a number worked out once. Get that wrong and you lock a player out of the one upgrade that would have helped.
+
+**Tower, Mine and Portal are never maxed**, and that is the point of the whole feature. The Tower's cap is the garrison and `towerDamage()` sums the garrison, so every Tower level is a gun. The Mine pays its own level in CARBON on every delivery. Both are linear forever.
+
+**Marked as well as disabled.** A greyed button on its own reads as *"you cannot afford this"* - the opposite of what is true here, and it would send a player off to earn CARBON for a purchase that does nothing. The card carries a MAXED chip, the button says "Maxed" rather than quoting a price, and `act()` refuses the upgrade outright, because a disabled button is a picture and not a rule.
+
+**One thing the pacing changed.** The paced floors come in a level earlier than the raw formulas suggest: `paced()` rounds to whole ticks, so the Barracks' last two reinforce steps (5 ticks, then 4) both round to 3 and the level between them stops buying anything. Those levels really do nothing now, and it is exactly the sort of number a constant typed from the formula would have got wrong - so the harness measures them rather than restating them.
+
+`guardians-maxed-harness.js` lifts `locMaxed` and the whole rate-and-cap block out of `guardians.php` and runs it: Tower, Mine and Portal must never report maxed at *any* level to 400; the other four must report maxed exactly at their floor and not one level below; and a full cache must un-max its location on the same frame.
+
+---
+
 ## What the board ranks
 
 Reported: *"if a powerful realm reaches a high wave count but with less actual waves, they should still be ranked next to a new player that reached that level from scratch. In the case of a wave tie, the new player with more waves actually played gets the edge. But I don't want a player that invested in their realm for a head start feeling slighted."*

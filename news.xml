@@ -69,6 +69,32 @@ The end-of-run screen moved with it, and now leads with the wave you reached. No
     </item>
 
     <item>
+      <title>Realm Guardians now tells you when a location is finished</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-guardians-maxed</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>Four of the seven locations stop improving once their production bar is as fast as it goes, and until now nothing said so - the upgrade button kept quoting a price for a level that bought nothing. Those locations are marked MAXED now and the button is disabled. Spreading your CARBON evenly was costing a developed realm about half of it.</description>
+      <content:encoded><![CDATA[If you have been playing Realm Guardians by upgrading a bit of everything, you have been throwing away a large part of your CARBON - and the game was not telling you.
+
+**Each location produces on a timer, and every timer has a fastest setting.** Once a location has reached it, further levels only raise how much it can *store*. If you are not filling that storage - and with a developed realm you usually are not - the level buys you nothing at all.
+
+The Barracks reaches its fastest at level 10. The Factory at 12. The Armory at 13. The Crypt at 18. A realm built up over months arrives well past all four, so from the first second of a siege those locations are finished, while the upgrade button sits there quoting a price.
+
+**On one real realm, that was about half the CARBON spent in a run** - roughly 20,000 into the Factory and 11,000 into the Armory, for no effect whatsoever.
+
+**Three locations never stop paying**, and those are the ones worth your CARBON:
+
+- **The Tower** sets how many guardians stand on the wall, and the wall's firepower is the sum of what those guardians carry. Every Tower level is another gun, forever.
+- **The Mine** pays out its own level in CARBON on every cycle. Doubling it doubles your income.
+- **The Portal** sends out more guardians per Strike as it rises.
+
+So a location that cannot be improved now says **MAXED** on the card and its upgrade button is switched off. If its storage ever does fill up, the button comes straight back, because at that point a level genuinely would help.
+
+Which order you buy things in is still entirely yours. The game just stops inviting you to buy nothing.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Fixed: shorter waves were quietly paying you less</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-guardians-pace-fix</guid>
