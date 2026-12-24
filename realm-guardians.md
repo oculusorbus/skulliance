@@ -543,3 +543,30 @@ So the same attacker is in the same place in both views at the same instant. The
 **The aim therefore carries a depth as well as a sideways**, which is the other half of the angle: leaving it out is what made the whole thing read as a clock hand. With nothing on the field the gun points out at mid-range rather than at your own feet.
 
 **Taking damage flashes red; the wall being hit also jolts the camera.** Both are driven from the moment the wall actually loses health. `prefers-reduced-motion` removes the jolt and **keeps the flash** — a shaking viewport is what makes people ill, and the wash is information.
+
+---
+
+## The Tower fires constantly, and the picture now says so
+
+**The Tower fires every 6 ticks — 0.6 seconds — at the nearest living attacker, at any distance.** There is no range gate anywhere in the firing code. A wave spawns all at once, strung back from `pos 100`, so the Tower starts shooting the leader the instant the wave appears, roughly twenty seconds before anything reaches the wall.
+
+**The display used to say otherwise, and it misled the owner.** Tower fire was drawn by one edge-triggered streak per attacker, at the moment it crossed `PORTAL_X`, labelled *cosmetic only*. That was the only tower fire anyone ever saw — so the Portal read as the Tower's range. On a wave of twenty-one attackers that is about **62 real shots against 21 visible streaks**: a third of the fire, all of it bunched on one arbitrary line.
+
+The question that surfaced it: *"if the tower hits harder but only fires when the enemy gets past the portal, how does that hurt the enemies deploying a volley early?"* It doesn't only fire there — but nothing on screen said so.
+
+**The streak is now drawn from the shot itself**, in the firing block, at whatever the Tower actually hit. Both views share the event, so the flat field and the tower view cannot show different fights. Nothing about balance changed; only what you can see.
+
+### Why that matters for volleys
+
+A volley's damage half multiplies `towerDamage()`, which applies to **every one of those shots** — including the ones landing at `pos 90` that were previously invisible. With the Tower visibly firing all the time, the multiplier is obviously doing something all the time, and there is no longer a reason to hoard volleys waiting for a line that never mattered.
+
+Two real constraints remain, and neither is about the Portal:
+
+- **Between waves the field is empty and the Tower does not fire**, so a volley spent in the lull loses its damage half entirely.
+- **The multiplier converts to nothing when the Tower already one-shots.** Regulars have `10 + 4×wave` HP, toughs `24 + 4×wave`. Below that threshold the extra damage buys no extra kills, which is why a volley early in a run is effectively just its wall patch.
+
+**The wall patch** (`+pct × 10`, capped at max) is the half that always lands — and is thrown away entirely at full health.
+
+**Volleys do not stack.** A second one overwrites both the multiplier and the timer, so a weaker one pressed over a stronger is a downgrade. The shelf marks that case in yellow while the countdown is draining.
+
+**The boost is Tower fire only.** Guardians sortied past the Portal swing exactly as hard during a volley as without one.

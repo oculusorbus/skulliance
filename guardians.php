@@ -3335,6 +3335,21 @@ $rg_theme_img = $rg_theme > 0
       for (var i = 1; i < S.foes.length; i++) if (S.foes[i].pos < target.pos) target = S.foes[i];
       target.hp -= towerDamage();
       sfxVolley();
+      /*
+       * THE SHOT IS DRAWN WHERE THE SHOT HAPPENS, which is the whole
+       * point of moving it here: the Tower fires continuously at whatever
+       * is nearest, so the picture should show a continuous stream going
+       * out to wherever that is -- not a single flash at a line.
+       *
+       * This also makes the volley legible without reading the source. A
+       * Tower that is visibly firing all the time is a Tower whose damage
+       * multiplier obviously does something all the time.
+       *
+       * ON-FIELD ONLY: the leader is always at or inside 100, but the
+       * guard is cheap and firing at something nobody can see would be a
+       * streak to nowhere.
+       */
+      if (target.pos <= 100) { tracer(target.pos); fpvFire(target.pos); }
       if (target.hp <= 0) { kill(target); }
     }
 
@@ -3379,12 +3394,25 @@ $rg_theme_img = $rg_theme > 0
     // Advance, and resolve anything reaching the wall.
     for (var j = S.foes.length - 1; j >= 0; j--) {
       var f = S.foes[j];
-      var wasBeyondPortal = f.pos > PORTAL_X;
       f.pos -= f.speed;
-      // Crossing the Portal is the moment the Tower has a clear shot. Cosmetic
-      // only, and deliberately edge-triggered: one tracer per attacker per run,
-      // not one per frame while it is inside the line.
-      if (wasBeyondPortal && f.pos <= PORTAL_X) { tracer(f.pos); fpvFire(f.pos); }
+      /*
+       * NO TRACER HERE ANY MORE, AND THAT WAS A LIE THE PICTURE TOLD.
+       *
+       * This used to draw one streak per attacker, edge-triggered on it
+       * crossing the Portal, and called itself cosmetic. The trouble is
+       * that it was the ONLY tower fire anybody ever saw, so the Portal
+       * looked like the Tower's range -- the owner read it that way and
+       * reasonably concluded a volley was wasted until something crossed
+       * the line.
+       *
+       * The Tower actually fires every six ticks at the nearest attacker,
+       * at ANY distance. On a wave of twenty-one that is about sixty-two
+       * shots against twenty-one streaks: you were watching a third of
+       * the Tower's fire, all of it bunched on one arbitrary mark.
+       *
+       * The streak is drawn from the shot itself now. See the firing
+       * block.
+       */
       if (f.pos <= 0) {
         S.foes.splice(j, 1);
         var hpBefore = S.hp;

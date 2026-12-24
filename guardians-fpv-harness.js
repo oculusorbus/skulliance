@@ -261,9 +261,31 @@ ok(/fpvHit\(!!f\.tough\)/.test(css),
    'nothing tells the view the wall was hit, so it never flashes');
 ok(/S\.hp -= f\.tough \? 12 : 5;\s*\n[\s\S]{0,400}?fpvHit\(/.test(css),
    'the flash is not driven from the moment the wall actually loses health');
-ok(/\{ tracer\(f\.pos\); fpvFire\(f\.pos\); \}/.test(css),
-   'the tower view does not fire when the flat field does, so one of them shows a shot the '
- + 'other does not');
+/*
+ * THE STREAK IS DRAWN FROM THE SHOT, not from an attacker crossing the
+ * Portal.
+ *
+ * REPORTED as a question that revealed the picture was lying: "if the
+ * tower hits harder but only fires when the enemy gets past the portal,
+ * how does that hurt the enemies deploying a volley early?" It does not
+ * only fire there -- it fires every six ticks at the nearest attacker at
+ * any distance -- but the only fire ever DRAWN was one edge-triggered
+ * flash per attacker at the Portal mark, so the Portal read as the
+ * Tower's range. About a third of the real shots were visible, all of
+ * them bunched on one line.
+ */
+ok(/if \(target\.pos <= 100\) \{ tracer\(target\.pos\); fpvFire\(target\.pos\); \}/.test(css),
+   'the tower fire is not drawn from the shot that was actually taken, so the picture does '
+ + 'not show where or how often the Tower really fires');
+ok(/target\.hp -= towerDamage\(\);[\s\S]{0,900}?tracer\(target\.pos\)/.test(css),
+   'the streak is drawn somewhere other than the firing block, so it can show a shot that '
+ + 'did not happen or miss one that did');
+ok(!/wasBeyondPortal/.test(css),
+   'the Portal-crossing flash is still there. It was the ONLY tower fire anybody saw, which '
+ + 'made the Portal look like the Tower\'s range and made volleys look wasted until '
+ + 'something crossed the line');
+ok(/fpvFire\(target\.pos\)/.test(css) && /tracer\(target\.pos\)/.test(css),
+   'the two views do not fire from the same event, so one shows a shot the other does not');
 /*
  * THE SHAKE IS WHAT REDUCED MOTION TAKES, AND THE FLASH IS WHAT IT KEEPS.
  * A shaking viewport is the thing that makes people ill; the red wash is
