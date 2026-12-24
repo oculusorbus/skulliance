@@ -615,4 +615,10 @@ It was briefly built properly, out of cross-sections: a fume extractor two third
 
 **Everybody wears their own face.** Guardians draw their NFT art the same way the horde does, from the same `UNITS` list the flat field reads and indexed the same way, so one guardian is one face in both views. The ring is what says whose side somebody is on: teal for yours, red for theirs. The **Portal** is its own icon rather than a drawn oval, with the oval kept as a fallback — it is the one landmark out there and a missing file must not make it vanish.
 
+**The machine lights up with what you spent.** The barrel glows while a volley is running, and **the amount mirrors the volley's power** — a +25% barely warms, a +100% is lit. The viewport rim glows to mirror **wall reinforcement**, on the same condition the flat field uses for a fortified wall: a live volley, or shields banked, with three shields reading as full.
+
+**One amber, and not a new one.** `#ffcc44` is already the volley countdown bar and already the fortified wall, so the same colour means the same thing in all three places and the tower view cannot disagree with the button you pressed. The harness reads all three out of the stylesheet and compares them.
+
+The rim glows, **not the slot** — washing the aperture would tint the whole field, and the armour is where you feel something you are sitting inside. The barrel's pulse is on the breach rhythm, the one period this view already has, so nothing beats to its own time.
+
 **The merlons are centred.** They stepped from the canvas edge, so where a gap fell was an accident of the width and the two halves of the wall never matched.

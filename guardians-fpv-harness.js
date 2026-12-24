@@ -708,6 +708,71 @@ ok(/\} else \{\s*\n\s*g\.strokeStyle = 'rgba\(0,200,160,\.85\)'/.test(css),
    'there is no fallback if the icon is missing, so the Portal would simply vanish -- and it '
  + 'is the one landmark out there');
 
+console.log('\nthe machine lights up with what the player spent');
+/*
+ * REQUESTED: "the barrel should glow when a volley is active and the
+ * amount of glow should mirror the power of the volley. The glow colour
+ * should be the same colour as the volley bar. Also the viewport should
+ * glow to mirror the wall reinforcement."
+ *
+ * ONE AMBER, AND NOT A NEW ONE. It has to be the colour the shelf and
+ * the wall already use, or the tower view disagrees with the button the
+ * player pressed.
+ */
+const barM = /\.rg-item-boost \{[^}]*background:(#[0-9a-f]{6})/i.exec(css);
+ok(barM, 'the volley countdown bar has no colour to match');
+const wallM = /#rg-wall\.rg-fortified \{ background:linear-gradient\(180deg,(#[0-9a-f]{6})/i.exec(css);
+ok(wallM, 'the fortified wall has no colour to match');
+const amberM = /var FPV_AMBER = '(#[0-9a-f]{6})';/i.exec(css);
+ok(amberM, 'the view has no glow colour of its own to compare');
+ok(amberM && barM && amberM[1].toLowerCase() === barM[1].toLowerCase(),
+   'the barrel glows ' + (amberM ? amberM[1] : '?') + ' and the volley bar is '
+ + (barM ? barM[1] : '?') + ', so the view disagrees with the button that was pressed');
+ok(amberM && wallM && amberM[1].toLowerCase() === wallM[1].toLowerCase(),
+   'the viewport glow and the fortified wall are different colours, though they are the same '
+ + 'fact');
+
+/* THE AMOUNT MIRRORS THE POWER: a +25% barely warms, a +100% is lit. */
+function boostOf(boostFor, boost) {
+  const sb = lift(false);
+  sb.S = { boostFor: boostFor, boost: boost, shield: 0 };
+  return sb.fpvBoost();
+}
+ok(boostOf(0, 1) === 0, 'the barrel glows with no volley running');
+ok(boostOf(10, 0.25) === 0.25 && boostOf(10, 1) === 1,
+   'the glow does not track the volley power, so a +25% looks like a +100%');
+ok(boostOf(10, 0.25) < boostOf(10, 0.5)
+   && boostOf(10, 0.5) < boostOf(10, 0.75)
+   && boostOf(10, 0.75) < boostOf(10, 1),
+   'the four volleys do not glow four different amounts');
+ok(boostOf(10, 5) === 1 && boostOf(10, -2) === 0, 'the glow escapes 0..1');
+ok(/var boost = fpvBoost\(\);\s*\n\s*if \(boost > 0\) \{/.test(css),
+   'the barrel does not read the volley at all');
+
+/* THE VIEWPORT MIRRORS THE WALL, on the same condition the flat field
+   uses for .rg-fortified -- a live volley or a shield banked. */
+function fortOf(shield, boostFor, boost) {
+  const sb = lift(false);
+  sb.S = { shield: shield, boostFor: boostFor, boost: boost };
+  return sb.fpvFortify();
+}
+ok(fortOf(0, 0, 0) === 0, 'the shell glows with nothing reinforcing the wall');
+ok(fortOf(1, 0, 0) > 0 && fortOf(3, 0, 0) === 1,
+   'banked shields do not light the shell, or do not scale with how many');
+ok(fortOf(1, 0, 0) < fortOf(2, 0, 0),
+   'two shields look exactly like one');
+ok(fortOf(9, 0, 0) === 1, 'the shell glow escapes 0..1 on a deep stack of shields');
+ok(fortOf(0, 10, 1) === 1,
+   'a live volley does not light the shell, though the flat field calls that fortified too');
+ok(/wallEl\.classList\.toggle\('rg-fortified', S\.boostFor > 0 \|\| S\.shield > 0\)/.test(css),
+   'the flat field decides "fortified" some other way now, so the two views can disagree '
+ + 'about whether the wall is braced');
+
+/* ON THE RIM, NOT OVER THE VIEW: washing the slot would tint the field. */
+ok(/var fort = fpvFortify\(\);\s*\n\s*if \(fort > 0\) \{[\s\S]{0,400}?aperture\(\); g\.stroke\(\);/.test(css),
+   'the shell glow is not stroked on the aperture rim, so it either does not happen or it is '
+ + 'washed over the field you are looking at');
+
 console.log('\nthe stats are in the view, so nothing has to be scrolled to');
 /*
  * REQUESTED: "since the stats like wave, wall, and carbon are up top, the

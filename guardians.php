@@ -2170,6 +2170,42 @@ $rg_theme_img = $rg_theme > 0
    * oscillates, which a heavy turret should not. Frequency is the only
    * feel knob: lower is heavier.
    */
+  /*
+   * THE MACHINE LIGHTS UP WITH WHAT THE PLAYER SPENT.
+   *
+   * REQUESTED: "the barrel should glow when a volley is active and the
+   * amount of glow should mirror the power of the volley. The glow colour
+   * should be the same colour as the volley bar. Also the viewport should
+   * glow to mirror the wall reinforcement."
+   *
+   * ONE AMBER, AND IT IS NOT A NEW ONE. #ffcc44 is already the volley
+   * countdown bar (.rg-item-boost) and already the fortified wall
+   * (#rg-wall.rg-fortified) -- the same colour means the same thing in
+   * all three places, and picking a fresh one here would have made the
+   * tower view disagree with the shelf a player pressed the button on.
+   */
+  var FPV_AMBER = '#ffcc44';
+
+  /** How hard the guns are hitting right now: 0, or the volley's own power. */
+  function fpvBoost() {
+    return (S && S.boostFor > 0) ? Math.max(0, Math.min(1, S.boost || 0)) : 0;
+  }
+
+  /**
+   * How reinforced the wall is: 0..1.
+   *
+   * THE SAME CONDITION THE FLAT FIELD USES for .rg-fortified -- a live
+   * volley or a shield banked -- so the wall and the viewport cannot
+   * disagree about whether the wall is braced. Shields stack and never
+   * expire, so they are the stronger signal and three of them reads as
+   * full.
+   */
+  function fpvFortify() {
+    if (!S) return 0;
+    var sh = Math.min(1, Math.max(0, (S.shield || 0) / 3));
+    return Math.max(sh, fpvBoost());
+  }
+
   var FPV_YAW_HZ   = 0.75;  /* the bearing: heavy, a tower is a big thing */
   var FPV_PITCH_HZ = 1.10;  /* elevation moves a smaller mass, so a bit quicker */
   var fpvYaw   = { x: 0,    v: 0, hz: 0.75 };
@@ -3333,6 +3369,32 @@ $rg_theme_img = $rg_theme > 0
     g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1; g.stroke();
 
     /*
+     * THE SHELL LIGHTS WHEN THE WALL IS BRACED.
+     *
+     * REQUESTED alongside the barrel: "the viewport should glow to mirror
+     * the wall reinforcement." Same amber, because it is the same fact --
+     * #rg-wall.rg-fortified already wears it on the flat field, and the
+     * condition behind it is the same one, so the two cannot disagree
+     * about whether the wall is braced.
+     *
+     * ON THE RIM, NOT OVER THE VIEW. The slot is what you are looking
+     * through; washing it amber would tint the whole field. The armour
+     * around it is free to glow, and that is where you feel a thing you
+     * are sitting inside.
+     */
+    var fort = fpvFortify();
+    if (fort > 0) {
+      g.save();
+      g.shadowColor = FPV_AMBER;
+      g.shadowBlur = 30 * fort;
+      g.strokeStyle = 'rgba(255,204,68,' + (0.55 * fort).toFixed(3) + ')';
+      g.lineWidth = 3;
+      g.beginPath(); aperture(); g.stroke();
+      g.beginPath(); aperture(); g.stroke();
+      g.restore();
+    }
+
+    /*
      * PANEL SEAMS AND BOLTS, mirrored about the centre. They are what
      * stop the surround reading as a flat mask: an armoured box is made
      * of plates, and plates have joins and fasteners.
@@ -3417,14 +3479,49 @@ $rg_theme_img = $rg_theme > 0
     body.addColorStop(0.82, '#15293c');
     body.addColorStop(1.00, '#091420');
 
-    g.beginPath();
-    g.moveTo(bx + nx * wNear, by + ny * wNear);
-    g.lineTo(mx + nx * wFar,  my + ny * wFar);
-    g.lineTo(mx - nx * wFar,  my - ny * wFar);
-    g.lineTo(bx - nx * wNear, by - ny * wNear);
-    g.closePath();
+    function barrelPath() {
+      g.beginPath();
+      g.moveTo(bx + nx * wNear, by + ny * wNear);
+      g.lineTo(mx + nx * wFar,  my + ny * wFar);
+      g.lineTo(mx - nx * wFar,  my - ny * wFar);
+      g.lineTo(bx - nx * wNear, by - ny * wNear);
+      g.closePath();
+    }
+
+    barrelPath();
     g.fillStyle = body; g.fill();
     g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 1.5; g.stroke();
+
+    /*
+     * A VOLLEY IS IN THE METAL. The glow is proportional to the volley's
+     * own power -- a +25% barely warms and a +100% is lit -- and it is
+     * drawn as a wash over the body plus a halo around it, in the amber
+     * the countdown bar on the shelf is already using.
+     *
+     * The pulse is on the breach rhythm, the one period this view
+     * already has, so nothing in the picture beats to its own time.
+     */
+    var boost = fpvBoost();
+    if (boost > 0) {
+      var pulse = 0.82 + 0.18 *
+        (Math.sin((fpvLast % FPV_BREACH_MS) / FPV_BREACH_MS * Math.PI * 2) + 1) / 2;
+      var lit = boost * pulse;
+      g.save();
+      barrelPath();
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = 'rgba(255,204,68,' + (0.30 * lit).toFixed(3) + ')';
+      g.fill();
+      g.restore();
+      /* The halo, outside the metal. */
+      g.save();
+      g.shadowColor = FPV_AMBER;
+      g.shadowBlur = 26 * lit;
+      g.strokeStyle = 'rgba(255,204,68,' + (0.75 * lit).toFixed(3) + ')';
+      g.lineWidth = 2;
+      barrelPath(); g.stroke();
+      barrelPath(); g.stroke();      /* twice: the blur compounds */
+      g.restore();
+    }
 
     /* The mouth: one line square to the barrel, which is all it needs.
        An ellipse here was the first of the stack. */
