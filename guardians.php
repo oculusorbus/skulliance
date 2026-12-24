@@ -1886,26 +1886,10 @@ $rg_theme_img = $rg_theme > 0
      Math.random().
      =================================================================== */
   var FPV_W = 960, FPV_H = 320;
-  /*
-   * Where the eye sits. The ground meets the bottom edge just in front of
-   * the parapet.
-   *
-   * THE SKY IS HALF WHAT IT WAS. At 0.42 it was 134px of a 320px view
-   * with nothing in it but the readout -- dead space, and it was taking
-   * half the height away from the field, which is the thing you are
-   * actually looking at.
-   *
-   * Cut to a third first (0.14), which was further than it wanted to go:
-   * a sliver of sky reads as a wall rather than as distance, and the
-   * horizon needs a little air above it for the horde to come over. 0.21
-   * is the settled figure -- the ground plane runs 0.21 to 0.92 instead
-   * of 0.42 to 0.92, which is still about forty per cent more room for
-   * the approach.
-   *
-   * The readout became a single compact row to fit above it; see
-   * fpvHud(), and the harness checks it still clears the horizon.
-   */
-  var FPV_HORIZON = 0.21;        /* of the canvas height */
+  /* Where the eye sits. The horizon is high because you are up on a wall
+     looking down a field, and the ground meets the bottom edge just in
+     front of the parapet. */
+  var FPV_HORIZON = 0.42;        /* of the canvas height */
   var FPV_GROUND  = 0.92;
   /* How hard distance bites. Larger pushes the far end further away; 9
      puts the horizon at about a tenth of full size, which is enough for a
@@ -2725,56 +2709,15 @@ $rg_theme_img = $rg_theme > 0
     grd.addColorStop(0, '#16222e'); grd.addColorStop(1, '#070d15');
     g.fillStyle = grd; g.fillRect(-20, hy, FPV_W + 40, FPV_H - hy + 20);
 
-    /*
-     * The lane edges, converging on the vanishing point: without them
-     * there is no distance, only things getting smaller.
-     *
-     * THEY RUN TO THE HORIZON AND FADE OUT BEFORE THEY MEET.
-     *
-     * Two reports, and the second corrected the first. They used to stop
-     * at depth 1 -- pos 100, as far as an ATTACKER can be, not as far as
-     * the GROUND goes -- which left a tenth of the ground band with no
-     * lane on it and read as unfinished. Running them to the true
-     * vanishing point closed that, and was geometrically right, and
-     * still looked wrong: "now it goes to a single point which feels
-     * weird."
-     *
-     * It does. A hard apex is correct one-point perspective and bad
-     * drawing: nothing ever happens up there -- the horde stops at d=1 --
-     * so the point is a dead triangle that pulls the eye to the one place
-     * with nothing in it.
-     *
-     * So the lines run all the way, and the STROKE fades to nothing
-     * before they converge. They read as continuing past what you can
-     * see, which is what distance actually looks like, and there is no
-     * apex to notice. The haze below does the same job for the ground
-     * itself.
-     */
-    var lane = g.createLinearGradient(0, fpvAt(0).y, 0, hy);
-    lane.addColorStop(0,    'rgba(255,255,255,.09)');
-    lane.addColorStop(0.55, 'rgba(255,255,255,.05)');
-    lane.addColorStop(0.88, 'rgba(255,255,255,.01)');
-    lane.addColorStop(1,    'rgba(255,255,255,0)');
-    g.strokeStyle = lane; g.lineWidth = 1;
+    /* The lane edges, converging on the vanishing point: without them
+       there is no distance, only things getting smaller. */
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
     for (var e = -1; e <= 1; e += 2) {
       g.beginPath();
       g.moveTo(fpvX(0, e), fpvAt(0).y);
-      g.lineTo(FPV_W / 2, hy);
+      g.lineTo(fpvX(1, e), fpvAt(1).y);
       g.stroke();
     }
-
-    /*
-     * HAZE ON THE HORIZON. Distance is not just "smaller" -- it is
-     * hazier, and without this the ground meets the sky on a hard line
-     * that makes the far end look like a cut rather than a distance.
-     * It also covers the last of the lane, so the fade has somewhere to
-     * go.
-     */
-    var haze = g.createLinearGradient(0, hy, 0, hy + (FPV_GROUND * FPV_H - hy) * 0.22);
-    haze.addColorStop(0, 'rgba(120,160,190,.18)');
-    haze.addColorStop(1, 'rgba(120,160,190,0)');
-    g.fillStyle = haze;
-    g.fillRect(-20, hy, FPV_W + 40, (FPV_GROUND * FPV_H - hy) * 0.22);
 
     /* The Portal, at PORTAL_X -- the same constant the sortie spawns on,
        so where you see it and where guardians step through cannot drift. */
@@ -2938,59 +2881,39 @@ $rg_theme_img = $rg_theme > 0
    * glance in a way three digits do not.
    */
   function fpvHud(g) {
-    /*
-     * ONE ROW. The stacked version -- label over a 26px figure over a bar
-     * -- needed 58px against the 45 the sky had when it was cut to a
-     * third, and would have hung over the far end of the field. The sky
-     * has since settled at 67px, which it would fit in; it stays one row
-     * because that is the better readout either way. The stacked one was
-     * using the space because the space was there.
-     */
-    var pad = 22, base = 27;         /* text baseline */
+    var pad = 22, top = 18;
+
+    g.font = '600 11px Arial, sans-serif';
     g.textBaseline = 'alphabetic';
 
-    function pair(label, value, x, align) {
-      g.textAlign = align;
-      g.font = '600 10px Arial, sans-serif';
-      g.fillStyle = 'rgba(255,255,255,.45)';
-      var lw = g.measureText(label).width;
-      g.font = '700 19px Arial, sans-serif';
-      var vw = g.measureText(value).width;
-      var lx = align === 'right' ? x - vw - 7 : x;
-      var vx = align === 'right' ? x : x + lw + 7;
-      g.font = '600 10px Arial, sans-serif';
-      g.textAlign = 'left';
-      g.fillStyle = 'rgba(255,255,255,.45)';
-      g.fillText(label, align === 'right' ? lx - lw : lx, base);
-      g.font = '700 19px Arial, sans-serif';
-      g.fillStyle = '#e8eef4';
-      g.textAlign = align === 'right' ? 'right' : 'left';
-      g.fillText(value, vx, base);
-    }
+    /* WAVE, hard left. */
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'left';
+    g.fillText('WAVE', pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.wave || 0), pad, top + 26);
 
-    pair('WAVE', String(S.wave || 0), pad, 'left');
-    pair('CARBON', String(S.carbon || 0), FPV_W - pad, 'right');
+    /* CARBON, hard right. */
+    g.font = '600 11px Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'right';
+    g.fillText('CARBON', FPV_W - pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
 
-    /* THE WALL, in the middle where the eye already is: label, bar and
-       figure on the same line. The bar is the part that answers "how
-       close is it to falling" at a glance. */
+    /* THE WALL, in the middle, where the eye already is. */
     var hp = Math.max(0, Math.round(S.hp || 0));
     var max = S.maxhp || 100;
     var frac = Math.max(0, Math.min(1, hp / max));
-    var bw = 170, bh = 8, by = base - 13;
-    var txt = hp + ' / ' + Math.round(max);
-    g.font = '700 15px Arial, sans-serif';
-    var tw = g.measureText(txt).width;
-    g.font = '600 10px Arial, sans-serif';
-    var lw2 = g.measureText('WALL').width;
-    var total = lw2 + 8 + bw + 8 + tw;
-    var sx = (FPV_W - total) / 2;
+    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
 
-    g.textAlign = 'left';
+    g.textAlign = 'center';
+    g.font = '600 11px Arial, sans-serif';
     g.fillStyle = 'rgba(255,255,255,.45)';
-    g.fillText('WALL', sx, base);
+    g.fillText('WALL', FPV_W / 2, top);
 
-    var bx = sx + lw2 + 8;
     g.fillStyle = 'rgba(0,0,0,.45)';
     g.fillRect(bx, by, bw, bh);
     /* The same thresholds the foe bars and the breach glow already use, so
@@ -3001,13 +2924,12 @@ $rg_theme_img = $rg_theme > 0
     g.lineWidth = 1;
     g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
-    g.font = '700 15px Arial, sans-serif';
+    g.font = '700 17px Arial, sans-serif';
     g.fillStyle = '#e8eef4';
-    g.fillText(txt, bx + bw + 8, base);
+    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
 
     g.textAlign = 'left';
   }
-
 
   /**
    * The turret, seen from behind, pointing at what it is aiming at.

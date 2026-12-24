@@ -542,17 +542,7 @@ So the same attacker is in the same place in both views at the same instant. The
 
 **The aim therefore carries a depth as well as a sideways**, which is the other half of the angle: leaving it out is what made the whole thing read as a clock hand. With nothing on the field the gun points out at mid-range rather than at your own feet.
 
-**Wave, wall and CARBON are drawn into the view**, because with the view open the flat HUD is pushed off the top of the screen and "where does the wall stand" becomes a scroll. They sit in a thin strip of sky above the horizon, as a single row, and the wall gets a **bar as well as a number**, colour-shifting teal to yellow to red, because the question is how close it is to falling and three digits answer that worse than a bar does.
-
-**The lane edges run to the horizon and fade out before they meet.** Two reports, and the second corrected the first.
-
-They used to stop at depth 1 — `pos 100`, as far as an *attacker* can be, not as far as the *ground* goes. At that depth the scale is still 0.1, so a tenth of the ground band had no lane on it and read as unfinished. (Nothing to do with the sky height; it would have looked the same at any horizon.) Running them to the true vanishing point closed that gap and was geometrically correct — **and still looked wrong**: a hard apex is right one-point perspective and bad drawing, because nothing ever happens up there and the point drags the eye to the one part of the picture with nothing in it.
-
-So the lines run the whole way and the **stroke fades to nothing** before they converge, which reads as the lane continuing past what you can see. A **haze band on the horizon** does the same for the ground itself — distance is not only smaller, it is hazier, and without it the ground met the sky on a hard cut.
-
-**The sky is deliberately thin.** It started at 0.42 of the height — 134px of a 320px view holding nothing but the readout, which took half the picture away from the field. Cut to a third (0.14) first, which went further than it wanted to: a sliver of sky reads as a wall rather than as distance, and the horizon needs a little air above it for the horde to come over. **0.21 is the settled figure** — 67px of sky against 227px of ground, so the approach has about forty per cent more room than it started with.
-
-The first cut is what forced the readout into one compact row, and it stays one row because that is the better readout either way; the stacked version was using the space because the space was there. The harness pins both ends — the ground must own several times the sky, and the readout must still clear the horizon — so moving this again fails there rather than quietly putting the figures over the far end of the field.
+**Wave, wall and CARBON are drawn into the view**, because with the view open the flat HUD is pushed off the top of the screen and "where does the wall stand" becomes a scroll. They sit in the sky — the one part of the picture with nothing in it, since the horizon is at 0.42 and the furthest attacker draws just below it — and the wall gets a **bar as well as a number**, colour-shifting teal to yellow to red, because the question is how close it is to falling and three digits answer that worse than a bar does.
 
 It is a **copy, not a move**: the flat HUD is the only one there is when the view is off, and both read from the same state on the same frame so they cannot disagree. The readout is drawn **over** the damage flash rather than under it — rendered first, the wall number washed red at exactly the moment the wall number matters most.
 

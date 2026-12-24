@@ -446,58 +446,6 @@ ok(/fpvBarrelD = fpvAimStep\(fpvBarrelD, aimP\.d, ms\)/.test(css),
    'the barrel does not traverse in depth, so half the angle snaps while the other half '
  + 'eases');
 
-console.log('\nthe lane runs all the way to the horizon');
-/*
- * REPORTED as "dead land space where the land lines end prematurely",
- * with the band circled. It was not the sky: depth 1 is the furthest an
- * ATTACKER can be (pos 100), not the furthest the GROUND goes. At d=1 the
- * scale is still 0.1, which leaves a tenth of the ground band between the
- * end of the lane lines and the horizon -- about 23px of ground with no
- * lane drawn on it, which reads as unfinished.
- *
- * The vanishing point is where scale reaches zero: the lateral term goes
- * with it, so both edges meet at the centre of the horizon. Drawing to
- * that point is exact, not an extrapolation.
- */
-ok(/g\.lineTo\(FPV_W \/ 2, hy\);/.test(css),
-   'the lane edges stop at the furthest attacker rather than at the horizon, leaving a band '
- + 'of ground with no lane drawn on it');
-/*
- * AND THEY FADE BEFORE THEY MEET. Running them to the true vanishing
- * point closed the band and was geometrically right, and still looked
- * wrong -- reported as "it goes to a single point which feels weird". It
- * does: nothing ever happens up there, since the horde stops at d=1, so
- * a hard apex is a dead triangle that pulls the eye to the one part of
- * the picture with nothing in it. The stroke fades out instead, so the
- * lane reads as continuing past what you can see.
- */
-ok(/var lane = g\.createLinearGradient\(0, fpvAt\(0\)\.y, 0, hy\);/.test(css),
-   'the lane edges are a flat stroke, so they converge on a hard point at the horizon -- '
- + 'correct perspective and bad drawing');
-ok(/lane\.addColorStop\(1,\s*'rgba\(255,255,255,0\)'\)/.test(css),
-   'the lane stroke does not reach zero alpha at the horizon, so the apex is still drawn');
-/* BUILT IS NOT USED. Defining the gradient and then stroking a flat
-   colour leaves the hard apex exactly as it was -- the same
-   defined-but-never-called gap the readout check had, caught the same
-   way. */
-ok(/g\.strokeStyle = lane;/.test(css),
-   'the fade is built and then not used as the stroke, so the lane still converges on a hard '
- + 'point');
-ok(/haze\.addColorStop\(0, 'rgba\(120,160,190,\.18\)'\)/.test(css),
-   'there is no haze on the horizon, so the ground meets the sky on a hard line and the far '
- + 'end reads as a cut rather than a distance');
-ok(!/g\.lineTo\(fpvX\(1, e\), fpvAt\(1\)\.y\);/.test(css),
-   'the old short lane edge is still there');
-/* The gap this closes, computed rather than asserted as a magic number:
-   at d=1 the ground is still a tenth of the way from the horizon. */
-const shortfall = fpvAt(1).y - FPV_HORIZON * FPV_H;
-ok(shortfall > 5,
-   'this check is describing a projection where d=1 already reaches the horizon, so it '
- + 'proves nothing');
-/* Both edges must meet, or the lane is a wedge that never closes. */
-ok(Math.abs(fpvX(0, -1) - FPV_W / 2) > 100 && Math.abs(fpvX(0, 1) - FPV_W / 2) > 100,
-   'the lane has no width at the near end');
-
 console.log('\nthe stats are in the view, so nothing has to be scrolled to');
 /*
  * REQUESTED: "since the stats like wave, wall, and carbon are up top, the
@@ -516,13 +464,10 @@ ok(/\n    fpvHud\(g\);/.test(css), 'the readout is never drawn, so the view show
 ok(/<span>Wave <strong id="rg-wave">/.test(css),
    'the flat HUD has been moved rather than copied, so turning the view off leaves no stats '
  + 'anywhere');
-/* WAVE and CARBON go through pair(); WALL is drawn inline with its bar. */
-['WAVE', 'CARBON'].forEach(function (w) {
-  ok(css.indexOf("pair('" + w + "'") !== -1,
+['WAVE', 'WALL', 'CARBON'].forEach(function (w) {
+  ok(css.indexOf("fillText('" + w + "'") !== -1,
      'the view does not show ' + w + ', which was named as one of the three worth having');
 });
-ok(css.indexOf("fillText('WALL'") !== -1,
-   'the view does not show WALL, which was named as one of the three worth having');
 /* READ FROM S, not scraped out of the DOM: two readouts of one number
    that get it from different places is how they come to disagree. */
 ok(/String\(S\.wave \|\| 0\)/.test(css) && /S\.carbon \|\| 0/.test(css)
@@ -547,31 +492,12 @@ ok(css.indexOf('fpvHud(g);') > css.indexOf("'rgba(192,57,43,' + (0.42 * fpvFlash
  + 'is looking at it');
 /* IN THE SKY, which is the only empty part of the picture: the horizon is
    at 0.42 and the furthest attacker draws just below it. */
-/*
- * AND IT STILL CLEARS THE HORIZON, which is the check that forced the
- * readout to become one row when the sky was cut to a third. The numbers
- * are read out of the source rather than restated, so shrinking the sky
- * again fails here instead of quietly putting the readout over the field.
- */
-const baseM = /var pad = (\d+), base = (\d+);/.exec(css);
-ok(baseM, 'the readout is not pinned to the top strip');
-const hudBottom = baseM ? parseInt(baseM[2], 10) + 5 : 999;   /* + descender */
+ok(/var pad = 22, top = 18;/.test(css), 'the readout is not pinned to the top strip');
+const hudBottom = 18 + 14 + 9 + 17;      /* top + bar offset + bar + the figure under it */
 ok(hudBottom < FPV_HORIZON * FPV_H,
    'the readout reaches ' + hudBottom + 'px, past the horizon at '
  + Math.round(FPV_HORIZON * FPV_H) + ' -- so it covers the far end of the field, which is '
  + 'where the horde comes from');
-/*
- * THE SKY IS NOT DEAD SPACE. It held 134px of a 320px view with nothing
- * in it but the readout, taking half the height from the field. Pinned
- * so it cannot creep back: the ground plane must own most of the view.
- */
-const skyH = FPV_HORIZON * FPV_H, groundH = (FPV_GROUND - FPV_HORIZON) * FPV_H;
-ok(groundH > skyH * 3,
-   'the sky is ' + Math.round(skyH) + 'px against ' + Math.round(groundH) + 'px of field, so '
- + 'a good part of the view is empty air');
-/* And not so little that the readout has nowhere to sit. */
-ok(skyH > hudBottom + 6,
-   'there is not enough sky left for the readout to sit in without touching the horizon');
 
 console.log('\nit runs the full width, and stays sharp doing it');
 /*
