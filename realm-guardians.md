@@ -544,6 +544,8 @@ Note the *currently*. This is live state, not a level threshold. The moment a ca
 
 **One thing the pacing changed.** The paced floors come in a level earlier than the raw formulas suggest: `paced()` rounds to whole ticks, so the Barracks' last two reinforce steps (5 ticks, then 4) both round to 3 and the level between them stops buying anything. Those levels really do nothing now, and it is exactly the sort of number a constant typed from the formula would have got wrong - so the harness measures them rather than restating them.
 
+**And the Free Level obeys the same rule.** Asked straight after this shipped: *"are free levels only applying to non maxed locations?"* They were not - the item drew uniformly from all seven, so on a developed realm with four of them floored it had better than an even chance of landing somewhere it changed nothing, while still flashing the card and writing a line in the log. It looked like a reward either way. It now draws only from locations that aren't maxed, and that pool can never be empty, because the Tower, the Mine and the Portal never are.
+
 `guardians-maxed-harness.js` lifts `locMaxed` and the whole rate-and-cap block out of `guardians.php` and runs it: Tower, Mine and Portal must never report maxed at *any* level to 400; the other four must report maxed exactly at their floor and not one level below; and a full cache must un-max its location on the same frame.
 
 ---

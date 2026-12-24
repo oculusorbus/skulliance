@@ -189,5 +189,34 @@ ok(/\.rg-loc\.rg-loc-maxed \.rg-loc-name::after \{\s*\n\s*content:'MAXED'/.test(
 ok(/if \(locMaxed\(k\)\) return;\s*\n\s*if \(S\.carbon >= upgradeCost\(k\)\)/.test(src),
    'the upgrade still goes through if the button is bypassed, so "maxed" is decoration');
 
+console.log('\nand a Free Level never lands on a maxed location');
+/*
+ * ASKED: "are free levels only applying to non maxed locations?" They were
+ * not -- the item drew uniformly from all seven, so on a developed realm with
+ * four of them floored it had better than an even chance of changing nothing,
+ * while still flashing the card and writing a log line. The same waste the
+ * MAXED mark exists to stop, hidden behind an animation.
+ */
+ok(/var pool = \[\];\s*\n\s*for \(var ui = 0; ui < UPGRADABLE\.length; ui\+\+\)\s*\n\s*if \(!locMaxed\(UPGRADABLE\[ui\]\)\) pool\.push\(UPGRADABLE\[ui\]\);/
+     .test(src),
+   'the Free Level still draws from every location, so on a developed realm it is more '
+ + 'likely than not to be spent on one that cannot improve');
+ok(/var k = pool\[Math\.floor\(rand\(\) \* pool\.length\)\];/.test(src),
+   'the Free Level picks out of the full list rather than out of the filtered pool');
+ok(!/var k = UPGRADABLE\[Math\.floor\(rand\(\)/.test(src),
+   'the old uniform draw is still there');
+/* AND THE POOL CAN NEVER BE EMPTY, which is what makes the filter safe: the
+   three that never max are always in it. Driven rather than argued. */
+for (const l of [1, 10, 13, 18, 60, 400]) {
+	const lvl = {}; KEYS.forEach(x => lvl[x] = l);
+	const sb = realm(lvl, { reserve: 0, weapons: 0, armor: 0, items: 0 });
+	const open = KEYS.filter(k => !sb.locMaxed(k));
+	ok(open.length >= 3,
+	   'at level ' + l + ' only ' + open.length + ' locations are un-maxed, so a Free Level '
+	 + 'could run out of anywhere to go');
+	ok(open.includes('tower') && open.includes('mine') && open.includes('portal'),
+	   'at level ' + l + ' the Free Level pool is missing one of the three that never max');
+}
+
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);

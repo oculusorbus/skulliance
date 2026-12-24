@@ -502,7 +502,7 @@ $rg_con_ui = array(
 	4 => array('Volley +50%',  '+5 wall, +50% for 5s'),
 	2 => array('Volley +25%',  '+2.5 wall, +25% for 2.5s'),
 	3 => array('Rush Lines',   'Finishes every line, funds the Mine'),
-	1 => array('Free Level',   'One random location +1'),
+	1 => array('Free Level',   '+1 to a random location that can use it'),
 );
 /*
  * Two fixed rows, not one grid that wraps wherever the width happens to put it.
@@ -1051,7 +1051,8 @@ $rg_theme_img = $rg_theme > 0
 					&mdash; and because the patch scales too, a +100% is worth four +25%s
 					once the extra damage has stopped mattering.</li>
 					<li><strong>Free Level</strong> &mdash; one random location gains a level for
-					nothing. It is the only item that compounds, and the only one with no effect
+					nothing. It never picks a location that is already maxed out, so it is
+					never wasted. It is the only item that compounds, and the only one with no effect
 					on the fight in front of you. <em>Spend these early</em>, while a level still
 					has a whole run to pay you back &mdash; and spend them to clear shelf space
 					rather than sitting on them.</li>
@@ -2809,7 +2810,25 @@ $rg_theme_img = $rg_theme > 0
       S.shield++;
       log('A shield goes up over the wall.');
     } else if (it.id === 1) {                // Random Reward -- free level
-      var k = UPGRADABLE[Math.floor(rand() * UPGRADABLE.length)];
+      /*
+       * ONLY WHERE A LEVEL IS ACTUALLY WORTH SOMETHING.
+       *
+       * ASKED: "are free levels only applying to non maxed locations?" They
+       * were not. It drew uniformly from all seven, so on a developed realm --
+       * four of seven already floored -- a Free Level had better than an even
+       * chance of landing somewhere it changed nothing. And it still flashed
+       * the card and still wrote a line in the log, so it looked like a
+       * reward either way. That is the same waste the MAXED mark was added to
+       * stop, hidden behind an animation.
+       *
+       * The pool can never be empty: the Tower, the Mine and the Portal are
+       * never maxed. The fallback is belt and braces, not a real branch.
+       */
+      var pool = [];
+      for (var ui = 0; ui < UPGRADABLE.length; ui++)
+        if (!locMaxed(UPGRADABLE[ui])) pool.push(UPGRADABLE[ui]);
+      if (!pool.length) pool = UPGRADABLE;
+      var k = pool[Math.floor(rand() * pool.length)];
       S.lvl[k]++;
       log('Random Reward: ' + k + ' rises to ' + S.lvl[k] + ' for nothing.');
       /*
