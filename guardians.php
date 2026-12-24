@@ -811,14 +811,25 @@ $rg_theme_img = $rg_theme > 0
 			And when the view is down, one slim bar brings it back rather
 			than a tickbox that has to be found and read.
 		-->
-		<button type="button" id="rg-fpv-show" hidden>
-			<span aria-hidden="true">&#9650;</span> Tower view
+		<!--
+			ONE CONTROL, ATTACHED TO THE TOP OF THE VIEW.
+
+			It was a close cross in the corner of the viewport plus a
+			separate bar to bring it back -- two controls for one state, and
+			the cross sat ON the armour where it read as part of the machine
+			rather than as part of the page.
+
+			This is one button that never moves: it is the lid of the panel,
+			and the arrow says which way it will go. aria-expanded carries the
+			same state to anybody who cannot see the arrow.
+		-->
+		<button type="button" id="rg-fpv-toggle" aria-expanded="true" aria-controls="rg-fpv-wrap">
+			<span class="rg-fpv-arrow" aria-hidden="true">&#9650;</span>
+			<span class="rg-fpv-word">Tower view</span>
 		</button>
 		<div id="rg-fpv-wrap">
 			<canvas id="rg-fpv" width="960" height="320"
 			        aria-label="The siege from the tower"></canvas>
-			<button type="button" id="rg-fpv-hide" title="Close the tower view"
-			        aria-label="Close the tower view"><span aria-hidden="true">&#10005;</span></button>
 		</div>
 
 		<div id="rg-field">
@@ -1288,27 +1299,31 @@ $rg_theme_img = $rg_theme > 0
 /* TIGHT TO THE FIELD BELOW IT. Reported as wasted room: the two views
    are one thing and the gap between them was reading as a separator. */
 #rg-fpv-wrap { position:relative; margin:0 0 4px; }
+/* SQUARE AT THE TOP, because the toggle sits on it: the two are one
+   panel and a rounded corner under a flat bar reads as a seam. */
 #rg-fpv { display:block; width:100%; aspect-ratio:3/1; border:1px solid rgba(255,255,255,.08);
-  border-radius:8px; background:#070e18; }
-/* The close control, on the plate in the corner of the viewport. Square
-   with a clipped corner, to match the armour rather than the platform's
-   rounded buttons. */
-#rg-fpv-hide { position:absolute; top:10px; right:10px; width:26px; height:26px;
-  display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer;
-  background:rgba(8,16,24,.72); color:rgba(190,215,235,.65); font-size:12px; line-height:1;
-  border:1px solid rgba(150,185,210,.28);
-  clip-path:polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
-  transition:color .15s, border-color .15s, background .15s; }
-#rg-fpv-hide:hover { color:#e8eef4; border-color:rgba(150,185,210,.6);
-  background:rgba(14,28,40,.92); }
-#rg-fpv-hide:focus-visible { outline:2px solid rgba(0,200,160,.8); outline-offset:1px; }
-/* And the way back: one slim bar, the width of the field it replaces. */
-#rg-fpv-show { display:block; width:100%; margin:0 0 4px; padding:5px 0; cursor:pointer;
-  background:linear-gradient(180deg, rgba(14,26,37,.9), rgba(8,16,24,.9));
-  border:1px solid rgba(150,185,210,.18); border-radius:6px;
+  border-top:0; border-radius:0 0 8px 8px; background:#070e18; }
+/*
+ * THE LID. One control for one state, the full width of the panel it
+ * opens, with its bottom edge against the view so the two read as one
+ * thing. The arrow is the whole indicator -- it points the way the panel
+ * will go.
+ */
+#rg-fpv-toggle { display:flex; align-items:center; justify-content:center; gap:9px;
+  width:100%; margin:0; padding:5px 0; cursor:pointer;
+  background:linear-gradient(180deg, rgba(20,34,46,.95), rgba(10,20,30,.95));
+  border:1px solid rgba(150,185,210,.2); border-bottom:0; border-radius:7px 7px 0 0;
   color:rgba(190,215,235,.6); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
-  transition:color .15s, border-color .15s; }
-#rg-fpv-show:hover { color:#e8eef4; border-color:rgba(150,185,210,.45); }
+  transition:color .15s, border-color .15s, background .15s; }
+#rg-fpv-toggle:hover { color:#e8eef4; border-color:rgba(150,185,210,.45);
+  background:linear-gradient(180deg, rgba(26,44,60,.95), rgba(14,26,38,.95)); }
+#rg-fpv-toggle:focus-visible { outline:2px solid rgba(0,200,160,.8); outline-offset:-2px; }
+.rg-fpv-arrow { display:inline-block; font-size:9px; line-height:1;
+  transition:transform .18s ease; }
+/* Closed, the lid is the whole panel: it rounds all four corners, takes
+   its bottom border back, and keeps the gap to the field below. */
+#rg-fpv-toggle.rg-shut { border-bottom:1px solid rgba(150,185,210,.2);
+  border-radius:7px; margin-bottom:4px; }
 #rg-wall.rg-fortified { background:linear-gradient(180deg,#ffcc44,#c79a1e) !important; box-shadow:0 0 14px rgba(255,204,68,.8); }
 /* ---- THE WALL TAKING A HIT ------------------------------------------------
    Fires only when the wall NET loses health -- a shield refunds the hit in full
@@ -2940,9 +2955,20 @@ $rg_theme_img = $rg_theme > 0
   function fpvSet(on) {
     fpvOn = !!on;
     if (fpvWrap) fpvWrap.hidden = !fpvOn;
-    /* The way back appears exactly when the view goes, and never both. */
-    var showBtn = document.getElementById('rg-fpv-show');
-    if (showBtn && fpvCtx) showBtn.hidden = fpvOn;
+    /*
+     * THE LID SAYS WHICH WAY IT WILL GO, and says it three ways at once:
+     * the arrow turns, aria-expanded carries the same thing to anybody
+     * who cannot see it, and the class closes the panel's bottom edge so
+     * a shut lid is a complete shape rather than a bar with its border
+     * missing.
+     */
+    var lid = document.getElementById('rg-fpv-toggle');
+    if (lid && fpvCtx) {
+      lid.setAttribute('aria-expanded', fpvOn ? 'true' : 'false');
+      lid.classList.toggle('rg-shut', !fpvOn);
+      var arrow = lid.querySelector('.rg-fpv-arrow');
+      if (arrow) arrow.style.transform = fpvOn ? 'rotate(0deg)' : 'rotate(180deg)';
+    }
     fpvSave(fpvOn);
     /* AFTER unhiding: a hidden element has no size to measure. */
     if (fpvOn) fpvResize();
@@ -5094,18 +5120,16 @@ $rg_theme_img = $rg_theme > 0
     S.timer = setInterval(step, TICK);
   }
 
-  var fpvHideBtn = document.getElementById('rg-fpv-hide');
-  var fpvShowBtn = document.getElementById('rg-fpv-show');
+  var fpvLid = document.getElementById('rg-fpv-toggle');
   if (fpvCtx) {
     fpvSet(fpvLoad());
-    if (fpvHideBtn) fpvHideBtn.addEventListener('click', function () { fpvSet(false); });
-    if (fpvShowBtn) fpvShowBtn.addEventListener('click', function () { fpvSet(true); });
+    if (fpvLid) fpvLid.addEventListener('click', function () { fpvSet(!fpvOn); });
   } else {
     /* No 2D context at all -- an ancient browser, or a canvas the device
-       refused. Take both controls away rather than offer a view that
-       cannot be drawn. */
+       refused. Take the control away rather than offer a view that cannot
+       be drawn. */
     fpvSet(false);
-    if (fpvShowBtn) fpvShowBtn.hidden = true;
+    if (fpvLid) fpvLid.hidden = true;
   }
 
   beginBtn.addEventListener('click', function () {

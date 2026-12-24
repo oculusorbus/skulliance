@@ -516,7 +516,7 @@ worth knowing before anything commercially sensitive goes in it.
 
 ---
 
-## The tower view (experimental, off by default)
+## The tower view (on by default, hideable)
 
 A first-person window above the flat battlefield: you are in the Tower, above the wall, looking up the field. The horde comes over the horizon and spreads out; the Portal glows in the middle distance where guardians step through; the turret sits in the foreground and traverses.
 
@@ -603,7 +603,13 @@ Two real constraints remain, and neither is about the Portal:
 
 ## Inside the machine
 
-The view is **on by default** now and closed by a button on the armour in the corner of the viewport — not a checkbox beside it. When it is down, one slim bar brings it back. Both are real `<button>`s with labels, because *elegant* is about where a control sits and what it looks like, not about giving up on being a control. The gap under it is 4px: the two views are one thing.
+The view is **on by default**, and **one lid closes and opens it** — a full-width bar sitting flush on top of the view, with an arrow that turns 180° to say which way the next press goes.
+
+It was a close cross on the armour plus a separate slim bar to bring the view back: two controls for one state, and the cross sat *on* the machine, where it read as part of the machine rather than part of the page. One control that is attached to the thing it controls says more than two that are not.
+
+**Attached means the edges meet.** The lid loses its bottom border and its bottom rounding; the view loses its top border and its top rounding; the two halves close into one box with no seam. Shut, the lid takes both back and becomes a complete rounded bar on its own. The state is also carried in `aria-expanded`, updated in the same place the arrow turns, so the two can never disagree — the arrow is the indicator, not the record.
+
+The gap under the view is 4px: the two battlefields are one thing.
 
 **The turret sits inside an armoured shell.** The surround is drawn as the **negative of the aperture** — the whole canvas minus the slot, filled `evenodd` — so the plate is whatever the slot is not and the two can never disagree about where the edge is. Four separate bars would seam at the corners and could not take an angled shape at all. The aperture is an **octagon**: cut corners are what make armour read as armour rather than as a picture frame. The bottom edge dips around the mantlet so the barrel comes out *through* the shell rather than in front of it, and the plate carries panel seams and bolts mirrored about the centre.
 

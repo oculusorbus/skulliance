@@ -33,6 +33,26 @@
     <language>en</language>
 
     <item>
+      <title>Realm Guardians: look up the field from inside the tower</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-guardians-tower-view</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Realms</category>
+      <description>There is a second view of the siege now, above the one you know: the field as the gunner sees it, from inside the tower. The horde comes over the horizon, the Portal glows in the middle distance, and the turret swings to meet whatever is closest. It is on for everybody, and the bar across the top closes it.</description>
+      <content:encoded><![CDATA[Realm Guardians has always shown the siege from the side, like a diagram. There is now a second view above it that shows the same fight from where you are actually standing: inside the tower, behind the gun.
+
+**It is the same battle, not a second one.** Everything in it is read from the fight already running underneath - the same attackers, the same shots, at the same moments. Nothing in the new view can change an outcome, and the two views can never disagree about what is happening. Close it mid-run and the siege carries on exactly as it would have.
+
+What you get is a sense of distance the flat field cannot give you. The horde arrives over the horizon spread out across the field and grows as it closes. The Portal glows in the middle distance, and your guardians step out of it wearing their own faces, ringed in teal so you can tell them from the red of the horde at a glance. The turret traverses toward whatever weight of enemy is nearest, and the whole top of the tower swivels with it, so the field slides past the gun rather than the gun waving about in front of you. The view flashes when you are hit and shakes when the wall is struck.
+
+**Your wave, wall and CARBON are in there too**, along the bottom lip of the viewport, so opening the view does not push the numbers off the top of your screen.
+
+**The barrel lights up when a volley is running**, and the brighter it burns the harder that volley is hitting - a small one barely warms it, a full one is lit. The rim of the viewport glows when the wall is reinforced. Both use the same amber as the volley bar and the fortified wall you already know.
+
+It is on by default. The bar across the top of it, with the arrow, closes it and opens it again, and it remembers what you chose. If you prefer the flat field on its own, close it once and it stays closed.]]></content:encoded>
+    </item>
+
+    <item>
       <title>The Barracks no longer stalls the first time you open it</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-23-barracks-first-open</guid>

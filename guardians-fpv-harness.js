@@ -926,14 +926,48 @@ const fpvMarkup = page.slice(page.indexOf('THE CONTROL IS ON THE MACHINE'),
 ok(fpvMarkup.length > 200, 'the view markup could not be found');
 ok(!/type="checkbox"/.test(fpvMarkup),
    'the control is still a checkbox, which is a form field beside a war machine');
-ok(/<button type="button" id="rg-fpv-hide"/.test(page)
-   && /<button type="button" id="rg-fpv-show"/.test(page),
-   'there is no way to close the view, or no way to bring it back');
-ok(/aria-label="Close the tower view"/.test(page),
-   'the close control says nothing to a screen reader -- elegant must not cost it being a '
- + 'control');
-ok(/if \(showBtn && fpvCtx\) showBtn\.hidden = fpvOn;/.test(page),
-   'the reveal bar and the view can be on screen at the same time');
+/*
+ * ONE CONTROL, ATTACHED TO THE TOP OF THE VIEW.
+ *
+ * REQUESTED: "lose the x close button and allow the tower view panel to
+ * be an arrow open close indicator. Attach the toggle panel to the top
+ * of the view."
+ *
+ * It was a close cross on the armour plus a separate bar to bring it
+ * back -- two controls for one state, and the cross sat ON the machine
+ * where it read as part of the machine rather than part of the page.
+ */
+ok(/<button type="button" id="rg-fpv-toggle"/.test(page),
+   'there is no toggle, so there is no way to open or close the view');
+ok(!/id="rg-fpv-hide"/.test(page) && !/id="rg-fpv-show"/.test(page),
+   'the old close cross or the old reveal bar is still there, so one state has two controls');
+/* THE ARROW IS THE INDICATOR, and it turns rather than being swapped for
+   a different character -- one glyph, one rotation, no second string to
+   keep in step. */
+ok(/<span class="rg-fpv-arrow" aria-hidden="true">&#9650;<\/span>/.test(page),
+   'the arrow is gone, so nothing says which way the panel will go');
+ok(/arrow\.style\.transform = fpvOn \? 'rotate\(0deg\)' : 'rotate\(180deg\)'/.test(page),
+   'the arrow does not turn with the state, so it points the same way open or shut');
+/* AND IT SAYS SO WITHOUT THE ARROW TOO. */
+ok(/aria-expanded="true" aria-controls="rg-fpv-wrap"/.test(page),
+   'the toggle does not announce what it controls or whether it is open');
+ok(/lid\.setAttribute\('aria-expanded', fpvOn \? 'true' : 'false'\)/.test(page),
+   'aria-expanded is set once in the markup and never updated, so it is wrong the moment '
+ + 'anybody presses it');
+/* ATTACHED: the lid's bottom edge is the view's top edge. */
+ok(/#rg-fpv-toggle \{[^}]*border-bottom:0;[^}]*border-radius:7px 7px 0 0;/.test(page),
+   'the toggle is not joined to the top of the view, so the two read as separate things');
+ok(/#rg-fpv \{[^}]*border-top:0;[^}]*border-radius:0 0 8px 8px;/.test(page),
+   'the view keeps its own top border and rounding under the toggle, which reads as a seam');
+/* Shut, it has to be a complete shape rather than a bar missing an edge. */
+ok(/#rg-fpv-toggle\.rg-shut \{ border-bottom:1px solid[^}]*border-radius:7px;/.test(page),
+   'closed, the toggle keeps its open-state edges and reads as a broken box');
+ok(/lid\.classList\.toggle\('rg-shut', !fpvOn\)/.test(page),
+   'nothing switches the toggle between its open and closed shapes');
+/* AND IT IS WIRED. Every check above reads how the lid DRAWS itself; none
+   of them notices if pressing it does nothing. */
+ok(/fpvLid\.addEventListener\('click', function \(\) \{ fpvSet\(!fpvOn\); \}\)/.test(page),
+   'the toggle is not bound to anything, so pressing it leaves the view exactly as it was');
 /* TIGHT TO THE FIELD BELOW. "Close the gap... we need the precious real
    estate." */
 const gapM = /#rg-fpv-wrap \{ position:relative; margin:0 0 (\d+)px; \}/.exec(page);
