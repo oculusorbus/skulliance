@@ -340,8 +340,14 @@ ok(/fpvBarrel  = fpvSpring\(fpvYaw,   aimP\.lat, ms, -1, 1\);/.test(css)
 console.log('\ntaking damage is felt, and reduced motion keeps the half that informs');
 ok(/fpvHit\(!!f\.tough\)/.test(css),
    'nothing tells the view the wall was hit, so it never flashes');
-ok(/S\.hp -= f\.tough \? 12 : 5;\s*\n[\s\S]{0,400}?fpvHit\(/.test(css),
+/* The wall's damage is computed once as `hit` and spent by the wall, the
+   shield and the armor alike, so this anchors on the subtraction rather
+   than on the arithmetic that produced it. */
+ok(/S\.hp -= hit;\s*\n[\s\S]{0,400}?fpvHit\(/.test(css),
    'the flash is not driven from the moment the wall actually loses health');
+ok(/var hit = Math\.round\(\(f\.tough \? 12 : 5\) \* LEAK_MUL\);/.test(css),
+   'the breach damage is not taken from LEAK_MUL, so the wave-length tuning and what a '
+ + 'leak costs have come apart');
 /*
  * THE STREAK IS DRAWN FROM THE SHOT, not from an attacker crossing the
  * Portal.
