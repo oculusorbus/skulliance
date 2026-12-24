@@ -49,7 +49,9 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
 
     <div class="xm-acts">
       <button type="button" class="xm-btn xm-go">Open the chest</button>
+<?php if (!empty($season_e['recap'])): ?>
       <a class="xm-btn xm-recap" href="wrapped.php" hidden>See your year &rarr;</a>
+<?php endif; ?>
       <button type="button" class="xm-btn xm-close" hidden>Close</button>
     </div>
   </div>
@@ -161,12 +163,21 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
     /* A member's chest is shown straight away; a preview waits to be asked. */
     if (!PREVIEW) veil.hidden = false;
 
-    function pill(icon, html) {
+    /*
+     * `fallback` is the skull, which is what the Armory does for a piece
+     * of gear whose icon has not been drawn yet -- a blank gap next to a
+     * weapon's name reads as a broken image, and the skull reads as
+     * Skulliance. A consumable icon that fails just goes away, because
+     * those seven are known to exist.
+     */
+    function pill(icon, html, fallback) {
       var li = document.createElement('li');
       if (icon) {
         var im = document.createElement('img');
         im.src = icon; im.alt = '';
-        im.onerror = function () { this.style.display = 'none'; };
+        im.onerror = fallback
+          ? function () { this.onerror = null; this.src = 'icons/skull.png'; }
+          : function () { this.style.display = 'none'; };
         li.appendChild(im);
       }
       li.insertAdjacentHTML('beforeend', html);
@@ -186,8 +197,14 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
         (d.consumables || []).forEach(function (c) {
           pill(c[1], (c[2] > 1 ? '<b>' + c[2] + '</b>&nbsp;' : '') + esc(c[0]));
         });
-        (d.weapons || []).forEach(function (g) { pill('', esc(g.name) + ' <b>T' + g.level + '</b>'); });
-        (d.armor   || []).forEach(function (g) { pill('', esc(g.name) + ' <b>T' + g.level + '</b>'); });
+        /* REAL GEAR, WITH ITS OWN ICON. Name, tier and picture all come
+           from the weapons/armor catalogue the realm draws from. */
+        (d.weapons || []).forEach(function (g) {
+          pill(g.icon, esc(g.name) + ' <b>T' + g.level + '</b>', true);
+        });
+        (d.armor || []).forEach(function (g) {
+          pill(g.icon, esc(g.name) + ' <b>T' + g.level + '</b>', true);
+        });
       }
       loot.hidden = false;
       if (d.realm_id > 0) {
@@ -200,9 +217,10 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
       }
       note.hidden = false;
       go.hidden = true;
-      recap.hidden = false;
+      /* Only the year-end chests carry a recap link at all. */
+      if (recap) recap.hidden = false;
       shut.hidden = false;
-      recap.focus();
+      (recap || shut).focus();
     }
 
     go.addEventListener('click', function () {
@@ -217,7 +235,7 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
         .then(function (d) {
           if (d && d.claimed) { reveal(d); return; }
           blurb.textContent = 'This one has already been opened. Happy holidays all the same.';
-          go.hidden = true; recap.hidden = false; shut.hidden = false;
+          go.hidden = true; if (recap) recap.hidden = false; shut.hidden = false;
         })
         .catch(function () {
           go.disabled = false;

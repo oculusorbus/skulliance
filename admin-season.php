@@ -124,9 +124,14 @@ admin_chrome('season');
 	$as_d = $as_dry[$as_k];
 	$as_c = array();
 	foreach ($as_d['consumables'] as $as_i) $as_c[] = $as_i[2] . ' x ' . $as_i[0];
+	/* The icon as well, so a weapon whose art has not been drawn yet shows
+	   up here as a skull instead of surprising somebody on the day. */
 	$as_g = array();
-	foreach ($as_d['weapons'] as $as_x) $as_g[] = $as_x['name'] . ' (T' . $as_x['level'] . ')';
-	foreach ($as_d['armor']   as $as_x) $as_g[] = $as_x['name'] . ' (T' . $as_x['level'] . ')';
+	foreach (array_merge($as_d['weapons'], $as_d['armor']) as $as_x) {
+		$as_g[] = '<img src="' . htmlspecialchars($as_x['icon']) . '" alt="" width="16" height="16"'
+		        . ' onerror="this.onerror=null;this.src=\'icons/skull.png\'"> '
+		        . htmlspecialchars($as_x['name']) . ' (T' . intval($as_x['level']) . ')';
+	}
 ?>
 			<tr<?php echo $as_live === $as_k ? ' style="outline:1px solid #5ec07f"' : ''; ?>>
 				<td><span class="as-dot" style="background:<?php echo htmlspecialchars($as_e['accent']); ?>"></span>
@@ -136,13 +141,17 @@ admin_chrome('season');
 				<td><?php echo $as_ready ? number_format(season_taken($conn, $as_k)) : '-'; ?></td>
 				<td><?php echo number_format($as_d['diamond']); ?></td>
 				<td><?php echo htmlspecialchars(implode(', ', $as_c)); ?></td>
-				<td><?php echo $as_g ? htmlspecialchars(implode(', ', $as_g))
+				<td><?php echo $as_g ? implode('<br>', $as_g)
 				      : '<strong>none at those tiers</strong>'; ?></td>
 				<td><button type="button" class="small-button as-play"
 				      data-key="<?php echo htmlspecialchars($as_k); ?>">Open</button></td>
 			</tr>
 <?php endforeach; ?>
 		</table>
+		<p class="adm-note">The weapons and armor are <strong>real rows</strong> out of the
+		   <code>weapons</code> and <code>armor</code> tables - the same catalogue the Armory
+		   draws a night's gear from - and the icon is derived from the name exactly as the
+		   Armory derives it. A skull here means that piece has no art yet.</p>
 		<p class="adm-note"><strong>Taken</strong> is how many members have claimed that chest -
 		   one row each in <code>season_chest</code>, which is also the lock that stops a second
 		   claim. The gear names change on every reload because each tier is picked at random:

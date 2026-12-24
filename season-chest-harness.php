@@ -187,6 +187,28 @@ echo "\nthe recap link, with a message\n";
 ok(strpos($body, 'href="wrapped.php"') !== false, 'there is no link to the Yearly Recap');
 ok(preg_match('/class="xm-btn xm-recap"[^>]*hidden/', $body) === 1,
    'the recap link is shown before the chest is opened, which gives away the moment');
+/*
+ * AND ONLY ON THE TWO CHESTS A YEAR IS THE POINT OF. "See your year" on
+ * the Fourth of July is a link to a page about something else.
+ */
+ok(!empty($EV['xmas2026']['recap']) && !empty($EV['newyear2027']['recap']),
+   'the year-end chests have lost the Yearly Recap link, which was the whole reason it '
+ . 'was asked for');
+$withRecap = 0;
+foreach ($EV as $k => $e) if (!empty($e['recap'])) $withRecap++;
+ok($withRecap === 2,
+   $withRecap . ' chests carry the Yearly Recap link. It belongs on the two that mark a '
+ . 'year and nowhere else');
+ok(strpos($body, "if (!empty(\$season_e['recap'])):") !== false,
+   'the recap link is rendered for every holiday regardless of the flag');
+/* BOTH places that unhide it, not either: the reveal and the
+   already-opened branch. A mutation that fixed one and broke the other
+   passed an unanchored check. */
+ok(substr_count($body, 'if (recap) recap.hidden = false;') === 2,
+   'the reveal assumes a recap link exists, so the six chests without one throw on open '
+ . 'and never reveal anything at all');
+ok(strpos($body, '(recap || shut).focus();') !== false,
+   'focus is moved to a recap link that six of the eight chests do not have');
 ok(stripos($EV['xmas2026']['eyebrow'], 'Merry Christmas') !== false,
    'the Christmas chest carries no Christmas message');
 
@@ -250,6 +272,34 @@ ok(strpos($lib, "season_give(\$conn, \$realm_id, 'weapon', \$out['weapons'])") !
  . 'deliver a different one');
 ok(strpos($lib, 'ORDER BY RAND()') !== false,
    'every member gets an identical sword, which reads as a mailshot rather than a gift');
+
+echo "\nthe gear is real, and looks like itself\n";
+/*
+ * REAL ROWS OUT OF THE REAL CATALOGUE. The id, the name and the tier all
+ * come from `weapons`/`armor` -- the same two tables processArmoryDrops()
+ * draws a night's gear from -- and the id is what gets written to
+ * realms_logs. Nothing here invents an item.
+ */
+ok(preg_match('/SELECT id, name, level FROM \$table\s*\n\s*WHERE level = \$tier/', $lib) === 1,
+   'the gear is not selected out of the weapons/armor catalogue, so the chest is naming '
+ . 'items that may not exist');
+ok(strpos($lib, "\$table = (\$table === 'weapons') ? 'weapons' : 'armor';") !== false,
+   'the gear table is not pinned to the two real ones');
+/* THE ICON COMES FROM THE NAME, the same way the Armory builds it. */
+ok(function_exists('season_gear_icon')
+   && season_gear_icon('Bone Cleaver') === 'icons/bone-cleaver.png',
+   'gear icons are not derived from the name the way ajax/get-armory.php derives them, so '
+ . 'a sword looks like itself in the realm and like nothing in the chest');
+ok(strpos($lib, "'icon'  => season_gear_icon(\$row['name'])") !== false,
+   'the picked gear carries no icon, so the chest shows a weapon as a bare line of text '
+ . 'while every other reward has a picture');
+/* WEAPONS AND ARMOR BOTH -- one of the two is exactly the sort of half
+   change that renders fine and looks deliberate. */
+ok(substr_count($body, 'pill(g.icon,') === 2,
+   'the modal ignores the gear icon it was given');
+ok(strpos($body, "this.src = 'icons/skull.png'") !== false,
+   'a piece of gear whose art has not been drawn yet shows a broken image rather than the '
+ . 'skull the rest of the platform falls back to');
 
 echo "\n" . ($fails ? "$fails FAILED" : 'all passed') . "\n";
 exit($fails ? 1 : 0);

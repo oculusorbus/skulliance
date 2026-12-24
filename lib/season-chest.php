@@ -64,6 +64,10 @@
  * in one line -- and admin-season.php prints every window, says which is
  * open now, and refuses to let two overlap.
  *
+ * `recap` adds the Yearly Recap link, and only Christmas and New Year
+ * have it: a year is the thing those two mark, and "see your year" on
+ * the Fourth of July is a link to a page about something else.
+ *
  * `tint` is a pair of CSS filters: one for the chest, one for the glow.
  * The source art is GREYSCALE -- a black chest with silver fittings --
  * so hue-rotate() on its own rotates nothing at all. sepia() is what
@@ -85,6 +89,10 @@ function season_events() {
 			'opened'  => 'Happy Christmas. Here is what was in it.',
 			'accent'  => '#5ec07f',
 			'edge'    => 'rgba(214,58,58,.45)',
+			/* THE YEARLY RECAP, on the two chests where a year is the
+			   thing being marked. Offering "see your year" at Easter is a
+			   link to a page about something else. */
+			'recap'   => true,
 			'tint'    => array(
 				'chest' => 'sepia(1) saturate(7) hue-rotate(-30deg) brightness(.95)',
 				'glow'  => 'sepia(1) saturate(6) hue-rotate(55deg)',
@@ -108,6 +116,7 @@ function season_events() {
 			'opened'  => 'Here&rsquo;s to the new year. Here is what was in it.',
 			'accent'  => '#ffd98a',
 			'edge'    => 'rgba(255,200,90,.5)',
+			'recap'   => true,
 			/* GOLD. Barely rotated off sepia's own hue and brightened --
 			   a big rotation here lands on brass or lime, not on gold. */
 			'tint'    => array(
@@ -485,7 +494,27 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 }
 
 /**
+ * The icon for a piece of gear, from its name.
+ *
+ * THE SAME RULE THE ARMORY ALREADY USES: ajax/get-armory.php builds
+ * `icons/<name, lowercased, spaces to hyphens>.png` and falls back to
+ * the skull. Deriving it the same way here means a sword looks like
+ * itself in the chest and in the realm it lands in -- and that a new
+ * weapon added to the catalogue needs no change in this file.
+ */
+function season_gear_icon($name) {
+	return 'icons/' . strtolower(str_replace(' ', '-', trim((string) $name))) . '.png';
+}
+
+/**
  * Pick the actual gear rows, by tier, and name them.
+ *
+ * THESE ARE REAL ROWS OUT OF THE REAL CATALOGUE -- `weapons` and
+ * `armor`, the same two tables processArmoryDrops() draws a night's gear
+ * from and the same two getUnclaimedRealmLogs() joins to put a name on a
+ * drop. Nothing here invents an item: the id, the name and the tier all
+ * come out of the table, the id is what gets written to realms_logs, and
+ * the name is what the member is shown.
  *
  * A TIER WITH NO ROW IS SKIPPED, NOT FAKED. processArmoryDrops() does
  * the same: the catalogue is data, and inventing an item_id for a tier
@@ -509,7 +538,8 @@ function season_pick($conn, $table, $tiers) {
 		while ($row = $r->fetch_assoc()) {
 			$out[] = array('id'    => intval($row['id']),
 			               'name'  => (string) $row['name'],
-			               'level' => intval($row['level']));
+			               'level' => intval($row['level']),
+			               'icon'  => season_gear_icon($row['name']));
 		}
 	}
 	return $out;
