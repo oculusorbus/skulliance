@@ -2118,6 +2118,31 @@ $rg_theme_img = $rg_theme > 0
   var FPV_GUN_X = 0.50;      /* of the width -- dead centre: it is your eyeline */
   var FPV_GUN_Y = 1.05;      /* of the height -- the breech, just below the frame */
   var FPV_BREECH_W = 96;     /* half-width where it meets you */
+  /*
+   * HOW FAR THE WORLD SLIDES WHEN THE TURRET TURNS.
+   *
+   * REQUESTED: "instead of the barrel wiggling around to shoot at
+   * different angles, could the whole viewport and turret move as if the
+   * top of the entire tower swivels? The barrel would stay in place but
+   * the view of the field would shift."
+   *
+   * That is what actually happens, and it is the better picture: you are
+   * bolted inside the thing that rotates, so the gun is the ONE thing
+   * that never moves in your view and everything else swings past it.
+   *
+   * A YAW IS A PAN. For a camera turning on the spot, a small rotation
+   * moves the whole projected image sideways by very nearly a constant
+   * number of pixels -- the angle each point subtends shifts by the same
+   * amount whatever its distance. So the world is drawn translated, in
+   * one go, rather than every object being re-placed.
+   *
+   * 0.17 of the width at full lock: enough to feel the tower come round,
+   * not so much that the field slides out of the slot.
+   */
+  var FPV_YAW_PX = 0.17;     /* of the width, at lateral 1 */
+  /* The world is drawn wider than the view by at least the pan, or
+     turning exposes the edge of the sky and the end of the parapet. */
+  var FPV_BLEED = 0.17 * 960 + 60;
   /* How far below the eye the muzzle sits, as a multiple of the ground's
      own drop. Over 1 because the weapon is held below the line of sight,
      which is what keeps it out of the middle of the view. */
@@ -2204,11 +2229,15 @@ $rg_theme_img = $rg_theme > 0
   function fpvMuzzle() {
     var hy = FPV_HORIZON * FPV_H, drop = FPV_GROUND * FPV_H - hy;
     var s  = fpvAt(FPV_BARREL_D).s;
-    /* Lateral falls off with aim distance: a far target to one side is a
-       shallow angle, a near one is a wide swing. */
-    var lat = fpvBarrel * (FPV_BARREL_D / Math.max(fpvBarrelD, 0.12));
+    /*
+     * DEAD CENTRE, ALWAYS. The turret is what turns, and you are inside
+     * it -- so the gun is the one thing in this picture that never moves
+     * relative to you, and the field swings past it instead. The barrel
+     * used to carry the aim sideways, which is what a gun does when the
+     * frame is fixed; it is not what a gunner sees.
+     */
     return {
-      x: FPV_W / 2 + Math.max(-1.6, Math.min(1.6, lat)) * FPV_SPREAD * FPV_W * s,
+      x: FPV_W / 2,
       y: hy + drop * s * (FPV_GUN_DROP - FPV_GUN_ELEV * fpvBarrelD),
       s: s, d: FPV_BARREL_D
     };
@@ -2918,15 +2947,32 @@ $rg_theme_img = $rg_theme > 0
       var amp = fpvShake * fpvShake * 14;
       g.translate((Math.random() * 2 - 1) * amp, (Math.random() * 2 - 1) * amp * 0.6);
     }
-    g.clearRect(-20, -20, FPV_W + 40, FPV_H + 40);
+    g.clearRect(-FPV_BLEED, -20, FPV_W + FPV_BLEED * 2, FPV_H + 40);
+
+    /*
+     * THE TOWER SWIVELS, SO THE WORLD SLIDES PAST A FIXED GUN.
+     *
+     * Everything from here to the parapet is the FIELD, drawn translated
+     * by the yaw. Everything after it -- the barrel, the shell, the
+     * instruments -- is bolted to the turret you are sitting in and is
+     * drawn without the pan, because none of it moves relative to you.
+     *
+     * One translate instead of a lateral term on every object: a yaw is a
+     * pan, and doing it in the transform means the ground, the lane, the
+     * Portal, the horde and the wall all swing together and cannot drift
+     * apart.
+     */
+    var panX = -fpvBarrel * FPV_YAW_PX * FPV_W;
+    g.save();
+    g.translate(panX, 0);
 
     /* Sky, then ground. */
     var sky = g.createLinearGradient(0, 0, 0, hy);
     sky.addColorStop(0, '#060b14'); sky.addColorStop(1, '#17293d');
-    g.fillStyle = sky; g.fillRect(-20, -20, FPV_W + 40, hy + 20);
+    g.fillStyle = sky; g.fillRect(-FPV_BLEED, -20, FPV_W + FPV_BLEED * 2, hy + 20);
     var grd = g.createLinearGradient(0, hy, 0, FPV_H);
     grd.addColorStop(0, '#16222e'); grd.addColorStop(1, '#070d15');
-    g.fillStyle = grd; g.fillRect(-20, hy, FPV_W + 40, FPV_H - hy + 20);
+    g.fillStyle = grd; g.fillRect(-FPV_BLEED, hy, FPV_W + FPV_BLEED * 2, FPV_H - hy + 20);
 
     /* The lane edges, converging on the vanishing point: without them
        there is no distance, only things getting smaller. */
@@ -3040,6 +3086,9 @@ $rg_theme_img = $rg_theme > 0
      * same easing as .rg-tracer in the flat field, so one shot is one shot
      * in both views.
      */
+    /* Bolts belong to the gun, so the pan comes off for them. */
+    g.save();
+    g.translate(-panX, 0);
     for (i = fpvBolts.length - 1; i >= 0; i--) {
       var bo = fpvBolts[i];
       bo.t += ms;
@@ -3053,8 +3102,18 @@ $rg_theme_img = $rg_theme > 0
          rather than at the breech. */
       var u0 = fpvMuzzleU(bo.d);
       var uu = u0 + (1 - u0) * u;
-      var head = fpvRay(bo.lat, bo.d, uu);
-      var tail = fpvRay(bo.lat, bo.d, Math.max(u0, uu - 0.18));
+      /*
+       * STRAIGHT AWAY FROM YOU, at lateral 0.
+       *
+       * The gun is aimed at whatever the turret is facing, and the turret
+       * IS your view -- so down the barrel, the round goes straight out
+       * from the middle. It used to carry the aim's lateral, which made
+       * sense when the barrel swung inside a fixed frame; with the world
+       * panning instead, a sideways component would be the shot curving
+       * away from the gun that fired it.
+       */
+      var head = fpvRay(0, bo.d, uu);
+      var tail = fpvRay(0, bo.d, Math.max(u0, uu - 0.18));
       /* Bright and thick enough to read against the ground at distance.
          The first pass scaled the width by the depth it had REACHED, so a
          shot at the horizon was a hairline nobody saw -- the width now
@@ -3070,6 +3129,7 @@ $rg_theme_img = $rg_theme > 0
       g.stroke();
       g.shadowBlur = 0;
     }
+    g.restore();
 
     /*
      * BREACHED: the same 1.1s ease-in-out pulse @keyframes rg-breached
@@ -3081,15 +3141,17 @@ $rg_theme_img = $rg_theme > 0
                                       FPV_W / 2, FPV_H / 2, FPV_W * 0.62);
       vg.addColorStop(0, 'rgba(192,57,43,0)');
       vg.addColorStop(1, 'rgba(192,57,43,' + (0.30 + 0.42 * ph).toFixed(3) + ')');
-      g.fillStyle = vg; g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
+      g.fillStyle = vg; g.fillRect(-FPV_BLEED, -20, FPV_W + FPV_BLEED * 2, FPV_H + 40);
     }
 
-    /* The parapet, and the turret you are standing behind. */
+    /* The parapet, and the turret you are standing behind. The WALL is
+       part of the field -- the top of the tower swivels, the wall it
+       stands on does not -- so it is still inside the pan. */
     var pgd = g.createLinearGradient(0, FPV_H * 0.86, 0, FPV_H);
     pgd.addColorStop(0, 'rgba(10,18,28,0)');
     pgd.addColorStop(0.35, 'rgba(10,18,28,.95)');
     pgd.addColorStop(1, '#070d15');
-    g.fillStyle = pgd; g.fillRect(-20, FPV_H * 0.86, FPV_W + 40, FPV_H * 0.14 + 20);
+    g.fillStyle = pgd; g.fillRect(-FPV_BLEED, FPV_H * 0.86, FPV_W + FPV_BLEED * 2, FPV_H * 0.14 + 20);
     /*
      * THE MERLONS ARE CENTRED. They used to start at -20 and step 96
      * across, so where a gap fell was an accident of the canvas width and
@@ -3100,10 +3162,12 @@ $rg_theme_img = $rg_theme > 0
      */
     g.fillStyle = '#0d1c2b';
     var merW = 54, merGap = 96, mid = FPV_W / 2 - merW / 2;
-    for (var k = -Math.ceil(FPV_W / merGap / 2) - 1; k <= Math.ceil(FPV_W / merGap / 2) + 1; k++)
+    var merN = Math.ceil((FPV_W / 2 + FPV_BLEED) / merGap) + 1;
+    for (var k = -merN; k <= merN; k++)
       g.fillRect(mid + k * merGap, FPV_H * 0.9, merW, FPV_H * 0.1 + 20);
     g.strokeStyle = 'rgba(255,255,255,.07)';
-    g.beginPath(); g.moveTo(-20, FPV_H * 0.9); g.lineTo(FPV_W + 20, FPV_H * 0.9); g.stroke();
+    g.beginPath(); g.moveTo(-FPV_BLEED, FPV_H * 0.9); g.lineTo(FPV_W + FPV_BLEED, FPV_H * 0.9); g.stroke();
+    g.restore();   /* end of the field; everything below turns with you */
     fpvTurret(g);
 
     /* TAKING DAMAGE, over everything: the wash covers the parapet too --

@@ -538,6 +538,12 @@ So the same attacker is in the same place in both views at the same instant. The
 
 **The turret aims at the majority of the horde**, weighted by how near each attacker is, because a wall is defended against what is about to reach it rather than against a headcount. It traverses at a fixed rate — a full sweep of the lane takes about four steps — and **shots leave from where the barrel actually points**, not from where it is heading, so a shot taken mid-swing goes where the gun was.
 
+**The tower swivels, so the world slides past a gun that never moves.** The barrel used to swing inside a fixed frame, which is what a gun does when you are standing beside it. You are not — you are bolted inside the thing that rotates, so the gun is the one object in the picture that never moves relative to you, and the field swings past it.
+
+**A yaw is a pan.** For a camera turning on the spot, a small rotation shifts the whole projected image sideways by very nearly a constant number of pixels, whatever each point's distance. So the field is drawn through one `translate` rather than every object carrying a lateral term — the ground, the lane, the Portal, the horde and the wall swing together and cannot drift apart. The wall pans with them: the *top* of the tower turns, the wall it stands on does not.
+
+Everything after that translate — barrel, shell, instruments — is drawn without the pan, because none of it moves relative to you. The field is drawn wider than the view by more than the pan, or turning would expose the end of the sky. And **the shot leaves straight out of the middle**: aimed down your own barrel, a sideways component would be the round curving away from the gun that fired it.
+
 **You are sitting in the turret, looking down the barrel.** That took three wrong readings to arrive at, and each one is worth recording because each looked plausible on its own:
 
 1. **A rectangle rotated in the picture plane** — a clock hand, pivoting about a point below the frame. Replaced with a projected quad.

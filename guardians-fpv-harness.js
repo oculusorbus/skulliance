@@ -511,19 +511,59 @@ ok(breechW > FPV_W * 0.08,
 });
 
 console.log('\nthe muzzle tracks the aim, and the fire leaves it');
-ok(muzzleAt(-1, 0.55).x < muzzleAt(0, 0.55).x && muzzleAt(0, 0.55).x < muzzleAt(1, 0.55).x,
-   'the muzzle does not move with the aim, so the barrel points the same way whatever the '
- + 'gun is tracking');
-ok(Math.abs(muzzleAt(0, 0.55).x - FPV_W / 2) < 1e-9,
-   'aimed straight ahead the barrel is not pointing straight ahead');
-ok(Math.abs(muzzleAt(1, 0.3).x - FPV_W / 2) > 30,
-   'the traverse is invisible: the muzzle barely leaves the centre');
-/* A far target to one side is a SHALLOW angle; a near one is a wide
-   swing. That is what a gun does, and it falls out of the lateral being
-   scaled by the barrel's depth over the aim's. */
-ok(Math.abs(muzzleAt(1, 0.9).x - FPV_W / 2) < Math.abs(muzzleAt(1, 0.2).x - FPV_W / 2),
-   'a distant target to one side swings the barrel as far as a close one, so the angle '
- + 'ignores how far away the target is');
+/*
+ * THE TOWER SWIVELS; THE GUN DOES NOT MOVE.
+ *
+ * REQUESTED: "instead of the barrel wiggling around to shoot at
+ * different angles, could the whole viewport and turret move as if the
+ * top of the entire tower swivels? The barrel would stay in place but
+ * the view of the field would shift."
+ *
+ * Which is what actually happens, and it replaces the traverse checks
+ * that used to live here: you are bolted inside the thing that rotates,
+ * so the gun is the ONE thing that never moves in your view.
+ */
+[-1, -0.4, 0, 0.4, 1].forEach(function (lat) {
+  ok(Math.abs(muzzleAt(lat, 0.55).x - FPV_W / 2) < 1e-9,
+     'aimed at lateral ' + lat + ' the barrel has moved off centre. The turret is what '
+   + 'turns, and the gun is bolted to it');
+});
+/* It still ELEVATES: depth is the half of the angle a gunner really sees. */
+ok(muzzleAt(0, 0.95).y < muzzleAt(0, 0.2).y,
+   'the barrel does not elevate as the aim reaches out, so nothing about it moves at all');
+
+/* A YAW IS A PAN: one translate on the world rather than a lateral term
+   on every object, so the ground, the lane, the Portal, the horde and
+   the wall swing together and cannot drift apart. */
+ok(/var panX = -fpvBarrel \* FPV_YAW_PX \* FPV_W;/.test(css),
+   'nothing pans the field, so aiming sideways does nothing visible at all');
+ok(/g\.save\(\);\s*\n\s*g\.translate\(panX, 0\);/.test(css),
+   'the pan is not applied as a transform, so each object would have to carry it and they '
+ + 'can drift apart');
+ok(/g\.restore\(\);\s*\/\* end of the field[^\n]*\n\s*fpvTurret\(g\);/.test(css),
+   'the pan is still in force when the gun is drawn, so the one thing bolted to you slides '
+ + 'across the screen');
+/* Turning right must slide the field LEFT. */
+ok(/-fpvBarrel \*/.test(css),
+   'the world pans the same way the turret turns, so the view moves away from what is being '
+ + 'aimed at');
+/* AND THE WORLD IS DRAWN WIDER THAN THE PAN, or turning exposes the end
+   of the sky and the end of the parapet. */
+const bleed = /var FPV_BLEED = ([\d.]+) \* 960 \+ (\d+);/.exec(css);
+ok(bleed, 'there is no bleed constant, so nothing guarantees the field is drawn wider than '
+        + 'the view');
+const yawPx = parseFloat(/var FPV_YAW_PX = ([\d.]+);/.exec(css)[1]) * FPV_W;
+ok(bleed && parseFloat(bleed[1]) * 960 + parseInt(bleed[2], 10) > yawPx + 40,
+   'the field is drawn only ' + (bleed ? Math.round(parseFloat(bleed[1]) * 960 + +bleed[2]) : '?')
+ + 'px wider than the view against a pan of ' + Math.round(yawPx) + 'px, so turning exposes '
+ + 'the edge of the sky');
+/* The shot leaves the barrel straight out, not off to a world lateral. */
+ok(/var head = fpvRay\(0, bo\.d, uu\);/.test(css),
+   'the shot still carries a sideways component, so it curves away from the gun that fired '
+ + 'it');
+ok(/g\.translate\(-panX, 0\);/.test(css),
+   'the bolts are drawn in the panned field rather than against the gun, so they drift off '
+ + 'the barrel as the turret turns');
 
 /*
  * AND THE BOLT LEAVES THE MUZZLE. A straight line in the world from the
