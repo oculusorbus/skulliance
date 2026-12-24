@@ -2729,25 +2729,52 @@ $rg_theme_img = $rg_theme > 0
      * The lane edges, converging on the vanishing point: without them
      * there is no distance, only things getting smaller.
      *
-     * THEY RUN TO THE HORIZON, NOT TO d=1. Reported as a band of land
-     * where the lines stop early -- and that is exactly what it was.
-     * Depth 1 is the furthest an ATTACKER can be (pos 100), not the
-     * furthest the GROUND goes: at d=1 the scale is 0.1, which still
-     * leaves a tenth of the ground band between the end of the lines and
-     * the horizon. Twenty-three pixels of ground with no lane on it, and
-     * it read as unfinished.
+     * THEY RUN TO THE HORIZON AND FADE OUT BEFORE THEY MEET.
      *
-     * The vanishing point is where scale reaches zero, so the lateral
-     * term vanishes with it and both edges meet at the centre of the
-     * horizon. Drawing to that point is exact rather than an extension.
+     * Two reports, and the second corrected the first. They used to stop
+     * at depth 1 -- pos 100, as far as an ATTACKER can be, not as far as
+     * the GROUND goes -- which left a tenth of the ground band with no
+     * lane on it and read as unfinished. Running them to the true
+     * vanishing point closed that, and was geometrically right, and
+     * still looked wrong: "now it goes to a single point which feels
+     * weird."
+     *
+     * It does. A hard apex is correct one-point perspective and bad
+     * drawing: nothing ever happens up there -- the horde stops at d=1 --
+     * so the point is a dead triangle that pulls the eye to the one place
+     * with nothing in it.
+     *
+     * So the lines run all the way, and the STROKE fades to nothing
+     * before they converge. They read as continuing past what you can
+     * see, which is what distance actually looks like, and there is no
+     * apex to notice. The haze below does the same job for the ground
+     * itself.
      */
-    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+    var lane = g.createLinearGradient(0, fpvAt(0).y, 0, hy);
+    lane.addColorStop(0,    'rgba(255,255,255,.09)');
+    lane.addColorStop(0.55, 'rgba(255,255,255,.05)');
+    lane.addColorStop(0.88, 'rgba(255,255,255,.01)');
+    lane.addColorStop(1,    'rgba(255,255,255,0)');
+    g.strokeStyle = lane; g.lineWidth = 1;
     for (var e = -1; e <= 1; e += 2) {
       g.beginPath();
       g.moveTo(fpvX(0, e), fpvAt(0).y);
       g.lineTo(FPV_W / 2, hy);
       g.stroke();
     }
+
+    /*
+     * HAZE ON THE HORIZON. Distance is not just "smaller" -- it is
+     * hazier, and without this the ground meets the sky on a hard line
+     * that makes the far end look like a cut rather than a distance.
+     * It also covers the last of the lane, so the fade has somewhere to
+     * go.
+     */
+    var haze = g.createLinearGradient(0, hy, 0, hy + (FPV_GROUND * FPV_H - hy) * 0.22);
+    haze.addColorStop(0, 'rgba(120,160,190,.18)');
+    haze.addColorStop(1, 'rgba(120,160,190,0)');
+    g.fillStyle = haze;
+    g.fillRect(-20, hy, FPV_W + 40, (FPV_GROUND * FPV_H - hy) * 0.22);
 
     /* The Portal, at PORTAL_X -- the same constant the sortie spawns on,
        so where you see it and where guardians step through cannot drift. */

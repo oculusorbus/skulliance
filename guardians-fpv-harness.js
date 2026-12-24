@@ -462,6 +462,30 @@ console.log('\nthe lane runs all the way to the horizon');
 ok(/g\.lineTo\(FPV_W \/ 2, hy\);/.test(css),
    'the lane edges stop at the furthest attacker rather than at the horizon, leaving a band '
  + 'of ground with no lane drawn on it');
+/*
+ * AND THEY FADE BEFORE THEY MEET. Running them to the true vanishing
+ * point closed the band and was geometrically right, and still looked
+ * wrong -- reported as "it goes to a single point which feels weird". It
+ * does: nothing ever happens up there, since the horde stops at d=1, so
+ * a hard apex is a dead triangle that pulls the eye to the one part of
+ * the picture with nothing in it. The stroke fades out instead, so the
+ * lane reads as continuing past what you can see.
+ */
+ok(/var lane = g\.createLinearGradient\(0, fpvAt\(0\)\.y, 0, hy\);/.test(css),
+   'the lane edges are a flat stroke, so they converge on a hard point at the horizon -- '
+ + 'correct perspective and bad drawing');
+ok(/lane\.addColorStop\(1,\s*'rgba\(255,255,255,0\)'\)/.test(css),
+   'the lane stroke does not reach zero alpha at the horizon, so the apex is still drawn');
+/* BUILT IS NOT USED. Defining the gradient and then stroking a flat
+   colour leaves the hard apex exactly as it was -- the same
+   defined-but-never-called gap the readout check had, caught the same
+   way. */
+ok(/g\.strokeStyle = lane;/.test(css),
+   'the fade is built and then not used as the stroke, so the lane still converges on a hard '
+ + 'point');
+ok(/haze\.addColorStop\(0, 'rgba\(120,160,190,\.18\)'\)/.test(css),
+   'there is no haze on the horizon, so the ground meets the sky on a hard line and the far '
+ + 'end reads as a cut rather than a distance');
 ok(!/g\.lineTo\(fpvX\(1, e\), fpvAt\(1\)\.y\);/.test(css),
    'the old short lane edge is still there');
 /* The gap this closes, computed rather than asserted as a magic number:
