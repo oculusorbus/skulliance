@@ -628,3 +628,23 @@ It was briefly built properly, out of cross-sections: a fume extractor two third
 The rim glows, **not the slot** — washing the aperture would tint the whole field, and the armour is where you feel something you are sitting inside. The barrel's pulse is on the breach rhythm, the one period this view already has, so nothing beats to its own time.
 
 **The merlons are centred.** They stepped from the canvas edge, so where a gap fell was an accident of the width and the two halves of the wall never matched.
+
+---
+
+## The last stand, seen from the tower
+
+The first time anything reaches the wall, the realm detonates: the field is swept, a quarter of the wall comes back, and a modal says so while the siege is held. From the tower you now watch it happen.
+
+**It goes off when the modal is dismissed, not when it fires.** The siege is paused behind that card, but this view's frames are not - the canvas keeps animating while you read. Armed at the moment of detonation the whole blast would play out behind the dialog and be over before you closed it. So the card announces it and the field shows it, in that order, and the bang moved with the picture: it used to play with the modal, seconds before there was anything to see.
+
+**And the field it goes off over is empty**, because the sweep has already happened. The horizon lighting up and the field being clear are the same event told twice.
+
+**It is the one thing here with a cadence of its own.** Every other rhythm in this view is read off the flat battlefield's own stylesheet, because the same event is drawn in both places and they must not disagree - but the flat field has no horizon to put a mushroom cloud on, so there is nothing to match. What it must *not* match is a hit: at 260ms, a tracer's length, the wall falling would read as one more shot going out. It runs for 2.6 seconds.
+
+**The light arrives before the ground wave.** The flash is already gone by the time the tower starts shaking, which is what actually happens at distance and is the thing that makes it read as *far away* rather than as something going off in your face. The column climbs and the head spreads and neither ever comes back down - a cloud that sinks again is a cloud on a sine wave. The shock front is placed on the ground plane with the same projection the horde walks on, and only its near half is drawn: a whole ellipse is a ring lying on the ground and reads as a halo, while the half that bulges toward you is a *front*.
+
+**Every brightness in it reaches zero.** Something still lit when its clock runs out is a fireball painted on the horizon for the rest of the siege, with nothing ever coming along to clear it. The clock counts *down*, so the worst a dropped frame or a backgrounded tab can do is end it early.
+
+**Reduced motion gets a gentler flash rather than none.** The red wash of a hit is kept at full strength for that player because it is the only signal the wall is being hurt; this one carries nothing the modal has not already said in words, and a near-white strobe is exactly what somebody asking for less movement is asking to be spared. The shake is dropped, as it is for a hit.
+
+**And it is only armed if somebody is looking.** The clock runs down inside the frame, and the frame does not run with the lid shut - so arming it closed would store a detonation that went off whenever the view was next opened, possibly ten waves later.

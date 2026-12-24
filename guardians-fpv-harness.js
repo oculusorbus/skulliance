@@ -394,9 +394,14 @@ ok(/var decay = ms \/ FPV_BOLT_MS;/.test(css),
  + 'speeds');
 /* THE SHAKE IS THE CAMERA. Shaking the contents inside a steady frame
    reads as the world wobbling in a window. */
-ok(/if \(fpvShake > 0\) \{[\s\S]{0,200}?g\.translate\(/.test(css),
+ok(/var shk = fpvShake \* fpvShake;[\s\S]{0,320}?if \(shk > 0\) \{[\s\S]{0,200}?g\.translate\(/
+     .test(css),
    'the shake does not move the camera, so the parapet stays rock steady while the field '
  + 'jumps around behind it');
+/* AND IT MOVES THE CAMERA BEFORE THE WORLD IS DRAWN. A translate issued
+   after the field is painted shakes nothing. */
+ok(css.indexOf('g.translate((Math.random()') < css.indexOf('g.clearRect(-FPV_BLEED'),
+   'the camera is shaken after the frame is painted, so the shake does nothing at all');
 
 console.log('\nit reads as a weapon being held, not one bolted down');
 /*
@@ -990,6 +995,163 @@ ok(!/S\.(foes|sortied|wave|hp|dead)\s*(=[^=]|\+\+|--|\+=|-=)/.test(fpvBlock),
 ok(/PORTAL_X \/ 100/.test(page),
    'the Portal is drawn at a number of its own rather than at PORTAL_X, so where you see it '
  + 'and where guardians actually step through can drift apart');
+
+console.log('\nthe last stand goes off on the horizon, once, and leaves nothing behind');
+/*
+ * THE LAST STAND, SEEN FROM THE TOWER.
+ *
+ * REQUESTED: "when a nuke modal goes off and pauses the game, initiate a
+ * nuclear explosion on the horizon when the modal is closed and the game
+ * resumes."
+ *
+ * DRIVEN, NOT READ. The blast is a sequence -- light, then cloud, then the
+ * ground wave -- and every way of getting a sequence wrong is silent: a
+ * term that never reaches zero leaves a fireball on the horizon for the
+ * rest of the siege, a cloud on a sine wave sinks back into the ground,
+ * and a shake that lands with the flash turns a distant detonation into
+ * one going off in the player's face. None of that throws.
+ */
+const { fpvNukeAt, FPV_NUKE_MS, FPV_NUKE_FLASH, FPV_NUKE_WAVE } = sandbox;
+ok(typeof fpvNukeAt === 'function', 'there is no detonation curve to drive');
+if (typeof fpvNukeAt === 'function') {
+  const LIT = ['flash', 'fire', 'glow', 'cloud', 'ringA', 'shake'];
+
+  /* NOTHING SURVIVES THE CLOCK. The counter stops at zero, so whatever a
+     term is worth at u = 1 is what stays painted on the horizon. */
+  for (const u of [1, 1.4, 99]) {
+    const e = fpvNukeAt(u);
+    for (const key of LIT)
+      ok(e[key] === 0,
+         'the detonation still has ' + key + ' at u=' + u + ', so it never actually ends '
+       + 'and the horizon stays lit for the rest of the siege');
+  }
+
+  /* AT THE INSTANT IT GOES OFF there is light and nothing else: no cloud
+     yet, and nothing has reached the tower. */
+  const z = fpvNukeAt(0);
+  ok(z.flash === 1, 'the blast does not start with its brightest light');
+  ok(z.rise === 0 && z.cap === 0 && z.cloud === 0,
+     'the mushroom cloud is already standing at the moment of detonation');
+  ok(z.shake === 0,
+     'the ground wave arrives at the same instant as the light, which is a blast going off '
+   + 'in the player\'s face rather than one on the horizon');
+
+  /* THE LIGHT COMES BEFORE THE SOUND, which is both what happens at
+     distance and the thing that makes it read as far away. */
+  ok(FPV_NUKE_FLASH < FPV_NUKE_WAVE,
+     'the flash outlasts the arrival of the ground wave, so the sky is still white when the '
+   + 'tower starts shaking');
+  let flashEnd = 0, shakeStart = 1;
+  for (let i = 0; i <= 1000; i++) {
+    const u = i / 1000, e = fpvNukeAt(u);
+    if (e.flash > 0) flashEnd = u;
+    if (e.shake > 0 && u < shakeStart) shakeStart = u;
+  }
+  ok(flashEnd < shakeStart,
+     'the flash and the shake overlap, so the two arrive together and the distance is lost');
+
+  /* THE CLOUD ONLY EVER CLIMBS AND SPREADS. Checked at every step, not at
+     the ends: a curve that dips in the middle passes an ends-only check
+     and draws a cloud that sinks back down and rises again. */
+  let prev = fpvNukeAt(0);
+  let climbs = true, spreads = true, approaches = true, ringLo = 2;
+  for (let i = 1; i <= 400; i++) {
+    const e = fpvNukeAt(i / 400);
+    if (e.rise < prev.rise - 1e-12) climbs = false;
+    if (e.cap  < prev.cap  - 1e-12) spreads = false;
+    if (e.ringA > 0 && e.ring > prev.ring + 1e-12) approaches = false;
+    if (e.ringA > 0) ringLo = Math.min(ringLo, e.ring);
+    prev = e;
+  }
+  ok(climbs,  'the column sinks back down partway through, so the cloud is on a sine wave');
+  ok(spreads, 'the head of the cloud draws back in, which no cloud does');
+  ok(approaches,
+     'the shock front retreats toward the horizon instead of running at the wall');
+  ok(ringLo < 0.25,
+     'the shock front fades out in the far distance, so it never reads as coming at you');
+  ok(fpvNukeAt(0).ring === 1,
+     'the shock front does not start at the horizon, where the blast is');
+
+  /* THE FIREBALL IS THE FIRST THING AND THE SHORTEST. It is swallowed by
+     its own cloud long before the cloud has gone. */
+  let fireEnd = 0, cloudEnd = 0;
+  for (let i = 0; i <= 1000; i++) {
+    const u = i / 1000, e = fpvNukeAt(u);
+    if (e.fire  > 0) fireEnd  = u;
+    if (e.cloud > 0) cloudEnd = u;
+  }
+  ok(fireEnd < cloudEnd,
+     'the fireball outlives the cloud it is inside, so it burns on in open sky');
+
+  /* AND IT MUST NOT READ AS A HIT. Everything else in this view runs on
+     the flat field's own .26s; this is the one event the flat field
+     cannot show, and at a tracer's length it would look like one. */
+  ok(FPV_NUKE_MS >= FPV_BOLT_MS * 4,
+     'the detonation runs at about the length of a tracer, so the wall falling looks like '
+   + 'one more shot going out');
+}
+
+/* ON RESUME, NOT ON DETONATION. The frames keep running while the modal
+   holds the siege, so arming it at lastStand() plays the whole blast
+   behind the card the player is still reading. */
+const okSlice = page.slice(page.indexOf('nukeOk.addEventListener'),
+                           page.indexOf('var LAST_STAND_HP'));
+ok(/fpvDetonate\(\);/.test(okSlice),
+   'dismissing the last-stand modal does not set anything off, so the player reads about a '
+ + 'detonation and turns back to an empty horizon');
+const standSlice = page.slice(page.indexOf('function lastStand()'),
+                              page.indexOf('if (pauseBtn)'));
+ok(!/fpvDetonate\(\)/.test(standSlice),
+   'the blast is armed when the modal opens, so it plays out behind the dialog and is over '
+ + 'before the player can see it');
+/* THE BANG GOES WITH THE PICTURE. It used to play when the modal
+   appeared, which put the sound seconds before the explosion. */
+ok((page.match(/sfxPlay\('demolition'/g) || []).length === 1,
+   'the demolition sound plays from more than one place, so it can be heard twice or at the '
+ + 'wrong moment');
+ok(/sfxPlay\('demolition'/.test(okSlice),
+   'the bang does not play with the explosion it belongs to');
+
+/* ARMED ONLY IF SOMEBODY IS LOOKING. The counter runs down inside the
+   frame and the frame does not run while the lid is shut, so arming it
+   closed stores a detonation that goes off whenever the view is next
+   opened -- which could be ten waves later. */
+const detSlice = page.slice(page.indexOf('function fpvDetonate()'),
+                            page.indexOf('function fpvDetonate()') + 220);
+ok(/if \(!fpvOn \|\| !fpvCtx \|\| \(fpvWrap && fpvWrap\.hidden\)\) return;/.test(detSlice),
+   'the blast can be armed while the view is shut, so it lies in wait and goes off the next '
+ + 'time the player opens it');
+ok(/fpvNuke = Math\.max\(0, fpvNuke - ms\);/.test(page),
+   'the detonation clock is not counted down against real time, so it runs at the frame '
+ + 'rate or never ends');
+ok(/var nuke = fpvNuke > 0 \? fpvNukeAt\(1 - fpvNuke \/ FPV_NUKE_MS\) : null;/.test(page),
+   'the draw does not read the curve, so the sequence above is decoration');
+
+/* IN THE WORLD, AND FURTHEST FIRST. It is beyond the horde, so the horde
+   is silhouetted against it; and it is inside the pan, so it slides past
+   the gun like the Portal rather than being bolted to the barrel. */
+const blastAt = page.indexOf('var nx = FPV_W / 2, stemH');
+ok(blastAt !== -1 && blastAt < page.indexOf('var scene = fpvScene('),
+   'the blast is drawn over the horde, so it reads as going off between the player and the '
+ + 'field rather than beyond it');
+ok(blastAt > page.indexOf('g.translate(panX, 0);')
+   && blastAt < page.indexOf('g.restore();   /* end of the field'),
+   'the blast is drawn outside the pan, so swinging the turret leaves the mushroom cloud '
+ + 'stuck to the gun');
+/* The shock front stands on the same ground the horde walks on. */
+ok(/var ra = fpvAt\(nuke\.ring\);/.test(page) && /fpvX\(nuke\.ring, 1\)/.test(page),
+   'the shock front is placed by hand rather than on the ground plane, so it can float '
+ + 'above the field or sink through it');
+
+/* REDUCED MOTION, THE SAME SPLIT AS A HIT -- except the white flash is
+   SOFTENED rather than kept at full strength, because unlike the red wash
+   of a hit it carries nothing the modal has not already said in words. */
+ok(/if \(nuke && !FPV_REDUCED\) shk \+=/.test(page),
+   'the detonation shakes the viewport for somebody who asked for less movement');
+ok(/FPV_REDUCED \? 0\.30 : 0\.92/.test(page),
+   'the detonation flash is the same near-white strobe for everybody');
+ok(/if \(nuke && nuke\.flash > 0\) \{/.test(page),
+   'the detonation flash is gated on something other than the blast itself');
 
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);

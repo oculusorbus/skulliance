@@ -2039,6 +2039,7 @@ $rg_theme_img = $rg_theme > 0
   var fpvFlash = 0;     /* 0..1, red overlay */
   var fpvShake = 0;     /* 0..1, camera offset */
   var fpvBolts = [];    /* tower fire in flight */
+  var fpvNuke  = 0;     /* ms LEFT of the last stand's detonation */
 
   /**
    * The wall took a hit. `heavy` is a tough attacker, which hurts more and
@@ -2052,6 +2053,82 @@ $rg_theme_img = $rg_theme > 0
   function fpvHit(heavy) {
     fpvFlash = Math.min(1, fpvFlash + (heavy ? 1 : 0.7));
     if (!FPV_REDUCED) fpvShake = Math.min(1, fpvShake + (heavy ? 1 : 0.65));
+  }
+
+  /* ---- THE LAST STAND, SEEN FROM THE TOWER -------------------------------
+   *
+   * REQUESTED: "when a nuke modal goes off and pauses the game, initiate a
+   * nuclear explosion on the horizon when the modal is closed and the game
+   * resumes."
+   *
+   * ON RESUME, NOT ON DETONATION. The siege is held while the modal is up,
+   * but this view's frames are not -- the canvas keeps animating behind the
+   * dialog. Armed at lastStand() the whole blast would play out behind the
+   * card the player is still reading, and dismissing it would reveal an
+   * empty horizon. So the modal announces it and the field shows it, in
+   * that order.
+   *
+   * IT GETS A CADENCE OF ITS OWN, and it is the only thing in this view
+   * that does. Every other rhythm here is read off the flat field's CSS
+   * because the same event is drawn in both places and they must not
+   * disagree -- but the flat field has no horizon to put a mushroom cloud
+   * on, so there is nothing to match. What it must NOT match is a hit:
+   * 260ms of anything reads as a big tracer, and this is the moment the
+   * wall fell.
+   */
+  var FPV_NUKE_MS    = 2600;   /* ten tracers long, because it is not one */
+  var FPV_NUKE_FLASH = 0.08;   /* of that: the light, and only the light */
+  var FPV_NUKE_WAVE  = 0.10;   /* ...and the ground wave arrives after it */
+
+  /**
+   * The whole detonation as a function of how far through it is, 0..1.
+   *
+   * ONE PURE FUNCTION, so the shape of the blast can be driven and checked
+   * without a canvas -- the same reason fpvAt() and fpvRay() are pure. The
+   * draw below reads these numbers and does nothing else with the clock.
+   *
+   * THE LIGHT COMES BEFORE THE SOUND. The flash is already fading by the
+   * time the ground wave reaches the tower, which is both what actually
+   * happens at distance and the thing that makes it read as FAR AWAY
+   * rather than as something going off in your face.
+   *
+   * EVERY BRIGHTNESS IS ZERO AT u = 1 -- flash, fire, glow, cloud, ringA
+   * and shake all land on nothing. Something still lit when its clock runs
+   * out is a fireball painted on the horizon for the rest of the siege,
+   * and nothing would ever come along to clear it. The other three say
+   * WHERE things are rather than how bright, and are free to end wherever
+   * they have got to.
+   */
+  function fpvNukeAt(u) {
+    u = u < 0 ? 0 : (u > 1 ? 1 : u);
+    var fade = 1 - u;                       /* nothing outlives the clock */
+
+    /* The flash: everything, instantly, then gone. */
+    var fl = u >= FPV_NUKE_FLASH ? 0 : (1 - u / FPV_NUKE_FLASH);
+
+    /* The fireball: up in a tenth of it, swallowed by its own cloud. */
+    var fire = u < 0.10 ? u / 0.10 : Math.max(0, 1 - (u - 0.10) / 0.55);
+
+    /* The column climbs and the head spreads, and NEITHER EVER COMES BACK
+       DOWN -- a cloud that sinks again is a cloud on a sine wave. These
+       two are geometry, not light; `cloud` is what fades them out. */
+    var rise = 1 - (1 - u) * (1 - u);
+    var cap  = u <= 0.18 ? 0 : (u - 0.18) / 0.82;
+
+    /* The shock front, running at you along the ground: 1 at the horizon,
+       0 underfoot, and spent before the clock is. */
+    var ring = u >= 0.78 ? 0 : 1 - u / 0.78;
+    var ringA = u >= 0.78 ? 0 : Math.min(1, u / 0.06) * (1 - u / 0.78);
+
+    /* The ground wave, which is the shake, and which has not reached you
+       yet while the sky is still white. */
+    var sh = u <= FPV_NUKE_WAVE ? 0
+           : Math.min(1, (u - FPV_NUKE_WAVE) / 0.05) * fade;
+
+    return { flash: fl * fl, fire: fire, rise: rise, cap: cap * cap,
+             cloud: Math.min(1, u / 0.12) * fade,
+             ring: ring, ringA: ringA, glow: Math.min(1, u / 0.04) * fade,
+             shake: sh };
   }
 
   /**
@@ -2985,6 +3062,20 @@ $rg_theme_img = $rg_theme > 0
   }
 
   /**
+   * Set it off.
+   *
+   * ONLY IF SOMEBODY IS LOOKING. fpvNuke counts down inside the frame, and
+   * the frame does not run while the view is shut -- so arming it with the
+   * lid down would store a detonation that goes off whenever the player
+   * next opens the view, which could be ten waves later. A blast nobody
+   * saw is not owed to them.
+   */
+  function fpvDetonate() {
+    if (!fpvOn || !fpvCtx || (fpvWrap && fpvWrap.hidden)) return;
+    fpvNuke = FPV_NUKE_MS;
+  }
+
+  /**
    * Snapshot the field at a simulation step.
    *
    * Called from step(), so the draw has a FROM and a TO to walk between --
@@ -3027,14 +3118,25 @@ $rg_theme_img = $rg_theme > 0
     fpvFlash = Math.max(0, fpvFlash - decay);
     fpvShake = Math.max(0, fpvShake - decay);
 
+    /* The last stand runs on its own, much longer clock. Counted DOWN, so
+       the one thing a dropped frame or a backgrounded tab can do is end it
+       early -- never leave it running. */
+    fpvNuke = Math.max(0, fpvNuke - ms);
+    var nuke = fpvNuke > 0 ? fpvNukeAt(1 - fpvNuke / FPV_NUKE_MS) : null;
+
     /* Everything below is written in 960x320; this maps it onto whatever
        the element actually is. */
     g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
     /* THE SHAKE IS THE CAMERA, so everything moves together -- the horde,
        the portal and the parapet. Shaking only the contents would read as
        the world wobbling inside a steady window. */
-    if (fpvShake > 0) {
-      var amp = fpvShake * fpvShake * 14;
+    /* THE DETONATION SHAKES HARDER AND FOR LONGER than any hit, and it is
+       added to whatever the wall is already feeling rather than replacing
+       it -- the horde does not stop arriving because the sky lit up. */
+    var shk = fpvShake * fpvShake;
+    if (nuke && !FPV_REDUCED) shk += nuke.shake * nuke.shake * 1.7;
+    if (shk > 0) {
+      var amp = shk * 14;
       g.translate((Math.random() * 2 - 1) * amp, (Math.random() * 2 - 1) * amp * 0.6);
     }
     g.clearRect(-FPV_BLEED, -20, FPV_W + FPV_BLEED * 2, FPV_H + 40);
@@ -3063,6 +3165,109 @@ $rg_theme_img = $rg_theme > 0
     var grd = g.createLinearGradient(0, hy, 0, FPV_H);
     grd.addColorStop(0, '#16222e'); grd.addColorStop(1, '#070d15');
     g.fillStyle = grd; g.fillRect(-FPV_BLEED, hy, FPV_W + FPV_BLEED * 2, FPV_H - hy + 20);
+
+    /*
+     * THE LAST STAND, ON THE HORIZON.
+     *
+     * FURTHEST FIRST, like everything else out here: it goes down before
+     * the lane, the Portal and the horde, so whatever is still standing on
+     * the field is silhouetted against it rather than buried under it.
+     * That is also what sells the distance -- a blast drawn over the horde
+     * is a blast between you and them.
+     *
+     * IT IS IN THE WORLD, so it is inside the pan: swing the turret and
+     * the cloud slides past the gun exactly as the Portal does. Drawn
+     * after the restore it would be pinned to the barrel, which is a
+     * mushroom cloud mounted on your own machine.
+     */
+    if (nuke) {
+      var nx = FPV_W / 2, stemH = hy * 0.74;
+      var topY = hy - stemH * nuke.rise;
+
+      /* The sky and the far ground keep the light long after the fireball
+         has gone. One wash over the horizon line, not two. */
+      if (nuke.glow > 0) {
+        var ng = g.createRadialGradient(nx, hy, 0, nx, hy, FPV_W * 0.5);
+        ng.addColorStop(0, 'rgba(255,170,70,' + (0.55 * nuke.glow).toFixed(3) + ')');
+        ng.addColorStop(0.45, 'rgba(255,120,40,' + (0.20 * nuke.glow).toFixed(3) + ')');
+        ng.addColorStop(1, 'rgba(255,120,40,0)');
+        g.fillStyle = ng;
+        g.fillRect(-FPV_BLEED, -20, FPV_W + FPV_BLEED * 2, FPV_H * 0.75);
+      }
+
+      /* THE COLUMN, then the head. The stem is a quad rather than a rect
+         because a nuclear column is wider where it leaves the ground. */
+      if (nuke.cloud > 0) {
+        var bw = 20, tw = 11 + 10 * nuke.cap;
+        var col = g.createLinearGradient(0, topY, 0, hy);
+        col.addColorStop(0, 'rgba(126,96,86,' + (0.85 * nuke.cloud).toFixed(3) + ')');
+        col.addColorStop(0.7, 'rgba(198,122,66,' + (0.80 * nuke.cloud).toFixed(3) + ')');
+        col.addColorStop(1, 'rgba(255,176,80,' + (0.75 * nuke.cloud).toFixed(3) + ')');
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(nx - bw, hy); g.lineTo(nx - tw, topY);
+        g.lineTo(nx + tw, topY); g.lineTo(nx + bw, hy);
+        g.closePath(); g.fill();
+
+        /* The head. Two lobes about one centre -- the bright underside
+           the fireball is still lighting, and the darker roll above it. */
+        var crx = 24 + 104 * nuke.cap, cry = crx * 0.46;
+        var head = g.createLinearGradient(0, topY - cry, 0, topY + cry);
+        head.addColorStop(0, 'rgba(110,84,76,' + (0.88 * nuke.cloud).toFixed(3) + ')');
+        head.addColorStop(0.55, 'rgba(206,124,62,' + (0.88 * nuke.cloud).toFixed(3) + ')');
+        head.addColorStop(1, 'rgba(255,186,96,' + (0.70 * nuke.cloud).toFixed(3) + ')');
+        g.fillStyle = head;
+        g.beginPath();
+        g.ellipse(nx, topY, crx, cry, 0, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.ellipse(nx, topY - cry * 0.55, crx * 0.68, cry * 0.72, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      /* THE FIREBALL, inside the column and climbing with it. White in the
+         middle, because that is the only thing in this picture hotter than
+         the tower's own fire. */
+      if (nuke.fire > 0) {
+        var fy = hy - stemH * nuke.rise * 0.62, fr = 26 + 62 * nuke.fire;
+        var fb = g.createRadialGradient(nx, fy, 0, nx, fy, fr);
+        fb.addColorStop(0, 'rgba(255,255,245,' + nuke.fire.toFixed(3) + ')');
+        fb.addColorStop(0.35, 'rgba(255,222,120,' + (0.92 * nuke.fire).toFixed(3) + ')');
+        fb.addColorStop(0.7, 'rgba(255,138,60,' + (0.55 * nuke.fire).toFixed(3) + ')');
+        fb.addColorStop(1, 'rgba(255,100,30,0)');
+        g.fillStyle = fb;
+        g.beginPath();
+        g.ellipse(nx, fy, fr, fr, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      /*
+       * THE SHOCK FRONT, RUNNING AT YOU ALONG THE GROUND.
+       *
+       * Placed with fpvAt() and fpvX() like everything else that stands on
+       * the field, so it rides the same ground plane the horde walks and
+       * cannot float above it or sink through it. It is the one part of
+       * this that says the blast is coming toward the wall rather than
+       * sitting on the skyline.
+       */
+      if (nuke.ringA > 0) {
+        var ra = fpvAt(nuke.ring);
+        /* THE NEAR HALF ONLY. A whole ellipse is a ring lying on the
+           ground and reads as a halo around the blast; the half that
+           bulges toward you is a FRONT, and a front is the thing that is
+           about to arrive. */
+        g.strokeStyle = 'rgba(255,196,110,' + (0.7 * nuke.ringA).toFixed(3) + ')';
+        g.lineWidth = Math.max(1, 6 * ra.s);
+        g.lineCap = 'round';
+        g.shadowColor = 'rgba(255,170,80,' + (0.8 * nuke.ringA).toFixed(3) + ')';
+        g.shadowBlur = 18 * ra.s + 4;
+        g.beginPath();
+        g.ellipse(nx, ra.y, (fpvX(nuke.ring, 1) - nx) * 1.25,
+                  Math.max(2, 26 * ra.s), 0, 0, Math.PI);
+        g.stroke();
+        g.shadowBlur = 0;
+      }
+    }
 
     /* The lane edges, converging on the vanishing point: without them
        there is no distance, only things getting smaller. */
@@ -3265,6 +3470,24 @@ $rg_theme_img = $rg_theme > 0
        in the field, not to you. */
     if (fpvFlash > 0) {
       g.fillStyle = 'rgba(192,57,43,' + (0.42 * fpvFlash).toFixed(3) + ')';
+      g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
+    }
+
+    /*
+     * AND THE LIGHT OF THE DETONATION, over the world for the same reason
+     * -- it washes the parapet because it is out there, not on the glass.
+     *
+     * REDUCED MOTION GETS A GENTLER ONE RATHER THAN NONE. The red wash of
+     * a hit is kept at full strength for that player because it is the
+     * only signal that the wall is being hurt; this one is not carrying
+     * any information the modal did not already give them in words, and a
+     * near-white strobe is exactly the thing somebody asking for less
+     * movement is asking to be spared. So it is softened, not removed:
+     * they still see the sky light up.
+     */
+    if (nuke && nuke.flash > 0) {
+      var nf = nuke.flash * (FPV_REDUCED ? 0.30 : 0.92);
+      g.fillStyle = 'rgba(255,244,214,' + nf.toFixed(3) + ')';
       g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
     }
 
@@ -4865,6 +5088,14 @@ $rg_theme_img = $rg_theme > 0
     nukeOk.addEventListener('click', function () {
       nukeEl.hidden = true;
       setPaused(false, true);
+      /*
+       * AND THE HORIZON GOES UP, now that the player is looking at the
+       * field again rather than at a card. The sound goes with it: it used
+       * to play with the modal, which put the bang on the announcement and
+       * left the picture of it, seconds later, silent.
+       */
+      sfxPlay('demolition', 0.34);
+      fpvDetonate();
     });
   }
   /*
@@ -4884,7 +5115,6 @@ $rg_theme_img = $rg_theme > 0
     }
     S.hp = LAST_STAND_HP;
     // No CARBON: this is a desperation weapon, not a payday.
-    sfxPlay('demolition', 0.34);
     log('THE WALL FALLS &mdash; and the last stand detonates. ' + caught +
         ' swept from the field, ' + LAST_STAND_HP + ' wall shored up.', true);
     if (nukeEl) {
