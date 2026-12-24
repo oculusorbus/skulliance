@@ -294,6 +294,57 @@ ok(/if \(fpvShake > 0\) \{[\s\S]{0,200}?g\.translate\(/.test(css),
    'the shake does not move the camera, so the parapet stays rock steady while the field '
  + 'jumps around behind it');
 
+console.log('\nit runs the full width, and stays sharp doing it');
+/*
+ * REQUESTED: "make tower view full width like the other battlefield."
+ *
+ * #rg-game > * caps every child at 720px and centres it, and #rg-field is
+ * the one rule that opts out -- "ONLY THE FIELD GOES FULL WIDTH ... the
+ * strip is the one thing that gains from the room, because it is the
+ * approach the horde crosses". The tower view IS that approach, drawn as
+ * the approach, so it belongs in the same exception.
+ */
+ok(/#rg-game > \*, \.rg-intro \{ max-width:720px/.test(css),
+   'the cap this has to escape is gone, so this check is describing a stylesheet that no '
+ + 'longer exists');
+const esc = /#rg-field, #rg-fpv-wrap, #rg-fpv-toggle \{ max-width:none !important; \}/.exec(css);
+ok(esc,
+   'the tower view is not in the full-width exception, so it is a letterbox capped at 720px '
+ + 'in the middle of the page while the field below it runs the whole width');
+/*
+ * AND IT HAS TO BE DRAWN AT THE SIZE IT IS SHOWN AT. The drawing space is
+ * a fixed 960x320 and CSS stretches it; left there, a wide monitor gets a
+ * 960px image blown up, and a retina panel blows it up twice.
+ */
+ok(/fpvCv\.width !== bw \|\| fpvCv\.height !== bh/.test(css),
+   'the canvas backing store is never resized, so at full width the view is a 960px image '
+ + 'stretched across the page');
+ok(/devicePixelRatio/.test(css),
+   'the device pixel ratio is ignored, so the view is soft on every retina screen');
+/* THE ONE THAT OPENS THE FRAME, specifically. There are two setTransform
+   calls and a loose match found the closing one while the opening one had
+   been reset to identity -- caught by mutation. The opening call is the
+   one every coordinate below depends on. */
+ok(/g\.setTransform\(fpvSX, 0, 0, fpvSY, 0, 0\);\s*\n\s*\/\* THE SHAKE IS THE CAMERA/.test(css),
+   'the draw does not open by scaling to the backing store, so everything is drawn in 960x320 '
+ + 'into a much larger canvas and the scene is cropped to a corner of it');
+ok((css.match(/g\.setTransform\(fpvSX, 0, 0, fpvSY, 0, 0\)/g) || []).length === 2,
+   'the frame does not both open and close on the scaled transform, so the shake offset '
+ + 'leaks into the next frame');
+ok(/if \(fpvOn\) fpvResize\(\);/.test(css),
+   'the view is not measured when it is switched on -- and a hidden element has no size, so '
+ + 'measuring any earlier reads zero');
+ok(/addEventListener\('resize', fpvResize\)/.test(css),
+   'nothing re-measures on a window resize, so the view is drawn at the width the page '
+ + 'happened to have when it was opened');
+ok(/if \(!w \|\| !h\) return;/.test(css),
+   'a zero-sized measurement is used anyway, which divides the scale by nothing');
+/* The 3:1 aspect is what keeps both axes scaling by the same number; a box
+   of another shape would stretch the scene. */
+ok(/#rg-fpv \{[^}]*aspect-ratio:3\/1/.test(css),
+   'the canvas no longer pins its aspect ratio, so at full width the drawing is stretched on '
+ + 'one axis');
+
 console.log('\nit is off until asked for, and costs nothing while off');
 const page = src;
 ok(/id="rg-fpv-wrap" hidden/.test(page),

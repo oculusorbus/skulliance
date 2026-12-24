@@ -1389,7 +1389,10 @@ $rg_theme_img = $rg_theme > 0
  * journey.
  */
 #rg-game > *, .rg-intro { max-width:720px; margin-left:auto; margin-right:auto; }
-#rg-field { max-width:none !important; }
+/* THE TOWER VIEW GOES WITH IT. Same reason, more so: it is the approach
+   the horde crosses, drawn as the approach. Capped at 720 it was a letterbox
+   in the middle of the page while the field below it ran the full width. */
+#rg-field, #rg-fpv-wrap, #rg-fpv-toggle { max-width:none !important; }
 
 #rg-locations { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .rg-loc { background:#0d1e30; border:1px solid rgba(255,255,255,.1); border-radius:8px; padding:9px 10px; }
@@ -2559,10 +2562,37 @@ $rg_theme_img = $rg_theme > 0
     try { return localStorage.getItem('rg-fpv') === '1'; } catch (e) { return false; }
   }
 
+  /*
+   * THE BACKING STORE FOLLOWS THE ELEMENT.
+   *
+   * The canvas draws in a fixed 960x320 space -- every constant above is
+   * in those units -- and CSS stretches it to whatever width the page
+   * gives it. Left at 960 across a wide monitor that is a 960px image
+   * blown up, which is soft, and softer again on a retina panel where one
+   * CSS pixel is two real ones.
+   *
+   * So the store is sized to the box times the device ratio, and the draw
+   * is scaled to match. The aspect stays 3:1 (the stylesheet pins it), so
+   * both axes scale by the same number and nothing is stretched.
+   */
+  var fpvSX = 1, fpvSY = 1;
+  function fpvResize() {
+    if (!fpvCv || !fpvCtx) return;
+    var w = fpvCv.clientWidth, h = fpvCv.clientHeight;
+    if (!w || !h) return;                       /* hidden; nothing to size to */
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);   /* 3x buys nothing here */
+    var bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (fpvCv.width !== bw || fpvCv.height !== bh) { fpvCv.width = bw; fpvCv.height = bh; }
+    fpvSX = bw / FPV_W; fpvSY = bh / FPV_H;
+  }
+  if (window.addEventListener) window.addEventListener('resize', fpvResize);
+
   function fpvSet(on) {
     fpvOn = !!on;
     if (fpvWrap) fpvWrap.hidden = !fpvOn;
     fpvSave(fpvOn);
+    /* AFTER unhiding: a hidden element has no size to measure. */
+    if (fpvOn) fpvResize();
     if (fpvOn) { if (!fpvRaf) fpvRaf = requestAnimationFrame(fpvFrame); }
     else if (fpvRaf) { cancelAnimationFrame(fpvRaf); fpvRaf = 0; }
   }
@@ -2614,7 +2644,9 @@ $rg_theme_img = $rg_theme > 0
     fpvFlash = Math.max(0, fpvFlash - decay);
     fpvShake = Math.max(0, fpvShake - decay);
 
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    /* Everything below is written in 960x320; this maps it onto whatever
+       the element actually is. */
+    g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
     /* THE SHAKE IS THE CAMERA, so everything moves together -- the horde,
        the portal and the parapet. Shaking only the contents would read as
        the world wobbling inside a steady window. */
@@ -2762,7 +2794,7 @@ $rg_theme_img = $rg_theme > 0
       g.fillStyle = 'rgba(192,57,43,' + (0.42 * fpvFlash).toFixed(3) + ')';
       g.fillRect(-20, -20, FPV_W + 40, FPV_H + 40);
     }
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
   }
 
   /** Where the barrel's mouth is on screen, for the bolts to start from. */
