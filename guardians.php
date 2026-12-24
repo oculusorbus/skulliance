@@ -2030,7 +2030,15 @@ $rg_theme_img = $rg_theme > 0
    * between frames. Snapping it to the aim on every shot would make the
    * rotation decorative and the two would disagree on screen.
    */
-  var fpvBarrel = 0;        /* current angle, -1..1 */
+  var fpvBarrel = 0;        /* current lateral, -1..1 */
+  var fpvBarrelD = 0.55;    /* current aim depth, 0..1 -- the other half of the angle */
+  /* How far along the line to the target the muzzle sits. The barrel is a
+     barrel, not a laser to the horizon; a fixed fraction keeps it the same
+     length in the world however far away the target is.
+     SHORT, because you are standing behind it: at .30 it reached up into
+     the horde and read as a pole rather than as a gun. What you should
+     mostly see of your own barrel is the breech end. */
+  var FPV_BARREL_LEN = 0.17;
   /* A full sweep of the lane in about four steps of the siege: fast enough
      to answer a push, slow enough to read as a turret traversing. Tied to
      FPV_STEP so it stays in the same rhythm as everything else. */
@@ -2038,6 +2046,8 @@ $rg_theme_img = $rg_theme > 0
 
   function fpvFire(posPct) {
     if (fpvBolts.length >= 12) return;   /* a heavy wave is a burst, not one each */
+    /* The bolt is given the barrel's CURRENT line, so it leaves along the
+       barrel rather than up the lane. */
     fpvBolts.push({ d: Math.max(0, Math.min(100, posPct)) / 100, t: 0,
                     lat: fpvBarrel });
   }
@@ -2070,16 +2080,47 @@ $rg_theme_img = $rg_theme > 0
    * Empty field answers 0 -- straight down the middle, which is where a
    * Tower with nothing to shoot at should be pointing.
    */
-  function fpvAimLat(foes) {
-    var sum = 0, wt = 0;
+  function fpvAimLat(foes) { return fpvAimPoint(foes).lat; }
+
+  /**
+   * The point in the world the Tower is pointing AT -- lateral and depth.
+   *
+   * DEPTH MATTERS AS MUCH AS SIDEWAYS, and leaving it out is what made the
+   * barrel swing like a clock hand. A turret seen from behind does not
+   * rotate in the picture plane; it FORESHORTENS. Aimed up the middle it
+   * is short and steep because it points away from you, and aimed off to
+   * one side it lies across the screen. That only falls out if the barrel
+   * is a line in the world from the mount to a point with a DEPTH, which
+   * is what this returns.
+   *
+   * Nothing on the field points it out at mid-range rather than at your
+   * own feet, which is where depth 0 would put it.
+   */
+  function fpvAimPoint(foes) {
+    var sl = 0, sd = 0, wt = 0;
     for (var i = 0; i < foes.length; i++) {
       var p = foes[i].pos;
       if (p > 100 || p < 0) continue;
       var w = 1 - (p / 100) * 0.85;          /* 1 at the wall, .15 at the horizon */
-      sum += fpvLateral(foes[i].id) * w;
-      wt  += w;
+      sl += fpvLateral(foes[i].id) * w;
+      sd += (p / 100) * w;
+      wt += w;
     }
-    return wt > 0 ? sum / wt : 0;
+    return wt > 0 ? { lat: sl / wt, d: sd / wt } : { lat: 0, d: 0.55 };
+  }
+
+  /**
+   * A straight line in the WORLD from the gun to a target, projected.
+   *
+   * The gun sits at lateral 0, depth 0 -- directly under you -- so a shot
+   * at (lat, d) passes through (u*lat, u*d). Projecting each of those
+   * points is what makes a bolt leave the muzzle and fan outward along the
+   * barrel instead of running up the lane at a fixed offset, which is what
+   * it did before and is why the fire never matched where the gun pointed.
+   */
+  function fpvRay(lat, d, u) {
+    var dd = d * u;
+    return { x: fpvX(dd, lat * u), y: fpvAt(dd).y, s: fpvAt(dd).s, d: dd };
   }
 
   var FPV_REDUCED = !!(window.matchMedia
@@ -2635,8 +2676,12 @@ $rg_theme_img = $rg_theme > 0
        `transition: left .1s linear` walks the flat field. */
     var k = fpvStepAt ? Math.max(0, Math.min(1, (now - fpvStepAt) / FPV_STEP)) : 1;
 
-    /* The turret follows the crowd whether or not it is firing. */
-    fpvBarrel = fpvAimStep(fpvBarrel, fpvAimLat(S.foes || []), ms);
+    /* The turret follows the crowd whether or not it is firing -- in both
+       axes, because the angle you read is as much the depth as the
+       sideways. */
+    var aimP = fpvAimPoint(S.foes || []);
+    fpvBarrel  = fpvAimStep(fpvBarrel, aimP.lat, ms);
+    fpvBarrelD = fpvAimStep(fpvBarrelD, aimP.d, ms);
 
     /* Impulses fall to zero on their own. Tied to the tracer's own .26s so
        a hit and a shot share one rhythm. */
@@ -2738,14 +2783,20 @@ $rg_theme_img = $rg_theme > 0
      * same easing as .rg-tracer in the flat field, so one shot is one shot
      * in both views.
      */
-    var muzzle = fpvMuzzle();
     for (i = fpvBolts.length - 1; i >= 0; i--) {
       var bo = fpvBolts[i];
       bo.t += ms;
       var u = bo.t / FPV_BOLT_MS;
       if (u >= 1) { fpvBolts.splice(i, 1); continue; }
-      var hd = bo.d * u;                       /* depth reached so far */
-      var head = fpvAt(hd), tail = fpvAt(Math.max(0, bo.d * (u - 0.22)));
+      /* ALONG THE BARREL, not up the lane. The bolt walks the same world
+         line fpvRay() draws the barrel on, so it leaves the muzzle
+         pointing where the gun points -- the old version held a constant
+         lateral and ran straight out, which is the half of the report
+         about the fire not matching the angle. Starts at the muzzle
+         rather than at the breech. */
+      var uu = FPV_BARREL_LEN + (1 - FPV_BARREL_LEN) * u;
+      var head = fpvRay(bo.lat, bo.d, uu);
+      var tail = fpvRay(bo.lat, bo.d, Math.max(FPV_BARREL_LEN, uu - 0.18));
       /* Bright and thick enough to read against the ground at distance.
          The first pass scaled the width by the depth it had REACHED, so a
          shot at the horizon was a hairline nobody saw -- the width now
@@ -2756,8 +2807,8 @@ $rg_theme_img = $rg_theme > 0
       g.shadowColor = 'rgba(255,214,102,.8)';
       g.shadowBlur = 8 * head.s + 2;
       g.beginPath();
-      g.moveTo(fpvX(Math.max(0, bo.d * (u - 0.22)), bo.lat), tail.y - 10 * tail.s);
-      g.lineTo(fpvX(hd, bo.lat), head.y - 10 * head.s);
+      g.moveTo(tail.x, tail.y - 26 * tail.s);
+      g.lineTo(head.x, head.y - 26 * head.s);
       g.stroke();
       g.shadowBlur = 0;
     }
@@ -2785,7 +2836,7 @@ $rg_theme_img = $rg_theme > 0
     for (var m = -20; m < FPV_W + 20; m += 96) g.fillRect(m, FPV_H * 0.9, 54, FPV_H * 0.1 + 20);
     g.strokeStyle = 'rgba(255,255,255,.07)';
     g.beginPath(); g.moveTo(-20, FPV_H * 0.9); g.lineTo(FPV_W + 20, FPV_H * 0.9); g.stroke();
-    fpvTurret(g, muzzle);
+    fpvTurret(g);
 
     /* TAKING DAMAGE, over everything: the wash is the last thing drawn so
        it covers the parapet too -- a red flash behind the furniture reads
@@ -2797,34 +2848,86 @@ $rg_theme_img = $rg_theme > 0
     g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
   }
 
-  /** Where the barrel's mouth is on screen, for the bolts to start from. */
+  /** Where the barrel's mouth is, in world terms, for the bolts to match. */
   function fpvMuzzle() {
-    return { x: FPV_W / 2 + fpvBarrel * FPV_W * 0.17, y: FPV_H * 0.985 };
+    return fpvRay(fpvBarrel, fpvBarrelD, FPV_BARREL_LEN);
   }
 
   /**
-   * The turret, in the foreground, pointing where fpvBarrel says.
+   * The turret, seen from behind, pointing at what it is aiming at.
    *
-   * Drawn from behind and below -- you are in the Tower, so what you see is
-   * the back of your own gun. It is deliberately dark and low: it frames
-   * the view and must not become the thing you are looking at.
+   * REPORTED: "the turret moves like the hand on a clock. It does not
+   * project a realistic angle or match the angle the bullets are flying
+   * at."
+   *
+   * BOTH HALVES WERE THE SAME MISTAKE. The barrel was a rectangle rotated
+   * in the PICTURE PLANE about a pivot below the frame -- which is exactly
+   * a clock hand, and is not what a gun pointing away from you does. A
+   * real one foreshortens: aimed up the middle you see almost none of it
+   * because it points away, and aimed off to one side it lies across the
+   * view.
+   *
+   * So the barrel is no longer rotated at all. It is a line in the WORLD
+   * from the mount to a point at (lat, depth), projected -- which is the
+   * same fpvRay() the bolts fly along, so the fire leaves the muzzle in
+   * the direction the gun is actually pointing. One line, two users, and
+   * they cannot disagree.
+   *
+   * TAPERED, because perspective: the breech is beside you and the muzzle
+   * is out in the field, so the far end is narrower. That taper is the
+   * foreshortening you actually read, more than the angle is.
    */
-  function fpvTurret(g, mz) {
-    var base = { x: FPV_W / 2, y: FPV_H * 1.06 };
-    var ang = Math.atan2(mz.y - base.y, mz.x - base.x);
-    g.save();
-    g.translate(base.x, base.y);
-    g.rotate(ang + Math.PI / 2);
-    g.fillStyle = '#10212f';
-    g.strokeStyle = 'rgba(255,255,255,.10)';
+  function fpvTurret(g) {
+    /* The mount sits just under the eye, dead centre: it is bolted to the
+       tower you are standing in, so it does not move across the screen --
+       only what it points at does. */
+    var bx = FPV_W / 2, by = FPV_H * 1.02;
+    var mz = fpvMuzzle();
+    /* Slightly above the ground plane: the gun is on the parapet, not
+       lying in the dirt. */
+    var mx = mz.x, my = mz.y - 26 * mz.s;
+
+    var dx = mx - bx, dy = my - by;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    /* The normal to the barrel, to give it width. */
+    var nx = -dy / len, ny = dx / len;
+    /* Thick at the breech, because it is right in front of you. The taper
+       to the muzzle is the foreshortening you actually read. */
+    var wNear = 26, wFar = Math.max(4, 26 * (0.30 + 0.70 * mz.s));
+
+    g.fillStyle = '#13273a';
+    g.strokeStyle = 'rgba(255,255,255,.12)';
     g.lineWidth = 1.5;
-    g.beginPath(); g.rect(-13, -FPV_H * 0.30, 26, FPV_H * 0.30); g.fill(); g.stroke();
-    g.fillStyle = '#1a3346';
-    g.beginPath(); g.rect(-19, -FPV_H * 0.32, 38, 12); g.fill(); g.stroke();
-    g.restore();
-    g.fillStyle = '#0a1724';
-    g.beginPath(); g.ellipse(base.x, base.y, 62, 30, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.09)'; g.stroke();
+    g.beginPath();
+    g.moveTo(bx + nx * wNear, by + ny * wNear);
+    g.lineTo(mx + nx * wFar,  my + ny * wFar);
+    g.lineTo(mx - nx * wFar,  my - ny * wFar);
+    g.lineTo(bx - nx * wNear, by - ny * wNear);
+    g.closePath(); g.fill(); g.stroke();
+
+    /* A highlight down one side, so the barrel reads as round rather than
+       as a flat wedge. */
+    g.strokeStyle = 'rgba(255,255,255,.08)';
+    g.beginPath();
+    g.moveTo(bx + nx * wNear * 0.45, by + ny * wNear * 0.45);
+    g.lineTo(mx + nx * wFar * 0.45,  my + ny * wFar * 0.45);
+    g.stroke();
+
+    /* The muzzle ring, square to the barrel. */
+    g.strokeStyle = 'rgba(255,255,255,.18)';
+    g.lineWidth = Math.max(1, 2 * mz.s);
+    g.beginPath();
+    g.moveTo(mx + nx * wFar, my + ny * wFar);
+    g.lineTo(mx - nx * wFar, my - ny * wFar);
+    g.stroke();
+
+    /* The mantlet and the ring it turns on, drawn last and over the
+       breech end so the barrel appears to come out of it. */
+    g.fillStyle = '#0d1c2b';
+    g.beginPath(); g.ellipse(bx, by, 96, 42, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#17304a';
+    g.beginPath(); g.ellipse(bx, by - 14, 52, 26, 0, 0, Math.PI * 2); g.fill(); g.stroke();
   }
 
   var fieldEl   = document.getElementById('rg-field');
