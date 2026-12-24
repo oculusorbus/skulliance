@@ -317,120 +317,123 @@ ok(/if \(fpvShake > 0\) \{[\s\S]{0,200}?g\.translate\(/.test(css),
    'the shake does not move the camera, so the parapet stays rock steady while the field '
  + 'jumps around behind it');
 
-console.log('\nthe turret points in three dimensions, not round a clock face');
+console.log('\nit reads as a weapon being held, not one bolted down');
 /*
- * REPORTED: "the turret moves like the hand on a clock. It does not
- * project a realistic angle or match the angle the bullets are flying at.
- * It needs to look like a real turret as far as positioning and angle in
- * this environment."
+ * REPORTED, twice. First: "the turret moves like the hand on a clock. It
+ * does not project a realistic angle or match the angle the bullets are
+ * flying at." Then, after it was projected properly but still looked
+ * wrong: "the turret barrel still looks like it's angling upward
+ * compared to the land horizon", and "the player would be holding and
+ * aiming the turret. So it should be more in line with the player's
+ * vision, not an accessory."
  *
- * BOTH HALVES WERE ONE MISTAKE. The barrel was a rectangle rotated in the
- * PICTURE PLANE about a pivot below the frame, which is literally a clock
- * hand; and the bolts held a constant lateral and ran straight up the
- * lane, so they left in a direction the gun was not pointing. It is now a
- * line in the WORLD from the mount to a point with a depth, and the bolts
- * fly along the same line.
+ * Three separate faults, and the checks below pin each of them.
  */
-ok(typeof fpvRay === 'function', 'there is no world-space ray, so the barrel is still drawn '
-                               + 'in screen space');
-/* A TURRET FORESHORTENS. Aimed up the middle it points away from you and
-   covers almost no screen; swung to the side it lies across the view. A
-   clock hand is the same length at every angle, which is the tell. */
-const bx = FPV_W / 2, by = FPV_H * 1.02;
+function muzzleAt(lat, d) {
+  const sb = lift(false);
+  sb.fpvBarrel = lat; sb.fpvBarrelD = d;
+  return sb.fpvMuzzle();
+}
+const hyPx = FPV_HORIZON * FPV_H, gunY = FPV_GUN_Y_OF(css) * FPV_H;
+function FPV_GUN_Y_OF(c) { return parseFloat(/var FPV_GUN_Y = ([\d.]+);/.exec(c)[1]); }
+
 /*
- * THE MUZZLE GOES WHERE THE GUN IS AIMED, which is the property that
- * actually distinguishes a projected barrel from a rotated rectangle.
- *
- * NOT "it gets longer when it swings" -- that was my first assertion and
- * it is false for correct perspective: the muzzle sits a fixed fraction
- * along the line in the WORLD, so its lateral travel is that same
- * fraction of the target's, and a 30%-length barrel swings modestly on
- * screen. The check was encoding what I expected to see rather than what
- * the geometry does, and it failed against code that was right.
+ * ONE: IT MUST NOT CLIMB. The muzzle used to sit on the GROUND PLANE at a
+ * depth that scaled with the aim -- so as the aim reached out, the ground
+ * rose toward the horizon and dragged the muzzle up with it. Measured at
+ * the time: 47% of the way to the horizon aiming near, 72% aiming far.
+ * That is a mortar.
  */
-const leftM  = fpvRay(-1, 0.55, FPV_BARREL_LEN);
-const midM   = fpvRay(0,  0.55, FPV_BARREL_LEN);
-const rightM = fpvRay(1,  0.55, FPV_BARREL_LEN);
-ok(leftM.x < midM.x && midM.x < rightM.x,
+[0.2, 0.55, 0.95].forEach(function (d) {
+  const climb = (gunY - muzzleAt(0, d).y) / (gunY - hyPx);
+  ok(climb < 0.55,
+     'aimed at depth ' + d + ' the barrel climbs ' + Math.round(climb * 100) + '% of the way '
+   + 'from the grip to the horizon, which reads as pointing up rather than out');
+});
+/* The barrel is a FIXED length in the world: it must not grow as the
+   target recedes, which is what put it into the steep part of the
+   projection. */
+ok(muzzleAt(0, 0.2).d === muzzleAt(0, 0.95).d,
+   'the barrel gets longer as the aim reaches further out, so it grows into the part of the '
+ + 'projection where perspective is steepest');
+/* It still ELEVATES a little with the aim, which is what a gun does. */
+ok(muzzleAt(0, 0.95).y < muzzleAt(0, 0.2).y,
+   'the barrel does not elevate at all as the aim reaches out, so depth is no part of the '
+ + 'angle');
+
+/*
+ * TWO: IT IS HELD, so it comes in from a lower corner. A barrel rising
+ * out of the bottom MIDDLE is a weapon on a pintle that you are standing
+ * beside; the diagonal across the near field is most of what says a
+ * person is holding it.
+ */
+const gunX = parseFloat(/var FPV_GUN_X = ([\d.]+);/.exec(css)[1]);
+ok(gunX > 0.6 || gunX < 0.4,
+   'the weapon is gripped at the middle of the frame, so it rises vertically out of the '
+ + 'bottom and reads as mounted rather than carried');
+ok(FPV_GUN_Y_OF(css) > 1,
+   'the grip is inside the frame, so the breech sits in the middle of the view instead of '
+ + 'being out of the way below it');
+/* THE GRIP DOES NOT MOVE. Only what it points at does. */
+ok(/var bx = FPV_W \* FPV_GUN_X, by = FPV_H \* FPV_GUN_Y;/.test(css),
+   'the grip is no longer a fixed point, so the whole weapon slides across the screen as it '
+ + 'traverses');
+
+/*
+ * THREE: THE BARREL IS PROJECTED, NOT ROTATED. The original was a
+ * rectangle turned in the picture plane about a pivot below the frame --
+ * literally a clock hand. It is a quad built between the grip and the
+ * projected muzzle now. The RECEIVER is allowed to rotate: it is a box
+ * square to the barrel, and squaring it is what makes the barrel appear
+ * to come out of it.
+ */
+/* A FIXED SPAN, not up to fpvHud -- that function is defined BEFORE this
+   one, so slicing between them gave an empty string and both checks
+   below passed on nothing. Caught because the barrel checks failed
+   against code that was correct. */
+const turretAt = css.indexOf('function fpvTurret');
+const turret = css.slice(turretAt, turretAt + 3200);
+const barrelPart = turret.slice(0, turret.indexOf('THE RECEIVER'));
+ok(!/g\.rotate\(/.test(barrelPart),
+   'the barrel is rotated in the picture plane, which is the clock hand that was reported');
+ok(/g\.moveTo\(bx \+ nx \* wNear, by \+ ny \* wNear\)/.test(turret),
+   'the barrel is not built as a quad between the grip and the projected muzzle');
+ok(/var wNear = \d+, wFar = Math\.max\(4, \d+ \* \(0\.30 \+ 0\.70 \* mz\.s\)\)/.test(turret),
+   'the barrel does not taper with distance, so it never appears to point away from you');
+
+console.log('\nthe muzzle tracks the aim, and the fire leaves it');
+ok(muzzleAt(-1, 0.55).x < muzzleAt(0, 0.55).x && muzzleAt(0, 0.55).x < muzzleAt(1, 0.55).x,
    'the muzzle does not move with the aim, so the barrel points the same way whatever the '
  + 'gun is tracking');
-ok(Math.abs(midM.x - bx) < 1e-9, 'aimed straight ahead the barrel is not pointing straight '
-                               + 'ahead');
-ok(Math.abs(rightM.x - bx) > 30,
-   'the muzzle shifts by only ' + Math.round(Math.abs(rightM.x - bx)) + 'px across the whole '
- + 'lane, so the traverse is invisible');
-/* AND IT RISES AS IT REACHES FURTHER OUT: aiming at the horizon puts the
-   muzzle up toward it, aiming at the gate drops it. A clock hand pivoting
-   in the picture plane does the opposite -- it sweeps an arc at constant
-   radius. */
-ok(fpvRay(0, 0.95, FPV_BARREL_LEN).y < fpvRay(0, 0.15, FPV_BARREL_LEN).y,
-   'the barrel does not raise toward the horizon when the gun reaches further out, so depth '
- + 'is not part of the angle at all');
-/* And the far end must be narrower than the near end: the taper IS the
-   foreshortening you read. */
-ok(fpvRay(0, 0.9, FPV_BARREL_LEN).s < fpvRay(0, 0.2, FPV_BARREL_LEN).s,
-   'the muzzle is drawn the same size however far away it is aimed, so the barrel never '
- + 'appears to point away from you');
-/* THE MOUNT DOES NOT MOVE. It is bolted to the tower you are standing in;
-   only what it points at moves. */
-ok(/var bx = FPV_W \/ 2, by = FPV_H \* 1\.02;/.test(css),
-   'the turret mount is no longer a fixed point under the eye, so the whole gun slides '
- + 'across the screen as it traverses');
-ok(!/g\.rotate\(/.test(css.slice(css.indexOf('function fpvTurret'), css.indexOf('function fpvTurret') + 2600)),
-   'the barrel is still rotated in the picture plane, which is exactly the clock hand that '
- + 'was reported');
+ok(Math.abs(muzzleAt(0, 0.55).x - FPV_W / 2) < 1e-9,
+   'aimed straight ahead the barrel is not pointing straight ahead');
+ok(Math.abs(muzzleAt(1, 0.3).x - FPV_W / 2) > 30,
+   'the traverse is invisible: the muzzle barely leaves the centre');
+/* A far target to one side is a SHALLOW angle; a near one is a wide
+   swing. That is what a gun does, and it falls out of the lateral being
+   scaled by the barrel's depth over the aim's. */
+ok(Math.abs(muzzleAt(1, 0.9).x - FPV_W / 2) < Math.abs(muzzleAt(1, 0.2).x - FPV_W / 2),
+   'a distant target to one side swings the barrel as far as a close one, so the angle '
+ + 'ignores how far away the target is');
 
-console.log('\nand the fire leaves along the barrel');
 /*
- * A straight line in the world from the gun at (0,0) to a target at
- * (lat, d): at fraction u the shot is at (u*lat, u*d). Project each and
- * the bolt fans out along the barrel instead of running up the lane.
+ * AND THE BOLT LEAVES THE MUZZLE. A straight line in the world from the
+ * gun to a target at (lat, d) passes through (u*lat, u*d); the bolt
+ * starts at the u the muzzle sits at rather than at the grip, so it is
+ * never drawn passing through the weapon.
  */
 const tgtLat = 0.8, tgtD = 0.9;
-const muzzle = fpvRay(tgtLat, tgtD, FPV_BARREL_LEN);
-const mid    = fpvRay(tgtLat, tgtD, 0.6);
-const endPt  = fpvRay(tgtLat, tgtD, 1);
-ok(muzzle.d < mid.d && mid.d < endPt.d, 'the shot does not travel away from the gun');
-/* OFF-CENTRE ALL THE WAY. A bolt aimed hard right must be right of centre
-   at every point of its flight, not just at the end. */
-let offCentre = true;
-for (let u = FPV_BARREL_LEN; u <= 1.0001; u += 0.05)
-  if (fpvRay(tgtLat, tgtD, u).x <= FPV_W / 2) offCentre = false;
-ok(offCentre,
-   'a shot aimed to one side passes back through the middle of the lane, so it is running up '
- + 'the lane rather than along the barrel');
-/*
- * IT MUST FAN OUT, NOT RUN PARALLEL. This is the exact reported bug and
- * the off-centre check above does NOT catch it -- a bolt holding a
- * constant lateral is off-centre the whole way too, just along the wrong
- * line. The difference is that a real shot leaves the gun near the middle
- * and spreads to the target's lateral, so at half flight it has travelled
- * only half the sideways distance. Caught by mutation.
- */
-ok(Math.abs(fpvRay(1, 0.9, 0.5).x - fpvX(0.9 * 0.5, 1)) > 1,
-   'the bolt holds its full sideways offset from the moment it is fired, so it runs up the '
- + 'lane parallel to the middle instead of fanning out along the barrel -- which is the '
- + 'reported mismatch between where the gun points and where the fire goes');
-/* The lane offset grows along the flight: a tenth of the way out it has
-   gone a tenth of the way across. */
-const laneAt = u => (fpvRay(1, 0.9, u).x - FPV_W / 2) / (FPV_SPREAD_OF(fpvRay(1, 0.9, u).d));
-function FPV_SPREAD_OF(d) { return 0.46 * FPV_W * fpvAt(d).s; }
-ok(laneAt(0.4) < laneAt(0.9) - 0.1,
-   'the shot does not spread further from the centre line as it travels, so it is not '
- + 'following a straight line out from the gun');
-/* AND IT STARTS AT THE MUZZLE, not at the breech beside your head. */
-ok(/var uu = FPV_BARREL_LEN \+ \(1 - FPV_BARREL_LEN\) \* u;/.test(css),
-   'the bolt starts at the gun rather than at the mouth of the barrel, so it is drawn passing '
- + 'through the weapon');
-ok(/var head = fpvRay\(bo\.lat, bo\.d, uu\);/.test(css),
-   'the bolt is not plotted along the world ray, so it cannot match the barrel');
-ok(!/fpvX\(hd, bo\.lat\)/.test(css),
-   'the old constant-lateral flight path is still there');
-/* THE BARREL AND THE BOLT MUST USE THE SAME FUNCTION, or they drift the
-   first time either is touched. */
-ok(/function fpvMuzzle\(\) \{\s*\n\s*return fpvRay\(fpvBarrel, fpvBarrelD, FPV_BARREL_LEN\);/.test(css),
-   'the muzzle is worked out separately from the ray the bolts fly, so the two can disagree '
- + 'about where the gun is pointing');
+const u0 = sandbox.fpvMuzzleU(tgtD);
+ok(u0 > 0 && u0 < 0.5,
+   'the bolt starts at ' + u0.toFixed(2) + ' of the way to the target, which is either at '
+ + 'the grip or most of the way there');
+const startPt = fpvRay(tgtLat, tgtD, u0), endPt2 = fpvRay(tgtLat, tgtD, 1);
+ok(startPt.d < endPt2.d, 'the shot does not travel away from the gun');
+ok(/var u0 = fpvMuzzleU\(bo\.d\);/.test(css),
+   'the bolt does not start at the muzzle, so it is drawn passing through the weapon');
+ok(/function fpvMuzzleU\(d\)/.test(css) && /FPV_BARREL_D \/ Math\.max\(d, 0\.05\)/.test(css),
+   'the bolt start and the muzzle are worked out separately, so the two can disagree about '
+ + 'where the gun is pointing');
 
 console.log('\nthe aim has a depth, which is the other half of the angle');
 ok(typeof fpvAimPoint === 'function', 'the aim is still sideways-only');

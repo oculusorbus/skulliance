@@ -2032,13 +2032,59 @@ $rg_theme_img = $rg_theme > 0
    */
   var fpvBarrel = 0;        /* current lateral, -1..1 */
   var fpvBarrelD = 0.55;    /* current aim depth, 0..1 -- the other half of the angle */
-  /* How far along the line to the target the muzzle sits. The barrel is a
-     barrel, not a laser to the horizon; a fixed fraction keeps it the same
-     length in the world however far away the target is.
-     SHORT, because you are standing behind it: at .30 it reached up into
-     the horde and read as a pole rather than as a gun. What you should
-     mostly see of your own barrel is the breech end. */
-  var FPV_BARREL_LEN = 0.17;
+  /*
+   * THE BARREL IS A FIXED LENGTH IN THE WORLD, AT A FIXED HEIGHT.
+   *
+   * REPORTED: "the turret barrel still looks like it's angling upward
+   * compared to the land horizon." Measured, and it was: the muzzle
+   * climbed 47% of the way to the horizon aiming near and 72% aiming far.
+   * That is a mortar, not a gun.
+   *
+   * TWO CAUSES, BOTH FROM PINNING THE MUZZLE TO THE GROUND PLANE at a
+   * depth that scaled with the aim:
+   *
+   *   THE GROUND RISES TOWARD THE HORIZON, so a muzzle sitting on it rose
+   *   with it. A real barrel sits at the height of the gun and stays
+   *   there; it does not follow the dirt away from you.
+   *
+   *   AND THE DEPTH SCALED WITH THE AIM. A fraction of the distance to
+   *   the target means the barrel grows as the target recedes, into
+   *   exactly the region where perspective is steepest.
+   *
+   * So the muzzle is now at a FIXED depth -- the barrel is the same
+   * length whatever it is aiming at -- and at a height that only
+   * ELEVATES slightly as the aim reaches out, which is what a gun
+   * actually does. The lateral is scaled by the same fixed depth over the
+   * aim depth, so a distant target to one side is a shallow angle and a
+   * close one is a wide swing, which is also what a gun actually does.
+   */
+  var FPV_BARREL_D = 0.05;    /* the muzzle's depth: a stub, not a reach */
+  /*
+   * WHERE IT IS HELD.
+   *
+   * REQUESTED: "the player would be holding and aiming the turret. So it
+   * should be more in line with the player's vision, not an accessory."
+   *
+   * THAT IS WHY A CENTRED BARREL READ WRONG. A gun rising vertically out
+   * of the bottom middle of the frame is a weapon on a pintle -- you are
+   * standing beside it. A weapon somebody is HOLDING comes in from a
+   * lower corner, angled across the near field, and recedes toward what
+   * they are looking at. The diagonal is most of what says "held".
+   *
+   * Right-hand side and below the frame, so the breech is out of the way
+   * and what you see is the barrel going away from you.
+   */
+  var FPV_GUN_X = 0.76;      /* of the width */
+  var FPV_GUN_Y = 1.12;      /* of the height -- below the frame */
+  /* How far below the eye the muzzle sits, as a multiple of the ground's
+     own drop. Over 1 because the weapon is held below the line of sight,
+     which is what keeps it out of the middle of the view. */
+  var FPV_GUN_DROP = 1.18;
+  /* How much of that it gives back as the aim reaches out: the elevation.
+     Small, deliberately. It was 0.30 and the barrel still climbed 56% of
+     the way to the horizon aiming far, which is the complaint this is
+     answering -- a gun elevates a little, it does not rear up. */
+  var FPV_GUN_ELEV = 0.20;
   /* A full sweep of the lane in about four steps of the siege: fast enough
      to answer a push, slow enough to read as a turret traversing. Tied to
      FPV_STEP so it stays in the same rhythm as everything else. */
@@ -2107,6 +2153,97 @@ $rg_theme_img = $rg_theme > 0
       wt += w;
     }
     return wt > 0 ? { lat: sl / wt, d: sd / wt } : { lat: 0, d: 0.55 };
+  }
+
+  /**
+   * Where the barrel's mouth is. A fixed-length stub, elevating with the
+   * aim rather than riding the ground up toward the horizon.
+   */
+  function fpvMuzzle() {
+    var hy = FPV_HORIZON * FPV_H, drop = FPV_GROUND * FPV_H - hy;
+    var s  = fpvAt(FPV_BARREL_D).s;
+    /* Lateral falls off with aim distance: a far target to one side is a
+       shallow angle, a near one is a wide swing. */
+    var lat = fpvBarrel * (FPV_BARREL_D / Math.max(fpvBarrelD, 0.12));
+    return {
+      x: FPV_W / 2 + Math.max(-1.6, Math.min(1.6, lat)) * FPV_SPREAD * FPV_W * s,
+      y: hy + drop * s * (FPV_GUN_DROP - FPV_GUN_ELEV * fpvBarrelD),
+      s: s, d: FPV_BARREL_D
+    };
+  }
+  /** Where a bolt starts: the same depth the muzzle sits at. */
+  function fpvMuzzleU(d) { return Math.min(0.9, FPV_BARREL_D / Math.max(d, 0.05)); }
+
+  /**
+   * Wave, wall and CARBON, drawn into the view.
+   *
+   * REQUESTED: "since the stats like wave, wall, and carbon are up top,
+   * the fps view pushes everything else down... we need to incorporate
+   * those stats in the fps view so they can be seen with that view
+   * activated without having to scroll up."
+   *
+   * IT IS A COPY, NOT A MOVE. The flat HUD stays exactly where it is --
+   * it is the only one there is when this view is off, and the two read
+   * from the same S on the same frame so they cannot disagree.
+   *
+   * IN THE SKY, which is the one part of this picture with nothing in it:
+   * the horizon sits at 0.42 and the furthest attacker draws just below
+   * it, so the top strip is free at every stage of a wave. Nothing here
+   * can cover something you need to see.
+   *
+   * THE WALL GETS A BAR as well as a number, because the question being
+   * asked is "where the wall stands" -- and a bar answers that at a
+   * glance in a way three digits do not.
+   */
+  function fpvHud(g) {
+    var pad = 22, top = 18;
+
+    g.font = '600 11px Arial, sans-serif';
+    g.textBaseline = 'alphabetic';
+
+    /* WAVE, hard left. */
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'left';
+    g.fillText('WAVE', pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.wave || 0), pad, top + 26);
+
+    /* CARBON, hard right. */
+    g.font = '600 11px Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.textAlign = 'right';
+    g.fillText('CARBON', FPV_W - pad, top);
+    g.font = '700 26px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
+
+    /* THE WALL, in the middle, where the eye already is. */
+    var hp = Math.max(0, Math.round(S.hp || 0));
+    var max = S.maxhp || 100;
+    var frac = Math.max(0, Math.min(1, hp / max));
+    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
+
+    g.textAlign = 'center';
+    g.font = '600 11px Arial, sans-serif';
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.fillText('WALL', FPV_W / 2, top);
+
+    g.fillStyle = 'rgba(0,0,0,.45)';
+    g.fillRect(bx, by, bw, bh);
+    /* The same thresholds the foe bars and the breach glow already use, so
+       "the wall is in trouble" looks the same wherever it is shown. */
+    g.fillStyle = frac > 0.5 ? '#00c8a0' : (frac > 0.25 ? '#ffc800' : '#c0392b');
+    g.fillRect(bx, by, bw * frac, bh);
+    g.strokeStyle = 'rgba(255,255,255,.18)';
+    g.lineWidth = 1;
+    g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+    g.font = '700 17px Arial, sans-serif';
+    g.fillStyle = '#e8eef4';
+    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
+
+    g.textAlign = 'left';
   }
 
   /**
@@ -2794,9 +2931,10 @@ $rg_theme_img = $rg_theme > 0
          lateral and ran straight out, which is the half of the report
          about the fire not matching the angle. Starts at the muzzle
          rather than at the breech. */
-      var uu = FPV_BARREL_LEN + (1 - FPV_BARREL_LEN) * u;
+      var u0 = fpvMuzzleU(bo.d);
+      var uu = u0 + (1 - u0) * u;
       var head = fpvRay(bo.lat, bo.d, uu);
-      var tail = fpvRay(bo.lat, bo.d, Math.max(FPV_BARREL_LEN, uu - 0.18));
+      var tail = fpvRay(bo.lat, bo.d, Math.max(u0, uu - 0.18));
       /* Bright and thick enough to read against the ground at distance.
          The first pass scaled the width by the depth it had REACHED, so a
          shot at the horizon was a hairline nobody saw -- the width now
@@ -2854,83 +2992,6 @@ $rg_theme_img = $rg_theme > 0
     g.setTransform(fpvSX, 0, 0, fpvSY, 0, 0);
   }
 
-  /** Where the barrel's mouth is, in world terms, for the bolts to match. */
-  function fpvMuzzle() {
-    return fpvRay(fpvBarrel, fpvBarrelD, FPV_BARREL_LEN);
-  }
-
-  /**
-   * Wave, wall and CARBON, drawn into the view.
-   *
-   * REQUESTED: "since the stats like wave, wall, and carbon are up top,
-   * the fps view pushes everything else down... we need to incorporate
-   * those stats in the fps view so they can be seen with that view
-   * activated without having to scroll up."
-   *
-   * IT IS A COPY, NOT A MOVE. The flat HUD stays exactly where it is --
-   * it is the only one there is when this view is off, and the two read
-   * from the same S on the same frame so they cannot disagree.
-   *
-   * IN THE SKY, which is the one part of this picture with nothing in it:
-   * the horizon sits at 0.42 and the furthest attacker draws just below
-   * it, so the top strip is free at every stage of a wave. Nothing here
-   * can cover something you need to see.
-   *
-   * THE WALL GETS A BAR as well as a number, because the question being
-   * asked is "where the wall stands" -- and a bar answers that at a
-   * glance in a way three digits do not.
-   */
-  function fpvHud(g) {
-    var pad = 22, top = 18;
-
-    g.font = '600 11px Arial, sans-serif';
-    g.textBaseline = 'alphabetic';
-
-    /* WAVE, hard left. */
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'left';
-    g.fillText('WAVE', pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.wave || 0), pad, top + 26);
-
-    /* CARBON, hard right. */
-    g.font = '600 11px Arial, sans-serif';
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.textAlign = 'right';
-    g.fillText('CARBON', FPV_W - pad, top);
-    g.font = '700 26px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(String(S.carbon || 0), FPV_W - pad, top + 26);
-
-    /* THE WALL, in the middle, where the eye already is. */
-    var hp = Math.max(0, Math.round(S.hp || 0));
-    var max = S.maxhp || 100;
-    var frac = Math.max(0, Math.min(1, hp / max));
-    var bw = 260, bx = (FPV_W - bw) / 2, by = top + 14, bh = 9;
-
-    g.textAlign = 'center';
-    g.font = '600 11px Arial, sans-serif';
-    g.fillStyle = 'rgba(255,255,255,.45)';
-    g.fillText('WALL', FPV_W / 2, top);
-
-    g.fillStyle = 'rgba(0,0,0,.45)';
-    g.fillRect(bx, by, bw, bh);
-    /* The same thresholds the foe bars and the breach glow already use, so
-       "the wall is in trouble" looks the same wherever it is shown. */
-    g.fillStyle = frac > 0.5 ? '#00c8a0' : (frac > 0.25 ? '#ffc800' : '#c0392b');
-    g.fillRect(bx, by, bw * frac, bh);
-    g.strokeStyle = 'rgba(255,255,255,.18)';
-    g.lineWidth = 1;
-    g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-
-    g.font = '700 17px Arial, sans-serif';
-    g.fillStyle = '#e8eef4';
-    g.fillText(hp + ' / ' + Math.round(max), FPV_W / 2, by + bh + 17);
-
-    g.textAlign = 'left';
-  }
-
   /**
    * The turret, seen from behind, pointing at what it is aiming at.
    *
@@ -2956,14 +3017,15 @@ $rg_theme_img = $rg_theme > 0
    * foreshortening you actually read, more than the angle is.
    */
   function fpvTurret(g) {
-    /* The mount sits just under the eye, dead centre: it is bolted to the
-       tower you are standing in, so it does not move across the screen --
-       only what it points at does. */
-    var bx = FPV_W / 2, by = FPV_H * 1.02;
+    /* HELD, so it comes in from the lower right rather than rising out of
+       the middle. The grip does not move across the screen -- only what
+       it is pointed at does. */
+    var bx = FPV_W * FPV_GUN_X, by = FPV_H * FPV_GUN_Y;
     var mz = fpvMuzzle();
-    /* Slightly above the ground plane: the gun is on the parapet, not
-       lying in the dirt. */
-    var mx = mz.x, my = mz.y - 26 * mz.s;
+    /* fpvMuzzle() already places this at the gun's own height, so there
+       is no lift to apply here -- the old one added it on top of a point
+       that was sitting on the dirt. */
+    var mx = mz.x, my = mz.y;
 
     var dx = mx - bx, dy = my - by;
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -2971,7 +3033,7 @@ $rg_theme_img = $rg_theme > 0
     var nx = -dy / len, ny = dx / len;
     /* Thick at the breech, because it is right in front of you. The taper
        to the muzzle is the foreshortening you actually read. */
-    var wNear = 26, wFar = Math.max(4, 26 * (0.30 + 0.70 * mz.s));
+    var wNear = 30, wFar = Math.max(4, 30 * (0.30 + 0.70 * mz.s));
 
     g.fillStyle = '#13273a';
     g.strokeStyle = 'rgba(255,255,255,.12)';
@@ -2999,13 +3061,23 @@ $rg_theme_img = $rg_theme > 0
     g.lineTo(mx - nx * wFar, my - ny * wFar);
     g.stroke();
 
-    /* The mantlet and the ring it turns on, drawn last and over the
-       breech end so the barrel appears to come out of it. */
+    /*
+     * THE RECEIVER, over the breech end so the barrel comes out of it --
+     * a squared body square to the barrel, not a turret ring. A ring is
+     * the one shape that says "this is bolted to something", which is
+     * exactly what it is not.
+     */
+    g.save();
+    g.translate(bx, by);
+    g.rotate(Math.atan2(my - by, mx - bx) + Math.PI / 2);
+    g.fillStyle = '#132434';
+    g.strokeStyle = 'rgba(255,255,255,.12)';
+    g.lineWidth = 1.5;
+    g.beginPath(); g.rect(-44, -66, 88, 132); g.fill(); g.stroke();
+    /* A foregrip, so the near end reads as something hands are on. */
     g.fillStyle = '#0d1c2b';
-    g.beginPath(); g.ellipse(bx, by, 96, 42, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 1.5; g.stroke();
-    g.fillStyle = '#17304a';
-    g.beginPath(); g.ellipse(bx, by - 14, 52, 26, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.rect(-20, -104, 40, 44); g.fill(); g.stroke();
+    g.restore();
   }
 
   var fieldEl   = document.getElementById('rg-field');
