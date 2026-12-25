@@ -59,6 +59,28 @@ Thank you for a year of sieges, raids, crypts, races and very questionable skull
     </item>
 
     <item>
+      <title>NFT counts on Robinhood Chain are correct again</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-24-perps-ownership-fix</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Platform</category>
+      <description>A tool we use to look into a player's NFTs had a fault: when we ran it for somebody, it could quietly file their NFTs under our own account instead of theirs. One player was showing 26 PERPs when he held 38. Everything has been put back with whoever actually holds it, checked against the chain token by token, and the fault that caused it is fixed.</description>
+      <content:encoded><![CDATA[**A player told us he held 38 PERPs and the site was showing him 26.** He was right, and it took a while to find out why, because every tool we had agreed with the wrong answer.
+
+The admin screen we use to re-check somebody's NFTs would clear their holdings and then read the chain to build them back. That part was fine. What was not fine is that it decided who owned each NFT by looking at who was signed in rather than at the wallet holding it. So when we ran it for a player, their NFTs came back filed under our account instead of theirs.
+
+It got worse on the second run. The platform treats "somebody already owns this" as a sign that an NFT can have more than one owner, which is true for some Cardano tokens and never true for a PERP. So it made a second copy of the row instead of correcting the first.
+
+**What we did.** We read all 6,000 PERPs straight from the chain, token by token, and compared every one against what the database thought. 38 were filed under the wrong account and 38 were duplicates. The duplicates are gone, the 38 are back with the player who holds them, and a second pass confirmed every remaining row now agrees with the chain.
+
+We also checked whether any wallet address was attached to two accounts at once, which would have made this come back every night. None are.
+
+**What changed underneath.** Ownership is now decided by the wallet holding the NFT, full stop - never by who happens to be signed in. An NFT on Robinhood Chain or Polygon can only ever have one row. And the audit screen can now read those chains properly, so the next time a count looks wrong we can see where it goes astray instead of guessing.
+
+If your own count still looks off, say so and we will check it the same way.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Tower fire now lines up with what it is shooting at</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-guardians-aim-fix</guid>
