@@ -36,7 +36,13 @@
       <title>There's a chest under the tree on Christmas Day</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-25-christmas-chest</guid>
-      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <!-- 06:00 UTC IS MIDNIGHT ON THE SERVER, which is the moment the chest
+           itself opens: season_events() dates it 2026-12-25 00:00:00 and
+           strtotime() reads that in America/Chicago (.user.ini), UTC-6 in
+           December. Dated 00:00 UTC this announced the chest six hours before
+           anybody could open one. The feed is held until its own pubDate now,
+           so this date is the publish time and not just a label. -->
+      <pubDate>Fri, 25 Dec 2026 06:00:00 +0000</pubDate>
       <category>Platform</category>
       <description>Turn up anywhere on Skulliance on Christmas Day and a chest is waiting: 1,000 DIAMOND, four of the best consumables, two weapons and two pieces of armor. One each, a week to claim it, and the gear is simply yours, to use in your realm or on a Gauntlet. It is the first of many - there is one for every major holiday from here, and one on your own anniversary.</description>
       <content:encoded><![CDATA[Visit any page on Skulliance on Christmas Day and a chest will be waiting for you.

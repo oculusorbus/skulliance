@@ -45,9 +45,26 @@ if (!defined('NEWS_HEAD_BYTES')) define('NEWS_HEAD_BYTES', 20480);
  * Returns array of ['title','body','date','ts','category','link','guid'].
  * $limit of 0 means all of them.
  */
+/**
+ * The instant "now" is measured against, and a seam for the harness.
+ *
+ * A function rather than time() inline, because the one thing worth
+ * proving about scheduling is what happens on either side of the line,
+ * and that cannot be tested against a clock that only moves forwards.
+ * NEWS_NOW is honoured when set, so a test can stand anywhere it likes.
+ */
+function news_now() {
+	return defined('NEWS_NOW') ? (int) NEWS_NOW : time();
+}
+
 function news_items($limit = 0, $path = null) {
 	static $cache = array();
 	$file = $path !== null ? $path : NEWS_FEED_PATH;
+	/* Keyed by the clock as well as the file: the gate below depends on
+	   "now", so a cache keyed on the path alone would answer a later
+	   question with an earlier answer. Costs nothing in a web request,
+	   where news_now() is constant. */
+	$file = $file . '@' . news_now();
 	if (isset($cache[$file])) {
 		return $limit > 0 ? array_slice($cache[$file], 0, (int)$limit) : $cache[$file];
 	}
@@ -56,19 +73,43 @@ function news_items($limit = 0, $path = null) {
 	   without it, because simplexml returns false for a file that is not
 	   there and the check below answers empty anyway. It stays because it
 	   says what this function tolerates, and because it skips a parse. */
-	if (!is_file($file) || !is_readable($file)) return $cache[$file] = $out;
+	$real = $path !== null ? $path : NEWS_FEED_PATH;
+	if (!is_file($real) || !is_readable($real)) return $cache[$file] = $out;
 
 	/* Captured, not printed. simplexml warns on malformed input and a
 	   warning inside a page is output in the middle of someone's markup. */
 	$prev = libxml_use_internal_errors(true);
-	$xml  = simplexml_load_file($file);
+	$xml  = simplexml_load_file($real);
 	libxml_clear_errors();
 	libxml_use_internal_errors($prev);
 	if (!$xml || !isset($xml->channel->item)) return $cache[$file] = $out;
 
+	$now = news_now();
 	foreach ($xml->channel->item as $it) {
 		$one = news_shape($it);
 		if ($one === null) continue;
+		/*
+		 * A DATE IN THE FUTURE MEANS SCHEDULED, NOT PUBLISHED.
+		 *
+		 * REPORTED: "You're ruining Christmas with the news article
+		 * spoiling the surprise." The Christmas chest item was written
+		 * ahead and dated the 25th, which is the obvious way to queue an
+		 * announcement -- and nothing here read the date, so it went
+		 * public the moment it was committed, listing everything in the
+		 * chest a day early.
+		 *
+		 * So the date now means what it looks like it means. An item
+		 * dated ahead is held, appears on its own date with no deploy,
+		 * and the rest of the feed is untouched -- everything already
+		 * written is in the past and reads exactly as it did.
+		 *
+		 * AN UNREADABLE DATE STILL PUBLISHES. news_shape() leaves ts
+		 * empty when it cannot parse one, and holding those back would
+		 * turn a typo in a date into a silently missing article -- the
+		 * failure that is hardest to notice. A bad date is loud on the
+		 * page; a vanished item is not.
+		 */
+		if (!empty($one['ts']) && $one['ts'] > $now) continue;
 		$out[] = $one;
 	}
 	/*
@@ -257,7 +298,20 @@ function news_latest($path = null) {
 			libxml_use_internal_errors($prev);
 			if ($xml && isset($xml->channel->item)) {
 				$one = news_shape($xml->channel->item);
-				if ($one !== null) return $one;
+				/*
+				 * AND THE FAST PATH OBEYS THE SAME RULE. This reads the
+				 * FIRST item in the file, which -- the file being
+				 * newest-first -- is exactly where a scheduled item sits.
+				 * Without this the Launchpad would feature the one
+				 * article the News page is deliberately holding back,
+				 * which is the spoiler wearing a bigger hat.
+				 *
+				 * Falling through rather than returning null hands the
+				 * job to news_items(), which is gated and walks the whole
+				 * file, so the Launchpad features the newest PUBLISHED
+				 * item instead of nothing.
+				 */
+				if ($one !== null && (empty($one['ts']) || $one['ts'] <= news_now())) return $one;
 			}
 		}
 	}

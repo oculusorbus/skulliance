@@ -387,5 +387,108 @@ $sh = (string)@file_get_contents(__DIR__ . '/site-header.php');
 ok(strpos($sh, '/staking/news.php') !== false,
    'the public header does not link News, so a public page cannot reach a public page');
 
+echo "\n-- a date in the future means scheduled, not published --\n";
+/*
+ * REPORTED: "You're ruining Christmas with the news article spoiling the
+ * surprise." The chest item was written ahead and dated the 25th, which
+ * is the obvious way to queue an announcement -- and nothing read the
+ * date, so it went public the moment it was committed and listed
+ * everything in the chest a day early.
+ *
+ * DRIVEN ON BOTH SIDES OF THE LINE, in a scratch feed of its own, since
+ * the only thing worth proving is what changes as the clock crosses it
+ * and that cannot be tested against a clock that only moves forwards.
+ */
+$nh_dir = sys_get_temp_dir() . '/news-sched-' . getmypid();
+@mkdir($nh_dir, 0777, true);
+$nh_feed = $nh_dir . '/news.xml';
+$nh_when = strtotime('2026-12-25 06:00:00 +0000');
+file_put_contents($nh_feed,
+  '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+. '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
+. '<title>t</title><link>l</link><description>d</description>'
+. '<item><title>Scheduled</title><link>l</link>'
+. '<guid isPermaLink="false">sched</guid>'
+. '<pubDate>' . gmdate('D, d M Y H:i:s', $nh_when) . ' +0000</pubDate>'
+. '<description>Held until its own date.</description></item>'
+. '<item><title>Published</title><link>l</link>'
+. '<guid isPermaLink="false">pub</guid>'
+. '<pubDate>' . gmdate('D, d M Y H:i:s', $nh_when - 86400) . ' +0000</pubDate>'
+. '<description>Already out.</description></item>'
+. '<item><title>No date at all</title><link>l</link>'
+. '<guid isPermaLink="false">nodate</guid>'
+. '<description>Carries no pubDate.</description></item>'
+. '</channel></rss>');
+
+/* news_now() is the seam. A separate process per side, because
+   news_items() caches and NEWS_NOW is a constant. */
+function nh_run($at, $feed) {
+	$php = escapeshellarg(PHP_BINARY);
+	$lib = escapeshellarg(__DIR__ . '/lib/news-lib.php');
+	$f   = escapeshellarg($feed);
+	$code = 'define("NEWS_NOW", ' . (int)$at . '); define("NEWS_FEED_PATH", ' . $f . ');'
+	      . 'require ' . $lib . ';'
+	      . '$t = array(); foreach (news_items(0, ' . $f . ') as $i) $t[] = $i["title"];'
+	      . '$l = news_latest(' . $f . ');'
+	      . 'echo json_encode(array("items" => $t, "latest" => $l ? $l["title"] : null));';
+	return json_decode(shell_exec($php . ' -r ' . escapeshellarg($code)), true);
+}
+
+$before = nh_run($nh_when - 60, $nh_feed);
+$after  = nh_run($nh_when, $nh_feed);
+
+ok(is_array($before) && is_array($after), 'the scheduling probe did not run');
+if (is_array($before) && is_array($after)) {
+	ok(!in_array('Scheduled', $before['items'], true),
+	   'an item dated in the future is listed before its date -- which is the Christmas '
+	 . 'chest being announced early, exactly as reported');
+	ok(in_array('Published', $before['items'], true),
+	   'a past item vanished along with the future one, so the gate is eating the feed');
+	/* A BAD DATE MUST NOT VANISH. news_shape() leaves ts null when it
+	   cannot parse one; holding those would turn a typo into a silently
+	   missing article, which is the hardest failure to notice. */
+	ok(in_array('No date at all', $before['items'], true),
+	   'an item with no readable date is held back, so a typo in a pubDate makes an '
+	 . 'article disappear silently instead of showing up with a wrong date');
+	ok(in_array('Scheduled', $after['items'], true),
+	   'the item never appears even once its date has arrived, so it is not scheduled, '
+	 . 'it is deleted');
+	/* AND THE LAUNCHPAD OBEYS IT TOO. news_latest() reads the FIRST item
+	   in the file, which is exactly where a scheduled item sits. */
+	ok($before['latest'] === 'Published',
+	   'the Launchpad features the item the News page is holding back -- the spoiler in a '
+	 . 'bigger hat, since the Launchpad is the first thing seen after login');
+	ok($after['latest'] === 'Scheduled',
+	   'once its date arrives the Launchpad still does not feature it');
+}
+@unlink($nh_feed); @rmdir($nh_dir);
+
+/* AND THE REAL CHRISTMAS ITEM LANDS WITH THE CHEST, not before it.
+   season_events() dates the chest 2026-12-25 00:00:00 and strtotime()
+   reads that in America/Chicago (.user.ini), so the feed's +0000 stamp
+   has to carry the offset or the article is six hours early. */
+$nh_tz = date_default_timezone_get();
+date_default_timezone_set('America/Chicago');
+$nh_chest = strtotime('2026-12-25 00:00:00');
+date_default_timezone_set($nh_tz);
+/* READ FROM THE FILE, not from news_items(): the whole point of the fix
+   is that this item is NOT in the published list until its date, so
+   looking for it there would fail for the right reason and tell us
+   nothing about the date it carries. */
+$nh_raw = (string) @file_get_contents(__DIR__ . '/news.xml');
+$nh_at  = strpos($nh_raw, '2026-12-25-christmas-chest');
+$nh_item = null;
+if ($nh_at !== false
+    && preg_match('~<pubDate>([^<]+)</pubDate>~', substr($nh_raw, $nh_at, 600), $nh_m)) {
+	$nh_item = array('ts' => strtotime($nh_m[1]));
+}
+ok($nh_item !== null, 'the Christmas chest item is gone from the feed file');
+if ($nh_item !== null) {
+	ok($nh_item['ts'] === $nh_chest,
+	   'the Christmas article is dated ' . gmdate('d M H:i', (int)$nh_item['ts'])
+	 . ' UTC but the chest opens at ' . gmdate('d M H:i', $nh_chest)
+	 . ' UTC -- a feed date is UTC and the server is not, so the surprise goes out early');
+}
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
