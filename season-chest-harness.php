@@ -704,5 +704,55 @@ ok(strpos($body, 'if (pr && pr.catch) pr.catch(function () {});') !== false,
    'a blocked autoplay rejects an unhandled promise, which on some browsers takes the '
  . 'rest of the reveal with it');
 
+echo "\nthe chest can be put away before it is opened\n";
+/*
+ * REPORTED, on Christmas morning: "now I can't go into a mission to pick
+ * how many soldiers to send. It kicks me back to the main mission page
+ * right away."
+ *
+ * The veil is position:fixed, inset:0, z-index 9000, and it opens itself
+ * on EVERY page load for anybody who has not claimed. The Close button
+ * was hidden until after the reveal, Escape was gated on that same
+ * button being visible, and nothing listened on the backdrop -- so
+ * before you opened the chest there was no way out of it. The whole
+ * platform sat behind a modal, on the one day the modal exists, and a
+ * tap meant for a mission landed on the veil.
+ *
+ * CLOSING IS NOT DECLINING, and these checks are the difference between
+ * a gift and a toll gate.
+ */
+ok(strpos($body, 'class="xm-x"') !== false,
+   'there is no close control on the chest, so a member who has not claimed cannot get past '
+ . 'it -- it covers every page at z-index 9000');
+ok(preg_match('~\.xm-x \{[^}]*position:absolute~', $body) === 1,
+   'the close control is not positioned, so it does not sit in the card corner');
+ok(preg_match('~\.xm-card \{[^}]*position:relative~s', $body) === 1,
+   'the card is not a positioning context, so the absolute close control rides away from it '
+ . 'when the card scrolls');
+ok(strpos($body, "if (e.target === veil) xmPutAway();") !== false,
+   'the backdrop does not dismiss the chest');
+ok(strpos($body, "if (shut.hidden) xmPutAway(); else veil.hidden = true;") !== false,
+   'Escape is still gated on the Close button, which is hidden until after the reveal -- so '
+ . 'the one key everybody tries does nothing on the screen with no other exit');
+/* AND ONLY THE BACKDROP: a click inside the card bubbles to the same
+   listener with a different target, and selecting the blurb is a click. */
+$xmBack = substr($body, strpos($body, "veil.addEventListener('click'"), 150);
+ok(strpos($xmBack, 'e.target === veil') !== false,
+   'any click that reaches the veil closes it, so reading the card dismisses it');
+/* DISMISSING IS REMEMBERED FOR THE SESSION, or closing it achieves
+   nothing: the veil re-opens on the very next page load. */
+ok(strpos($body, "sessionStorage.setItem(SEEN, '1')") !== false,
+   'dismissing is not remembered, so the chest re-opens on the next page load and the member '
+ . 'dismisses it on every single navigation');
+ok(strpos($body, "if (!PREVIEW && !xmSeen) veil.hidden = false;") !== false,
+   'the remembered dismissal is written and never read, so it changes nothing');
+/* PER EVENT: dismissing Christmas must not also dismiss New Year. */
+ok(strpos($body, "var KEY = veil.dataset.key") !== false,
+   'the dismissal is not keyed to the event, so putting one chest away hides the next one too');
+/* AND THE PREVIEW IS UNAFFECTED: the admin page opens eight of these on
+   purpose and must not start remembering that they were closed. */
+ok(strpos($body, "if (!PREVIEW) { try { sessionStorage.setItem(SEEN") !== false,
+   'the admin preview writes a dismissal, so previewing a chest hides it from the member');
+
 echo "\n" . ($fails ? "$fails FAILED" : 'all passed') . "\n";
 exit($fails ? 1 : 0);

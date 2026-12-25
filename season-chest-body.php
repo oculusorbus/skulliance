@@ -26,8 +26,31 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
 ?>
 <div class="xm-veil" role="dialog" aria-modal="true" aria-labelledby="<?php echo $sb_tid; ?>"
      data-preview="<?php echo $sb_pre ? '1' : '0'; ?>"
+     data-key="<?php echo htmlspecialchars($sb_key); ?>"
      style="--xm-accent:<?php echo $season_e['accent']; ?>" hidden>
   <div class="xm-card" style="border-color:<?php echo $season_e['edge']; ?>">
+    <?php
+    /*
+     * A WAY OUT, BEFORE THE CHEST IS OPENED.
+     *
+     * REPORTED, on Christmas morning: "now I can't go into a mission to
+     * pick how many soldiers to send. It kicks me back to the main
+     * mission page right away."
+     *
+     * This veil is position:fixed, inset:0, z-index 9000, and it opens
+     * itself on EVERY page load for anybody who has not claimed. The
+     * Close button was hidden until after the reveal, Escape was gated
+     * on that same button being visible, and nothing listened on the
+     * backdrop -- so before you opened the chest there was no way out
+     * of it. The whole platform was behind a modal, on the one day the
+     * modal exists, and a tap meant for a mission landed on the veil.
+     *
+     * CLOSING IS NOT DECLINING. Nothing is claimed and nothing is lost:
+     * the chest comes back on the next visit and the week to claim it
+     * runs regardless. It just stops standing in front of the site.
+     */
+    ?>
+    <button type="button" class="xm-x" aria-label="Close">&times;</button>
     <p class="xm-eyebrow" style="color:<?php echo $season_e['accent']; ?>"><?php
       echo $season_e['eyebrow']; ?></p>
     <h2 class="xm-title" id="<?php echo $sb_tid; ?>"><?php echo $season_e['title']; ?></h2>
@@ -92,6 +115,10 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
  */
 .xm-veil [hidden] { display:none !important; }
 .xm-card { width:100%; max-width:380px; text-align:center; border-radius:14px;
+  /* The X is absolute against this, and the card scrolls its own
+     overflow -- so position must be on the card, not on the veil, or
+     the control rides away from the corner it belongs to. */
+  position:relative;
   padding:20px 18px 18px; background:#0e1a16; border:1px solid rgba(255,255,255,.2);
   box-shadow:0 0 46px rgba(0,0,0,.6);
   font-family:Arial, Helvetica, sans-serif; color:#e8f0ea;
@@ -217,6 +244,13 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
 .xm-note { margin:0 0 12px; font-size:.72rem; line-height:1.5;
   color:rgba(255,255,255,.5); }
 .xm-acts { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+/* THE WAY OUT. Small glyph, 40px box -- the box is the part a thumb
+   finds, and this is the control a phone needs most. */
+.xm-x { position:absolute; top:4px; right:4px; width:40px; height:40px;
+  display:flex; align-items:center; justify-content:center;
+  background:transparent; border:0; border-radius:8px; padding:0;
+  color:rgba(255,255,255,.5); font-size:1.5rem; line-height:1; cursor:pointer; }
+.xm-x:hover, .xm-x:focus-visible { color:#fff; background:rgba(255,255,255,.1); }
 .xm-btn { font:inherit; font-size:.82rem; font-weight:bold; border-radius:7px;
   padding:9px 16px; cursor:pointer; border:1px solid transparent;
   text-decoration:none; display:inline-block; }
@@ -271,11 +305,18 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
     var shut  = veil.querySelector('.xm-close');
     var tag   = veil.querySelector('.xm-opened');
     var PREVIEW = veil.dataset.preview === '1';
+    /* Keyed per event, so dismissing Christmas does not also dismiss the
+       New Year chest a week later. */
+    var KEY = veil.dataset.key || 'season';
     var OPENED  = 'Here is what was in it.';
     try { OPENED = JSON.parse(tag.textContent); } catch (e) {}
 
     /* A member's chest is shown straight away; a preview waits to be asked. */
-    if (!PREVIEW) veil.hidden = false;
+    /* Put away earlier in this session? Stay out of the way until the
+       next visit. Nothing is claimed and nothing is lost by this. */
+    var xmSeen = false;
+    if (!PREVIEW) { try { xmSeen = sessionStorage.getItem('xm-dismissed-' + KEY) === '1'; } catch (e) {} }
+    if (!PREVIEW && !xmSeen) veil.hidden = false;
 
     /*
      * `fallback` is the skull, which is what the Armory does for a piece
@@ -474,9 +515,40 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
     /* Collect. A press wants an answer, and this one closes the modal,
        so it is the last thing heard rather than something layered over
        the reveal -- the same role it plays on the missions chest. */
+    /*
+     * THREE WAYS OUT, AVAILABLE FROM THE START.
+     *
+     * The X, the backdrop and Escape all just put the chest away. None
+     * of them claims anything and none of them forfeits it -- the only
+     * thing that claims is "Open the chest".
+     *
+     * DISMISSING IS REMEMBERED FOR THE SESSION. Without that, closing it
+     * achieves nothing: the veil re-opens on the very next page load, so
+     * somebody who wanted to go and do something else would be dismissing
+     * it on every single navigation. It comes back on their next visit,
+     * and the week to claim runs either way.
+     */
+    var SEEN = 'xm-dismissed-' + KEY;
+    function xmPutAway() {
+      veil.hidden = true;
+      if (!PREVIEW) { try { sessionStorage.setItem(SEEN, '1'); } catch (e) {} }
+    }
+    var xmX = veil.querySelector('.xm-x');
+    if (xmX) xmX.addEventListener('click', xmPutAway);
+    /* Only a click on the veil ITSELF: anything inside the card bubbles
+       up here with a different target, and selecting the blurb is a
+       click too. */
+    veil.addEventListener('click', function (e) { if (e.target === veil) xmPutAway(); });
+
     shut.addEventListener('click', function () { xmSfx('done'); veil.hidden = true; });
     veil.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !shut.hidden) veil.hidden = true;
+      /* Escape works before the chest is opened too -- it was gated on
+         the Close button, which is hidden until after the reveal, so the
+         one key everybody tries did nothing on the one screen that had
+         no other exit. */
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        if (shut.hidden) xmPutAway(); else veil.hidden = true;
+      }
     });
     if (!PREVIEW) go.focus();
   });
