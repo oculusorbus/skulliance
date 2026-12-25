@@ -349,6 +349,40 @@ ok(strpos($msPage, 'r.card || r.url') !== false,
 ok(preg_match('~width="128" height="128"~', $msPage) === 1,
    'the drawer icons have no intrinsic size, so the browser lays out the grid once per image');
 
+/*
+ * AND REALM GUARDIANS, which is the worst case of the three.
+ *
+ * REPORTED: "realms still kicks me almost immediately... I didn't have
+ * any trouble playing it until the 'faster' update." The pacing is not
+ * what did it: this page took up to FORTY full-size NFTs as unit
+ * sprites a few dozen pixels across, beside two canvases and a sound
+ * bank, on a phone.
+ *
+ * NO THUMB MEANS NO ART here, which is this file's own existing rule --
+ * its comment already says a unit that cannot render is worse than a
+ * plain marker -- so the worst case is forty 128px JPEGs rather than
+ * forty full-size PNGs.
+ */
+require_once __DIR__ . '/harness-strip.php';
+/* COMMENTS STRIPPED. guardians.php explains at the top WHY it loads the
+   thumbnailer, so an unstripped check matches the explanation and passes
+   with the require commented out -- which is exactly how it behaved the
+   first time this was mutated. */
+$rgSrc = harness_strip_comments((string) @file_get_contents(__DIR__ . '/guardians.php'));
+ok($rgSrc !== '', 'guardians.php could not be read');
+ok(strpos($rgSrc, "require_once __DIR__ . '/lib/nft-thumb.php';") !== false,
+   'guardians.php does not require the thumbnailer, so unit art is the full-size file');
+ok(strpos($rgSrc, '$small = nft_thumb($full);') !== false,
+   'the unit art is not thumbnailed -- forty 1000x1050 PNGs is over a hundred megabytes of '
+ . 'decoded bitmap next to the canvases');
+ok(strpos($rgSrc, 'if ($small === $full) continue;') !== false,
+   'a picture that could not be shrunk is shipped at full size anyway, so one spent budget '
+ . 'puts the whole roster back to where it was');
+/* AND THE RAW PATH IS NOT HANDED STRAIGHT TO THE UNIT. */
+$rgUnit = substr($rgSrc, strpos($rgSrc, '$rg_units[] = array('), 220);
+ok(strpos($rgUnit, "'img'  => $small") !== false || strpos($rgUnit, "'img'  => \$small") !== false,
+   'the unit takes something other than the shrunk URL');
+
 /* Put the tree back exactly as it was. */
 foreach ($made as $f) @unlink($f);
 @array_map('unlink', (array) glob($dir . '/*'));

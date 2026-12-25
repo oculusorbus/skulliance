@@ -2384,7 +2384,21 @@ $ART = dhca_art_root(__DIR__);
  * the admin page so the wording reviewed there is the wording
  * players get.
  */
-if (!$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
+/*
+ * THE ARENA, NOT THE BOSSES.
+ *
+ * ASKED FOR: "Remove tournament announcement from bosses."
+ *
+ * dhcarena.php serves both screens and this include was not gated on
+ * which one, so a tournament match card sat between the Bosses blurb
+ * and the Crew picker -- an invitation to a different game, above the
+ * thing you came to do, on a page whose own panel says your Arena Crew
+ * is untouched.
+ *
+ * The tournament is an Arena ladder. $IS_BOSS is settled at the top of
+ * this file, long before here.
+ */
+if (!$IS_BOSS && !$dhca_guest && $user_id && count($crew) >= DHCA_CREW_SIZE) {
 	require_once __DIR__ . '/dhcarena-tournament-db.php';
 	if (!dhcat_schema_missing($conn) && !dhcat_off($conn)) {
 		/* The busier of the two entry points, and the reason the tick is

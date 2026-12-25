@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/harness-strip.php';
 /* dhcarena-tournament-harness.php — CLI only. Pure. No database.
  *
  *     php dhcarena-tournament-harness.php
@@ -1094,6 +1095,26 @@ ok(strpos($DB, 'WHERE id=$tid AND round=$round') !== false,
    'advancing is not conditional on the round it read, so two page loads can build the same round twice');
 ok(strpos($DB, 'AND winner_id IS NULL') !== false,
    'a forfeit can overwrite a result recorded between the read and the write');
+
+/*
+ * THE INVITATION BELONGS ON THE ARENA, NOT ON THE BOSSES.
+ *
+ * ASKED FOR: "Remove tournament announcement from bosses." dhcarena.php
+ * serves both screens and the include was not gated on which, so a
+ * tournament match card sat between the Bosses blurb and the Crew
+ * picker -- an invitation to a different game, above the thing you came
+ * to do, on a page whose own panel says your Arena Crew is untouched.
+ */
+$tnpHost = harness_strip_comments((string) @file_get_contents(__DIR__ . '/dhcarena.php'));
+ok($tnpHost !== '', 'dhcarena.php could not be read');
+ok(preg_match('~if \(!\$IS_BOSS && !\$dhca_guest && \$user_id && count\(\$crew\) >= DHCA_CREW_SIZE\) \{~', $tnpHost) === 1,
+   'the tournament panel is not gated on $IS_BOSS, so it renders on the Bosses page as well '
+ . 'as the Arena');
+/* AND IT IS STILL ON THE ARENA. Gating it off both screens would be the
+   easy way to pass the check above and would delete the feature. */
+$tnpAt = strpos($tnpHost, "include __DIR__ . '/dhcarena-tournament-promo.php';");
+ok($tnpAt !== false,
+   'dhcarena.php no longer includes the tournament panel at all, so nobody can enrol');
 
 echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all tournament checks passed\n");
 exit($fail ? 1 : 0);

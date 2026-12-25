@@ -1,4 +1,9 @@
 <?php
+/* nft_thumb(): a 128px copy for a sprite a few dozen pixels across.
+   The full file is ~4MB of decoded bitmap and this page can want
+   forty of them, next to two canvases and a sound bank. */
+require_once __DIR__ . '/lib/nft-thumb.php';
+
 /*
  * REALM GUARDIANS -- tower defense built on the player's own realm.
  *
@@ -320,16 +325,53 @@ if ($rg_me > 0) {
 		                    WHERE soldiers.realm_id = $rg_realm_id
 		                      AND soldiers.dead IS NULL AND soldiers.active = 1
 		                    LIMIT 40");
+		/*
+		 * -----------------------------------------------------------
+		 * THE 128px COPY, OR A PLAIN MARKER. NEVER THE FULL FILE.
+		 * -----------------------------------------------------------
+		 * REPORTED: "realms still kicks me almost immediately... I
+		 * didn't have any trouble playing it until the 'faster'
+		 * update."
+		 *
+		 * The pacing change is not what did it. These are the same
+		 * 1000x1050 PNGs the mission roster was serving -- 1.1-1.4MB
+		 * each and about 4.0MB of DECODED bitmap -- and this loop took
+		 * forty of them, as sprites a few dozen pixels across, into a
+		 * page that is also running two canvases and a sound bank. At
+		 * the 38 NFTs restored to him this morning that is well over
+		 * a hundred megabytes of images alone, which is past what a
+		 * phone tab is given.
+		 *
+		 * HIS SOLDIERS CAME BACK TODAY. Before this morning his realm
+		 * had almost no enlisted PERPs, so this loop found almost no
+		 * art and the game was light. Restoring his NFTs filled the
+		 * garrison, and the faster waves put those units on screen
+		 * sooner -- which is why it looked like the pacing.
+		 *
+		 * NO THUMB MEANS NO ART, deliberately, and it is this file's
+		 * own rule rather than a new one: the note above already says
+		 * a unit that cannot render is worse than a plain marker. So
+		 * the worst case here is forty 128px JPEGs, about 2MB decoded,
+		 * instead of forty full-size PNGs. Thumbs accumulate anyway --
+		 * the Barracks, the Armory and the mission roster all make
+		 * them for these same NFTs.
+		 */
 		if ($ur) while ($u = $ur->fetch_assoc()) {
 			$ipfs = (string)$u['ipfs'];
 			if ($ipfs === '' || strpos($ipfs, 'data:image/svg+xml;base64') === 0) continue;
 			$pid = intval($u['project_id']); $cid = intval($u['collection_id']);
 			$hit = glob(__DIR__ . '/images/nfts/' . $pid . '/' . $cid . '/' . md5($ipfs) . '.*');
 			if (empty($hit) || @filesize($hit[0]) < 1024) continue;
+			$full = '/staking/images/nfts/' . $pid . '/' . $cid . '/' . md5($ipfs) . '.'
+			      . pathinfo($hit[0], PATHINFO_EXTENSION);
+			$small = nft_thumb($full);
+			/* nft_thumb() hands back what it was given when it could not
+			   shrink it -- a spent budget, no Imagick, a corrupt file.
+			   That is the case this skips rather than ships. */
+			if ($small === $full) continue;
 			$rg_units[] = array(
 				'name' => (string)($u['name'] ?? ''),
-				'img'  => '/staking/images/nfts/' . $pid . '/' . $cid . '/' . md5($ipfs) . '.'
-				          . pathinfo($hit[0], PATHINFO_EXTENSION),
+				'img'  => $small,
 			);
 		}
 	}
