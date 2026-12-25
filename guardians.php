@@ -5926,6 +5926,77 @@ $rg_theme_img = $rg_theme > 0
    * must never interrupt a siege, and a player with a flaky connection should
    * lose the resume, not the game.
    */
+  /*
+   * -------------------------------------------------------------------
+   * THE BLACK BOX.
+   * -------------------------------------------------------------------
+   * REPORTED all morning: "It keeps freezing and booting me... it kicks
+   * me out after about 15 seconds every time", with Safari's own "A
+   * problem repeatedly occurred" -- the tab being killed.
+   *
+   * Three real faults were found and fixed on the way here and none of
+   * them was his. The last theory died when he said what he was holding:
+   * an iPhone 17. That device does not fall over for a hundred megabytes
+   * of pictures, and a run driven from this session at wave 75 -- harder
+   * than his 25 -- sits flat at 60MB with no slow frames at all.
+   *
+   * So the measurements say healthy and his phone says otherwise, and
+   * nobody can read a console on a phone -- least of all one whose tab
+   * is being killed. This leaves a breadcrumb instead.
+   *
+   * sendBeacon SURVIVES THE PAGE GOING AWAY, which is the entire reason
+   * the browser has it: a fetch started in pagehide is cancelled with
+   * the document, a beacon is handed to the browser to deliver on its
+   * own. It is also fire-and-forget, so a reporter cannot fail in a way
+   * that takes the page down a second time -- which would be a sour way
+   * to debug a crash.
+   *
+   * IT SENDS NOTHING ABOUT THE PLAYER, only about the run: the wave, the
+   * tick, what the browser says about its own heap, and which of the
+   * three heavy switches were on. The server attaches the id.
+   */
+  var RG_OPENED = Date.now();
+  var rgSaidIt  = 0;
+  function rgReport(why, note) {
+    /* Twice per load at most, so a flapping visibilitychange cannot turn
+       the black box into the thing filling the air. */
+    if (rgSaidIt >= 2 || !navigator.sendBeacon) return;
+    rgSaidIt++;
+    try {
+      var mem = (window.performance && performance.memory)
+              ? Math.round(performance.memory.usedJSHeapSize / 1048576) : 0;
+      var body = JSON.stringify({
+        why: why, note: String(note || '').slice(0, 400),
+        wave: (S && S.wave) || 0, tick: (S && S.tick) || 0,
+        heap: mem, nodes: document.getElementsByTagName('*').length,
+        imgs: document.images.length,
+        secs: Math.round((Date.now() - RG_OPENED) / 1000),
+        fpv: fpvOn ? 1 : 0, sfx: sfxOn ? 1 : 0, music: musicOn ? 1 : 0,
+        vw: document.documentElement.clientWidth,
+        vh: document.documentElement.clientHeight,
+        dpr: String(window.devicePixelRatio || 1),
+        ua: navigator.userAgent
+      });
+      navigator.sendBeacon('ajax/guardians-report.php',
+        new Blob([body], {type: 'application/json'}));
+    } catch (e) {}
+  }
+  /* A thrown error is the one thing worth hearing about immediately --
+     a crash may never give us a pagehide at all. */
+  window.addEventListener('error', function (e) {
+    rgReport('error', (e && e.message ? e.message : 'error') + ' @'
+           + (e && e.filename ? String(e.filename).split('/').pop() : '?')
+           + ':' + (e && e.lineno ? e.lineno : 0));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    rgReport('reject', e && e.reason ? String(e.reason) : 'rejection');
+  });
+  /* And the ordinary way out, which is what a killed tab usually gives
+     us: the last frame before it went. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && S && S.running) rgReport('hidden', '');
+  });
+
   var SAVE_EVERY = 100;                 // ticks -- 10s, cheap next to a run
   function post(action, extra) {
     // Nothing to save to, so do not ask. Resolves null, which every caller

@@ -1537,5 +1537,39 @@ ok(page.indexOf("beginBtn.textContent = 'Hold again';") < page.indexOf('showDefe
    'the Begin button is restored after the modal opens, so closing the modal can leave a '
  + 'page with no way to start again');
 
+/*
+ * ---------------------------------------------------------------------
+ * THE BLACK BOX.
+ * ---------------------------------------------------------------------
+ * Three real faults were found and fixed chasing "it keeps freezing and
+ * booting me", and none of them was his. The last theory died when he
+ * said he was on an iPhone 17 -- which does not fall over for the
+ * weight that was being cut. His own save, driven at a 383px viewport
+ * from wave 25 to 32, sits flat at 53MB with no slow frames and no
+ * errors; so does a run at wave 75 on a desktop.
+ *
+ * The measurements say healthy and his phone says otherwise, and these
+ * checks protect the only thing that can close that gap.
+ */
+ok(/function rgReport\(why, note\)/.test(page),
+   'there is no crash reporter, so the only evidence left is somebody describing a tab '
+ + 'that has already gone');
+ok(/navigator\.sendBeacon\('ajax\/guardians-report\.php'/.test(page),
+   'the report is not sent with sendBeacon -- a fetch started as the page is torn away is '
+ + 'cancelled with the document, which is exactly the moment worth hearing about');
+/* THE TWO EVENTS THAT CATCH A CRASH FROM EITHER SIDE. */
+ok(/addEventListener\('error', function \(e\) \{\s*\n\s*rgReport\('error'/.test(page),
+   'a thrown error is not reported, and a thrown error is the one thing that would name a '
+ + 'file and a line on his device');
+ok(/if \(document\.hidden && S && S\.running\) rgReport\('hidden', ''\);/.test(page),
+   'nothing is sent when the page goes away, which is the breadcrumb a killed tab usually '
+ + 'does manage to leave');
+/* AND IT CANNOT BECOME THE PROBLEM. */
+ok(/if \(rgSaidIt >= 2 \|\| !navigator\.sendBeacon\) return;/.test(page),
+   'the reporter is unbounded, so a flapping visibilitychange turns the black box into the '
+ + 'thing filling the air');
+ok(/try \{[\s\S]{0,1200}?\} catch \(e\) \{\}/.test(page.slice(page.indexOf('function rgReport'))),
+   'the reporter can throw, which would make a crash reporter a second way to break the page');
+
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);

@@ -1304,6 +1304,10 @@ function admin_tab_groups() {
 		'Diagnostics' => array(
 			/* The two viewports a phone has, live. The back-to-top arrow is
 			   exact at 390px in a desktop browser and wrong on a phone. */
+			/* The Guardians black box. Put first in Diagnostics because it
+			   is the one screen here that exists to answer a question
+			   somebody is waiting on. */
+			'guardianreports' => array('admin-guardians-reports.php', 'Guardians Crashes'),
 			'viewport' => array('admin-viewport.php', 'Viewport'),
 			/* What this server can do about blocking Discord posts. The
 			   shell php here is a different build from the one serving the
