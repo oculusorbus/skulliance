@@ -3214,6 +3214,52 @@ $rg_theme_img = $rg_theme > 0
   var fpvStepAt = 0;   /* when that step landed */
 
   function fpvSave(on) { try { localStorage.setItem('rg-fpv', on ? '1' : '0'); } catch (e) {} }
+
+  /*
+   * -------------------------------------------------------------------
+   * THE TOWER VIEW HAS TO BE ABLE TO GIVE UP ON ITSELF.
+   * -------------------------------------------------------------------
+   * REPORTED: "Realm Guardians is bugging out! It keeps freezing and
+   * booting me. I'm able to resume, but it kicks me out after about 15
+   * seconds every time... I've reloaded 20 times." The screenshot is
+   * Safari's own "A problem repeatedly occurred", which is the tab being
+   * killed -- not a logout, not a server error.
+   *
+   * He had no say in it. The view defaulted to OFF while it was an
+   * experiment and now defaults to ON, so a player whose phone cannot
+   * carry a full-width animated canvas got switched into it by a deploy,
+   * and RELOADING CANNOT HELP: the setting is remembered, so every
+   * reload walks straight back into the thing that killed the tab.
+   *
+   * So the page leaves a note while the canvas is running and tears it
+   * up on the way out. A note still there at the next open means the tab
+   * died with the view on, and the view starts closed with a line saying
+   * why. The player can open it again -- this hides nothing and decides
+   * nothing permanently -- but they get a playable game first.
+   *
+   * ONE STRIKE, NOT THREE. A tab that dies this way dies in seconds and
+   * takes the run's last ten seconds with it; making somebody prove it
+   * three times is three more crashes for no new information.
+   * -------------------------------------------------------------------
+   */
+  var FPV_LIVE = 'rg-fpv-live';
+  function fpvMark(on) {
+    try {
+      if (on) localStorage.setItem(FPV_LIVE, '1');
+      else    localStorage.removeItem(FPV_LIVE);
+    } catch (e) {}
+  }
+  function fpvCrashed() {
+    try { return localStorage.getItem(FPV_LIVE) === '1'; } catch (e) { return false; }
+  }
+  /* The note is torn up on any orderly way out, including a tab that is
+     merely being hidden -- iOS discards backgrounded tabs routinely, and
+     that is not the failure this is looking for. */
+  window.addEventListener('pagehide', function () { fpvMark(false); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) fpvMark(false); else if (fpvOn) fpvMark(true);
+  });
+
   function fpvLoad() {
     /*
      * ON BY DEFAULT NOW. It started off because it was an experiment; it
@@ -3224,6 +3270,7 @@ $rg_theme_img = $rg_theme > 0
      * somebody last chose in a different browser. The old reading had the
      * same shape the other way round.
      */
+    if (fpvCrashed()) { fpvMark(false); return false; }
     try { return localStorage.getItem('rg-fpv') !== '0'; } catch (e) { return true; }
   }
 
@@ -3254,6 +3301,8 @@ $rg_theme_img = $rg_theme > 0
 
   function fpvSet(on) {
     fpvOn = !!on;
+    /* The note that survives a tab death. See fpvCrashed(). */
+    fpvMark(fpvOn);
     if (fpvWrap) fpvWrap.hidden = !fpvOn;
     /*
      * THE LID SAYS WHICH WAY IT WILL GO, and says it three ways at once:
@@ -5725,7 +5774,19 @@ $rg_theme_img = $rg_theme > 0
 
   var fpvLid = document.getElementById('rg-fpv-toggle');
   if (fpvCtx) {
+    /* Read BEFORE fpvLoad(), which tears the note up as it reads it. */
+    var fpvDied = fpvCrashed();
     fpvSet(fpvLoad());
+    if (fpvDied) {
+      /*
+       * SAY IT, rather than quietly handing back a different game. A view
+       * that closed itself and said nothing is indistinguishable from a
+       * setting that did not stick, and the player would just open it
+       * again and crash again.
+       */
+      log('The tower view was closed: the last siege on this device ended '
+        + 'with the tab shutting down. Open it from the bar above if you want it back.');
+    }
     if (fpvLid) fpvLid.addEventListener('click', function () { fpvSet(!fpvOn); });
   } else {
     /* No 2D context at all -- an ancient browser, or a canvas the device

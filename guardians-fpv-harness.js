@@ -1368,5 +1368,51 @@ ok(/FPV_REDUCED \? 0\.30 : 0\.92/.test(page),
 ok(/if \(nuke && nuke\.flash > 0\) \{/.test(page),
    'the detonation flash is gated on something other than the blast itself');
 
+/*
+ * ---------------------------------------------------------------------
+ * AND IT CAN GIVE UP ON ITSELF.
+ * ---------------------------------------------------------------------
+ * REPORTED: "Realm Guardians is bugging out! It keeps freezing and
+ * booting me. I'm able to resume, but it kicks me out after about 15
+ * seconds every time... I've reloaded 20 times." The screenshot was
+ * Safari's "A problem repeatedly occurred" -- the tab being killed.
+ *
+ * The player had no say in it. This view defaulted to OFF while it was
+ * an experiment and now defaults to ON, so a phone that cannot carry a
+ * full-width animated canvas got switched into it by a deploy. And
+ * reloading cannot help, because the setting is REMEMBERED: every reload
+ * walks back into the thing that killed the tab.
+ *
+ * These checks are the way out, and the reason each one is here is that
+ * leaving any of them out leaves a player stuck in the same loop.
+ */
+ok(/var FPV_LIVE = 'rg-fpv-live';/.test(page),
+   'there is no marker for "the canvas was running when the tab died", so a device that '
+ + 'cannot draw this view reloads straight back into it forever');
+ok(/if \(fpvCrashed\(\)\) \{ fpvMark\(false\); return false; \}/.test(page),
+   'fpvLoad() does not check the marker, or does not clear it as it reads -- an uncleared '
+ + 'marker means the view can never be turned back on');
+ok(/fpvMark\(fpvOn\);/.test(page),
+   'the marker is never written when the view opens, so the note that is supposed to '
+ + 'survive a crash is never left in the first place');
+/* THE ORDERLY EXITS MUST CLEAR IT, or an ordinary tab close reads as a
+   crash and the view closes itself on somebody it works perfectly for. */
+ok(/addEventListener\('pagehide', function \(\) \{ fpvMark\(false\); \}\);/.test(page),
+   'closing the tab normally leaves the marker set, so the view turns itself off for '
+ + 'everybody on their next visit');
+ok(/if \(document\.hidden\) fpvMark\(false\); else if \(fpvOn\) fpvMark\(true\);/.test(page),
+   'backgrounding the tab is treated as a crash, or is cleared and never restored -- iOS '
+ + 'discards backgrounded tabs routinely and that is not the failure being caught');
+/* AND THE PLAYER IS TOLD. A view that closed itself silently is
+   indistinguishable from a setting that did not stick, so they open it
+   again and crash again. */
+ok(/var fpvDied = fpvCrashed\(\);/.test(page)
+   && page.indexOf('var fpvDied = fpvCrashed();') < page.indexOf('fpvSet(fpvLoad());'),
+   'the crash flag is read after fpvLoad() has already cleared it, so it always reads '
+ + 'false and the player is never told why the view is shut');
+ok(/if \(fpvDied\) \{/.test(page) && /The tower view was closed/.test(page),
+   'the view closes itself without saying so, which is indistinguishable from a setting '
+ + 'that did not stick -- the player opens it again and crashes again');
+
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);
