@@ -1474,5 +1474,54 @@ function echo_phone_test() {
    + 'longer sticks');
 }
 
+/*
+ * ---------------------------------------------------------------------
+ * THE SEND-OFF CAN BE PUT AWAY.
+ * ---------------------------------------------------------------------
+ * REPORTED: "This should have the option to click outside and/or close.
+ * Not everyone is going to want to play again or share. Some may just
+ * want to close and review the aftermath of the game they just toiled
+ * over for half an hour or more."
+ *
+ * Again and Share were the only two exits, and neither of them is "let
+ * me look at what just happened" -- which after half an hour is the
+ * likeliest thing somebody wants, and the modal is sitting directly on
+ * top of it.
+ */
+ok(/id="rg-defeat-close"/.test(page),
+   'the defeat modal has no close control, so the only ways out are playing again or '
+ + 'posting to X');
+ok(/if \(e\.target === defeatEl\) closeDefeat\(false\);/.test(page),
+   'clicking the backdrop does not close the result');
+/* AND ONLY THE BACKDROP. A click inside the card bubbles to the same
+   listener with a different target -- selecting the wave number to copy
+   it is a click too, and it must not dismiss the thing being read. */
+var backdropFn = page.slice(page.indexOf("defeatEl.addEventListener('click'"),
+                            page.indexOf("defeatEl.addEventListener('click'") + 220);
+ok(backdropFn.indexOf('if (e.target === defeatEl)') !== -1,
+   'the backdrop handler closes on any click that reaches it, so selecting text inside the '
+ + 'card dismisses the result being read');
+ok(/if \(e\.key !== 'Escape' && e\.key !== 'Esc'\) return;/.test(page),
+   'Escape does not close the result');
+/* ESCAPE MUST NOT BE STOLEN FROM THE RETREAT CONFIRM, which is a
+   different question with its own answer and can be open over this. */
+ok(/if \(confirmEl && !confirmEl\.hidden\) return;/.test(page),
+   'Escape closes the defeat modal even while the retreat confirm is the thing on screen, '
+ + 'so the wrong dialog answers');
+/* FOCUS GOES SOMEWHERE DELIBERATE, and not the same place both times:
+   somebody who pressed Again is about to press Hold again; somebody who
+   dismissed it closed it to LOOK at something. */
+ok(/function closeDefeat\(focusBegin\)/.test(page)
+   && /if \(focusBegin && beginBtn\) beginBtn\.focus\(\);/.test(page),
+   'every way of closing the result dumps focus in the same place, so dismissing it to read '
+ + 'the board still puts the cursor on a button');
+ok(/defeatOk\.addEventListener\('click', function \(\) \{ closeDefeat\(true\); \}\)/.test(page),
+   'Again no longer moves focus to the button it is handing over to');
+/* AND NOTHING IS LOST BY CLOSING: Begin is relabelled and un-hidden
+   BEFORE the modal is shown, so the page behind it is already playable. */
+ok(page.indexOf("beginBtn.textContent = 'Hold again';") < page.indexOf('showDefeat();'),
+   'the Begin button is restored after the modal opens, so closing the modal can leave a '
+ + 'page with no way to start again');
+
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);

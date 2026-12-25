@@ -1101,6 +1101,24 @@ $rg_theme_img = $rg_theme > 0
 	-->
 	<div id="rg-defeat" hidden role="dialog" aria-modal="true" aria-labelledby="rg-defeat-title">
 		<div class="rg-nuke-card">
+			<!--
+			  THREE WAYS OUT, because neither of the two buttons below is
+			  what everybody wants next.
+
+			  REPORTED: "Not everyone is going to want to play again or
+			  share. Some may just want to close and review the aftermath
+			  of the game they just toiled over for half an hour or more."
+			  The modal sits over the final board -- the garrison, the
+			  wall, what every location ended at -- and that is the thing
+			  a long run is actually about.
+
+			  NOTHING IS LOST BY CLOSING. The run is already recorded by
+			  the time this appears, the Begin button has already been
+			  relabelled "Hold again" behind it, and the board link is a
+			  plain href. So the X, the backdrop and Escape all just put
+			  the result away.
+			-->
+			<button type="button" id="rg-defeat-close" aria-label="Close">&times;</button>
 			<div class="rg-nuke-emoji" aria-hidden="true">&#127993;</div>
 			<h3 id="rg-defeat-title">The realm has fallen</h3>
 			<p class="rg-defeat-hero"><strong id="rg-defeat-wave">1</strong>
@@ -1657,8 +1675,19 @@ $rg_theme_img = $rg_theme > 0
 
 /* The send-off wears the horde's colour, not the Tower's -- this is their
    moment. The card is otherwise the one every modal here uses. */
-#rg-defeat .rg-nuke-card { border-color:rgba(192,57,43,.6); box-shadow:0 0 40px rgba(192,57,43,.3); }
+#rg-defeat .rg-nuke-card { border-color:rgba(192,57,43,.6); box-shadow:0 0 40px rgba(192,57,43,.3);
+                           position:relative; }
 #rg-defeat h3 { color:#e8705f; }
+/* THE WAY OUT, top right where a dismiss lives. Quiet enough not to
+   compete with the number, big enough to hit with a thumb: the glyph is
+   small but the box is 40px, which is the part that gets tapped. */
+#rg-defeat-close { position:absolute; top:2px; right:2px; width:40px; height:40px;
+                   display:flex; align-items:center; justify-content:center;
+                   background:transparent; border:0; border-radius:8px; padding:0;
+                   color:rgba(255,255,255,.45); font-size:1.5rem; line-height:1;
+                   cursor:pointer; }
+#rg-defeat-close:hover,
+#rg-defeat-close:focus-visible { color:#fff; background:rgba(255,255,255,.08); }
 /* The number IS the message, so it gets the room. */
 .rg-defeat-hero { margin:2px 0 12px !important; line-height:1; }
 .rg-defeat-hero strong { display:block; font-size:2.8rem; color:#fff; letter-spacing:-.02em; }
@@ -5675,13 +5704,62 @@ $rg_theme_img = $rg_theme > 0
   // Dismissing the send-off just closes it: Begin is already back on the board
   // underneath, so this does not need to start anything itself.
   var defeatOk = document.getElementById('rg-defeat-ok');
-  if (defeatOk) {
-    defeatOk.addEventListener('click', function () {
-      var d = document.getElementById('rg-defeat');
-      if (d) d.hidden = true;
-      if (beginBtn) beginBtn.focus();
+  function closeDefeat(focusBegin) {
+    var d = document.getElementById('rg-defeat');
+    if (!d || d.hidden) return;
+    d.hidden = true;
+    /*
+     * FOCUS GOES SOMEWHERE DELIBERATE. "Hold again" for somebody who
+     * pressed Again, because that is what they are about to press; the
+     * board itself for somebody who dismissed it, because they closed
+     * this to LOOK at something and focus belongs out of the way.
+     */
+    if (focusBegin && beginBtn) beginBtn.focus();
+  }
+  if (defeatOk) defeatOk.addEventListener('click', function () { closeDefeat(true); });
+
+  /*
+   * -------------------------------------------------------------------
+   * THREE WAYS OUT, not two buttons that both do something.
+   * -------------------------------------------------------------------
+   * REPORTED: "This should have the option to click outside and/or
+   * close. Not everyone is going to want to play again or share. Some
+   * may just want to close and review the aftermath of the game they
+   * just toiled over for half an hour or more."
+   *
+   * Again and Share were the only exits, and neither of them is "let me
+   * look at what just happened" -- which, after half an hour, is the
+   * likeliest thing somebody wants. The modal is sitting on top of the
+   * exact thing they want to read: the final garrison, the wall, where
+   * every location ended up.
+   *
+   * NOTHING IS LOST BY CLOSING. The run is recorded before this appears
+   * (see the post('defeat') above), the saved run is already cleared,
+   * and beginBtn is already relabelled "Hold again" underneath. So all
+   * three of these just put the result away.
+   * -------------------------------------------------------------------
+   */
+  var defeatEl    = document.getElementById('rg-defeat');
+  var defeatClose = document.getElementById('rg-defeat-close');
+  if (defeatClose) defeatClose.addEventListener('click', function () { closeDefeat(false); });
+  if (defeatEl) {
+    /* The backdrop IS this element: it is fixed and inset:0 with the card
+       as a flex child, so a click whose target is the container itself
+       landed outside the card. Anything inside the card bubbles up with a
+       different target and must not close it -- selecting the wave number
+       to copy it is a click too. */
+    defeatEl.addEventListener('click', function (e) {
+      if (e.target === defeatEl) closeDefeat(false);
     });
   }
+  /* Escape, last, and only when this is the thing on screen -- the
+     retreat confirm has its own answer and must not be stolen from. */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (!defeatEl || defeatEl.hidden) return;
+    if (confirmEl && !confirmEl.hidden) return;
+    closeDefeat(false);
+  });
 
   if (retreatBtn) retreatBtn.addEventListener('click', askRetreat);
   if (confirmNo) confirmNo.addEventListener('click', function () { closeRetreat(true); });
