@@ -28,6 +28,25 @@
 	RewriteEngine On
 	RewriteCond %{HTTP_HOST} ^www\.skulliance\.io$ [NC]
 	RewriteRule ^(.*)$ https://skulliance.io/staking/$1 [R=302,L,QSA]
+
+	# -------------------------------------------------------------------
+	# THE RSS FEED IS GENERATED, NOT SERVED.
+	#
+	# news.xml is a real file in this directory and Apache was handing it
+	# over verbatim -- including items dated in the future. lib/news-lib.php
+	# holds those back for the News page and the Launchpad, but a static
+	# file cannot be gated, so the raw feed still carried the whole
+	# Christmas article to anyone who opened it or subscribed to it.
+	#
+	# news-feed.php serves the same bytes with the not-yet-due items
+	# removed, and serves the file unchanged if anything about that goes
+	# wrong. The URL does not move, so every existing subscriber keeps
+	# working and keeps the same address.
+	#
+	# An INTERNAL rewrite, not a redirect: a subscriber's reader should
+	# never see a different URL from the one it was given.
+	# -------------------------------------------------------------------
+	RewriteRule ^news\.xml$ news-feed.php [L]
 </IfModule>
 
 # Debug sinks are not content.
