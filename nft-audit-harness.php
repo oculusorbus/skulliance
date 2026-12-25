@@ -32,7 +32,13 @@ function ok($cond, $what) {
 require_once __DIR__ . '/lib/koios.php';
 require_once __DIR__ . '/lib/nft-audit.php';
 
-$lib   = (string) file_get_contents(__DIR__ . '/lib/nft-audit.php');
+require_once __DIR__ . '/harness-strip.php';
+$libRaw = (string) file_get_contents(__DIR__ . '/lib/nft-audit.php');
+/* COMMENTS STRIPPED. The SQL checks below look for UPDATE and DELETE,
+   and this file's own header quotes the UPDATE it is explaining --
+   a comment that matches the thing it describes is a check that
+   passes for the wrong reason, or fails for one. */
+$lib   = harness_strip_comments($libRaw);
 $page  = (string) file_get_contents(__DIR__ . '/admin-nft-audit.php');
 
 /* ---- a database and a chain, both made of string --------------------- */
@@ -175,18 +181,50 @@ ok($clean['missing'] === 0 && $clean['counted'] === 2,
    'a player whose wallet matches the catalogue exactly is still reported as having a gap');
 ok($clean['rows'][0]['verdict'] === NA_OK, 'a matching collection is not reported as counted');
 
-echo "\nand it writes nothing\n";
-ok(!preg_match('/\b(INSERT|UPDATE|DELETE)\b/i', $lib),
+echo "\nand the audit itself writes nothing\n";
+/*
+ * SCOPED TO THE AUDIT FUNCTIONS, not the file. na_evm_reassign() is a
+ * deliberate repair and is SUPPOSED to write -- a wrongly-owned row
+ * cannot heal itself, because updateNFT() declines to move a row that
+ * has an owner. The property worth protecting is that LOOKING at a
+ * problem never changes it, so the two questions are pinned separately
+ * from the one action.
+ */
+$naStart = strpos($lib, 'function na_audit(');
+$naEnd   = strpos($lib, 'function na_evm_reassign(');
+$naRead  = substr($lib, $naStart, ($naEnd !== false ? $naEnd : strlen($lib)) - $naStart);
+ok($naStart !== false && $naRead !== '', 'the audit functions could not be isolated');
+ok(!preg_match('/\b(INSERT|UPDATE|DELETE)\b/i', $naRead),
    'the audit writes to the database. It is a question asked while somebody is in the chat '
  . 'window, and it must be safe to run on anybody, repeatedly');
+
+echo "\nand the repair writes only where it was told to\n";
+$fix = $naEnd !== false ? substr($lib, $naEnd) : '';
+ok($fix !== '', 'na_evm_reassign() is gone -- a row written to the wrong account then has '
+ . 'no way back, because a normal pass never moves a row that has an owner');
+ok(preg_match('/\bUPDATE\s+nfts\s+SET\s+user_id/i', $fix) === 1,
+   'the repair does not actually move ownership');
+ok(!preg_match('/\b(DELETE|DROP|TRUNCATE)\b/i', $fix),
+   'the repair deletes something. It moves ownership and nothing else');
+/* FROM A FRESH READ. Trusting ids posted back from the page would let a
+   stale form move a token the player has since sold. */
+ok(strpos($fix, 'na_evm_audit($conn, $user_id, $chain, $opt, $map_fn)') !== false,
+   'the repair does not re-read the chain before writing, so it would act on whatever the '
+ . 'page last displayed rather than on what is true now');
+ok(strpos($fix, "if (!\$row['ok']) continue;") !== false,
+   'the repair moves rows even when the chain read failed for that contract, which is how '
+ . 'a bad read becomes a mass reassignment');
+/* AND ONLY WHEN ASKED. */
+ok(strpos($pageCode = preg_replace('!/\*.*?\*/!s', '', $page), "!empty(\$_POST['reassign'])") !== false,
+   'the audit page can repair without being asked to in so many words');
 /* ANCHORED ON A CALL, not on the word: the page's own header explains
    why verifyNFTs() cannot answer this, and an unanchored check matches
    the prose. */
-$pageCode = preg_replace('!/\*.*?\*/!s', '', $page);
 ok(strpos($pageCode, 'verifyNFTs($') === false && strpos($pageCode, 'removeUser($') === false,
    'the audit page runs a verification, so looking at a problem changes it');
 ok(!preg_match('/\b(INSERT|UPDATE|DELETE)\s+(INTO|FROM|`?\w+`?\s+SET)/i', $pageCode),
-   'the audit page writes to the database');
+   'the audit page writes to the database directly. Every write belongs behind '
+ . 'na_evm_reassign(), which re-reads the chain first');
 
 echo "\n" . ($fails ? "$fails FAILED" : 'all passed') . "\n";
 exit($fails ? 1 : 0);

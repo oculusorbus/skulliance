@@ -335,3 +335,157 @@ function na_evm_audit($conn, $user_id, $chain, $opt, $map_fn = 'poly_owner_map')
 	}
 	return $rep;
 }
+
+/**
+ * Give a player the rows the chain says are theirs.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS IS NEEDED AT ALL, AND WHY IT IS NOT updateNFT().
+ * ---------------------------------------------------------------------
+ * updateNFT() only ever moves a row that is currently unowned:
+ *
+ *     UPDATE nfts SET user_id = ? WHERE asset_id = ? AND user_id = '0'
+ *
+ * That guard is load-bearing -- it is the reason the session bug cost 38
+ * NFTs instead of every NFT on the platform -- so it stays. The cost of
+ * keeping it is that a row assigned to the WRONG owner can never heal
+ * itself: re-verifying reads the chain correctly, finds the row already
+ * owned, and leaves it exactly where it is. Which is why the player's
+ * own Refresh button said "nothing changed" over and over while the
+ * chain said 38.
+ *
+ * So the repair is explicit, and it is driven by a FRESH READ rather
+ * than by anything posted back from the page: the chain is asked again,
+ * and only the tokens it says belong to this player right now are moved.
+ * A token sold between the audit and the button is not moved.
+ *
+ * Returns the audit it ran plus what it changed, so the page can show
+ * the evidence and the action together.
+ * ---------------------------------------------------------------------
+ */
+function na_evm_reassign($conn, $user_id, $chain, $opt, $map_fn = 'poly_owner_map') {
+	$user_id = (int) $user_id;
+	$rep = na_evm_audit($conn, $user_id, $chain, $opt, $map_fn);
+	$rep['moved'] = 0; $rep['created'] = 0; $rep['already'] = 0;
+	if ($rep['error'] !== '') return $rep;
+
+	foreach ($rep['rows'] as $row) {
+		if (!$row['ok']) continue;          // a bad read moves nothing
+		$contract = poly_norm_address($row['contract']);
+		foreach ($row['tokens'] as $tid) {
+			$aid = poly_asset_id($contract, $tid);
+			$esc = $conn->real_escape_string($aid);
+			$q = @$conn->query("SELECT id, user_id FROM nfts WHERE asset_id = '$esc' LIMIT 1");
+			if (!$q || $q->num_rows === 0) { $rep['created']++; continue; }
+			$r = $q->fetch_assoc();
+			if ((int) $r['user_id'] === $user_id) { $rep['already']++; continue; }
+			/* FORCE, because the whole point is that the current owner is
+			   wrong. updateNFT() would decline, which is how we got here. */
+			@$conn->query("UPDATE nfts SET user_id = $user_id WHERE id = " . (int) $r['id']);
+			$rep['moved']++;
+		}
+	}
+	return $rep;
+}
+
+/**
+ * Put every token on an EVM chain with whoever the chain says holds it.
+ *
+ * ---------------------------------------------------------------------
+ * REPORTED, by the owner, about his own account: "Wtf, it shows 77 rh
+ * perps on my account now" -- against 1 held on chain.
+ * ---------------------------------------------------------------------
+ * The session bug did not take from one player. Every admin verify run
+ * cleared THAT player's rows and then wrote them to whoever pressed the
+ * button, so the damage is spread across everybody who was ever looked
+ * at, and the admin account accumulated all of it. Repairing one player
+ * at a time would take as many runs as there were mistakes, and would
+ * never reach the players nobody thinks to check.
+ *
+ * So this is the nightly pass's job, done once and deliberately, with
+ * force: read the owner map, resolve each owner address to a platform
+ * account, and make the row agree. It is the only thing in this file
+ * that can MOVE a row away from an account, which is why it counts
+ * first and writes only when told to.
+ *
+ * A TOKEN WHOSE OWNER IS NOT ON THE PLATFORM BECOMES UNOWNED rather than
+ * being left alone. A row credited to somebody who demonstrably does not
+ * hold it is the whole fault being repaired, and skipping those would
+ * keep exactly the ones nobody would ever think to look for.
+ *
+ * $apply = false counts and changes nothing, which is how the page shows
+ * the damage before anybody agrees to it.
+ */
+function na_evm_resync($conn, $chain, $opt, $apply = false, $map_fn = 'poly_owner_map') {
+	$chain = (int) $chain;
+	$rep = array('error' => '', 'node' => '', 'rows' => array(), 'apply' => (bool) $apply,
+	             'tokens' => 0, 'correct' => 0, 'moved' => 0, 'unowned' => 0,
+	             'absent' => 0, 'by_user' => array());
+
+	$collections = function_exists('getCollectionIDs') ? getCollectionIDs($conn, $chain) : array();
+	if (!$collections) { $rep['error'] = 'No collections are registered on this chain.'; return $rep; }
+
+	/* address => user_id for every EVM wallet on the platform, in one
+	   read: resolving per token would be six thousand queries. */
+	$owner_of = array();
+	$ids = function_exists('evm_chains') ? evm_chains() : array(4, 5);
+	$in  = implode(',', array_map('intval', $ids));
+	$r = @$conn->query("SELECT stake_address, user_id FROM wallets WHERE blockchain_id IN ($in)");
+	while ($r && $row = $r->fetch_assoc()) {
+		$n = poly_norm_address($row['stake_address']);
+		if ($n !== '') $owner_of[$n] = (int) $row['user_id'];
+	}
+
+	$fetch = isset($opt['fetch']) ? $opt['fetch'] : 'poly_http';
+	$rep['node'] = isset($opt['node']) ? $opt['node']
+	             : poly_pick_node(isset($opt['api_base']) ? $opt['api_base'] : '',
+	                              $fetch, (int) $opt['evm_chain'],
+	                              isset($opt['nodes']) ? $opt['nodes'] : null);
+	if ($rep['node'] === '') {
+		$rep['error'] = 'No node answered on chain ' . (int) $opt['evm_chain'] . '.';
+		return $rep;
+	}
+
+	foreach ($collections as $contract => $collection_id) {
+		$norm = poly_norm_address($contract);
+		$map  = call_user_func($map_fn, $rep['node'], $contract, $fetch,
+		                       isset($opt['deadline']) ? $opt['deadline'] : 0);
+		$row = array('contract' => (string) $contract, 'ok' => !empty($map['ok']),
+		             'supply' => (int) $map['supply'], 'owners' => count($map['owners']),
+		             'failed' => $map['failed'], 'moved' => 0);
+		/*
+		 * A PARTIAL READ REPAIRS NOTHING FOR THIS CONTRACT. Every token the
+		 * map did not reach would read as owner-unknown, and acting on that
+		 * would un-own them in bulk -- the same mistake being fixed here,
+		 * pointing the other way.
+		 */
+		if (!$row['ok']) { $rep['rows'][] = $row; continue; }
+
+		foreach ($map['owners'] as $tid => $addr) {
+			$rep['tokens']++;
+			$want = isset($owner_of[$addr]) ? $owner_of[$addr] : 0;
+			$aid  = poly_asset_id($norm, (int) $tid);
+			$esc  = $conn->real_escape_string($aid);
+			$q = @$conn->query("SELECT id, user_id FROM nfts WHERE asset_id = '$esc' LIMIT 1");
+			if (!$q || $q->num_rows === 0) { $rep['absent']++; continue; }
+			$cur = $q->fetch_assoc();
+			$has = (int) $cur['user_id'];
+			if ($has === $want) { $rep['correct']++; continue; }
+
+			if ($want === 0) $rep['unowned']++; else $rep['moved']++;
+			$row['moved']++;
+			/* Who is losing rows, so the report names accounts rather than
+			   just counting corrections. */
+			if ($has !== 0) {
+				if (!isset($rep['by_user'][$has])) $rep['by_user'][$has] = 0;
+				$rep['by_user'][$has]++;
+			}
+			if ($apply) {
+				@$conn->query("UPDATE nfts SET user_id = $want WHERE id = " . (int) $cur['id']);
+			}
+		}
+		$rep['rows'][] = $row;
+	}
+	arsort($rep['by_user']);
+	return $rep;
+}

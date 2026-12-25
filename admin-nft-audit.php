@@ -37,6 +37,35 @@ $na_evm   = array(VA_POLYGON => 'Polygon', VA_ROBINHOOD => 'Robinhood Chain');
 if ($na_chain !== VA_CARDANO && !isset($na_evm[$na_chain])) $na_chain = VA_CARDANO;
 
 $na_rep = null; $na_who = null; $na_said = ''; $na_addr = array(); $na_ev = null;
+$na_sync = null;
+
+/*
+ * THE CHAIN-WIDE REPAIR, which is a different question from "what is
+ * wrong with this player". The session bug spread across everybody who
+ * was ever verified from the admin screen, so a per-player fix would
+ * take as many runs as there were mistakes and would never reach the
+ * players nobody thinks to check.
+ *
+ * Counted on the first press, written on the second. Nothing here
+ * happens from a GET.
+ */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resync'])) {
+	@set_time_limit(300);
+	$na_sc  = (int) $_POST['resync'];
+	if (isset($na_evm[$na_sc])) {
+		$na_opt2 = ($na_sc === VA_ROBINHOOD) ? rh_opts($conn, 240) : array(
+			'api_base'  => getChainSetting($conn, POLYGON_CHAIN_ID, 'api_base', ''),
+			'gateway'   => getChainSetting($conn, POLYGON_CHAIN_ID, 'ipfs_gateway', ''),
+			'deadline'  => time() + 240,
+			'evm_chain' => 137,
+			'chain_id'  => POLYGON_CHAIN_ID,
+			'nodes'     => poly_nodes(),
+		);
+		$na_sync = na_evm_resync($conn, $na_sc, $na_opt2, !empty($_POST['confirm']));
+		$na_sync['chain'] = $na_sc;
+	}
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	$na_who = va_find_user($conn, $_POST['player']);
 	if (!$na_who) {
@@ -49,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 		 * this prints every join the real pass goes through.
 		 */
 		@set_time_limit(240);
+		/* A write only when it was asked for in so many words. */
+		$na_fix = !empty($_POST['reassign']);
 		/* Robinhood has rh_opts(); Polygon builds its options inline in
 		   poly_verify_user(), so its shape is written out here. Both are
 		   the same five keys verifyNFTsPolygon() reads. */
@@ -60,7 +91,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 			'chain_id'  => POLYGON_CHAIN_ID,
 			'nodes'     => poly_nodes(),
 		);
-		$na_ev  = na_evm_audit($conn, (int) $na_who['id'], $na_chain, $na_opt);
+		$na_ev  = $na_fix
+		        ? na_evm_reassign($conn, (int) $na_who['id'], $na_chain, $na_opt)
+		        : na_evm_audit($conn, (int) $na_who['id'], $na_chain, $na_opt);
 	} else {
 		$na_addr = va_wallets($conn, (int) $na_who['id'], VA_CARDANO);
 		if (!$na_addr) {
@@ -119,6 +152,78 @@ admin_chrome('nftaudit');
 
 <?php if ($na_said): ?>
 	<p class="adm-msg warn"><?php echo htmlspecialchars($na_said); ?></p>
+<?php endif; ?>
+
+	<?php /* THE SWEEP. Separate card, separate from any one player. */ ?>
+	<div class="adm-card">
+		<h4>Re-sync a whole chain from the chain</h4>
+		<p class="adm-note">Reads every token in every collection on that chain and makes
+		   each row agree with whoever holds it. A token held by somebody who has no wallet
+		   here becomes unowned. This is the only thing on this page that can take a row
+		   away from an account, so it counts first and writes on the second press.</p>
+		<form method="post">
+<?php foreach ($na_evm as $na_k => $na_l): ?>
+			<button type="submit" name="resync" value="<?php echo (int) $na_k; ?>"
+			        class="na-fix">Count what is wrong on <?php
+				echo htmlspecialchars($na_l); ?></button>
+<?php endforeach; ?>
+		</form>
+	</div>
+
+<?php if ($na_sync): ?>
+	<div class="adm-card" style="border-color:<?php
+		echo $na_sync['apply'] ? '#5ec07f' : '#e8b24a'; ?>">
+		<h4><?php echo htmlspecialchars($na_evm[$na_sync['chain']]); ?>
+			&middot; <?php echo $na_sync['apply'] ? 'repaired' : 'what is wrong'; ?></h4>
+<?php if ($na_sync['error']): ?>
+		<p class="adm-msg warn"><?php echo htmlspecialchars($na_sync['error']); ?></p>
+<?php else: ?>
+<?php foreach ($na_sync['rows'] as $na_r): if ($na_r['ok']) continue; ?>
+		<p class="adm-msg warn"><strong>Not repaired:</strong>
+		   <span class="na-p"><?php echo htmlspecialchars($na_r['contract']); ?></span>
+		   could not be read in full (<?php echo htmlspecialchars(implode('; ',
+			array_slice($na_r['failed'], 0, 3))); ?>). A partial read would un-own every
+		   token it did not reach, so this contract was skipped entirely.</p>
+<?php endforeach; ?>
+		<p class="adm-note">
+			<strong><?php echo (int) $na_sync['tokens']; ?></strong> tokens read &middot;
+			<strong><?php echo (int) $na_sync['correct']; ?></strong> already right &middot;
+			<strong style="color:#ff8a6b"><?php echo (int) $na_sync['moved']; ?></strong>
+			<?php echo $na_sync['apply'] ? 'moved to their real holder'
+			                             : 'with the wrong owner'; ?> &middot;
+			<strong style="color:#ff8a6b"><?php echo (int) $na_sync['unowned']; ?></strong>
+			held by nobody here <?php echo $na_sync['apply'] ? '(now unowned)' : '(would be unowned)'; ?>
+			&middot; <strong><?php echo (int) $na_sync['absent']; ?></strong> have no row
+		</p>
+<?php if ($na_sync['by_user']): ?>
+		<table class="na-t">
+			<tr><th>Account</th><th>Rows it should not have</th></tr>
+<?php foreach (array_slice($na_sync['by_user'], 0, 25, true) as $na_uid => $na_n):
+		$na_u = @$conn->query("SELECT username FROM users WHERE id = " . (int) $na_uid . " LIMIT 1");
+		$na_un = ($na_u && $na_u->num_rows) ? $na_u->fetch_assoc()['username'] : ''; ?>
+			<tr class="na-bad">
+				<td><?php echo htmlspecialchars($na_un !== '' ? $na_un : '(no username)'); ?>
+					<span class="na-p">user id <?php echo (int) $na_uid; ?></span></td>
+				<td><strong><?php echo (int) $na_n; ?></strong></td>
+			</tr>
+<?php endforeach; ?>
+		</table>
+<?php endif; ?>
+<?php if (!$na_sync['apply'] && ($na_sync['moved'] || $na_sync['unowned'])): ?>
+		<form method="post">
+			<input type="hidden" name="resync" value="<?php echo (int) $na_sync['chain']; ?>">
+			<input type="hidden" name="confirm" value="1">
+			<button type="submit" class="na-fix">Yes - put all
+				<?php echo (int) ($na_sync['moved'] + $na_sync['unowned']); ?>
+				with their real holder</button>
+		</form>
+<?php elseif ($na_sync['apply']): ?>
+		<p class="adm-msg good">Done. Run the count again to confirm it reads zero.</p>
+<?php elseif (!$na_sync['moved'] && !$na_sync['unowned']): ?>
+		<p class="adm-msg good">Nothing to repair - every row already agrees with the chain.</p>
+<?php endif; ?>
+<?php endif; ?>
+	</div>
 <?php endif; ?>
 
 <?php if ($na_ev): ?>
@@ -195,8 +300,28 @@ admin_chrome('nftaudit');
 <?php endforeach; ?>
 		</table>
 		<p class="adm-note">If one of those wallets is the same address, two accounts have
-		   linked the same wallet and whichever the pass reaches last wins - which is why
-		   re-verifying gives it back and the next night takes it away again.</p>
+		   linked the same wallet and whichever the pass reaches last wins. If it is a
+		   different address, the rows were written to the wrong account and re-verifying
+		   cannot undo it - a normal pass never moves a row that already has an owner,
+		   which is exactly why the player's own Refresh kept saying nothing had changed.</p>
+		<form method="post">
+			<input type="hidden" name="player" value="<?php
+				echo htmlspecialchars($na_who['username']); ?>">
+			<input type="hidden" name="chain" value="<?php echo (int) $na_chain; ?>">
+			<input type="hidden" name="reassign" value="1">
+			<button type="submit" class="na-fix">Give these
+				<?php echo (int) $na_ev['owned_by_others']; ?> back to
+				<?php echo htmlspecialchars($na_who['username']); ?></button>
+		</form>
+		<p class="adm-note">Reads the chain again first and moves only what it says is
+		   theirs at that moment, so a token sold in between stays where it is.</p>
+<?php endif; ?>
+
+<?php if (isset($na_ev['moved'])): ?>
+		<p class="adm-msg good"><strong>Moved <?php echo (int) $na_ev['moved']; ?></strong>
+		   to <?php echo htmlspecialchars($na_who['username']); ?><?php
+		   if ($na_ev['already']): ?>, <?php echo (int) $na_ev['already'];
+		   ?> already theirs<?php endif; ?>.</p>
 <?php endif; ?>
 
 		<p class="adm-note">If <em>held on chain</em> is right and the player still shows
@@ -270,6 +395,13 @@ admin_chrome('nftaudit');
 .na-p { font-size:.66rem; color:rgba(255,255,255,.35); word-break:break-all; }
 /* The chain picker, answering dist/flexbox.css's `.dropdown` fixed width
    the same way the View as Player picker does. */
+/* A WRITE, so it does not wear the primary teal `.adm button` hands every
+   button in here -- answered at (0,2,0), the same way the restore on
+   Verify a Player is. */
+.adm .na-fix, .adm button.na-fix { background:transparent; color:#e8b24a;
+  border:1px solid rgba(232,178,74,.45); border-radius:6px; padding:9px 14px;
+  font-size:.82rem; font-weight:normal; cursor:pointer; }
+.adm .na-fix:hover { background:rgba(232,178,74,.1); }
 .adm .na-sel { width:100%; max-width:320px; padding:9px 11px; font-size:1rem;
   border-radius:6px; background:#0d1e2e; color:#D6DDDE;
   border:1px solid rgba(0,200,160,.25); margin:0 0 10px; }
