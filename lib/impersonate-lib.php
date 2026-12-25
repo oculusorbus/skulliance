@@ -213,21 +213,57 @@ function imp_players($conn, $limit = 2000) {
 	$out = array();
 	if (!($conn instanceof mysqli)) return $out;
 	$limit = max(1, min(5000, (int) $limit));
-	$res = @$conn->query("SELECT u.id, u.username,
-	                             (SELECT COUNT(*) FROM nfts n WHERE n.user_id = u.id) AS nfts,
-	                             (SELECT COUNT(*) FROM realms r
-	                               WHERE r.user_id = u.id AND r.active = '1') AS realms
+
+	/*
+	 * ---------------------------------------------------------------
+	 * THREE QUERIES, NOT FOUR THOUSAND.
+	 * ---------------------------------------------------------------
+	 * REPORTED: "View as player doesn't work on mobile for me to check.
+	 * Same problem as the other admin page for verify player."
+	 *
+	 * It was the same problem, and the same shape of it. This used to
+	 * carry a correlated COUNT subquery per count, which MySQL runs once
+	 * per row of the outer query -- two thousand users meant four
+	 * thousand counts over `nfts`, a table with a row for every NFT on
+	 * the platform. The page had already flushed its header by then, so
+	 * the menu appeared and the content never did.
+	 *
+	 * Each count is now one grouped pass, merged by user id in PHP. The
+	 * reason it is not two LEFT JOINs in the users query stands and is
+	 * worth keeping on the record: joining nfts and realms to the same
+	 * user multiplies the rows against each other and both counts come
+	 * back as the other one's product -- a player with 26 NFTs and a
+	 * realm reads as 26 realms, which looks plausible enough to believe.
+	 * Separate passes keyed by id cannot do that to each other.
+	 * ---------------------------------------------------------------
+	 */
+	$nfts = array();
+	$r = @$conn->query("SELECT user_id, COUNT(*) AS c FROM nfts
+	                     WHERE user_id > 0 GROUP BY user_id");
+	if ($r instanceof mysqli_result) {
+		while ($x = $r->fetch_assoc()) $nfts[(int) $x['user_id']] = (int) $x['c'];
+	}
+
+	$realms = array();
+	$r = @$conn->query("SELECT user_id, COUNT(*) AS c FROM realms
+	                     WHERE active = '1' AND user_id > 0 GROUP BY user_id");
+	if ($r instanceof mysqli_result) {
+		while ($x = $r->fetch_assoc()) $realms[(int) $x['user_id']] = (int) $x['c'];
+	}
+
+	$res = @$conn->query("SELECT u.id, u.username
 	                        FROM users u
 	                       WHERE u.username != ''
 	                       ORDER BY LOWER(u.username) ASC
 	                       LIMIT $limit");
 	if (!($res instanceof mysqli_result)) return $out;
 	while ($row = $res->fetch_assoc()) {
+		$id = (int) $row['id'];
 		$out[] = array(
-			'id'       => (int) $row['id'],
+			'id'       => $id,
 			'username' => (string) $row['username'],
-			'nfts'     => (int) $row['nfts'],
-			'realm'    => ((int) $row['realms']) > 0,
+			'nfts'     => isset($nfts[$id]) ? $nfts[$id] : 0,
+			'realm'    => isset($realms[$id]) && $realms[$id] > 0,
 		);
 	}
 	return $out;

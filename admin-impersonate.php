@@ -64,6 +64,33 @@ include 'header.php';
 admin_chrome('viewas');
 ?>
 <?php include 'admin-css.php'; ?>
+<style>
+/*
+ * THE PICKER IS THE PAGE, so it has to be usable on a phone.
+ *
+ * dist/flexbox.css pins .dropdown to `width:300px !important` with a
+ * 20px face in a 30px box: a fixed-width control, narrower than the
+ * column on a tablet and unshrinkable on a phone, whose own text is
+ * clipped top and bottom. Rendering it at 390px is what showed this --
+ * the name of the player you are about to become was half a line tall.
+ *
+ * Scoped under .adm and to this form, so nothing outside the admin
+ * panel moves. The !important is answering an !important.
+ */
+.adm .adm-verdict { display:grid; gap:8px; max-width:520px; }
+.adm .adm-verdict .dropdown {
+	width:100% !important; max-width:100%; height:auto; min-height:46px;
+	padding:10px 12px; font-size:1rem; font-weight:normal; border-radius:6px; }
+.adm .adm-verdict input[type="search"] {
+	width:100%; box-sizing:border-box; padding:10px 12px; font-size:1rem;
+	border-radius:6px; border:1px solid rgba(0,200,160,.25);
+	background:#0d1e2e; color:#D6DDDE; }
+.adm .adm-verdict button { width:100%; }
+.adm .adm-verdict button[disabled] { opacity:.45; cursor:default; }
+@media (min-width:620px) {
+	.adm .adm-verdict button { width:auto; justify-self:start; }
+}
+</style>
 <div class="row"><div class="adm">
 
 <?php if ($im_said !== ''): ?>
@@ -90,27 +117,27 @@ admin_chrome('viewas');
 		<a href="admin-impersonate.php?stop=1">Back to my account</a>.
 	</p>
 <?php else: ?>
-	<?php $im_players = imp_players($conn); ?>
-	<h3>View as (<?php echo count($im_players); ?> players)</h3>
+	<h3 id="im-head">View as</h3>
 	<?php /* A LIST, NOT A TEXT BOX. The database knows who everybody is,
 	         and typing a name from memory is how you end up looking at
 	         the wrong account. The filter narrows the list in place --
 	         on a phone the select is the native picker, which is the
-	         better thing to hand somebody scrolling with a thumb. */ ?>
+	         better thing to hand somebody scrolling with a thumb.
+
+	         THE LIST IS NOT IN THIS HTML. It used to be, and building it
+	         meant reading every account on the platform while the header
+	         had already gone out -- the menu rendered and nothing below
+	         it ever did, on the one device it needed to work on. The
+	         form ships empty and ajax/admin-impersonate-players.php
+	         fills it. Submit is held until it has. */ ?>
 	<form method="post" class="adm-verdict" id="im-form">
 		<input type="search" id="im-filter" placeholder="Filter by name"
 		       autocapitalize="off" autocorrect="off" spellcheck="false"
 		       aria-controls="im-pick">
-		<select name="as_user" id="im-pick" class="dropdown" size="1">
-		<?php foreach ($im_players as $im_p): ?>
-			<option value="<?php echo (int) $im_p['id']; ?>"
-			        data-name="<?php echo htmlspecialchars(strtolower($im_p['username'])); ?>"><?php
-				echo htmlspecialchars(imp_player_label($im_p)); ?></option>
-		<?php endforeach; ?>
-		</select>
-		<button type="submit" class="adm-yes">View as this player</button>
+		<select name="as_user" id="im-pick" class="dropdown" size="1"></select>
+		<button type="submit" class="adm-yes" id="im-go" disabled>Loading players...</button>
 	</form>
-	<p class="adm-note" id="im-count"></p>
+	<p class="adm-note" id="im-count">Reading the player list...</p>
 	<p class="adm-note">
 		Each row says how many NFTs they hold and whether they have a realm, because roster
 		size is what the Barracks fault scales with. It opens on Realms.
@@ -120,11 +147,13 @@ admin_chrome('viewas');
 		var filter = document.getElementById('im-filter');
 		var pick   = document.getElementById('im-pick');
 		var count  = document.getElementById('im-count');
+		var go     = document.getElementById('im-go');
+		var head   = document.getElementById('im-head');
 		if (!filter || !pick) return;
 		/* The options are kept rather than rebuilt: removing and
 		   re-adding them loses the selection every keystroke, and a
 		   picker that forgets what you chose is worse than no filter. */
-		var all = [].slice.call(pick.options);
+		var all = [];
 		function apply() {
 			var q = filter.value.trim().toLowerCase();
 			var shown = 0, firstVisible = null;
@@ -148,6 +177,39 @@ admin_chrome('viewas');
 			return shown;
 		}
 		filter.addEventListener('input', apply);
+
+		/*
+		 * FETCHED, NOT RENDERED. Two thousand option tags are also two
+		 * thousand tags of HTML in front of everything else on the page;
+		 * this way the screen is up first and the names land into it.
+		 */
+		fetch('ajax/admin-impersonate-players.php', { credentials: 'same-origin' })
+			.then(function (r) { return r.json(); })
+			.then(function (d) {
+				var list = (d && d.players) || [];
+				/* One fragment, one insertion. Appending each option to a
+				   live select reflows the picker two thousand times, which
+				   on a phone is its own stall. */
+				var frag = document.createDocumentFragment();
+				list.forEach(function (p) {
+					var o = document.createElement('option');
+					o.value = p.id;
+					o.textContent = p.label;
+					o.setAttribute('data-name', p.name || '');
+					frag.appendChild(o);
+				});
+				pick.appendChild(frag);
+				all = [].slice.call(pick.options);
+				if (head) head.textContent = 'View as (' + list.length + ' players)';
+				if (count) count.textContent = '';
+				if (go) { go.disabled = list.length === 0; go.textContent = 'View as this player'; }
+				if (list.length === 0 && count) count.textContent = 'No players came back.';
+				apply();
+			})
+			.catch(function () {
+				if (count) count.textContent = 'The player list did not load. Reload the page.';
+			});
+
 		/* Enter in the filter picks the first match rather than submitting
 		   whatever was selected before typing. */
 		filter.addEventListener('keydown', function (e) {

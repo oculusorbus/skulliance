@@ -181,27 +181,33 @@ foreach ($av_chains as $av_c):
 	$av_w   = count(va_wallets($conn, (int) $av_who['id'], $av_c));
 	$av_n   = count(va_owned_ids($conn, (int) $av_who['id'], $av_c));
 ?>
-			<form method="post" class="av-chain">
+			<?php /* A DIV, NOT A FORM. Two actions live in this card and
+			         forms cannot nest, which is why the restore used to
+			         sit outside the card as a third grid item -- reading
+			         as a peer of the chains rather than as part of one. */ ?>
+			<div class="av-chain">
 				<div class="av-chain-head">
 					<strong><?php echo htmlspecialchars($av_lbl); ?></strong>
 					<span><?php echo (int) $av_w; ?> wallet<?php echo $av_w === 1 ? '' : 's'; ?>
 					      &middot; holds <strong><?php echo (int) $av_n; ?></strong></span>
 				</div>
-				<input type="hidden" name="player"
-				       value="<?php echo htmlspecialchars($av_who['username']); ?>">
-				<input type="hidden" name="chain" value="<?php echo (int) $av_c; ?>">
-				<button type="submit" class="small-button av-chain-go">Verify <?php
-					echo htmlspecialchars($av_lbl); ?></button>
-			</form>
+				<form method="post" style="margin:0">
+					<input type="hidden" name="player"
+					       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+					<input type="hidden" name="chain" value="<?php echo (int) $av_c; ?>">
+					<button type="submit" class="small-button av-chain-go">Verify <?php
+						echo htmlspecialchars($av_lbl); ?></button>
+				</form>
 <?php if ($av_n === 0): ?>
-			<form method="post" class="av-chain-restore">
-				<input type="hidden" name="player"
-				       value="<?php echo htmlspecialchars($av_who['username']); ?>">
-				<input type="hidden" name="restore_chain" value="<?php echo (int) $av_c; ?>">
-				<button type="submit" class="av-chain-undo">Holding nothing? Look for
-					unowned <?php echo htmlspecialchars($av_lbl); ?> NFTs</button>
-			</form>
+				<form method="post" style="margin:0">
+					<input type="hidden" name="player"
+					       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+					<input type="hidden" name="restore_chain" value="<?php echo (int) $av_c; ?>">
+					<button type="submit" class="av-chain-undo">Look for unowned <?php
+						echo htmlspecialchars($av_lbl); ?> NFTs</button>
+				</form>
 <?php endif; ?>
+			</div>
 <?php endforeach; ?>
 		</div>
 	</div>
@@ -267,9 +273,22 @@ foreach ($av_chains as $av_c):
 /* FULL WIDTH, so the control cannot end up off the edge of a phone --
    which is the whole reason this stopped being a table. */
 .av-chain-go { width:100%; }
-.av-chain-restore { margin:8px 0 0; }
-.av-chain-undo { width:100%; background:transparent; border:1px solid rgba(232,178,74,.4);
-  color:#e8b24a; border-radius:6px; padding:7px 10px; font-size:.78rem; cursor:pointer; }
+/*
+ * SECONDARY, AND IT TAKES BEATING `.adm button` TO SAY SO.
+ *
+ * admin-css.php styles every button inside .adm solid teal at (0,1,1),
+ * which beat a bare class and made the restore -- the one action here
+ * that hands over rows in bulk -- render identically to Verify and
+ * twice the size of it. The platform's own rule has to be answered on
+ * its own terms, the same way the holiday modal's title has to answer
+ * the bare h2.
+ */
+.adm .av-chain-undo, .adm button.av-chain-undo {
+  width:100%; margin-top:8px; background:transparent;
+  border:1px solid rgba(232,178,74,.45); color:#e8b24a;
+  border-radius:6px; padding:8px 10px; font-size:.78rem; font-weight:normal;
+  cursor:pointer; }
+.adm .av-chain-undo:hover { background:rgba(232,178,74,.1); }
 @media (min-width:620px) { .av-chain-go { width:auto; } }
 </style>
 <script>

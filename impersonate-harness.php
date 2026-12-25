@@ -40,9 +40,23 @@ class ImpRes extends mysqli_result {
 class ImpConn extends mysqli {
 	public $user = array('id' => 42, 'username' => 'pigman', 'name' => 'Pigman',
 	                     'discord_id' => '77712345', 'avatar' => 'abc123');
+	/* The three reads imp_players() makes, answerable separately so the
+	   merge between them is the thing under test. */
+	public $players    = null;   // rows for the users listing
+	public $nftCounts  = array();
+	public $realmCounts = array();
 	function __construct() {}
 	#[\ReturnTypeWillChange]
 	function query($sql, $mode = MYSQLI_STORE_RESULT) {
+		if ($this->players !== null && stripos($sql, 'ORDER BY LOWER(u.username)') !== false) {
+			return new ImpRes($this->players);
+		}
+		if (stripos($sql, 'FROM nfts') !== false && stripos($sql, 'GROUP BY') !== false) {
+			return new ImpRes($this->nftCounts);
+		}
+		if (stripos($sql, 'FROM realms') !== false && stripos($sql, 'GROUP BY') !== false) {
+			return new ImpRes($this->realmCounts);
+		}
 		if (stripos($sql, 'FROM users') !== false) {
 			if ($this->user === null) return new ImpRes(array());
 			$r = new ImpRes(array($this->user));
@@ -255,25 +269,103 @@ ok(stripos(imp_player_label(array('username' => 'x', 'nfts' => 1, 'realm' => fal
    || stripos(imp_player_label(array('username' => 'x', 'nfts' => 1, 'realm' => false)), '1 NFT') !== false,
    'the label says "1 NFTs"');
 /*
- * ONE SUBQUERY PER COUNT, not two LEFT JOINs. Joining nfts and realms to
- * the same user multiplies the rows against each other, and both counts
- * come back as the other one's product -- a player with 26 NFTs and a
- * realm would read as 26 realms.
+ * THE TWO COUNTS DO NOT MULTIPLY EACH OTHER, driven rather than grepped.
+ *
+ * Joining nfts and realms to the same user in one query multiplies the
+ * rows against each other and both counts come back as the other one's
+ * product -- a player with 26 NFTs and a realm reads as 26 realms, which
+ * is wrong in a way that looks plausible. This used to be guarded by
+ * counting `(SELECT COUNT(*)` in the source, which said nothing about
+ * the answer and broke the moment the subqueries became grouped passes.
+ * Now it asks the function.
+ */
+$lc = new ImpConn();
+$lc->players = array(array('id' => 42, 'username' => 'pigman'),
+                     array('id' => 43, 'username' => 'zed'),
+                     array('id' => 44, 'username' => 'nobody'));
+$lc->nftCounts   = array(array('user_id' => 42, 'c' => 26), array('user_id' => 43, 'c' => 3));
+$lc->realmCounts = array(array('user_id' => 42, 'c' => 1));
+$lp = imp_players($lc);
+ok(count($lp) === 3, 'imp_players did not return a row per player');
+$lby = array();
+foreach ($lp as $r) $lby[$r['username']] = $r;
+ok(isset($lby['pigman']) && $lby['pigman']['nfts'] === 26,
+   'a player holding 26 NFTs and one realm does not read as 26 -- the counts are multiplying '
+ . 'against each other');
+ok(isset($lby['pigman']) && $lby['pigman']['realm'] === true,
+   'a player with an active realm does not read as having one');
+ok(isset($lby['zed']) && $lby['zed']['nfts'] === 3 && $lby['zed']['realm'] === false,
+   'a player with NFTs and no realm is reported wrong');
+ok(isset($lby['nobody']) && $lby['nobody']['nfts'] === 0 && $lby['nobody']['realm'] === false,
+   'a player in neither count is dropped or reads as something other than zero -- everyone on '
+ . 'the platform has to be in the picker, including the empty accounts');
+
+/*
+ * AND NO COUNT IS CORRELATED. A COUNT subquery inside the users listing
+ * runs once per row: two thousand accounts meant four thousand counts
+ * over `nfts`, and the page had already flushed its header by then.
+ * REPORTED as "View as player doesn't work on mobile for me to check."
  */
 $lib = harness_strip_comments((string) @file_get_contents(__DIR__ . '/lib/impersonate-lib.php'));
-ok(substr_count($lib, '(SELECT COUNT(*)') === 2,
-   'the player counts are not subqueries. Two LEFT JOINs against the same user multiply each '
- . 'other, and both numbers come back wrong in a way that looks plausible');
-ok(stripos($lib, 'ORDER BY LOWER(u.username)') !== false,
+$listAt = stripos($lib, 'ORDER BY LOWER(u.username)');
+ok($listAt !== false,
    'the list is not sorted by name, so it is in id order -- newest last, and no way to find '
  . 'somebody you are looking for');
+$listSql = substr($lib, max(0, $listAt - 400), 420);
+ok(stripos($listSql, 'SELECT COUNT(') === false,
+   'the users listing carries a COUNT subquery again. MySQL runs it once per row, so it is '
+ . 'one count per account on the platform, and that is what stopped the page rendering');
+ok(stripos($listSql, 'FROM nfts') === false && stripos($listSql, 'JOIN nfts') === false,
+   'the users listing touches nfts. The counts have to be their own grouped passes or they '
+ . 'are back to being per-row work');
+/*
+ * The realm pass counts ACTIVE realms only, which the fake connection
+ * cannot show -- it answers with whatever rows it was handed whatever
+ * the WHERE clause says -- so this is the one assertion here that reads
+ * the SQL. A player whose realm is retired is a player with no realm,
+ * and the label is what decides who to go and look at.
+ */
+$realmAt = stripos($lib, 'FROM realms');
+ok($realmAt !== false, 'nothing counts realms any more');
+ok(stripos(substr($lib, $realmAt, 160), "active = '1'") !== false,
+   'the realm count no longer filters on active, so a retired realm still reads as a realm');
 
 $pk = harness_strip_comments((string) @file_get_contents(__DIR__ . '/admin-impersonate.php'));
-ok(strpos($pk, 'imp_players($conn)') !== false, 'the page does not build the list');
 ok(preg_match('~<select name="as_user"~', $pk) === 1,
    'the player is still typed by hand rather than chosen, which is how you end up viewing as '
  . 'the wrong account');
-ok(strpos($pk, 'data-name=') !== false, 'the options carry nothing for the filter to match on');
+
+/*
+ * THE LIST IS FETCHED, NOT RENDERED. Building it inline meant reading
+ * every account on the platform after the header had gone out, so the
+ * menu appeared and the content never did -- the same fault, and the
+ * same fix, as the stranded list on Verify a Player.
+ */
+$ep = __DIR__ . '/ajax/admin-impersonate-players.php';
+ok(is_file($ep), 'there is no endpoint for the player list');
+$eps = harness_strip_comments((string) @file_get_contents($ep));
+ok(strpos($eps, 'imp_players($conn)') !== false, 'the endpoint does not build the list');
+ok(strpos($eps, 'admin_require()') !== false,
+   'the endpoint hands the whole player roster to anybody who asks for it');
+ok(strpos($pk, 'imp_players(') === false,
+   'the page still builds the list itself, which is the thing that stopped it rendering');
+ok(strpos($pk, 'ajax/admin-impersonate-players.php') !== false,
+   'the page never asks for the list, so the picker stays empty forever');
+ok(strpos($pk, "o.setAttribute('data-name'") !== false,
+   'the built options carry nothing for the filter to match on');
+ok(strpos($pk, 'createDocumentFragment') !== false,
+   'the options are appended to the live select one at a time, which reflows the picker once '
+ . 'per player -- on a phone that is its own stall');
+/*
+ * AND SUBMIT IS HELD UNTIL THEY ARRIVE. An enabled button over an empty
+ * select posts nothing and reads as "No player by that name", which
+ * looks like a lookup fault rather than a list that had not loaded.
+ */
+ok(preg_match('~id="im-go"[^>]*disabled~', $pk) === 1,
+   'the submit button is live before the player list has loaded, so pressing it posts an '
+ . 'empty selection and answers as though the player does not exist');
+ok(strpos($pk, 'go.disabled = list.length === 0') !== false,
+   'the submit button is never released once the list arrives');
 ok(strpos($pk, 'pick.value = firstVisible.value') !== false,
    'the filter moves the selection by setting an option\'s .selected, which does not reliably '
  . 'clear the old one -- running it proved the stale selection survives');
