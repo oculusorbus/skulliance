@@ -178,6 +178,27 @@ admin_chrome('nftaudit');
 			<strong style="color:<?php echo $na_ev['absent'] ? '#ff8a6b' : '#5ec07f'; ?>">
 				<?php echo (int) $na_ev['absent']; ?></strong> have no row at all
 		</p>
+<?php if ($na_ev['others']): ?>
+		<p class="adm-msg warn"><strong>Those rows belong to another account.</strong></p>
+		<table class="na-t">
+			<tr><th>Account</th><th>Rows</th><th>Wallets linked to it</th></tr>
+<?php foreach ($na_ev['others'] as $na_oid => $na_o): ?>
+			<tr class="na-bad">
+				<td><?php echo htmlspecialchars($na_o['username'] !== ''
+					? $na_o['username'] : '(no username)'); ?>
+				    <span class="na-p">user id <?php echo (int) $na_oid; ?></span></td>
+				<td><strong><?php echo (int) $na_o['count']; ?></strong></td>
+				<td><span class="na-p"><?php echo $na_o['wallets']
+					? htmlspecialchars(implode(', ', $na_o['wallets']))
+					: 'none'; ?></span></td>
+			</tr>
+<?php endforeach; ?>
+		</table>
+		<p class="adm-note">If one of those wallets is the same address, two accounts have
+		   linked the same wallet and whichever the pass reaches last wins - which is why
+		   re-verifying gives it back and the next night takes it away again.</p>
+<?php endif; ?>
+
 		<p class="adm-note">If <em>held on chain</em> is right and the player still shows
 		   nothing, the read is fine and the fault is in the write. If <em>owned by nobody</em>
 		   matches what they are missing, a clear ran and the rebuild did not put it back -

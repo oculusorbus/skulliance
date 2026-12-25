@@ -245,7 +245,7 @@ function na_evm_audit($conn, $user_id, $chain, $opt, $map_fn = 'poly_owner_map')
 	$rep = array('error' => '', 'wallets' => array(), 'mine' => array(),
 	             'collections' => array(), 'node' => '', 'rows' => array(),
 	             'on_chain' => 0, 'in_catalogue' => 0, 'unowned' => 0,
-	             'owned_by_others' => 0, 'absent' => 0);
+	             'owned_by_others' => 0, 'absent' => 0, 'others' => array());
 
 	$rep['wallets'] = na_evm_wallets($conn, $user_id);
 	foreach ($rep['wallets'] as $w) {
@@ -306,8 +306,30 @@ function na_evm_audit($conn, $user_id, $chain, $opt, $map_fn = 'poly_owner_map')
 			if (!$q || $q->num_rows === 0) { $rep['absent']++; continue; }
 			$rep['in_catalogue']++;
 			$own = (int) $q->fetch_assoc()['user_id'];
-			if ($own === 0)             $rep['unowned']++;
-			else if ($own !== $user_id) $rep['owned_by_others']++;
+			if ($own === 0) { $rep['unowned']++; continue; }
+			if ($own === $user_id) continue;
+			/*
+			 * NAME THE OTHER ACCOUNT. "Owned by somebody else" is where
+			 * this landed for the reported player -- all 38 of them -- and
+			 * a count alone cannot tell apart the two causes: a previous
+			 * owner whose rows were never reassigned, or a second platform
+			 * account with the SAME EVM address linked, which is the one
+			 * that keeps coming back every night.
+			 */
+			$rep['owned_by_others']++;
+			if (!isset($rep['others'][$own])) {
+				$u = @$conn->query("SELECT username FROM users WHERE id = $own LIMIT 1");
+				$nm = ($u && $u->num_rows) ? (string) $u->fetch_assoc()['username'] : '';
+				$w = @$conn->query("SELECT stake_address, blockchain_id FROM wallets
+				                     WHERE user_id = $own");
+				$addrs = array();
+				while ($w && $wr = $w->fetch_assoc()) {
+					$addrs[] = $wr['stake_address'] . ' (chain ' . (int) $wr['blockchain_id'] . ')';
+				}
+				$rep['others'][$own] = array('username' => $nm, 'count' => 0,
+				                             'wallets' => $addrs);
+			}
+			$rep['others'][$own]['count']++;
 		}
 		$rep['rows'][] = $row;
 	}
