@@ -26,8 +26,30 @@ if (!isset($_SESSION['logged_in']) && isset($_COOKIE['SessionCookie'])) {
 	if (is_array($cookie)) { $_SESSION = array_merge((array)$_SESSION, $cookie); }
 }
 if (isset($_SESSION['userData']) && is_array($_SESSION['userData'])) {
-	$name       = $_SESSION['userData']['name'] ?? null;
-	$avatar_url = $_SESSION['userData']['avatar_url'] ?? null;
+	$name = $_SESSION['userData']['name'] ?? null;
+	/*
+	 * BUILT FROM THE HASH, NOT READ AS A URL.
+	 *
+	 * REPORTED: "the news page doesn't display the user avatar in the
+	 * menu for some reason." This read $_SESSION['userData']['avatar_url'],
+	 * and there is no such key: the session carries `avatar`, which is a
+	 * Discord avatar HASH, next to `discord_id`. So $avatar_url was null
+	 * on every load, header.php's `if (isset($avatar_url))` was false,
+	 * and the navbar rendered the name with no picture beside it.
+	 *
+	 * Nothing errored, which is why it sat here -- the page looked
+	 * logged-out-ish in one corner and correct everywhere else.
+	 *
+	 * This is skullpaper.php's version, which is where the whole pattern
+	 * above was copied from; the comment came across and the two lines
+	 * that do the work did not. avatar_url() lives in avatar-lib.php,
+	 * which db.php already requires.
+	 */
+	$sk_did    = $_SESSION['userData']['discord_id'] ?? null;
+	$sk_avatar = $_SESSION['userData']['avatar'] ?? null;
+	if ($name !== null && $sk_did && $sk_avatar) {
+		$avatar_url = avatar_url($sk_did, $sk_avatar);
+	}
 }
 
 include 'header.php';

@@ -484,5 +484,46 @@ ok(stripos($nh_raw, 'four of the best consumables') === false,
    'the feed names the chest contents somewhere, which is the spoiler whatever item it '
  . 'is attached to');
 
+echo "\n-- the signed-in navbar gets a face --\n";
+/*
+ * REPORTED: "the news page doesn't display the user avatar in the menu
+ * for some reason."
+ *
+ * It read $_SESSION['userData']['avatar_url'], and there is no such key.
+ * The session carries `avatar`, a Discord avatar HASH, next to
+ * `discord_id`; the URL is built from the two by avatar_url(). So the
+ * variable was null on every load, header.php's isset() was false, and
+ * the navbar showed a name with no picture. Nothing errored, which is
+ * why it sat there.
+ *
+ * PINNED AGAINST skullpaper.php, which is where news.php copied the
+ * whole logged-in-navbar pattern from -- the comment came across and
+ * the two lines that do the work did not. Checking they still agree is
+ * worth more than checking either one alone.
+ */
+require_once __DIR__ . '/harness-strip.php';
+/* COMMENTS STRIPPED FIRST. The fix in news.php explains itself by
+   QUOTING the key it stopped using, so an unstripped check matches the
+   explanation and fails on the corrected file -- which is exactly what
+   it did the first time it ran. */
+$nv_news = harness_strip_comments((string) @file_get_contents(__DIR__ . '/news.php'));
+$nv_sp   = harness_strip_comments((string) @file_get_contents(__DIR__ . '/skullpaper.php'));
+ok($nv_news !== '' && $nv_sp !== '', 'news.php or skullpaper.php could not be read');
+ok(strpos($nv_news, "\$_SESSION['userData']['avatar_url']") === false,
+   'news.php reads an avatar_url key off the session again. There is no such key -- the '
+ . 'session has `avatar`, which is a hash -- so the navbar renders a name with no face');
+foreach (array('news.php' => $nv_news, 'skullpaper.php' => $nv_sp) as $nv_f => $nv_src) {
+	ok(preg_match('~\$_SESSION\[.userData.\]\[.avatar.\]~', $nv_src) === 1,
+	   $nv_f . ' no longer reads the avatar hash out of the session');
+	ok(strpos($nv_src, 'avatar_url($') !== false,
+	   $nv_f . ' no longer builds the avatar URL from the hash and the discord id');
+}
+/* AND IT IS CONDITIONAL ON ACTUALLY HAVING ONE: a member with no avatar
+   must fall through to header.php's placeholder rather than being handed
+   a URL built from an empty hash. */
+ok(preg_match('~if \(\$name !== null && \$sk_did && \$sk_avatar\)~', $nv_news) === 1,
+   'news.php builds an avatar URL without checking there is a hash to build it from, so a '
+ . 'member with no avatar gets a broken image instead of the placeholder');
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
