@@ -11472,7 +11472,39 @@ function checkRealmActivation($conn){
  */
 if (!defined('REALM_MAP_ACTIVE_DAYS')) define('REALM_MAP_ACTIVE_DAYS', 30);
 
-function getFactionsRealmsMapData($conn){
+/**
+ * THE FIVE WAYS TO LOOK AT THE BOARD, for user 1 only.
+ *
+ * The map draws one slice -- active realms that have fought recently --
+ * and there was no way to see the rest: a realm claimed and abandoned,
+ * a realm switched off, or simply every realm ever made. Asked for by
+ * the owner, and gated to user 1 at the call site, because the public
+ * map should keep showing the living board and nothing else.
+ *
+ * Returns the WHERE clause only. Keeping the five in one function is
+ * what stops the dropdown and the query disagreeing about what a word
+ * means -- the label and the SQL are written on the same line.
+ */
+function realm_map_modes() {
+	$recent = 'EXISTS (SELECT 1 FROM raids r WHERE r.created_date >= (NOW() - INTERVAL '
+	        . (int) REALM_MAP_ACTIVE_DAYS . ' DAY) AND (r.offense_id = realms.id OR r.defense_id = realms.id))';
+	return array(
+		/* The default, and what everybody else sees. */
+		'active'      => array('label' => 'Active realms (default)',
+		                       'where' => 'realms.active = 1 AND ' . $recent),
+		/* Switched on, but has not fought inside the window. */
+		'technical'   => array('label' => 'Technically active (on, but quiet)',
+		                       'where' => 'realms.active = 1'),
+		'inactive'    => array('label' => 'Inactive (on, but below the bar)',
+		                       'where' => 'realms.active = 1 AND NOT ' . $recent),
+		'deactivated' => array('label' => 'Deactivated',
+		                       'where' => 'realms.active <> 1'),
+		'all'         => array('label' => 'Every realm ever created',
+		                       'where' => '1 = 1'),
+	);
+}
+
+function getFactionsRealmsMapData($conn, $mode = 'active'){
 	/*
 	 * ONLY REALMS THAT HAVE FOUGHT RECENTLY.
 	 *
@@ -11494,8 +11526,17 @@ function getFactionsRealmsMapData($conn){
 	 * does not make it unraidable, and an inactive realm can still be
 	 * attacked and will reappear here when it is.
 	 */
-	$active_sql = 'SELECT users.username AS user_name, realms.id AS realm_id, users.discord_id AS u_discord, users.avatar AS u_avatar, realms.name AS realm_name, concat("https://skulliance.io/staking/images/themes/",realms.theme_id,".jpg") AS realm_image, projects.name AS faction_name, projects.currency AS faction_currency FROM `realms` INNER JOIN projects ON projects.id = realms.project_id INNER JOIN users ON users.id = realms.user_id WHERE realms.active = 1 AND EXISTS (SELECT 1 FROM raids r WHERE r.created_date >= (NOW() - INTERVAL ' . (int)REALM_MAP_ACTIVE_DAYS . ' DAY) AND (r.offense_id = realms.id OR r.defense_id = realms.id)) ORDER BY faction_name';
-	$all_sql    = 'SELECT users.username AS user_name, realms.id AS realm_id, users.discord_id AS u_discord, users.avatar AS u_avatar, realms.name AS realm_name, concat("https://skulliance.io/staking/images/themes/",realms.theme_id,".jpg") AS realm_image, projects.name AS faction_name, projects.currency AS faction_currency FROM `realms` INNER JOIN projects ON projects.id = realms.project_id INNER JOIN users ON users.id = realms.user_id WHERE realms.active = 1 ORDER BY faction_name';
+	/*
+	 * THE MODE IS A KEY, NEVER A FRAGMENT. It arrives from a query
+	 * string, so it indexes a fixed list and anything unrecognised falls
+	 * to the default -- no caller-supplied text reaches the SQL.
+	 */
+	$modes = realm_map_modes();
+	if (!is_string($mode) || !isset($modes[$mode])) $mode = 'active';
+
+	$select = 'SELECT users.username AS user_name, realms.id AS realm_id, users.discord_id AS u_discord, users.avatar AS u_avatar, realms.name AS realm_name, concat("https://skulliance.io/staking/images/themes/",realms.theme_id,".jpg") AS realm_image, projects.name AS faction_name, projects.currency AS faction_currency FROM `realms` INNER JOIN projects ON projects.id = realms.project_id INNER JOIN users ON users.id = realms.user_id WHERE ';
+	$active_sql = $select . $modes[$mode]['where'] . ' ORDER BY faction_name';
+	$all_sql    = $select . $modes['technical']['where'] . ' ORDER BY faction_name';
 
 	$result   = $conn->query($active_sql);
 	$fellback = false;
@@ -11505,9 +11546,21 @@ function getFactionsRealmsMapData($conn){
 	 * and say so in the console so the fallback is discoverable instead
 	 * of looking like the filter did nothing.
 	 */
-	if (!$result || $result->num_rows === 0) {
+	/*
+	 * AND THE FALLBACK IS FOR THE DEFAULT VIEW ONLY. Asking for the
+	 * deactivated realms and being shown every active one instead is not
+	 * a kindness, it is an answer to a different question -- and the one
+	 * person who can ask it is the one person who would be misled by it.
+	 */
+	if ($mode === 'active' && (!$result || $result->num_rows === 0)) {
 		$result = $conn->query($all_sql);
 		$fellback = true;
+	}
+	/* An empty slice stays empty, and says so rather than drawing nothing
+	   and leaving it to look like a fault. */
+	if (!$result) return;
+	if ($mode !== 'active' && $result->num_rows === 0) {
+		echo "<script>console.warn('map: no realm matches the \"" . $mode . "\" filter.');</script>";
 	}
 	if ($fellback) {
 		echo "<script>console.warn('map: no realm has raided or defended in the last "

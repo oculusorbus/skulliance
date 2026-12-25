@@ -43,6 +43,33 @@ if (isset($_SESSION['userData'])) {
 	if ($name === null) unset($name);
 }
 
+/*
+ * ---------------------------------------------------------------------
+ * THE FILTER, FOR USER 1 AND NOBODY ELSE.
+ * ---------------------------------------------------------------------
+ * The map draws one slice of the board -- active realms that have fought
+ * inside REALM_MAP_ACTIVE_DAYS -- and there was no way to look at the
+ * rest: a realm claimed and abandoned, a realm switched off, or simply
+ * every realm ever made.
+ *
+ * GATED SERVER-SIDE, NOT JUST HIDDEN. The dropdown is only drawn for
+ * user 1, but that is cosmetic; what matters is that the MODE is thrown
+ * away for everybody else, so adding ?realms=all by hand shows a
+ * stranger exactly what it shows a stranger today. A control that is
+ * merely not rendered is not a permission.
+ *
+ * adminIsSuper() rather than a second hardcoded 1: ADMIN_SUPER_USER is
+ * where that number lives, and admin_require() cannot be used here --
+ * it answers 404, and this page exists precisely to be public.
+ */
+require_once __DIR__ . '/admin-lib.php';
+$rm_admin = adminIsSuper();
+$rm_modes = realm_map_modes();
+$rm_mode  = 'active';
+if ($rm_admin && isset($_GET['realms']) && isset($rm_modes[(string) $_GET['realms']])) {
+	$rm_mode = (string) $_GET['realms'];
+}
+
 $page_title_override = 'Skulliance Realms world map';
 $extra_head = '<meta name="description" content="The live world map of Skulliance Realms: faction territories, active raids and every realm on the board.">'
 	. '<meta property="og:title" content="Skulliance Realms world map">'
@@ -66,6 +93,24 @@ include 'header.php';
 		 * the reader and the art.
 		 */
 		?>
+<?php if ($rm_admin): ?>
+		<?php /* Navigates rather than re-renders: window.csvData is emitted
+		         by PHP further down, so the honest way to change the data
+		         is to ask the server again. A reload is the refresh. */ ?>
+		<form method="get" class="rm-filter">
+			<label for="rm-mode">Show</label>
+			<select id="rm-mode" name="realms"
+			        onchange="this.form.submit()">
+<?php foreach ($rm_modes as $rm_k => $rm_v): ?>
+				<option value="<?php echo htmlspecialchars($rm_k); ?>"<?php
+					echo $rm_k === $rm_mode ? ' selected' : ''; ?>><?php
+					echo htmlspecialchars($rm_v['label']); ?></option>
+<?php endforeach; ?>
+			</select>
+			<noscript><button type="submit">Show</button></noscript>
+			<span class="rm-filter-note">Only you can see this.</span>
+		</form>
+<?php endif; ?>
 		<div id="container-wrapper">
 			<div id="container"></div>
 		</div>
@@ -132,13 +177,27 @@ include 'header.php';
 <?php
 /* The same two emitters realms.php uses, so the public map is the live
    map and not a second query that can drift from it. */
-getFactionsRealmsMapData($conn);
+getFactionsRealmsMapData($conn, $rm_mode);
 getActiveRaidsMapData($conn);
 $conn->close();
 ?>
 <?php /* map-kit.js FIRST: map.js uses its globals at parse time, and
          map-world.js before map.js because map.js calls mwWorld() to
          build the continent. Same order as realms.php, same reasons. */ ?>
+<?php if ($rm_admin): ?>
+<style>
+/* Scoped to the one control, and it answers dist/flexbox.css's `.dropdown`
+   fixed width the same way the admin pickers do -- this select is not
+   given that class, but the bare-element rules for colour still reach it. */
+.rm-filter { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  margin:0 0 12px; font-size:.82rem; color:rgba(255,255,255,.65); }
+.rm-filter select { max-width:100%; padding:8px 11px; font-size:.9rem;
+  border-radius:6px; background:#0d1e2e; color:#D6DDDE;
+  border:1px solid rgba(0,200,160,.25); }
+.rm-filter-note { color:rgba(255,255,255,.35); font-size:.72rem; }
+@media (max-width:560px) { .rm-filter select { width:100%; } }
+</style>
+<?php endif; ?>
 <script type="text/javascript" src="map-kit.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script type="text/javascript" src="map-world.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script type="text/javascript" src="map.js?v=<?php echo skl_asset_v(); ?>"></script>

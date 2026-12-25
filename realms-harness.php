@@ -1149,9 +1149,17 @@ ok(strpos($cfg, "'url' => 'raids.php'") === false,
  */
 echo "\nthe map hides realms that have not fought\n";
 $dbsrc = file_get_contents(__DIR__ . '/db.php');
-$mapfn = substr($dbsrc, strpos($dbsrc, 'function getFactionsRealmsMapData('));
-$cut   = strpos($mapfn, "\nfunction ");
-if ($cut !== false) $mapfn = substr($mapfn, 0, $cut);
+/*
+ * FROM realm_map_modes() THROUGH getFactionsRealmsMapData(), because the
+ * recency rule now lives in the first and is consumed by the second.
+ * Slicing from the consumer alone stopped containing the rule the moment
+ * the five filters were factored out -- and the checks below went red
+ * while the behaviour was unchanged, which is the slice being wrong
+ * rather than the code.
+ */
+$mapfn = substr($dbsrc, strpos($dbsrc, 'function realm_map_modes('));
+$mapEnd = strpos($mapfn, "\nfunction ", strpos($mapfn, 'function getFactionsRealmsMapData('));
+if ($mapEnd !== false) $mapfn = substr($mapfn, 0, $mapEnd);
 
 ok(strpos($dbsrc, "define('REALM_MAP_ACTIVE_DAYS'") !== false,
    'the activity window is not a named constant, so tuning the experiment means editing a query string');
@@ -1172,6 +1180,60 @@ ok(preg_match('/\$fellback\s*=\s*true/', $mapfn) === 1,
    'the fallback never marks itself, so it cannot announce that it fired');
 ok(strpos($mapfn, 'console.warn') !== false,
    'the fallback is silent, so a filter that emptied the map cannot be told from one that did nothing');
+/* ---------- the five views of the board, for user 1 only ----------- */
+echo "\nthe map filter is a key, never a fragment\n";
+/*
+ * ASKED FOR: a dropdown, visible only to the owner, for every realm ever
+ * created / active / technically active / inactive / deactivated.
+ *
+ * THE SECURITY PROPERTY IS NOT THAT THE CONTROL IS HIDDEN. It is that
+ * the MODE is thrown away for everybody else, so ?realms=all by hand
+ * shows a stranger exactly what it shows them today. A control that is
+ * merely not rendered is not a permission.
+ */
+ok(strpos($mapfn, 'function realm_map_modes(') !== false,
+   'the five views are gone, or no longer share one definition with their labels');
+foreach (array('active', 'technical', 'inactive', 'deactivated', 'all') as $m) {
+	ok(preg_match("/'" . $m . "'\s*=>\s*array\('label'/", $mapfn) === 1,
+	   'the "' . $m . '" view is missing from realm_map_modes()');
+}
+ok(strpos($mapfn, "if (!is_string(\$mode) || !isset(\$modes[\$mode])) \$mode = 'active';") !== false,
+   'an unrecognised mode is not forced back to the default, so a query string decides what '
+ . 'the map shows');
+ok(preg_match('/\$modes\[\$mode\]\[.where.\]/', $mapfn) === 1,
+   'the mode is not used as a KEY into a fixed list -- if caller text reaches the SQL at all, '
+ . 'the query string is writing the query');
+ok(strpos($mapfn, '$mode . ') === false || strpos($mapfn, "WHERE ' . \$mode") === false,
+   'the mode is concatenated into the SQL somewhere');
+/* THE FALLBACK IS FOR THE DEFAULT VIEW ONLY. Asking for the deactivated
+   realms and being shown every active one is an answer to a different
+   question, and the one person who can ask it is the one who would be
+   misled by it. */
+ok(strpos($mapfn, "if (\$mode === 'active' && (!\$result || \$result->num_rows === 0))") !== false,
+   'the empty-map fallback still fires for a filtered view, so asking for deactivated realms '
+ . 'and finding none quietly shows every active realm instead');
+
+require_once __DIR__ . '/harness-strip.php';
+/* COMMENTS STRIPPED: the page explains WHY it cannot call
+   admin_require(), so the check below matches the explanation and
+   fails on the correct file. Same trap as the news avatar check. */
+$rmPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms-map.php'));
+ok(strpos($rmPage, 'adminIsSuper()') !== false,
+   'the map page no longer tests who is asking, so the filter is open to anybody');
+ok(preg_match('/\$rm_admin\s*&&\s*isset\(\$_GET\[.realms.\]\)/', $rmPage) === 1,
+   'the mode is read from the query string without checking the reader is the owner first -- '
+ . 'hiding the dropdown is not the same as refusing the parameter');
+ok(strpos($rmPage, 'getFactionsRealmsMapData($conn, $rm_mode)') !== false,
+   'the page builds a mode and then does not pass it, so the dropdown changes nothing');
+ok(strpos($rmPage, 'admin_require()') === false,
+   'realms-map.php calls admin_require(), which answers 404 -- this page exists to be public');
+/* AND THE OTHER CALLER IS UNTOUCHED: realms.php must keep getting the
+   default without having to ask for it. */
+$realmsPage = file_get_contents(__DIR__ . '/realms.php');
+ok(strpos($realmsPage, 'getFactionsRealmsMapData($conn);') !== false,
+   'realms.php no longer takes the default view, so the member map and the public map can '
+ . 'now disagree about what a realm is');
+
 /* DISPLAY ONLY, and that is the line not to cross: if this filter ever
    reaches the raid target list, hiding a realm also makes it unraidable
    -- a gameplay change wearing a cosmetic one's clothes. */
