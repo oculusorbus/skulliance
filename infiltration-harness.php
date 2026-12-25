@@ -99,6 +99,111 @@ $f = infil_fetch('2120566235893293205', fetcher_for($REPLY, 200));
 ok($f['state'] === INFIL_OK, 'a real payload did not verify');
 
 /* ------------------------------------------------------------------ *
+ * X SHUT THE SYNDICATION ENDPOINT; FxEmbed CARRIES IT
+ * ------------------------------------------------------------------ */
+head('when syndication 403s, the mirror answers and nothing downstream notices');
+/*
+ * REPORTED: "X did not answer (X answered 403)". It is 403 for
+ * EVERYTHING now, measured from the server and from outside it, so the
+ * feature has no route through X's own surface.
+ *
+ * The adapter reshapes FxEmbed into X's FIELD NAMES on purpose, so
+ * infil_parse() and every gate in infil_check() are untouched. These
+ * checks drive the real v2 shape -- recorded from a genuinely verified
+ * member reply -- through the same parser the live path uses.
+ */
+$FX_REPLY = array('code' => 200, 'status' => array(
+	'id'          => '2133855988654727307',
+	'created_at'  => 'Fri Dec 18 09:24:47 +0000 2026',
+	'text'        => '@skulliance Skulliance is constantly building/evolving and our community is growing',
+	'raw_text'    => array(
+		'text' => '@skulliance Skulliance is constantly building/evolving and our community is growing',
+		'display_text_range' => array(12, 83),
+	),
+	'author'      => array('screen_name' => 'Melawerooo', 'id' => '1695136927454806016'),
+	'replying_to' => array('screen_name' => 'skulliance', 'status' => '2120933110191673745'),
+));
+/* The parent, fetched on the second hop purely for its author id. */
+$FX_PARENT = array('code' => 200, 'status' => array(
+	'id'       => '2120933110191673745',
+	'text'     => 'the verification post',
+	'raw_text' => array('text' => 'the verification post', 'display_text_range' => array(0, 21)),
+	'author'   => array('screen_name' => 'skulliance', 'id' => INFIL_SKULLIANCE_UID),
+));
+/* Syndication refuses exactly as it does live; the mirror answers. */
+function fx_fetcher($reply, $parent, $synHttp = 403) {
+	return function ($url, $id) use ($reply, $parent, $synHttp) {
+		if (strpos($url, 'cdn.syndication.twimg.com') !== false) {
+			return array('http' => $synHttp, 'body' => '{"error":"Forbidden."}');
+		}
+		$want = (strpos($url, '2120933110191673745') !== false) ? $parent : $reply;
+		return array('http' => 200, 'body' => json_encode($want));
+	};
+}
+$f = infil_fetch('2133855988654727307', fx_fetcher($FX_REPLY, $FX_PARENT));
+ok($f['state'] === INFIL_OK,
+   'syndication 403 and the mirror was never tried, so the feature stays dead: ' . $f['why']);
+$d = infil_parse($f['json']);
+ok($d['status']     === '2133855988654727307',  'the status id did not survive the adapter');
+ok($d['handle']     === 'Melawerooo',           'the handle did not survive the adapter');
+ok($d['uid']        === '1695136927454806016',  'the author id did not survive the adapter');
+ok($d['parent']     === '2120933110191673745',  'the parent status did not survive the adapter');
+/* THE FIELD FxEmbed DOES NOT CARRY. `replying_to` names the parent
+   account by HANDLE; infil_check() compares a numeric id against
+   INFIL_SKULLIANCE_UID so a rename cannot be used against us. It is
+   resolved by fetching the parent, not by translating a name. */
+ok($d['parent_uid'] === INFIL_SKULLIANCE_UID,
+   'the parent ACCOUNT came back as "' . $d['parent_uid'] . '" -- without the numeric id every '
+ . 'genuine reply fails the gate that proves it is under OUR post');
+/* display_text_range is what keeps a length floor off our own handle. */
+ok($d['own'] === 'Skulliance is constantly building/evolving and our community is growing',
+   'the mention prefix survived into the member\'s own words: "' . $d['own'] . '"');
+ok(strpos($d['own'], '@skulliance') === false, 'the @mention is still being counted as their words');
+
+head('syndication is still asked first, so X coming back needs no deploy');
+$order = array();
+$spy = function ($url, $id) use (&$order, $FX_REPLY, $FX_PARENT) {
+	$order[] = (strpos($url, 'cdn.syndication') !== false) ? 'syndication' : 'mirror';
+	if (strpos($url, 'cdn.syndication') !== false) return array('http' => 403, 'body' => '{}');
+	$want = (strpos($url, '2120933110191673745') !== false) ? $FX_PARENT : $FX_REPLY;
+	return array('http' => 200, 'body' => json_encode($want));
+};
+infil_fetch('2133855988654727307', $spy);
+ok(isset($order[0]) && $order[0] === 'syndication',
+   'the mirror is asked before X\'s own surface, so a restored endpoint would never be noticed');
+
+head('a mirror that is down PARKS the claim, it never refuses the member');
+/*
+ * THE SAFETY PROPERTY. Both surfaces failing must read as "we could not
+ * check", never as "you are lying" -- a member who really did reply must
+ * not lose a reward because somebody else\'s server was down.
+ */
+foreach (array(0, 403, 500, 503) as $code) {
+	$dead = function ($url, $id) use ($code) {
+		if (strpos($url, 'cdn.syndication') !== false) return array('http' => 403, 'body' => '{}');
+		return array('http' => $code, 'body' => '');
+	};
+	$f = infil_fetch('2133855988654727307', $dead);
+	ok($f['state'] === INFIL_PENDING, "both surfaces down on $code came back as " . $f['state']);
+	ok($f['state'] !== INFIL_NO,      "a mirror outage on $code was treated as the member lying");
+}
+
+head('the parent hop does not walk the thread');
+$hops = 0;
+$chain = function ($url, $id) use (&$hops, $FX_REPLY) {
+	if (strpos($url, 'cdn.syndication') !== false) return array('http' => 403, 'body' => '{}');
+	$hops++;
+	/* Every status claims to reply to another one: unbounded without the guard. */
+	$p = $FX_REPLY;
+	$p['status']['id'] = (string) $id;
+	$p['status']['replying_to'] = array('screen_name' => 'x', 'status' => '999' . $hops);
+	return array('http' => 200, 'body' => json_encode($p));
+};
+infil_fetch('2133855988654727307', $chain);
+ok($hops <= 2, 'the parent lookup followed ' . $hops . ' hops -- a malformed chain turns one '
+             . 'verification into a walk up the whole thread');
+
+/* ------------------------------------------------------------------ *
  * THE LADDER
  * ------------------------------------------------------------------ */
 head('ten rungs, and nothing above placement_1');

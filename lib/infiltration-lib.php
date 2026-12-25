@@ -238,11 +238,117 @@ function infil_fetch($status_id, $fetcher = null) {
 	 * genuinely deleted comment gets refused by the owner, not by a guess.
 	 */
 	if ($http < 200 || $http >= 300 || !is_array($json) || !isset($json['id_str'])) {
+		/*
+		 * ---------------------------------------------------------------
+		 * X SHUT THE SYNDICATION ENDPOINT. FALL THROUGH TO FxEmbed.
+		 * ---------------------------------------------------------------
+		 * REPORTED as "X did not answer (X answered 403)". It is 403 for
+		 * EVERYTHING now -- computed token, junk token, no token, every
+		 * status id including the first tweet ever posted -- measured from
+		 * this server and from outside it. The note on infil_token() says
+		 * it was working on 2026-11-12, so X closed it in between.
+		 *
+		 * SYNDICATION IS STILL ASKED FIRST, deliberately. It is X's own
+		 * surface, it answers in ~75ms even while refusing, and if X ever
+		 * reopens it this goes back to using it with no deploy.
+		 *
+		 * WHY FxEmbed AND NOT THE PAID API: it is free, MIT-licensed, and
+		 * its API is published and documented rather than undocumented and
+		 * tolerated -- 1,000 requests a minute per IP against our handful
+		 * a day. The paid X API stays off, on purpose; see no-paid-X-API.
+		 *
+		 * IT IS STILL DOWNSTREAM OF X. If X breaks what FxEmbed reads,
+		 * FxEmbed breaks too. The difference is that it is maintained in
+		 * the open, publishes a status page, and can be SELF-HOSTED from
+		 * its own Docker image if depending on somebody else's instance
+		 * ever stops being acceptable. That is the escape hatch, and it is
+		 * the reason this is a URL in one function rather than a shape
+		 * spread through the file.
+		 */
+		$fx = infil_fx_fetch($status_id, $fetcher);
+		if ($fx['state'] === INFIL_OK) return $fx;
+
 		return array('state' => INFIL_PENDING, 'http' => $http, 'json' => null,
 		             'why' => $http === 0 ? 'no reply from X' : ('X answered ' . $http
-		                    . ($http >= 200 && $http < 300 ? ' with nothing usable' : '')));
+		                    . ($http >= 200 && $http < 300 ? ' with nothing usable' : '')
+		                    . '; ' . $fx['why']));
 	}
 	return array('state' => INFIL_OK, 'http' => $http, 'json' => $json, 'why' => '');
+}
+
+/** The FxEmbed v2 endpoint for one status. */
+function infil_fx_url($status_id) {
+	return 'https://api.fxtwitter.com/2/status/' . rawurlencode($status_id);
+}
+
+/**
+ * One status from FxEmbed, RESHAPED INTO X'S OWN FIELD NAMES.
+ *
+ * THE ADAPTER IS THE WHOLE POINT. infil_parse() and every gate in
+ * infil_check() keep reading `id_str`, `user.screen_name`,
+ * `display_text_range`, `in_reply_to_status_id_str` and the rest, so
+ * nothing downstream of here knows the source changed and no comparison
+ * that decides a reward had to be rewritten to accommodate it.
+ *
+ * THE ONE FIELD FxEmbed DOES NOT CARRY is the parent author's numeric
+ * id: `replying_to` names the account by HANDLE. A handle can be renamed
+ * and reused, and infil_check() tests the numeric id against
+ * INFIL_SKULLIANCE_UID precisely so a rename cannot be used against us.
+ * So the parent is fetched once more and its author id read off it --
+ * which is the authoritative answer rather than a translation of a name.
+ */
+function infil_fx_fetch($status_id, $fetcher = null, $depth = 0) {
+	$url = infil_fx_url($status_id);
+	$r   = is_callable($fetcher) ? call_user_func($fetcher, $url, $status_id) : infil_http($url);
+
+	$http = isset($r['http']) ? (int) $r['http'] : 0;
+	$json = json_decode(isset($r['body']) ? (string) $r['body'] : '', true);
+	$s    = (is_array($json) && isset($json['status']) && is_array($json['status']))
+	      ? $json['status'] : null;
+
+	if ($http < 200 || $http >= 300 || !$s || !isset($s['id'])) {
+		return array('state' => INFIL_PENDING, 'http' => $http, 'json' => null,
+		             'why' => $http === 0 ? 'no reply from the mirror either'
+		                                  : ('the mirror answered ' . $http));
+	}
+
+	$author = isset($s['author']) && is_array($s['author']) ? $s['author'] : array();
+	$raw    = isset($s['raw_text']) && is_array($s['raw_text']) ? $s['raw_text'] : array();
+	$rep    = isset($s['replying_to']) && is_array($s['replying_to']) ? $s['replying_to'] : array();
+
+	$out = array(
+		'id_str' => (string) $s['id'],
+		'user'   => array(
+			'screen_name' => isset($author['screen_name']) ? (string) $author['screen_name'] : '',
+			'id_str'      => isset($author['id']) ? (string) $author['id'] : '',
+		),
+		/* raw_text.text carries the "@handle " prefix, which is what X's
+		   own `text` carries and what display_text_range is measured
+		   against. `text` alone would silently shift the range. */
+		'text'       => isset($raw['text']) ? (string) $raw['text']
+		              : (isset($s['text']) ? (string) $s['text'] : ''),
+		'created_at' => isset($s['created_at']) ? (string) $s['created_at'] : '',
+	);
+	if (isset($raw['display_text_range'][0], $raw['display_text_range'][1])) {
+		$out['display_text_range'] = array((int) $raw['display_text_range'][0],
+		                                   (int) $raw['display_text_range'][1]);
+	}
+
+	if (isset($rep['status']) && $rep['status'] !== '') {
+		$out['in_reply_to_status_id_str'] = (string) $rep['status'];
+		/*
+		 * ONE HOP ONLY. $depth stops a malformed chain turning each
+		 * verification into an unbounded walk up the thread.
+		 */
+		if ($depth === 0) {
+			$p = infil_fx_fetch((string) $rep['status'], $fetcher, 1);
+			if ($p['state'] === INFIL_OK && isset($p['json']['user']['id_str'])) {
+				$out['in_reply_to_user_id_str'] = (string) $p['json']['user']['id_str'];
+			}
+		}
+	}
+
+	return array('state' => INFIL_OK, 'http' => $http, 'json' => $out, 'why' => '');
 }
 
 /** The curl, separated so infil_fetch() stays testable. */
