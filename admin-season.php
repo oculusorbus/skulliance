@@ -84,7 +84,12 @@ if ($as_anniv) $as_live = $as_anniv[0];
 
 /* The real present for each, with the writes switched off. */
 $as_dry = array();
-foreach ($as_events as $as_k => $as_e) $as_dry[$as_k] = season_grant($conn, $as_uid, $as_k, true);
+foreach ($as_events as $as_k => $as_e) {
+	/* HANDED THE EVENT, not asked to look it up: the anniversary one is
+	   built per member and is in no registry, so looking it up by key
+	   returned nothing and its preview came out empty. */
+	$as_dry[$as_k] = season_grant($conn, $as_uid, $as_k, true, null, $as_e);
+}
 
 /*
  * OVERLAP IS THE MISTAKE A GROWING CALENDAR INVITES, and the symptom is

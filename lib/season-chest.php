@@ -473,7 +473,15 @@ function season_table_ready($conn) {
  */
 function season_claimed($conn, $user_id, $key) {
 	$user_id = intval($user_id);
-	if ($user_id <= 0 || !season_event($key)) return true;
+	/*
+	 * THE KEY DOES NOT HAVE TO BE IN THE REGISTRY, and requiring it was a
+	 * bug that cost the whole anniversary feature: `anniv2027` is built
+	 * per member and is in no list, so `!season_event($key)` answered
+	 * "already claimed" for every member every time and the chest could
+	 * never appear for anybody. It renders perfectly; it simply never
+	 * runs. All this needs is a key it can safely put in a WHERE.
+	 */
+	if ($user_id <= 0 || !is_string($key) || $key === '') return true;
 	$k = $conn->real_escape_string($key);
 	$r = $conn->query("SELECT id FROM season_chest
 	                   WHERE user_id = $user_id AND event = '$k' LIMIT 1");

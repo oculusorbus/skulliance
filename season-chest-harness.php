@@ -50,6 +50,54 @@ $head  = (string) file_get_contents(__DIR__ . '/header.php');
 
 $EV = season_events();
 
+/*
+ * A CONNECTION MADE OF STRING, so the resolution path can be DRIVEN.
+ *
+ * Everything that decides whether a member sees a chest -- season_claimed,
+ * season_anniversary, season_for_user -- takes $conn, so grepping was the
+ * only thing on offer and grepping is what let the anniversary chest ship
+ * dead: season_claimed() required the key to be in the registry, which
+ * `anniv2027` never is, so it answered "already claimed" for every member
+ * every time and the chest could not appear for anybody. It rendered
+ * perfectly. It simply never ran.
+ *
+ * This answers the four queries the library makes and nothing else.
+ */
+class SeasonFakeRes {
+	public $num_rows; private $rows;
+	public function __construct($rows) { $this->rows = $rows; $this->num_rows = count($rows); }
+	public function fetch_assoc() { return array_shift($this->rows); }
+}
+class SeasonFakeConn {
+	public $affected_rows = 1;
+	public $error = '';
+	public $joined = '2023-03-05 10:00:00';
+	public $taken  = array();      /* event keys already claimed */
+	public $gear   = true;         /* is there anything in the catalogue? */
+	public $log    = array();
+	public function real_escape_string($s) { return addslashes($s); }
+	public function query($sql) {
+		$this->log[] = $sql;
+		if (strpos($sql, 'FROM season_chest') !== false) {
+			preg_match("/event = '([^']*)'/", $sql, $m);
+			$k = isset($m[1]) ? $m[1] : '';
+			return new SeasonFakeRes(in_array($k, $this->taken, true) ? array(array('id' => 1)) : array());
+		}
+		if (strpos($sql, 'date_created FROM users') !== false) {
+			return new SeasonFakeRes(array(array('date_created' => $this->joined)));
+		}
+		if (strpos($sql, 'FROM realms') !== false) return new SeasonFakeRes(array());
+		if (preg_match('/FROM (weapons|armor)/', $sql, $m)) {
+			if (!$this->gear) return new SeasonFakeRes(array());
+			preg_match('/level = (\d+)/', $sql, $lv);
+			$t = isset($lv[1]) ? (int) $lv[1] : 1;
+			return new SeasonFakeRes(array(array('id' => 90 + $t, 'name' => 'Test Blade ' . $t, 'level' => $t)));
+		}
+		if (strpos($sql, 'SHOW TABLES') !== false) return new SeasonFakeRes(array(array('t' => 'season_chest')));
+		return new SeasonFakeRes(array());
+	}
+}
+
 echo "the calendar\n";
 ok(count($EV) >= 8, 'there are only ' . count($EV) . ' holidays in the registry');
 /* THE DAY ITSELF, AND A WEEK TO CLAIM IT. */
@@ -332,7 +380,7 @@ ok(strpos($body, "veil.dataset.bound") !== false,
 ok(preg_match('/foreach \(\$as_events as \$as_k => \$as_e\) \{\s*\n\s*\$season_preview = \$as_k;/', $admin) === 1,
    'the admin page does not render every holiday, so seven of them can only be seen by '
  . 'waiting for the day');
-ok(strpos($admin, "season_grant(\$conn, \$as_uid, \$as_k, true)") !== false,
+ok(strpos($admin, "season_grant(\$conn, \$as_uid, \$as_k, true, null, \$as_e)") !== false,
    'the admin preview builds its own present instead of running the real one with the '
  . 'writes off, so it can promise what the chest does not hold');
 ok(strpos($admin, "include __DIR__ . '/season-chest-body.php'") !== false,
@@ -403,6 +451,67 @@ ok(strpos($lib, 'function season_grant($conn, $user_id, $key, $dry = false, $now
 ok(strpos($ajax, '$sc_hit[1]') !== false,
    'the endpoint looks the event up by key instead of using the one it just resolved, so '
  . 'the anniversary chest resolves to nothing and pays nothing');
+
+echo "\nthe anniversary actually resolves, which is not the same as existing\n";
+/*
+ * DRIVEN, END TO END. This is the check that was missing: every piece of
+ * the anniversary chest existed and was pinned, and the one question
+ * nobody asked was whether a member standing on their anniversary is
+ * actually offered it.
+ */
+$FC = new SeasonFakeConn();
+$FC->joined = '2023-03-05 10:00:00';
+/* On the day, three years later. */
+$hit = season_for_user($FC, 42, '2026-03-05 09:00:00');
+ok($hit !== null, 'a member standing on their anniversary is offered nothing at all');
+ok($hit && $hit[0] === 'anniv2026',
+   'the anniversary resolves to ' . ($hit ? $hit[0] : 'nothing') . ' rather than a key '
+ . 'carrying the year, so it can only ever be claimed once in a lifetime');
+ok($hit && $hit[1]['payload']['diamond'] > 0, 'the anniversary chest is empty');
+/* Six days in: still theirs. Eight days: gone. */
+ok(season_for_user($FC, 42, '2026-03-11 09:00:00') !== null,
+   'the anniversary week is shorter than a week');
+ok(season_for_user($FC, 42, '2026-03-13 09:00:00') === null,
+   'the anniversary chest is still being offered after its week');
+/* Taken: not offered again. */
+$FC->taken = array('anniv2026');
+ok(season_for_user($FC, 42, '2026-03-06 09:00:00') === null,
+   'an anniversary chest that has been taken is offered again');
+/* Next year is a different chest. */
+ok(season_for_user($FC, 42, '2027-03-06 09:00:00') !== null,
+   'taking one year\'s anniversary chest takes every future year\'s as well');
+/* Not in the first year. */
+$FC2 = new SeasonFakeConn();
+$FC2->joined = '2026-03-05 10:00:00';
+ok(season_for_user($FC2, 42, '2026-03-06 09:00:00') === null,
+   'a member who joined days ago is handed an anniversary chest');
+/* A December member visiting in January is still inside their week. */
+$FC3 = new SeasonFakeConn();
+$FC3->joined = '2022-12-30 10:00:00';
+ok(season_for_user($FC3, 42, '2027-01-02 09:00:00') !== null,
+   'a member who joined on 30 December is told their anniversary week has not started '
+ . 'when they visit on 2 January');
+/* And an ordinary day is nothing at all. */
+ok(season_for_user($FC, 42, '2026-06-14 09:00:00') === null,
+   'a chest is offered on an ordinary day in June');
+
+/* THE PRESENT ACTUALLY COMES OUT OF IT. The preview is a dry grant, and
+   a dry grant handed no event returns an empty box -- which is exactly
+   what the admin page was showing. */
+$an = season_anniv_event(3, '2026-03-05 00:00:00');
+$dry = season_grant($FC, 42, 'anniv2026', true, null, $an);
+ok($dry['diamond'] > 0, 'the anniversary preview pays no DIAMOND');
+ok(count($dry['consumables']) > 0, 'the anniversary preview holds no items');
+ok(count($dry['weapons']) > 0 && count($dry['armor']) > 0,
+   'the anniversary preview holds no gear');
+/* And by key alone it is empty, which is the bug the admin page had. */
+$byKey = season_grant($FC, 42, 'anniv2026', true);
+ok($byKey['diamond'] === 0,
+   'this assertion is stale: looking the anniversary up by key now works, so the admin '
+ . 'page no longer has to hand the event over');
+ok(strpos($admin, 'season_grant($conn, $as_uid, $as_k, true, null, $as_e)') !== false,
+   'the admin preview looks each event up by key, so the anniversary one -- which is in no '
+ . 'registry -- previews as an empty chest');
 
 echo "\nthe reveal is a moment, not a notification\n";
 /*
