@@ -418,6 +418,33 @@ $css_src = file_get_contents(__DIR__ . '/admin-css.php');
 ok(preg_match('/\.adm section\s*\{[^}]*opacity:\s*1/', $css_src) === 1,
    'admin-css.php no longer forces .adm section back to opacity 1; a stray <section> would be invisible again');
 
+/*
+ * TABLES ON A PHONE.
+ *
+ * REPORTED with a screenshot: an admin table ran off the right edge and
+ * the buttons in its last column were past it. Then: "that's most admin
+ * pages actually."
+ *
+ * Every admin table carries min-width:620px, which is the right call for
+ * a table of data and only works if the table scrolls in its OWN box --
+ * and nine of the thirteen are not wrapped in .adm-tablewrap, so they
+ * took the whole document sideways and the chrome went with them.
+ */
+ok(strpos($css_src, 'min-width:620px') !== false,
+   'the min-width is gone, so admin tables now squeeze six columns into a phone and are '
+ . 'unreadable rather than scrollable');
+ok(preg_match('/@media \(max-width:620px\)\{[\s\S]{0,400}?\.adm-table\{display:block;overflow-x:auto/', $css_src) === 1,
+   'an admin table that is not wrapped in .adm-tablewrap still drags the whole page '
+ . 'sideways on a phone -- and only four of the thirteen are wrapped');
+ok(strpos($css_src, '.adm{max-width:100%;overflow-x:hidden}') !== false,
+   'the admin column can still be pushed wider than the screen by something inside it');
+ok(strpos($css_src, '.adm-tablewrap::after') !== false,
+   'there is no sign that a cut-off table scrolls, so on a phone -- where there is no '
+ . 'scrollbar until you touch it -- it reads as a broken page');
+ok(preg_match('/\.adm-table td:last-child,\.adm-table th:last-child\{white-space:nowrap\}/', $css_src) === 1,
+   'the last column can wrap, so the action button in it folds into something unreadable '
+ . 'at the one width where it is hardest to hit');
+
 $lib_src = preg_replace('!/\*.*?\*/!s', '', file_get_contents(__DIR__ . '/admin-lib.php'));
 ok(strpos($lib_src, "include __DIR__ . '/header.php'") === false,
    'admin-lib.php includes header.php from inside a function again -- that runs it in the function scope, '

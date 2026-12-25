@@ -59,7 +59,29 @@ function va_chains() {
 	);
 }
 
-/** The chains this player has a wallet connected on, in id order. */
+/** The EVM chains, which all share one keypair. */
+function va_evm_chains() {
+	if (function_exists('evm_chains')) return evm_chains();
+	return array(VA_POLYGON, VA_ROBINHOOD);
+}
+
+/**
+ * The chains this player could be holding on.
+ *
+ * AN EVM ADDRESS IS AN EVM ADDRESS, and missing that is what made the
+ * first version of this useless for the player it was built for.
+ * Reported with a screenshot: pigman's row list showed Cardano and
+ * Polygon and no Robinhood at all -- because his EVM wallet was linked
+ * under Polygon's blockchain_id while his Robinhood holdings are stamped
+ * with Robinhood's. So the one chain his NFTs are actually on had no
+ * button, on the page built to run exactly that pass.
+ *
+ * rh_verify_user() has always known this -- it reads wallets from every
+ * EVM chain, with the note "nobody reconnects a wallet they have already
+ * connected" -- and this now agrees with it. One EVM wallet offers every
+ * EVM chain; Cardano is still matched exactly, because a Cardano stake
+ * address is not an EVM address.
+ */
 function va_player_chains($conn, $user_id) {
 	$out = array();
 	if (!($conn instanceof mysqli)) return $out;
@@ -68,7 +90,15 @@ function va_player_chains($conn, $user_id) {
 	                       WHERE user_id = " . (int) $user_id . "
 	                         AND blockchain_id IN ($ids) AND stake_address != ''");
 	if (!($res instanceof mysqli_result)) return $out;
-	while ($row = $res->fetch_assoc()) $out[] = (int) $row['blockchain_id'];
+	$have = array();
+	while ($row = $res->fetch_assoc()) $have[] = (int) $row['blockchain_id'];
+
+	$evm = va_evm_chains();
+	$anyEvm = (bool) array_intersect($have, $evm);
+	foreach (array_keys(va_chains()) as $chain) {
+		if (in_array($chain, $have, true)) { $out[] = $chain; continue; }
+		if ($anyEvm && in_array($chain, $evm, true)) $out[] = $chain;
+	}
 	sort($out);
 	return $out;
 }
@@ -92,9 +122,20 @@ function va_find_user($conn, $needle) {
 function va_wallets($conn, $user_id, $chain = VA_CARDANO) {
 	$out = array();
 	if (!($conn instanceof mysqli)) return $out;
-	$res = @$conn->query("SELECT stake_address FROM wallets
+	/*
+	 * FOR AN EVM CHAIN, ANY EVM WALLET COUNTS -- the same keypair holds
+	 * on all of them, and asking only for rows stamped with this one
+	 * chain reports a player as having no wallet on the very chain their
+	 * NFTs are on. See va_player_chains().
+	 */
+	$chain = (int) $chain;
+	$evm   = array_map('intval', va_evm_chains());
+	$where = in_array($chain, $evm, true)
+	       ? 'blockchain_id IN (' . implode(',', $evm) . ')'
+	       : 'blockchain_id = ' . $chain;
+	$res = @$conn->query("SELECT DISTINCT stake_address FROM wallets
 	                       WHERE user_id = " . (int) $user_id . "
-	                         AND blockchain_id = " . (int) $chain . "
+	                         AND $where
 	                         AND stake_address != ''");
 	if (!($res instanceof mysqli_result)) return $out;
 	while ($row = $res->fetch_assoc()) $out[] = $row['stake_address'];

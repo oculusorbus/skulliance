@@ -66,8 +66,44 @@
 .adm-note{font-size:.84rem;color:#5a7888;margin:10px 0 0}
 .adm-note .warn{color:#e8b14c}
 .adm-icon{width:26px;height:26px;vertical-align:middle;margin-left:6px}
-.adm-tablewrap{overflow-x:auto;margin-top:12px}
+/*
+ * TABLES ON A PHONE.
+ *
+ * REPORTED, with a screenshot: an admin table ran off the right edge and
+ * the buttons in its last column -- the only controls on the card -- were
+ * past it. Then: "that's most admin pages actually."
+ *
+ * The cause is one line. Every admin table carries `min-width:620px`, so
+ * on a 390px phone every one of them is wider than the screen. That is
+ * the right call for a table of DATA -- six columns squeezed into 390px
+ * is unreadable, and scrolling a table sideways is a thing people
+ * understand -- but it only works if two things are true, and neither
+ * was:
+ *
+ *   IT HAS TO SCROLL IN ITS OWN BOX, not take the page with it. Only
+ *   four of the thirteen admin tables are wrapped in .adm-tablewrap; the
+ *   rest push the whole document sideways, which is why the chrome goes
+ *   with them. So the table scrolls itself at phone widths, wrapper or
+ *   no wrapper.
+ *
+ *   AND IT HAS TO LOOK SCROLLABLE. There is no scrollbar on a phone
+ *   until you touch it, so a cut-off column reads as a broken page
+ *   rather than as a hint. A fade on the right edge says there is more.
+ */
+.adm-tablewrap{overflow-x:auto;margin-top:12px;-webkit-overflow-scrolling:touch}
 .adm-table{border-collapse:collapse;width:100%;min-width:620px;font-size:.86rem}
+@media (max-width:620px){
+  /* Scrolls itself, so an unwrapped table cannot drag the page sideways. */
+  .adm-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .adm-tablewrap{position:relative}
+  .adm-tablewrap::after{content:'';position:absolute;top:0;right:0;bottom:0;width:26px;
+    pointer-events:none;background:linear-gradient(to right,rgba(7,17,29,0),rgba(7,17,29,.92))}
+  /* A control is not data: a button nobody can reach may as well not be
+     there, so the last column never shrinks below its own content. */
+  .adm-table td:last-child,.adm-table th:last-child{white-space:nowrap}
+}
+/* And the admin column itself never scrolls the document. */
+.adm{max-width:100%;overflow-x:hidden}
 .adm-table th{text-align:left;padding:9px 10px;border-bottom:1px solid rgba(0,200,160,.14);
   color:#5a7888;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;font-weight:normal}
 .adm-table td{padding:8px 10px;border-bottom:1px solid rgba(0,200,160,.06)}

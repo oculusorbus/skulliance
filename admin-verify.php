@@ -116,9 +116,18 @@ $av_open     = skl_verify_window_active();
 		   listed is one they have never connected a wallet for, which is a different thing
 		   from holding nothing on it. <strong>Each button runs that chain only</strong> -
 		   running all of them in one go is minutes of waiting and a phone gives up first.</p>
-		<div class="adm-tablewrap"><table class="adm-table">
-			<thead><tr><th>Chain</th><th>Wallets</th><th>Holds now</th><th></th></tr></thead>
-			<tbody>
+		<?php /*
+		 * ONE BLOCK PER CHAIN, NOT A FOUR-COLUMN TABLE.
+		 *
+		 * Reported with a screenshot from a phone: the table ran off the
+		 * right edge and the Verify buttons -- the only controls on the
+		 * card -- were past it. A horizontally scrolling table is a
+		 * reasonable way to show DATA somebody can skim; it is a bad way
+		 * to show a CONTROL, because a control that is off screen may as
+		 * well not exist. These stack instead, and the button is full
+		 * width underneath its own numbers.
+		 */ ?>
+		<div class="av-chains">
 <?php
 $av_all = va_chains();
 foreach ($av_chains as $av_c):
@@ -126,23 +135,20 @@ foreach ($av_chains as $av_c):
 	$av_w   = count(va_wallets($conn, (int) $av_who['id'], $av_c));
 	$av_n   = count(va_owned_ids($conn, (int) $av_who['id'], $av_c));
 ?>
-			<tr>
-				<td><?php echo htmlspecialchars($av_lbl); ?></td>
-				<td><?php echo (int) $av_w; ?></td>
-				<td><?php echo (int) $av_n; ?></td>
-				<td>
-					<form method="post" style="margin:0">
-						<input type="hidden" name="player"
-						       value="<?php echo htmlspecialchars($av_who['username']); ?>">
-						<input type="hidden" name="chain" value="<?php echo (int) $av_c; ?>">
-						<button type="submit" class="small-button">Verify <?php
-							echo htmlspecialchars($av_lbl); ?></button>
-					</form>
-				</td>
-			</tr>
+			<form method="post" class="av-chain">
+				<div class="av-chain-head">
+					<strong><?php echo htmlspecialchars($av_lbl); ?></strong>
+					<span><?php echo (int) $av_w; ?> wallet<?php echo $av_w === 1 ? '' : 's'; ?>
+					      &middot; holds <strong><?php echo (int) $av_n; ?></strong></span>
+				</div>
+				<input type="hidden" name="player"
+				       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+				<input type="hidden" name="chain" value="<?php echo (int) $av_c; ?>">
+				<button type="submit" class="small-button av-chain-go">Verify <?php
+					echo htmlspecialchars($av_lbl); ?></button>
+			</form>
 <?php endforeach; ?>
-			</tbody>
-		</table></div>
+		</div>
 	</div>
 <?php endif; ?>
 
@@ -196,6 +202,18 @@ foreach ($av_chains as $av_c):
 	 * cannot fix.
 	 */ ?>
 	<div id="av-stranded"><p class="adm-note">Looking...</p></div>
+<style>
+.av-chains { display:grid; gap:10px; }
+.av-chain { margin:0; padding:10px 12px; border:1px solid rgba(255,255,255,.12);
+  border-radius:8px; background:rgba(255,255,255,.02); }
+.av-chain-head { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline;
+  justify-content:space-between; margin-bottom:8px; font-size:.86rem; }
+.av-chain-head span { color:rgba(255,255,255,.55); font-size:.78rem; }
+/* FULL WIDTH, so the control cannot end up off the edge of a phone --
+   which is the whole reason this stopped being a table. */
+.av-chain-go { width:100%; }
+@media (min-width:620px) { .av-chain-go { width:auto; } }
+</style>
 <script>
 (function () {
   var box = document.getElementById('av-stranded');
