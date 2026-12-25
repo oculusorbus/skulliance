@@ -98,7 +98,24 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
   max-height:calc(100vh - 36px); overflow-y:auto; }
 .xm-eyebrow { margin:0 0 4px; font-size:.64rem; letter-spacing:.16em;
   text-transform:uppercase; }
-.xm-title { margin:0 0 12px; font-size:1.12rem; line-height:1.3; color:#fff; }
+/*
+ * THE TITLE RE-STATES EVERYTHING THE PLATFORM'S BARE h2 SETS.
+ *
+ * REPORTED: "the secondary header in the modal should be centered, not
+ * left aligned" -- and that was the visible half. dist/flexbox.css has a
+ * bare `h2` rule that also makes it UPPERCASE, teal, letter-spaced,
+ * font-weight 300 and gives it a padded teal bottom border. This modal
+ * sits on top of every page on the platform, so it inherits all of it.
+ *
+ * None of that showed up while building this, because every render was
+ * of the partial on its own with no platform stylesheet behind it. A
+ * scoped component is defined by what it OVERRIDES, so a preview that
+ * omits the global sheet hides the exact bug it exists to catch.
+ */
+.xm-title { margin:0 0 12px; font-size:1.12rem; line-height:1.3; color:#fff;
+  text-align:center; text-transform:none; letter-spacing:normal;
+  font-weight:bold; padding:0; border:0;
+  font-family:Arial, Helvetica, sans-serif; }
 
 /* THE CHEST. The source art is greyscale, which is why each holiday's
    filter injects a hue with sepia() before hue-rotate() has anything to

@@ -452,6 +452,46 @@ ok(strpos($ajax, '$sc_hit[1]') !== false,
    'the endpoint looks the event up by key instead of using the one it just resolved, so '
  . 'the anniversary chest resolves to nothing and pays nothing');
 
+echo "\nand it survives the platform's own stylesheet\n";
+/*
+ * REPORTED: "the secondary header in the modal should be centered, not
+ * left aligned" -- and that was the visible half of it. dist/flexbox.css
+ * has a bare `h2` rule that also makes it UPPERCASE, teal, letter-spaced
+ * and gives it a padded teal bottom border, and this modal sits on top
+ * of every page on the platform.
+ *
+ * It never showed up while building, because every render was of the
+ * partial on its own with no platform stylesheet behind it. A scoped
+ * component is defined by what it OVERRIDES, so a preview that omits the
+ * global sheet hides the exact bug it exists to catch.
+ *
+ * SO THIS READS THE GLOBAL RULE rather than restating it: every property
+ * the platform's bare h2 sets must be answered by .xm-title. Add one to
+ * flexbox.css and this starts failing, which is the point.
+ */
+$flex = @file_get_contents(__DIR__ . '/dist/flexbox.css');
+ok($flex !== false, 'dist/flexbox.css could not be read, so the override cannot be checked');
+if ($flex !== false && preg_match('/\bh2\s*\{([^}]*)\}/', $flex, $m)) {
+	preg_match('/\.xm-title \{([^}]*)\}/', $body, $mine);
+	$ours = isset($mine[1]) ? $mine[1] : '';
+	/* A shorthand answers its own longhands. */
+	$covers = array('padding-bottom' => 'padding', 'padding-top' => 'padding',
+	                'border-bottom' => 'border', 'border-top' => 'border',
+	                'margin-bottom' => 'margin', 'margin-top' => 'margin');
+	foreach (explode(';', $m[1]) as $decl) {
+		$decl = trim($decl);
+		if ($decl === '' || strpos($decl, ':') === false) continue;
+		$prop = trim(substr($decl, 0, strpos($decl, ':')));
+		$ok = strpos($ours, $prop . ':') !== false
+		   || (isset($covers[$prop]) && strpos($ours, $covers[$prop] . ':') !== false);
+		ok($ok,
+		   'the platform\'s bare h2 sets ' . $prop . ' and .xm-title does not answer it, so '
+		 . 'the modal title inherits it on every page');
+	}
+} else {
+	ok(false, 'the bare h2 rule could not be found in dist/flexbox.css');
+}
+
 echo "\nthe anniversary actually resolves, which is not the same as existing\n";
 /*
  * DRIVEN, END TO END. This is the check that was missing: every piece of
