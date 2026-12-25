@@ -1246,10 +1246,12 @@ if ($rm_admin && isset($_GET['realms']) && isset($rm_modes[(string) $_GET['realm
 <?php if ($rm_admin): ?>
 		<?php /* Navigates rather than re-rendering: window.csvData is
 		         emitted by PHP at the foot of this page, so asking the
-		         server again IS the refresh. #map is the hash this tab
-		         opens on, so the reload comes back to the map rather
-		         than to the top of the page. */ ?>
-		<form method="get" action="realms.php#map" class="rm-filter">
+		         server again IS the refresh.
+		         NO #map ON THE ACTION. A GET form replaces the query and
+		         drops the fragment, so that hash never arrived and the
+		         page opened on Locations instead. The ?realms= parameter
+		         is what reopens this tab now -- see rlHash below. */ ?>
+		<form method="get" action="realms.php" class="rm-filter">
 			<label for="rm-mode">Show</label>
 			<select id="rm-mode" name="realms" onchange="this.form.submit()">
 <?php foreach ($rm_modes as $rm_k => $rm_v): ?>
@@ -1797,6 +1799,24 @@ $rl_loader_off = "(function () {\n"
 	 */
 	var rlHash = (window.location.hash || '').replace('#', '');
 	var rlSections = ['locations', 'realms', 'raids', 'realm', 'map'];
+
+	/*
+	 * ?realms= OPENS THE MAP, BECAUSE A GET FORM THROWS THE FRAGMENT AWAY.
+	 *
+	 * REPORTED: "Changing the filter reloads to a blank page. I have to
+	 * refresh. Navigate back to the map to see it."
+	 *
+	 * The view filter is a GET form whose action was realms.php#map, and
+	 * a browser submitting a GET form REPLACES the whole query and drops
+	 * the hash -- the URL that comes back is realms.php?realms=all with
+	 * no #map on it at all. So the branch below saw no section, fell to
+	 * the default, and opened Locations: the map you were looking at,
+	 * gone, after an action whose entire purpose was to change the map.
+	 *
+	 * Keyed on the PARAMETER rather than on the fragment, so it does not
+	 * depend on a hash surviving a round trip it does not survive.
+	 */
+	if (/[?&]realms=/.test(window.location.search || '')) rlHash = 'map';
 
 	if(window.location.hash == "#realm-image" || window.location.hash == "#realm-name"){
 		rlPanel('locations', rlWide);

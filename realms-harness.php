@@ -1236,6 +1236,23 @@ ok(preg_match('/getFactionsRealmsMapData\(\$conn, isset\(\$rm_mode\)/', $realmsP
    'the page builds a mode and then does not pass it, so the dropdown changes nothing');
 ok(strpos($realmsPage, 'admin_require()') === false,
    'realms.php calls admin_require(), which answers 404 for every member on the page');
+/*
+ * AND CHANGING THE FILTER COMES BACK TO THE MAP.
+ *
+ * REPORTED: "Changing the filter reloads to a blank page. I have to
+ * refresh. Navigate back to the map to see it." A GET form REPLACES the
+ * query string and drops the fragment, so action="realms.php#map" never
+ * delivered a #map and the page opened on Locations -- the map gone,
+ * after an action whose only purpose was to change the map.
+ */
+ok(strpos($realmsPage, 'action="realms.php#map"') === false,
+   'the filter form still points at a fragment that a GET submit throws away, so it reads '
+ . 'as handled while the hash never arrives');
+ok(preg_match('~\/\[\?&\]realms=\/\.test\(window\.location\.search~', $realmsPage) === 1,
+   'nothing reopens the map when ?realms= is present, so every change of the filter lands '
+ . 'the owner on a different section than the one they were using');
+ok(strpos($realmsPage, "rlHash = 'map';") !== false,
+   'the ?realms= check does not actually select the map section');
 
 $rmPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms-map.php'));
 ok(strpos($rmPage, 'getFactionsRealmsMapData($conn);') !== false,

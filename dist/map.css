@@ -500,10 +500,28 @@
  * its own text. Colours are stated rather than inherited for the same
  * reason the admin pickers state theirs.
  * ------------------------------------------------------------------ */
-.rm-filter { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+/* RIGHT-ALIGNED, as asked. justify-content rather than margin-left:auto
+   on one child, so the label, the select and the note travel together as
+   a group and stay in reading order when they wrap. */
+.rm-filter { display:flex; align-items:center; justify-content:flex-end;
+  gap:10px; flex-wrap:wrap;
   margin:0 0 12px; font-size:.82rem; color:rgba(255,255,255,.65); }
 .rm-filter select { max-width:100%; padding:8px 11px; font-size:.9rem;
   border-radius:6px; background:#0d1e2e; color:#D6DDDE;
   border:1px solid rgba(0,200,160,.25); }
-.rm-filter-note { color:rgba(255,255,255,.35); font-size:.72rem; }
-@media (max-width:560px) { .rm-filter select { width:100%; } }
+/* THE SELECT IS THE THING ON THE EDGE. Left in source order the note
+   sits to its right and pushes the control 137px in from the margin --
+   measured at 1100px -- so the hint is reordered VISUALLY to the front
+   and the markup keeps its reading order for anything not looking at
+   it. The control is what "on the right" meant. */
+.rm-filter-note { order:-1; color:rgba(255,255,255,.35); font-size:.72rem; }
+/* On a phone it goes back to filling the width: a right-aligned control
+   that is already as wide as the screen has nothing to align against,
+   and the label reads better above it than squeezed beside it. */
+@media (max-width:560px) {
+  .rm-filter { justify-content:flex-start; }
+  .rm-filter select { width:100%; }
+  /* Back to source order once it is stacked: a hint above the label it
+     belongs to reads as a heading for it. */
+  .rm-filter-note { order:0; }
+}
