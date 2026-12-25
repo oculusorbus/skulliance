@@ -217,8 +217,31 @@ ok(strpos($valib, "'run' => 'poly_verify_user'") !== false,
 /* The page runs them all and labels each. */
 ok(strpos($vpage, 'va_player_chains($conn, (int) $av_who[\'id\'])') !== false,
    'the page does not ask which chains the player holds on');
-ok(preg_match('/foreach \(\$av_chains as \$av_c\) \{[\s\S]{0,200}?va_run_user\(\$conn, \(int\) \$av_who\[.id.\], null, \$av_c\)/', $vpage) === 1,
-   'the page does not run each of the player\'s chains');
+/*
+ * ONE CHAIN PER REQUEST.
+ *
+ * REPORTED, immediately after the multi-chain fix: "Verify Player
+ * doesn't load on mobile". Three chain passes in series is minutes of
+ * held connection and a phone gives up long before PHP does --
+ * set_time_limit() buys time from the wrong party. Looking a player up
+ * is free now; each chain is its own short request.
+ */
+ok(strpos($vpage, "\$av_pick = isset(\$_POST['chain']) ? (int) \$_POST['chain'] : 0;") !== false,
+   'the page does not take a chain from the request, so it either runs them all or runs '
+ . 'the wrong one');
+ok(strpos($vpage, 'va_run_user($conn, (int) $av_who[\'id\'], null, $av_pick)') !== false,
+   'the page does not run the chain it was asked for');
+ok(strpos($vpage, "in_array(\$av_pick, \$av_chains, true)") !== false,
+   'the page runs whatever chain the request names, including one the player has no wallet '
+ . 'on -- and a POST is not a menu');
+ok(!preg_match('/foreach \(\$av_chains as \$av_c\) \{\s*\n\s*ob_start/', $vpage),
+   'the page still runs every chain in one request, which is the thing that stopped it '
+ . 'loading on a phone');
+/* AND LOOKING SOMEBODY UP COSTS NOTHING. The chain list and the current
+   counts are database reads; no verifier runs until a button is pressed. */
+ok(strpos($vpage, 'count(va_owned_ids($conn, (int) $av_who[\'id\'], $av_c))') !== false,
+   'the page does not show what each chain currently holds, so there is nothing to read '
+ . 'before deciding which one to run');
 ok(strpos($vpage, "\$av_rep['label']") !== false,
    'the result does not say which chain it is about, so two lines of "nothing is '
  . 'different" are indistinguishable');

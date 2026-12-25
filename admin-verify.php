@@ -19,31 +19,47 @@ require_once __DIR__ . '/lib/verify-admin-lib.php';
  * THE RUN HAPPENS BEFORE ANY OUTPUT, because it can take tens of seconds
  * and because verifyNFTs() echoes progress of its own -- which belongs in
  * the buffer this throws away, not down the middle of the page.
+ *
+ * AND ONE CHAIN PER REQUEST. Looking a player up costs nothing; each
+ * chain is a separate button and a separate, short request. See the note
+ * on the POST block.
  */
-$av_reps = array(); $av_who = null; $av_said = '';
+$av_reps = array(); $av_who = null; $av_said = ''; $av_chains = array();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	$av_who = va_find_user($conn, $_POST['player']);
 	if (!$av_who) {
 		$av_said = 'No player by that name, Discord id or user id.';
 	} else {
 		/*
-		 * EVERY CHAIN THEY HOLD ON, not just Cardano.
+		 * EVERY CHAIN THEY HOLD ON -- BUT ONE PER PRESS.
 		 *
 		 * REPORTED: "pigman has 38 nfts and it's showing 26... verify
 		 * player is saying nothing is different according to the chain",
 		 * then "his nfts are on robinhood chain, not cardano". This page
 		 * only ever ran the Cardano verifier, so it faithfully re-read a
-		 * chain he holds nothing on and truthfully reported no change --
-		 * a correct answer to a question nobody asked.
+		 * chain he holds nothing on and truthfully reported no change.
+		 *
+		 * The first fix for that ran every chain in one request, and
+		 * REPORTED STRAIGHT BACK: "Verify Player doesn't load on
+		 * mobile". Of course it does not -- three chain passes in series
+		 * is minutes of held connection, and a phone gives up long
+		 * before PHP does. set_time_limit() buys time from the wrong
+		 * party: the browser is the one that has to wait.
+		 *
+		 * So looking a player up is now FREE -- it lists their chains
+		 * and what each currently holds, no network at all -- and each
+		 * chain is a button that runs that one pass. Every request is
+		 * one chain long.
 		 */
 		$av_chains = va_player_chains($conn, (int) $av_who['id']);
 		if (!$av_chains) {
 			$av_said = 'That player has no wallet connected on any chain.';
 		} else {
-			@set_time_limit(300);
-			foreach ($av_chains as $av_c) {
+			$av_pick = isset($_POST['chain']) ? (int) $_POST['chain'] : 0;
+			if ($av_pick && in_array($av_pick, $av_chains, true)) {
+				@set_time_limit(120);
 				ob_start();
-				$av_reps[] = va_run_user($conn, (int) $av_who['id'], null, $av_c);
+				$av_reps[] = va_run_user($conn, (int) $av_who['id'], null, $av_pick);
 				ob_end_clean();
 			}
 		}
@@ -92,17 +108,54 @@ $av_stranded = va_stranded($conn, VA_CARDANO, 50);
 	</table></div>
 	<?php endif; ?>
 	<?php endforeach; ?>
-	<p class="adm-note">One line per chain this player has a wallet on. A chain that is not
-	   listed is one they have never connected a wallet for, which is a different thing from
-	   holding nothing on it.</p>
+<?php endif; ?>
+
+<?php if ($av_who && $av_chains): ?>
+	<div class="adm-card">
+		<h4><?php echo htmlspecialchars($av_who['username']); ?></h4>
+		<p class="adm-note">One row per chain they have a wallet on. A chain that is not
+		   listed is one they have never connected a wallet for, which is a different thing
+		   from holding nothing on it. <strong>Each button runs that chain only</strong> -
+		   running all of them in one go is minutes of waiting and a phone gives up first.</p>
+		<div class="adm-tablewrap"><table class="adm-table">
+			<thead><tr><th>Chain</th><th>Wallets</th><th>Holds now</th><th></th></tr></thead>
+			<tbody>
+<?php
+$av_all = va_chains();
+foreach ($av_chains as $av_c):
+	$av_lbl = isset($av_all[$av_c]['label']) ? $av_all[$av_c]['label'] : ('chain ' . $av_c);
+	$av_w   = count(va_wallets($conn, (int) $av_who['id'], $av_c));
+	$av_n   = count(va_owned_ids($conn, (int) $av_who['id'], $av_c));
+?>
+			<tr>
+				<td><?php echo htmlspecialchars($av_lbl); ?></td>
+				<td><?php echo (int) $av_w; ?></td>
+				<td><?php echo (int) $av_n; ?></td>
+				<td>
+					<form method="post" style="margin:0">
+						<input type="hidden" name="player"
+						       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+						<input type="hidden" name="chain" value="<?php echo (int) $av_c; ?>">
+						<button type="submit" class="small-button">Verify <?php
+							echo htmlspecialchars($av_lbl); ?></button>
+					</form>
+				</td>
+			</tr>
+<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</div>
 <?php endif; ?>
 
 	<h3>Re-verify one player</h3>
 	<p class="adm-note">
-		Username, Discord id or user id. This runs <strong>every chain they have a wallet
-		on</strong> - it used to run Cardano and only Cardano, which meant a player whose
-		NFTs are on another chain got a truthful &ldquo;nothing is different&rdquo; about a
-		chain they hold nothing on. It clears their rows for each chain and rebuilds them from
+		Username, Discord id or user id. Looking somebody up costs nothing - it lists the
+		chains they have a wallet on and what each holds right now. Then <strong>one button
+		per chain</strong>, because running them all in one request takes minutes and a
+		phone gives up first. It used to run Cardano and only Cardano, which meant a player
+		whose NFTs are on another chain got a truthful &ldquo;nothing is different&rdquo;
+		about a chain they hold nothing on. Verifying clears their rows for that chain and
+		rebuilds them from
 		the chain, which is what the player's own Refresh button does -- the difference is that
 		you can do it for them, and this says afterwards what changed. If anything stops it
 		halfway, what they held is put straight back.
