@@ -1,4 +1,9 @@
 <?php
+/* nft_card_src(): a 128px copy of the picture for the drawer's 60px
+   grid. The full size is 1000x1050 -- ~4MB of decoded bitmap each, and
+   this screen can ask for a whole collection at once. */
+require_once __DIR__ . '/lib/nft-thumb.php';
+
 /*
  * missions-lib.php — the missions page's data layer and its one writer.
  *
@@ -678,14 +683,45 @@ function mission_loadout($conn, $quest_id) {
 		   INNER JOIN missions m ON m.id = mn.mission_id
 		   WHERE m.status = '0' AND m.user_id = '$uid')
 		 ORDER BY n.collection_id ASC, c.rate DESC");
+	/*
+	 * -----------------------------------------------------------------
+	 * A 128px COPY FOR A 60px BOX, the same as the Barracks and the
+	 * Armory. This roster was the one that never got it.
+	 * -----------------------------------------------------------------
+	 * REPORTED: "Once there's a full bar of soldier icons, it just can't
+	 * handle it!" -- and he was right to the letter.
+	 *
+	 * MEASURED on the live server: one of these is a 1000x1050 PNG,
+	 * 1.1-1.4MB on the wire and ~4.0MB of decoded bitmap. The drawer
+	 * draws one per idle NFT in a grid cell about 60px across. At the 38
+	 * NFTs he had restored to him that is ~46MB downloaded and ~150MB of
+	 * decoded images, which is past what a phone tab is given -- in
+	 * Chrome as well as Safari, because on iOS they are the same engine.
+	 * That is why switching browsers did nothing.
+	 *
+	 * rlHealArt()'s own comment in realms.php describes this exact fault
+	 * being found and fixed for the Barracks: "full-size art in a 64px
+	 * box, 3.8MB of decoded bitmap each, and ten of them is what was
+	 * taking iPhones off this screen entirely." Ten. This screen can ask
+	 * for a whole collection at once.
+	 *
+	 * nft_card_src() returns the thumb when there is one, asks for the
+	 * original when it cannot shrink it, and sets the heal flag when the
+	 * picture has never been through the image cache at all -- which the
+	 * drawer passes to the client so the art fills itself in afterwards
+	 * instead of the screen failing to open over it.
+	 */
 	$idle_rate = 0;
 	if ($sr) while ($r = $sr->fetch_assoc()) {
 		$idle_rate += (float)$r['rate'];
+		list($sq_img, $sq_heal) =
+			nft_card_src(getIPFS($r['ipfs'], $r['collection_id'], $pid));
 		$squad[] = array(
 			'nft_id' => (int)$r['id'],
 			'name'   => $r['asset_name'],
 			'rate'   => (float)$r['rate'],
-			'image'  => getIPFS($r['ipfs'], $r['collection_id'], $pid),
+			'image'  => $sq_img,
+			'heal'   => $sq_heal ? 1 : 0,
 		);
 	}
 

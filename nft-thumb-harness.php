@@ -311,6 +311,44 @@ foreach (array('ajax/get-barracks.php', 'ajax/get-armory.php', 'ajax/get-crypt.p
 	   $f . ' does not carry the nft id, so there is nothing to ask the cache endpoint for');
 }
 
+/*
+ * AND THE MISSIONS ROSTER, which is the biggest of the lot.
+ *
+ * REPORTED: "Once there's a full bar of soldier icons, it just can't
+ * handle it!" The Barracks fix above was for TEN cards. The mission
+ * drawer draws one per IDLE NFT in the project, so it can ask for a
+ * whole collection in one go -- 38 for the player who reported it,
+ * measured at 1000x1050 and ~4MB of decoded bitmap each.
+ *
+ * It is a JSON payload rather than markup, so the heal flag rides in
+ * the squad row and the drawer puts it on the <img>.
+ */
+$msLib = (string) @file_get_contents(__DIR__ . '/missions-lib.php');
+ok($msLib !== '', 'missions-lib.php could not be read');
+ok(strpos($msLib, 'lib/nft-thumb.php') !== false,
+   'missions-lib.php does not require the thumbnailer, so the drawer renders full-size art');
+ok(preg_match('~list\(\$sq_img, \$sq_heal\) =\s*nft_card_src\(getIPFS\(~', $msLib) === 1,
+   'the mission squad still hands a raw getIPFS() URL to the drawer -- one per idle NFT, '
+ . 'full-size, which is what takes a phone off the page');
+ok(preg_match("~'heal'\s*=>~", $msLib) === 1,
+   'the squad row carries no heal flag, so uncached art can never fill itself in');
+
+$msPage = (string) @file_get_contents(__DIR__ . '/missions.php');
+/* ANCHORED ON THE EMITTER, not the bare attribute: msHealArt() SELECTS
+   on img[data-heal="1"], so a check for the plain string matches the
+   reader and passes with the writer deleted. */
+ok(strpos($msPage, '(s.heal ? \' data-heal="1"\' : \'\')') !== false,
+   'the drawer drops the heal flag, so the roster cannot ask for the art it could not show');
+ok(strpos($msPage, 'function msHealArt(') !== false,
+   'nothing heals the drawer art, so a never-cached picture stays a placeholder for good');
+ok(strpos($msPage, 'setTimeout(next, 250)') !== false,
+   'the heal fires every request at once -- the cache endpoint is rate-limited and would '
+ . 'refuse all but the first');
+ok(strpos($msPage, 'r.card || r.url') !== false,
+   'the heal swaps in r.url first, which is the FULL-SIZE file it just wrote, into a 60px box');
+ok(preg_match('~width="128" height="128"~', $msPage) === 1,
+   'the drawer icons have no intrinsic size, so the browser lays out the grid once per image');
+
 /* Put the tree back exactly as it was. */
 foreach ($made as $f) @unlink($f);
 @array_map('unlink', (array) glob($dir . '/*'));

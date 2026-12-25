@@ -1588,6 +1588,42 @@ function ms_e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 		window.msOpenDrawer(id);
 	};
 
+	/*
+	 * ART THAT HAS NEVER BEEN THROUGH THE IMAGE CACHE FILLS ITSELF IN.
+	 *
+	 * The same job rlHealArt() does on realms.php, and for the same
+	 * reason: a soldier whose picture was never cached would otherwise be
+	 * drawn straight from a gateway at full size. The drawer OPENS
+	 * whatever state the cache is in -- art is not a thing a screen
+	 * should fail to open over -- and the pictures arrive afterwards.
+	 *
+	 * ONE AT A TIME. The endpoint races IPFS gateways and is rate-limited
+	 * on its own side, so a burst would be refused for all but the first.
+	 * Anything that does not land stays a placeholder until the nightly
+	 * pass reaches it.
+	 */
+	function msHealArt(root) {
+		var pending = [].slice.call((root || document).querySelectorAll('img[data-heal="1"]'));
+		if (!pending.length) return;
+		var at = 0;
+		(function next() {
+			if (at >= pending.length) return;
+			var img = pending[at++];
+			img.removeAttribute('data-heal');
+			var id = parseInt(img.getAttribute('data-nft-id'), 10) || 0;
+			if (!id) { next(); return; }
+			fetch('ajax/cache-nft-image.php?nft_id=' + id, {credentials: 'same-origin'})
+				.then(function (r) { return r.json(); })
+				.then(function (r) {
+					/* r.card, not r.url: what it just wrote is full-size art
+					   and this slot is 60px. The server says which exists. */
+					if (r && r.success && (r.card || r.url)) img.src = r.card || r.url;
+				})
+				.catch(function () {})
+				.then(function () { setTimeout(next, 250); });
+		})();
+	}
+
 	window.msOpenDrawer = function (questId) {
 		/* Stepping replaces the drawer's contents while it is open, so it
 		   has to do the same two things closing does: silence the outgoing
@@ -1714,8 +1750,15 @@ function ms_e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
 		var crew = LO.squad.length
 			? LO.squad.map(function (s) {
+				/* width/height/decoding as well as the thumb: the box is
+				   known, so the browser can skip a layout pass per icon,
+				   and decoding async keeps a long roster off the main
+				   thread. data-heal rides through for msHealArt(). */
 				return '<button type="button" class="ms-d-nft" data-nft="' + s.nft_id + '" data-rate="' + s.rate + '">'
-					+ '<img src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.src=\'/staking/icons/skull.png\'">'
+					+ '<img src="' + esc(s.image) + '" alt="" width="128" height="128"'
+					+ ' loading="lazy" decoding="async" data-nft-id="' + s.nft_id + '"'
+					+ (s.heal ? ' data-heal="1"' : '')
+					+ ' onerror="this.src=\'/staking/icons/skull.png\'">'
 					+ '<span>+' + s.rate + '%</span></button>';
 			}).join('')
 			/* AN ITEM CANNOT COVER AN EMPTY ROSTER. An item-only load-out is
@@ -1948,6 +1991,7 @@ function ms_e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 		drawerBody.querySelectorAll('.ms-d-nft').forEach(function (b) {
 			b.addEventListener('click', function () { toggleNft(b); });
 		});
+		msHealArt(drawerBody);
 		drawerBody.querySelectorAll('.ms-d-item').forEach(function (b) {
 			b.addEventListener('click', function () { toggleItem(b); });
 		});
