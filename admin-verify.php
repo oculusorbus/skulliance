@@ -72,7 +72,6 @@ admin_chrome('verifynow');
 <?php include 'admin-css.php'; ?>
 <?php
 $av_open     = skl_verify_window_active();
-$av_stranded = va_stranded($conn, VA_CARDANO, 50);
 ?>
 <div class="row"><div class="adm">
 
@@ -171,7 +170,7 @@ foreach ($av_chains as $av_c):
 		fault reported so far has been here. It can take up to a minute for a big collection.
 	</p>
 
-	<h3>Connected a wallet and holding nothing (<?php echo count($av_stranded); ?>)</h3>
+	<h3>Connected a wallet and holding nothing <span id="av-n" class="adm-note"></span></h3>
 	<p class="adm-note">
 		<?php /* NOT A FAULT LIST, and saying so matters: the honest
 		         reading needs the window state above and the knowledge
@@ -182,27 +181,62 @@ foreach ($av_chains as $av_c):
 		look rather than a list of faults. The one thing it would have caught is the reported
 		one: a pass that died partway and left everybody it had not reached owning nothing.
 	</p>
-<?php if (!$av_stranded): ?>
-	<p class="adm-note">Nobody. Every player with a Cardano wallet owns something on it.</p>
-<?php else: ?>
-	<div class="adm-tablewrap"><table class="adm-table">
-		<thead><tr><th>Player</th><th>Wallets</th><th></th></tr></thead>
-		<tbody>
-		<?php foreach ($av_stranded as $av_s): ?>
-			<tr>
-				<td><?php echo htmlspecialchars($av_s['username']); ?></td>
-				<td class="mono"><?php echo (int) $av_s['wallets']; ?></td>
-				<td>
-					<form method="post" style="margin:0">
-						<input type="hidden" name="player" value="<?php echo (int) $av_s['id']; ?>">
-						<button type="submit" class="adm-yes">Re-verify</button>
-					</form>
-				</td>
-			</tr>
-		<?php endforeach; ?>
-		</tbody>
-	</table></div>
-<?php endif; ?>
+	<?php /*
+	 * FETCHED AFTER THE PAGE, not before it.
+	 *
+	 * REPORTED: "the admin menu loads on verify player, the content just
+	 * doesn't load on mobile. It loads on browser but takes a bit to
+	 * render." This list is the slow half of the page and the least
+	 * urgent thing on it -- somebody opens Verify Player to verify a
+	 * player. So the thing they came for renders immediately and the
+	 * survey of every account arrives when it arrives.
+	 *
+	 * The query got faster too, but a page must not DEPEND on a survey of
+	 * every account being quick. That is the part making it quicker
+	 * cannot fix.
+	 */ ?>
+	<div id="av-stranded"><p class="adm-note">Looking...</p></div>
+<script>
+(function () {
+  var box = document.getElementById('av-stranded');
+  var tally = document.getElementById('av-n');
+  if (!box) return;
+  function esc(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  fetch('ajax/admin-stranded.php?chain=1', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var rows = (d && d.rows) || [];
+      if (tally) tally.textContent = '(' + rows.length + ')';
+      if (!rows.length) {
+        box.innerHTML = '<p class="adm-note">Nobody. Every player with a Cardano wallet '
+                      + 'owns something on it.</p>';
+        return;
+      }
+      var h = '<div class="adm-tablewrap"><table class="adm-table">'
+            + '<thead><tr><th>Player</th><th>Wallets</th><th></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        h += '<tr><td>' + esc(r.username) + '</td>'
+           + '<td class="mono">' + (r.wallets | 0) + '</td>'
+           + '<td><form method="post" style="margin:0">'
+           + '<input type="hidden" name="player" value="' + (r.id | 0) + '">'
+           + '<button type="submit" class="adm-yes">Look up</button>'
+           + '</form></td></tr>';
+      });
+      box.innerHTML = h + '</tbody></table></div>';
+    })
+    .catch(function () {
+      /* SAY SO. A list that silently never arrives is indistinguishable
+         from "nobody is stranded", which is the most misleading thing
+         this page could claim. */
+      box.innerHTML = '<p class="adm-note">The list could not be loaded. Verifying a '
+                    + 'player by name above still works.</p>';
+    });
+})();
+</script>
+
 
 	<h3>What this does not do</h3>
 	<p class="adm-note">

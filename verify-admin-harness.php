@@ -272,7 +272,34 @@ ok(strpos($vf, '$verify_entry = is_string($verify_self) && is_string($verify_ask
 ok(strpos($pg, 'skl_verify_window_active()') !== false,
    'the page does not say whether a pass is running, so somebody mid-pass reads as stranded '
  . 'and gets a manual run fighting the nightly one');
-ok(strpos($pg, 'va_stranded(') !== false, 'there is no list of who looks stranded');
+/*
+ * THE LIST IS STILL THERE, it is just no longer in the way.
+ *
+ * REPORTED: "the admin menu loads on verify player, the content just
+ * doesn't load on mobile." The list was the slow half of the page and
+ * the least urgent thing on it, and it ran AFTER the header was flushed
+ * -- so a stall always looked like a page that half-arrives. It is
+ * fetched now, and the page must not block on it.
+ */
+ok(strpos($pg, 'ajax/admin-stranded.php') !== false,
+   'there is no list of who looks stranded');
+ok(strpos($pg, 'va_stranded(') === false,
+   'the page still builds the stranded list before it renders, so it blocks on a survey of '
+ . 'every account that has ever connected a wallet');
+$stray = (string) file_get_contents(__DIR__ . '/ajax/admin-stranded.php');
+ok(strpos($stray, 'admin_require()') !== false,
+   'the stranded endpoint is not behind the admin gate, so anybody can enumerate players');
+ok(strpos($stray, 'va_stranded($conn, $as_chain, 50)') !== false,
+   'the endpoint does not return the stranded list');
+ok(strpos($pg, 'The list could not be loaded') !== false,
+   'a list that fails to load renders as nothing, which reads as "nobody is stranded" -- '
+ . 'the most misleading thing this page could say');
+/* AND THE QUERY ITSELF STOPPED AGGREGATING THE WHOLE TABLE. */
+ok(strpos($valib, 'WHERE NOT EXISTS (') !== false,
+   'the stranded query still LEFT JOINs the whole of nfts and groups every user before the '
+ . 'LIMIT can take fifty of them, so the limit buys nothing');
+ok(strpos($valib, 'HAVING COUNT(n.id) = 0') === false,
+   'the old aggregate-then-discard shape is still there');
 ok(stripos($pgFlat, 'place to look rather than a list of faults') !== false,
    'the stranded list is presented as a fault list, and somebody who sold up looks identical');
 ok(stripos($pgFlat, 'no "re-verify everybody" button') !== false,

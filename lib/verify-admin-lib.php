@@ -127,17 +127,37 @@ function va_stranded($conn, $chain = VA_CARDANO, $limit = 50) {
 	$out = array();
 	if (!($conn instanceof mysqli)) return $out;
 	$limit = max(1, min(200, (int) $limit));
+	/*
+	 * NOT EXISTS, NOT A LEFT JOIN AND A HAVING.
+	 *
+	 * REPORTED: "the admin menu loads on verify player, the content just
+	 * doesn't load on mobile. It loads on browser but takes a bit to
+	 * render." The menu comes out because this runs AFTER the header is
+	 * flushed -- so the stall was always going to look like a page that
+	 * half-arrives.
+	 *
+	 * The old shape LEFT JOINed the whole of `nfts` to the whole of
+	 * `users`, grouped every row and only then threw away everybody who
+	 * owns something. The LIMIT bought nothing: the aggregate has to be
+	 * finished before there is anything to take fifty of.
+	 *
+	 * NOT EXISTS short-circuits on the first NFT a player owns, on the
+	 * user_id index, and the set it walks is only people who have
+	 * connected a wallet on this chain rather than everybody who has ever
+	 * signed up.
+	 */
 	$res = @$conn->query("SELECT u.id, u.username, COUNT(DISTINCT w.id) AS wallets
 	                        FROM users u
 	                        INNER JOIN wallets w
 	                           ON w.user_id = u.id
 	                          AND w.blockchain_id = " . (int) $chain . "
 	                          AND w.stake_address != ''
-	                        LEFT JOIN nfts n
-	                           ON n.user_id = u.id
-	                          AND n.blockchain_id = " . (int) $chain . "
+	                       WHERE NOT EXISTS (
+	                             SELECT 1 FROM nfts n
+	                              WHERE n.user_id = u.id
+	                                AND n.blockchain_id = " . (int) $chain . "
+	                              LIMIT 1)
 	                       GROUP BY u.id, u.username
-	                       HAVING COUNT(n.id) = 0
 	                       ORDER BY wallets DESC, u.username ASC
 	                       LIMIT $limit");
 	if (!($res instanceof mysqli_result)) return $out;
