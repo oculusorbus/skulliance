@@ -211,7 +211,20 @@ function xp_facts($dug, $body) {
 		}
 	}
 
-	foreach (array('in_reply_to_status_id_str', 'in_reply_to_status_id') as $k) {
+	/*
+	 * EVERY NAME A PARENT GOES BY, not just X's own.
+	 *
+	 * `replying_to_status` was in xp_keys() from the start, so the dig
+	 * collected it and this never looked at it -- the probe reported "no
+	 * parent anywhere" while the parent id was sitting in the payload it
+	 * had already fetched. Defined is not used.
+	 *
+	 * That mattered: the syndication endpoint now answers 403 to
+	 * everything, and this table is how we decide whether the feature has
+	 * any route left. It was saying no when the answer was yes.
+	 */
+	foreach (array('in_reply_to_status_id_str', 'in_reply_to_status_id',
+	               'replying_to_status') as $k) {
 		$hit = xp_pick($dug, $k, array());
 		if ($hit && preg_match('~^\d{5,25}$~', $hit['value'])) { $f['parent'] = $hit; break; }
 	}
@@ -225,6 +238,14 @@ function xp_facts($dug, $body) {
 	   status id alone: it says the comment is under OUR account rather than
 	   merely under some post, and a handle rename cannot break it. */
 	$f['ruid']   = xp_pick($dug, 'in_reply_to_user_id_str', array());
+	/*
+	 * fxtwitter gives the replied-to ACCOUNT as a handle rather than an
+	 * id (`replying_to`). Weaker than the numeric id -- a handle can be
+	 * renamed and reused -- so it is only taken when there is no id to be
+	 * had, and the table says which one it got. It still answers the
+	 * question that matters: is this comment under OUR post.
+	 */
+	if (!$f['ruid']) $f['ruid'] = xp_pick($dug, 'replying_to', array());
 	$f['thread'] = xp_pick($dug, 'conversation_id_str', array());
 
 	return $f;
