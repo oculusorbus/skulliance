@@ -203,7 +203,7 @@ ok(strpos(season_schema(), 'UNIQUE KEY one_per_event (user_id, event)') !== fals
  . 'be missing on exactly the install that used the button');
 $ins = strpos($lib, 'INSERT INTO season_chest');
 $pay = strpos($lib, 'updateBalance($conn, $user_id, 7, $dia)');
-$gear = strpos($lib, "season_give(\$conn, \$realm_id, 'weapon'");
+$gear = strpos($lib, "season_give(\$conn, \$user_id, 'weapon'");
 ok($ins !== false && $pay !== false && $ins < $pay,
    'the DIAMOND is paid before the claim is recorded, so a failed insert still pays');
 ok($gear !== false && $ins < $gear, 'the gear is written before the claim is recorded');
@@ -223,8 +223,8 @@ ok(!preg_match('/diamond\s*[:=]\s*\d{3,}/', $body),
 ok(strpos($ajax, "REQUEST_METHOD'] ?? 'GET') !== 'POST'") !== false,
    'the claim endpoint answers GET, so a link prefetcher can open somebody\'s present');
 /* AND THE CLOCK NAMES THE HOLIDAY, NOT THE CALLER. */
-ok(strpos($ajax, '$sc_key = season_active();') !== false,
-   'the endpoint does not pick the event itself');
+ok(strpos($ajax, '$sc_hit = season_for_user($conn, $sc_uid);') !== false,
+   'the endpoint does not pick the chest itself');
 ok(!preg_match('/\$_(POST|GET|REQUEST)\[[^\]]*(event|key)/i', $ajax),
    'the endpoint takes the holiday from the request, so somebody can claim Christmas in '
  . 'July');
@@ -339,6 +339,9 @@ ok(strpos($admin, "include __DIR__ . '/season-chest-body.php'") !== false,
    'the admin page renders its own copy of the modal rather than the real partial');
 ok(strpos($admin, 'season_taken($conn, $as_k)') !== false,
    'the admin page does not show how many members have claimed each chest');
+ok(strpos($admin, "\$as_events['anniversary'] = season_anniv_event(") !== false,
+   'the admin page cannot preview the anniversary chest, which is the one nobody can reach '
+ . 'by waiting for a date on a calendar');
 ok(strpos($admin, '$as_clash') !== false,
    'the admin page does not warn about overlapping windows, which is the mistake a '
  . 'growing calendar invites');
@@ -346,25 +349,130 @@ ok(strpos($admin, '$as_clash') !== false,
 echo "\nit costs nothing on the other 51 weeks\n";
 ok(strpos($head, "include __DIR__ . '/season-chest.php'") !== false,
    'the chest is never included, so nobody sees it');
-ok(preg_match('/\$season_key = season_active\(\);\s*\/\* clock only \*\//', $shell) === 1,
-   'the shell asks the database before it asks the clock, so every page load on every day '
- . 'of the year pays for a query to answer "no"');
+ok(strpos($shell, '$season_hit = season_for_user($conn, $season_uid);') !== false,
+   'the shell does not ask the one function that decides which chest a member has');
+/* AND THAT FUNCTION ASKS THE CLOCK FIRST. season_active() is pure
+   timestamp comparison; only a day with no holiday running reaches the
+   anniversary lookup, which is the one query this feature cannot avoid. */
+ok(preg_match('/function season_for_user[\s\S]{0,300}?\$key = season_active\(\$now\);[\s\S]{0,260}?season_anniversary\(/', $lib) === 1,
+   'the per-user resolver reaches for the database before it checks the calendar, so every '
+ . 'page load on every ordinary day pays for a query to answer "no"');
 ok(strpos($shell, "defined('SEASON_CHEST_RENDERED')") !== false,
    'the shell is not idempotent, so a page that includes it as well as the header renders '
  . 'two chests and two claim buttons');
 
-echo "\nand a member with no realm is not handed an empty box\n";
-ok(strpos($lib, 'if ($realm_id > 0) {') !== false,
-   'gear is written without checking there is a realm to write it to');
-ok(strpos($body, 'need a realm to land in') !== false,
-   'a member with no realm is not told why their chest was lighter');
-ok(substr_count($body, 'if (d.realm_id > 0) {') === 2,
-   'the gear and items are listed to a member with no realm, so the chest names presents '
- . 'that were never delivered');
+echo "\nthe anniversary chest, which is on nobody's calendar\n";
+/*
+ * REQUESTED: "a normal chest for a user's anniversary. We have created
+ * date for users that can be used." It is the only event whose window
+ * differs per member, so it is BUILT rather than listed -- and it has to
+ * come out the same shape as every other event or the modal, the claim
+ * and the preview all need a special case.
+ */
+$an1 = season_anniv_event(1, '2027-03-05 00:00:00');
+foreach (array('label','opens','closes','eyebrow','title','blurb','opened','accent','edge','tint','payload') as $f) {
+	ok(isset($an1[$f]), "the anniversary event has no $f, so it is not shaped like a holiday");
+}
+ok((strtotime($an1['closes']) - strtotime($an1['opens'])) === 7 * 86400,
+   'the anniversary chest is not open for the same week every holiday gets');
+/* A NORMAL CHEST: the art as it is. Seven of the eight are a costume;
+   this one is the chest itself. */
+ok($an1['tint']['chest'] === 'none' && $an1['tint']['glow'] === 'none',
+   'the anniversary chest is tinted, when a "normal chest" was what was asked for');
+ok(strpos($an1['title'], '1 year') === 0,
+   'the anniversary chest does not say how many years, which is the whole message');
+ok(strpos(season_anniv_event(3, '2027-03-05 00:00:00')['title'], '3 years') === 0,
+   'the anniversary chest does not pluralise, so year three reads as "3 year"');
+/* ONE PER ANNIVERSARY, not one ever -- the key carries the year. */
+ok(strpos($lib, "return array('anniv' . date('Y', \$a), season_anniv_event(\$years, \$opens));") !== false,
+   'the anniversary key does not carry the year, so a member gets one anniversary chest '
+ . 'in their life rather than one a year');
+/* NOT IN THE FIRST YEAR, and the most recently PASSED anniversary --
+   somebody who joined in December and visits on 2 January is still in
+   their week, and anchoring on the current calendar year would hand
+   them next December's instead. */
+ok(strpos($lib, 'if ($years < 1) return null;') !== false,
+   'somebody who joined last month gets an anniversary chest');
+ok(strpos($lib, 'if ($a > $t) $a = mktime(') !== false,
+   'the anniversary is anchored on the current calendar year, so a December member visiting '
+ . 'in January is told their week has not started');
+/* The endpoint and the modal must both be able to carry a built event. */
+ok(strpos($lib, 'function season_grant($conn, $user_id, $key, $dry = false, $now = null, $e = null)') !== false,
+   'season_grant cannot be handed an event, so the anniversary chest has to be bolted into '
+ . 'the registry to work at all');
+ok(strpos($ajax, '$sc_hit[1]') !== false,
+   'the endpoint looks the event up by key instead of using the one it just resolved, so '
+ . 'the anniversary chest resolves to nothing and pays nothing');
+
+echo "\nthe reveal is a moment, not a notification\n";
+/*
+ * ASKED: "why no animation like all other chest reveals?" Because there
+ * was none -- the chest crossfaded open and the list appeared. The
+ * platform's other chest (missions-claim-modal.php) builds, bursts and
+ * flies its rewards out of the mouth, and a reward that simply appears
+ * is a notification rather than a moment.
+ *
+ * The beats are the same ones, shorter: this arrives unannounced on a
+ * holiday rather than as the payoff of a seven-day streak.
+ */
+foreach (array('xmShake', 'xmFlash', 'xmSpark', 'xmPulse') as $kf) {
+	ok(strpos($body, '@keyframes ' . $kf) !== false, "there is no $kf animation");
+	ok(preg_match('/animation:' . $kf . '\b/', $body) === 1,
+	   "$kf is defined and never used, so the chest has a keyframe nobody plays");
+}
+foreach (array('is-shaking', 'is-bursting', 'is-open', 'is-settled') as $st) {
+	ok(strpos($body, "classList.add('" . $st . "')") !== false,
+	   "nothing ever puts the chest into $st, so that beat never happens");
+}
+/* THE BUILD RUNS WHILE THE REQUEST IS IN FLIGHT, so the wait IS the
+   anticipation rather than sitting in front of it. */
+ok(strpos($body, 'Promise.all([') !== false,
+   'the chest shakes and only then asks the server, so a slow network is a pause after '
+ . 'the build instead of being hidden inside it');
+/* AND THE PRESENT FLIES OUT OF THE MOUTH. */
+ok(strpos($body, "items[i].style.setProperty('--xmdx'") !== false,
+   'the loot does not fly from the chest, it just appears');
+ok(strpos($body, 'requestAnimationFrame') !== false,
+   'the starting transform is set and read in the same frame, so the browser coalesces it '
+ . 'away and nothing animates');
+/* REDUCED MOTION KEEPS WHAT INFORMS AND DROPS WHAT MOVES. */
+ok(preg_match('/prefers-reduced-motion: reduce\)\s*\{[\s\S]{0,900}?\.xm-chest\.is-shaking \{ animation:none; \}/', $body) === 1,
+   'the viewport still shakes for somebody who asked for less movement');
+ok(strpos($body, 'if (REDUCED) loot.classList.add(\'is-flying\'); else fly();') !== false
+   || strpos($body, "if (REDUCED) loot.classList.add('is-flying'); else fly();") !== false,
+   'reduced motion loses the loot entirely rather than losing only its flight');
+ok(strpos($body, 'var SHAKE = REDUCED ? 0 : 1100;') !== false,
+   'reduced motion still waits out the shake it is not being shown');
+
+echo "\nit is handed over, not queued, and no realm is needed\n";
+/*
+ * THE FIRST VERSION WROTE INTO realms_logs -- the queue a night's Armory
+ * and Factory production lands in -- so the present sat behind a Collect
+ * button and was impossible for a member with no realm. That was reading
+ * the plumbing backwards: realms_logs is only a delivery queue, and
+ * claimRealmLogs() empties it by calling updateGear() and
+ * updateAmount(), BOTH OF WHICH ARE KEYED ON user_id. Gear and items
+ * belong to the member, which is why they can be spent in a realm or
+ * taken into a Gauntlet. So the chest calls those two directly.
+ */
+ok(strpos($lib, 'realms_logs (realm_id, type, item_id') === false,
+   'the chest still queues the present in realms_logs, so it sits behind a Collect button '
+ . 'and a member with no realm cannot have it at all');
+ok(strpos($lib, 'updateGear($conn, $user_id, $type, $gid, 1);') !== false,
+   'the gear is not added to the member\'s own stock');
+ok(strpos($lib, 'updateAmount($conn, $user_id, $cid, $qty);') !== false,
+   'the items are not added to the member\'s own stock');
+ok(strpos($body, 'in your stock') !== false,
+   'the modal does not say the present is already theirs');
+ok(strpos($body, 'collect them') === false,
+   'the modal still tells somebody to go and collect their present');
+ok(substr_count($body, 'if (d.realm_id > 0) {') === 0,
+   'the chest still withholds the gear and items from a member with no realm, which is no '
+ . 'longer true of where they land');
 ok(strpos($lib, 'if (!$r || $r->num_rows === 0) continue;') !== false,
    'a gear tier with no row in the catalogue is invented rather than skipped, which '
  . 'writes a realm log line that renders blank forever');
-ok(strpos($lib, "season_give(\$conn, \$realm_id, 'weapon', \$out['weapons'])") !== false,
+ok(strpos($lib, "season_give(\$conn, \$user_id, 'weapon', \$out['weapons'])") !== false,
    'the gear is picked again when it is written, so the chest can name one item and '
  . 'deliver a different one');
 ok(strpos($lib, 'ORDER BY RAND()') !== false,

@@ -37,12 +37,23 @@
  * -- the database decides, once.
  *
  * ---------------------------------------------------------------------
- * EVERYTHING BUT THE DIAMOND NEEDS A REALM.
+ * IT IS HANDED OVER, NOT QUEUED. AND NOTHING NEEDS A REALM.
  * ---------------------------------------------------------------------
- * Consumables, weapons and armor are all rows in `realms_logs`, which is
- * keyed on a realm. A member without one still gets their DIAMOND, is
- * told plainly why the rest is not there, and is not shown a list of
- * presents they have nowhere to put.
+ * The first version wrote rows into `realms_logs` -- the queue a night's
+ * Armory and Factory production lands in -- which meant the present sat
+ * behind a Collect button and, worse, was impossible for a member with
+ * no realm.
+ *
+ * That was reading the plumbing backwards. `realms_logs` is only a
+ * DELIVERY QUEUE; claimRealmLogs() empties it by calling updateGear()
+ * and updateAmount(), and BOTH OF THOSE ARE KEYED ON user_id. Gear and
+ * consumables belong to the member, not to their realm -- which is why
+ * they can be spent in a realm or taken into a Gauntlet.
+ *
+ * So the chest calls those two directly. The member simply has the
+ * weapons and armor the moment they open it, realm or no realm, and
+ * there is no second button between a present and the person it is
+ * for.
  *
  * ---------------------------------------------------------------------
  * MIGRATION. One table, no changes to any existing one. admin-season.php
@@ -298,6 +309,92 @@ function season_events() {
 	);
 }
 
+/* ---- AND ONE THAT IS NOT ON THE CALENDAR -----------------------------
+ *
+ * REQUESTED: "a normal chest for a user's anniversary. We have created
+ * date for users that can be used."
+ *
+ * THE ONLY EVENT WHOSE WINDOW IS DIFFERENT FOR EVERY MEMBER, which is
+ * why it is built rather than listed: there is no row that could sit in
+ * season_events() and be right for more than one person. Everything
+ * downstream -- the modal, the claim, the lock, the admin preview --
+ * takes an event array and does not care where it came from, so this
+ * returns one of exactly the same shape.
+ *
+ * A NORMAL CHEST. No tint on either layer: the art as it is, with its
+ * own teal light. Seven of the eight holidays are a costume; this one is
+ * the chest itself, which is the right note for "you have been here a
+ * year".
+ *
+ * NOT IN THE FIRST YEAR. An anniversary is a year having passed, so
+ * somebody who joined last month gets nothing -- and the key carries the
+ * calendar year, so it is one chest per anniversary rather than one ever.
+ */
+function season_anniv_event($years, $opens) {
+	$years = max(1, intval($years));
+	$n = $years . ($years === 1 ? ' year' : ' years');
+	return array(
+		'label'   => 'Anniversary',
+		'opens'   => $opens,
+		'closes'  => date('Y-m-d H:i:s', strtotime($opens) + 7 * 86400),
+		'eyebrow' => 'Happy anniversary',
+		'title'   => $n . ' on Skulliance',
+		'blurb'   => 'You joined us ' . $n . ' ago and you are still here, which is either '
+		           . 'loyalty or stubbornness. Either way, this is for you.',
+		'opened'  => 'Here is to the next one. Here is what was in it.',
+		'accent'  => '#5ee0c8',
+		'edge'    => 'rgba(94,224,200,.45)',
+		'tint'    => array('chest' => 'none', 'glow' => 'none'),
+		'payload' => array(
+			'diamond'     => 500,
+			'consumables' => array('count' => 3, 'from' => array(1, 3, 4, 5, 6, 7)),
+			'weapons'     => array('count' => 1, 'tiers' => array(3, 4, 5)),
+			'armor'       => array('count' => 1, 'tiers' => array(3, 4, 5)),
+		),
+	);
+}
+
+/**
+ * Is it this member's anniversary week? Returns array($key, $event) or null.
+ *
+ * THE WINDOW IS THE SAME WEEK EVERY HOLIDAY GETS, starting at midnight
+ * on the day itself.
+ *
+ * A 29 FEBRUARY SIGNUP lands on 1 March in a common year, because
+ * mktime overflows the day rather than refusing it. That is the right
+ * answer -- the alternative is somebody receiving an anniversary chest
+ * three times a decade.
+ */
+function season_anniversary($conn, $user_id, $now = null) {
+	$user_id = intval($user_id);
+	if ($user_id <= 0) return null;
+	$t = ($now === null) ? time() : (is_int($now) ? $now : strtotime($now));
+	if (!$t) return null;
+
+	$r = $conn->query("SELECT date_created FROM users WHERE id = $user_id LIMIT 1");
+	if (!$r || $r->num_rows === 0) return null;      /* unknown: no chest */
+	$row = $r->fetch_assoc();
+	$joined = strtotime((string) $row['date_created']);
+	if (!$joined) return null;
+
+	/*
+	 * THE ANNIVERSARY THAT HAS MOST RECENTLY PASSED, not this calendar
+	 * year's -- somebody who joined in December and visits on 2 January
+	 * is still inside their week, and anchoring on the current year
+	 * would hand them next December's chest instead.
+	 */
+	$y = (int) date('Y', $t);
+	$a = mktime(0, 0, 0, (int) date('n', $joined), (int) date('j', $joined), $y);
+	if ($a > $t) $a = mktime(0, 0, 0, (int) date('n', $joined), (int) date('j', $joined), $y - 1);
+
+	$years = (int) date('Y', $a) - (int) date('Y', $joined);
+	if ($years < 1) return null;                     /* not yet a year */
+	if ($t < $a || $t >= $a + 7 * 86400) return null;
+
+	$opens = date('Y-m-d H:i:s', $a);
+	return array('anniv' . date('Y', $a), season_anniv_event($years, $opens));
+}
+
 /* The seven the Factory makes and the daily reward pays, by id. */
 function season_consumable_names() {
 	return array(
@@ -404,11 +501,41 @@ function season_realm_id($conn, $user_id) {
 	return intval($row['id']);
 }
 
+/*
+ * The realm is RECORDED but no longer GATES anything -- it is useful to
+ * know afterwards how many of these went to members without one.
+ */
+
 /** Open, signed in, and not already taken. */
 function season_eligible($conn, $user_id, $key, $now = null) {
 	if (intval($user_id) <= 0) return false;
 	if (!season_open($key, $now)) return false;
 	return !season_claimed($conn, $user_id, $key);
+}
+
+/**
+ * WHICH CHEST IS WAITING FOR THIS MEMBER, if any.
+ *
+ * Returns array($key, $event) or null. The calendar first, then their
+ * own anniversary -- so a member whose anniversary falls on Halloween
+ * gets Halloween this year and their anniversary chest next year rather
+ * than losing one of the two silently. Both are one-per-member-per-key,
+ * so nothing is lost permanently either way.
+ *
+ * EVERY CALLER GOES THROUGH THIS. The modal and the claim endpoint ask
+ * the same question of the same function, or the thing that is shown and
+ * the thing that is paid can differ.
+ */
+function season_for_user($conn, $user_id, $now = null) {
+	$user_id = intval($user_id);
+	if ($user_id <= 0) return null;
+	$key = season_active($now);
+	if ($key !== '' && !season_claimed($conn, $user_id, $key)) {
+		return array($key, season_event($key));
+	}
+	$an = season_anniversary($conn, $user_id, $now);
+	if ($an && !season_claimed($conn, $user_id, $an[0])) return $an;
+	return null;
 }
 
 /**
@@ -424,9 +551,14 @@ function season_eligible($conn, $user_id, $key, $now = null) {
  * preview runs on -- the preview cannot drift from the real thing,
  * because it IS the real thing with the writes switched off.
  */
-function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
+function season_grant($conn, $user_id, $key, $dry = false, $now = null, $e = null) {
 	$user_id = intval($user_id);
-	$e       = season_event($key);
+	/*
+	 * THE EVENT CAN BE HANDED IN, because the anniversary one is built
+	 * per member and is not in the registry to be looked up. Everything
+	 * below treats it identically.
+	 */
+	if ($e === null) $e = season_event($key);
 	$out = array('claimed' => false, 'event' => (string) $key, 'diamond' => 0,
 	             'realm_id' => 0, 'consumables' => array(),
 	             'weapons' => array(), 'armor' => array());
@@ -461,7 +593,13 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 
 	if ($dry) { $out['claimed'] = true; return $out; }
 
-	if (!season_eligible($conn, $user_id, $key, $now)) return $out;
+	/* An event handed in brings its own window; one from the registry is
+	   checked against it. Either way it must not already be taken. */
+	$openNow = isset($e['opens'], $e['closes'])
+	         ? (($now === null ? time() : (is_int($now) ? $now : strtotime($now))) >= strtotime($e['opens'])
+	            && ($now === null ? time() : (is_int($now) ? $now : strtotime($now))) < strtotime($e['closes']))
+	         : false;
+	if (!$openNow || season_claimed($conn, $user_id, $key)) return $out;
 
 	/*
 	 * THE LOCK. Everything below this line runs at most once per member
@@ -480,18 +618,19 @@ function season_grant($conn, $user_id, $key, $dry = false, $now = null) {
 		logCredit($conn, $user_id, $dia, 7);
 	}
 
-	if ($realm_id > 0) {
-		/* The very items that were named above. */
-		foreach ($out['consumables'] as $c) {
-			$cid = intval($c[3]); $qty = intval($c[2]);
-			if ($cid <= 0 || $qty <= 0) continue;
-			$conn->query("INSERT INTO realms_logs (realm_id, type, item_id, quantity, claimed)
-			              VALUES ($realm_id, 'consumable', $cid, $qty, 0)");
-		}
-		/* The very rows that were named above. */
-		season_give($conn, $realm_id, 'weapon', $out['weapons']);
-		season_give($conn, $realm_id, 'armor',  $out['armor']);
+	/*
+	 * STRAIGHT INTO THE MEMBER'S OWN STOCK -- the same two calls
+	 * claimRealmLogs() makes when somebody presses Collect, so the chest
+	 * ends where a collected drop ends and nothing new had to be
+	 * invented. The very items and the very gear rows that were named
+	 * above, so the chest cannot show one thing and hand over another.
+	 */
+	foreach ($out['consumables'] as $c) {
+		$cid = intval($c[3]); $qty = intval($c[2]);
+		if ($cid > 0 && $qty > 0) updateAmount($conn, $user_id, $cid, $qty);
 	}
+	season_give($conn, $user_id, 'weapon', $out['weapons']);
+	season_give($conn, $user_id, 'armor',  $out['armor']);
 
 	$out['claimed'] = true;
 	return $out;
@@ -547,8 +686,8 @@ function season_gear_icon($name) {
  * `armor`, the same two tables processArmoryDrops() draws a night's gear
  * from and the same two getUnclaimedRealmLogs() joins to put a name on a
  * drop. Nothing here invents an item: the id, the name and the tier all
- * come out of the table, the id is what gets written to realms_logs, and
- * the name is what the member is shown.
+ * come out of the table, that id is what updateGear() adds to the
+ * member's own stock, and the name is what they are shown.
  *
  * A TIER WITH NO ROW IS SKIPPED, NOT FAKED. processArmoryDrops() does
  * the same: the catalogue is data, and inventing an item_id for a tier
@@ -583,14 +722,13 @@ function season_pick($conn, $table, $spec) {
 	return $out;
 }
 
-/** Those exact rows into the realm's unclaimed log. */
-function season_give($conn, $realm_id, $type, $picks) {
-	$realm_id = intval($realm_id);
-	$type     = ($type === 'weapon') ? 'weapon' : 'armor';
+/** Those exact rows into the member's own gear, one at a time. */
+function season_give($conn, $user_id, $type, $picks) {
+	$user_id = intval($user_id);
+	$type    = ($type === 'weapon') ? 'weapon' : 'armor';
 	foreach ($picks as $g) {
 		$gid = intval($g['id']);
 		if ($gid <= 0) continue;
-		$conn->query("INSERT INTO realms_logs (realm_id, type, item_id, quantity, claimed)
-		              VALUES ($realm_id, '$type', $gid, 1, 0)");
+		updateGear($conn, $user_id, $type, $gid, 1);
 	}
 }

@@ -63,6 +63,25 @@ $as_events = season_events();
 $as_live   = season_active();
 $as_realm  = season_realm_id($conn, $as_uid);
 
+/*
+ * THE ANNIVERSARY CHEST IS NOT IN THE REGISTRY, because its window is
+ * different for every member -- so it is appended here as a preview
+ * entry. Shown with YOUR own anniversary where there is one, so this
+ * page tells you when yours actually falls rather than inventing a date.
+ */
+$as_anniv = season_anniversary($conn, $as_uid, strtotime('+0 seconds'));
+$as_mine  = '';
+$as_q = $conn->query("SELECT date_created FROM users WHERE id = $as_uid LIMIT 1");
+if ($as_q && $as_q->num_rows) {
+	$as_j = strtotime((string) $as_q->fetch_assoc()['date_created']);
+	if ($as_j) $as_mine = date('j M Y', $as_j);
+}
+$as_events['anniversary'] = season_anniv_event(
+	max(1, $as_mine ? ((int) date('Y') - (int) date('Y', $as_j)) : 1),
+	$as_mine ? date('Y-m-d 00:00:00', mktime(0, 0, 0, (int) date('n', $as_j), (int) date('j', $as_j), (int) date('Y')))
+	         : date('Y-m-d 00:00:00'));
+if ($as_anniv) $as_live = $as_anniv[0];
+
 /* The real present for each, with the writes switched off. */
 $as_dry = array();
 foreach ($as_events as $as_k => $as_e) $as_dry[$as_k] = season_grant($conn, $as_uid, $as_k, true);
@@ -173,8 +192,15 @@ admin_chrome('season');
 		   one row each in <code>season_chest</code>, which is also the lock that stops a second
 		   claim.</p>
 		<p class="adm-note">Windows, colours, copy and payloads all live in
-		   <code>season_events()</code> in <code>lib/season-chest.php</code>. Adding a ninth
+		   <code>season_events()</code> in <code>lib/season-chest.php</code>. Adding another
 		   holiday is one entry there and nothing else.</p>
+		<p class="adm-note"><strong>The anniversary chest is not on that calendar</strong> -
+		   its week is different for every member, starting on the anniversary of the day
+		   they joined, and it does not appear in their first year. The row above shows
+		   <strong>your</strong> dates<?php echo $as_mine ? ' (you joined ' . htmlspecialchars($as_mine) . ')' : ''; ?>.
+		   It is a <strong>normal</strong> chest on purpose: no tint on either layer, the art
+		   exactly as it is. Seven of the holidays are a costume; this one is the chest
+		   itself.</p>
 	</div>
 </div></div>
 <style>
