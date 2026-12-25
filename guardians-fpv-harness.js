@@ -1457,6 +1457,20 @@ ok(!/bank\.list\[i\]\.src = ''/.test(page),
    'eviction blanks the src, which fires an error event on the element -- the exact trap '
  + 'the music loader documents a few hundred lines down');
 
+/*
+ * AND THE MUSIC IS GATED THE SAME WAY AS THE EFFECTS.
+ *
+ * The tracks are 1.9-4.4MB each and the playlist advances by itself --
+ * forty megabytes in audio/tracks. The effects were gated for phones;
+ * the music never was, so a handset downloaded and decoded a song
+ * nobody asked for while the game was trying to start.
+ */
+ok(/var stored = localStorage\.getItem\('rg-music'\);/.test(page),
+   'the music preference is read inline again, so the phone default cannot be applied');
+ok(/stored === null && window\.matchMedia &&\s*\n\s*\(window\.matchMedia\('\(max-width:560px\)'\)\.matches \|\|\s*\n\s*window\.matchMedia\('\(pointer:coarse\)'\)\.matches\)\) musicOn = false;/.test(page),
+   'the music is not defaulted off on a touch device, so a phone pulls megabytes of audio '
+ + 'nobody asked for while the game is starting');
+
 echo_phone_test();
 function echo_phone_test() {
   /*

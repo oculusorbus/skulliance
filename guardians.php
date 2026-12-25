@@ -5867,7 +5867,29 @@ $rg_theme_img = $rg_theme > 0
   var volSlider = document.getElementById('rg-vol');
   if (musicBtn) {
     try {
-      if (localStorage.getItem('rg-music') === 'off') musicOn = false;
+      /*
+       * OFF BY DEFAULT ON A PHONE, the same rule the sound effects
+       * already follow and for a bigger reason.
+       *
+       * The tracks are 1.9MB to 4.4MB each and the playlist advances on
+       * its own -- forty megabytes of audio in audio/tracks. The effects
+       * were gated for phones; the music never was, so a handset on a
+       * slow line downloaded and decoded a song nobody asked for while
+       * the game was trying to start, and kept doing it track after
+       * track for the length of a siege.
+       *
+       * A COARSE POINTER IS THE QUESTION, not viewport width -- a phone
+       * held sideways reports 900-odd pixels and reads as a desktop,
+       * which is the mistake the sfx gate had until this morning.
+       *
+       * STILL ONLY A DEFAULT. An explicit choice is stored and wins, so
+       * turning music on once on a phone sticks.
+       */
+      var stored = localStorage.getItem('rg-music');
+      if (stored === 'off') musicOn = false;
+      else if (stored === null && window.matchMedia &&
+               (window.matchMedia('(max-width:560px)').matches ||
+                window.matchMedia('(pointer:coarse)').matches)) musicOn = false;
       var sv = parseInt(localStorage.getItem('rg-musicvol'), 10);
       if (!isNaN(sv)) { musicVol = Math.max(0, Math.min(1, sv / 100)); volSlider.value = sv; }
     } catch (e) {}
