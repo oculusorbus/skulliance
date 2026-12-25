@@ -1414,5 +1414,65 @@ ok(/if \(fpvDied\) \{/.test(page) && /The tower view was closed/.test(page),
    'the view closes itself without saying so, which is indistinguishable from a setting '
  + 'that did not stick -- the player opens it again and crashes again');
 
+/*
+ * ---------------------------------------------------------------------
+ * THE SOUND BANK IS BOUNDED.
+ * ---------------------------------------------------------------------
+ * REPORTED: "It started kicking at wave 25 the first time. The 2nd time,
+ * exactly at the same point, Wave 25" -- Safari killing the tab on an
+ * iPhone, on a 246Mbps/6ms connection.
+ *
+ * Measured in his own resumed run: 31 audio objects live, ten distinct
+ * effects at THREE copies each plus music, every one preloaded and
+ * decoded. Artillery is 145KB, demolition 131KB, flamethrower 121KB --
+ * seconds of audio apiece, and decoded PCM is roughly 350KB per second.
+ *
+ * It lands on an exact wave because a bank is only built the first time
+ * a weapon actually fires: a big varied garrison works through its
+ * weapon types as it sorties, so the banks accumulate and the ceiling
+ * falls on the same wave every run. Chrome has no such ceiling, which is
+ * why none of this was visible on a desktop.
+ */
+ok(/var SFX_COPIES    = 2;/.test(page),
+   'the sound bank keeps three copies of every effect again. Three copies of a dozen '
+ + 'multi-second clips is tens of megabytes of decoded audio on a phone');
+ok(/var SFX_MAX_BANKS = 10;/.test(page),
+   'there is no ceiling on how many sound banks a run can build, so a realm carrying more '
+ + 'kinds of gun allocates more audio until the tab dies');
+ok(/function sfxEvict\(\)/.test(page) && /while \(sfxOrder\.length > SFX_MAX_BANKS\)/.test(page),
+   'nothing drops a bank once the cap is reached, so the cap is a number that is never '
+ + 'enforced -- defined is not used');
+ok(/sfxEvict\(\);/.test(page) && page.indexOf('sfxEvict();') > page.indexOf('sfxPool[name] = { list: pool'),
+   'the eviction never runs after a new bank is added, which is the only moment the cap '
+ + 'can ever be exceeded');
+/* LRU, not "drop whatever". Evicting the bank that is firing every
+   second means rebuilding it every second. */
+ok(/function sfxTouch\(name\)/.test(page)
+   && /if \(sfxPool\[name\]\) \{ sfxTouch\(name\); return sfxPool\[name\]; \}/.test(page),
+   'a bank that is used constantly is not marked as recently used, so the cap evicts the '
+ + 'busiest sound and rebuilds it on the next shot');
+/* AND THE SRC IS LEFT ALONE ON THE WAY OUT -- blanking it fires an
+   'error' on the element, which is the trap musicLoad() documents. */
+ok(!/bank\.list\[i\]\.src = ''/.test(page),
+   'eviction blanks the src, which fires an error event on the element -- the exact trap '
+ + 'the music loader documents a few hundred lines down');
+
+echo_phone_test();
+function echo_phone_test() {
+  /*
+   * AND THE "IS THIS A PHONE" TEST DOES NOT ROTATE. `(max-width:560px)`
+   * alone is a PORTRAIT phone: turn the handset sideways, which is what
+   * you do with a battlefield that runs left to right, and an iPhone
+   * reports 900-odd pixels, reads as a desktop, and gets the full sound
+   * bank -- the thing that was killing the tab.
+   */
+  ok(/\(pointer:coarse\)/.test(page),
+     'the phone default is decided by viewport width alone, so a phone held sideways reads '
+   + 'as a desktop and switches the sound back on');
+  ok(/stored === null &&/.test(page),
+     'the phone default overrides an explicit choice, so turning sound on on a phone no '
+   + 'longer sticks');
+}
+
 console.log('\n' + (fails ? fails + ' FAILED' : 'all passed'));
 process.exit(fails ? 1 : 0);

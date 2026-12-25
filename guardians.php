@@ -4209,16 +4209,81 @@ $rg_theme_img = $rg_theme > 0
    * compensation, not a global trim like this one.
    */
   var SFX_GAIN = 0.75;
+  /*
+   * -------------------------------------------------------------------
+   * THE SOUND BANK IS BOUNDED. IT USED NOT TO BE, AND IT KILLED A TAB.
+   * -------------------------------------------------------------------
+   * REPORTED: "It started kicking at wave 25 the first time. The 2nd
+   * time, exactly at the same point, Wave 25." Safari's own "A problem
+   * repeatedly occurred" -- the tab being killed -- on an iPhone, with
+   * 246Mbps and 6ms latency, so not the connection he was asked about.
+   *
+   * MEASURED IN HIS OWN RESUMED RUN: 31 audio objects live, 10 distinct
+   * effects at three copies each plus the music track. These are not
+   * blips -- artillery is 145KB, demolition 131KB, flamethrower 121KB,
+   * several seconds apiece, and preload:'auto' means every copy is
+   * fetched and DECODED up front. Decoded PCM is roughly 350KB per
+   * second per clip, so three copies of a dozen weapons is tens of
+   * megabytes of audio sitting next to two canvases on a phone.
+   *
+   * WHY IT LANDS ON AN EXACT WAVE. A bank is only built the first time
+   * a weapon actually fires. A big varied garrison works through its
+   * weapon types as it sorties, so the banks accumulate wave by wave and
+   * the ceiling is crossed at the same point every run -- which is what
+   * "exactly at the same point, Wave 25" is describing, and why a
+   * reload could never help. It is also why it is him: a realm with
+   * three weapon types never builds more than three banks. His realm
+   * got its 38 NFTs back today, and a bigger realm carries more kinds
+   * of gun.
+   *
+   * Chrome never complained, which is the trap -- it has no such
+   * ceiling, so the whole thing is invisible on a desktop.
+   *
+   * TWO COPIES, NOT THREE, and never more than SFX_MAX_BANKS of them.
+   * Two still overlaps: sfxVolley() spaces its shots 70ms apart, and the
+   * only thing lost is a third simultaneous firing of the SAME weapon.
+   * Past the cap the least-recently-used bank is dropped -- rebuilding
+   * it later costs a fetch from cache, which is a beat of silence rather
+   * than a dead tab.
+   * -------------------------------------------------------------------
+   */
+  var SFX_COPIES    = 2;
+  var SFX_MAX_BANKS = 10;
+  var sfxOrder = [];          /* bank names, least recently used first */
+
+  function sfxTouch(name) {
+    var at = sfxOrder.indexOf(name);
+    if (at !== -1) sfxOrder.splice(at, 1);
+    sfxOrder.push(name);
+  }
+  function sfxEvict() {
+    while (sfxOrder.length > SFX_MAX_BANKS) {
+      var old = sfxOrder.shift();
+      var bank = sfxPool[old];
+      if (!bank) continue;
+      for (var i = 0; i < bank.list.length; i++) {
+        /* Paused and let go. The src is deliberately NOT blanked: that
+           fires an 'error' on the element, which is the trap musicLoad()
+           documents a few hundred lines down. Dropping the last
+           reference is what frees the decoded audio. */
+        try { bank.list[i].pause(); } catch (e) {}
+      }
+      delete sfxPool[old];
+    }
+  }
+
   function sfxLoad(name) {
-    if (sfxPool[name]) return sfxPool[name];
+    if (sfxPool[name]) { sfxTouch(name); return sfxPool[name]; }
     var pool = [];
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < SFX_COPIES; i++) {
       var a = new Audio('audio/sounds/' + name + '.mp3');
       // Cosmetic -- sfxPlay() sets the real volume on every play. Scaled anyway
       // so a preloaded element is never briefly louder than the bank.
       a.preload = 'auto'; a.volume = 0.10 * SFX_GAIN; pool.push(a);
     }
     sfxPool[name] = { list: pool, i: 0 };
+    sfxTouch(name);
+    sfxEvict();
     return sfxPool[name];
   }
   function sfxPlay(name, vol) {
@@ -5370,8 +5435,23 @@ $rg_theme_img = $rg_theme > 0
   try {
     var stored = localStorage.getItem('rg-sound');
     if (stored === 'off') sfxOn = false;
+    /*
+     * THE PHONE TEST IS THE DEVICE, NOT THE VIEWPORT.
+     *
+     * This used to ask `(max-width:560px)` alone, which is a portrait
+     * phone and nothing else. Turn the handset sideways -- which is
+     * exactly what you do with a battlefield that runs left to right --
+     * and an iPhone reports 900-odd pixels, reads as a desktop, and
+     * gets the full sound bank: the thing that was killing the tab at
+     * wave 25. A coarse pointer is the actual question being asked
+     * ("is this a touch device"), and it does not rotate.
+     *
+     * STILL ONLY A DEFAULT. An explicit choice is stored and always
+     * wins, so turning sound on once on a phone sticks.
+     */
     else if (stored === null && window.matchMedia &&
-             window.matchMedia('(max-width:560px)').matches) sfxOn = false;
+             (window.matchMedia('(max-width:560px)').matches ||
+              window.matchMedia('(pointer:coarse)').matches)) sfxOn = false;
   } catch (e) {}
   function paintSound() {
     soundBtn.innerHTML = sfxOn ? '&#128266;' : '&#128263;';
