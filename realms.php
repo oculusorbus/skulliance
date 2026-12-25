@@ -1220,8 +1220,48 @@ if(!$realm_status){
 <?php } ?>
 
 <?php if($realm_status){ ?>
+<?php
+/*
+ * THE SAME FIVE VIEWS AS realms-map.php, FOR USER 1 ONLY.
+ *
+ * Built on the standalone public map first, which is not where the owner
+ * actually looks at the map -- this is. The modes and the gate are the
+ * same two calls, deliberately: a second definition of what "inactive"
+ * means is a second thing to keep in step.
+ *
+ * GATED SERVER-SIDE. The mode is discarded for everybody else, so
+ * ?realms=all typed by hand shows a member exactly what it shows them
+ * today. Hiding the control is not the permission.
+ */
+require_once __DIR__ . '/admin-lib.php';
+$rm_admin = adminIsSuper();
+$rm_modes = realm_map_modes();
+$rm_mode  = 'active';
+if ($rm_admin && isset($_GET['realms']) && isset($rm_modes[(string) $_GET['realms']])) {
+	$rm_mode = (string) $_GET['realms'];
+}
+?>
 <div class="row" id="map" style="display:none">	
 	<div class="main">
+<?php if ($rm_admin): ?>
+		<?php /* Navigates rather than re-rendering: window.csvData is
+		         emitted by PHP at the foot of this page, so asking the
+		         server again IS the refresh. #map is the hash this tab
+		         opens on, so the reload comes back to the map rather
+		         than to the top of the page. */ ?>
+		<form method="get" action="realms.php#map" class="rm-filter">
+			<label for="rm-mode">Show</label>
+			<select id="rm-mode" name="realms" onchange="this.form.submit()">
+<?php foreach ($rm_modes as $rm_k => $rm_v): ?>
+				<option value="<?php echo htmlspecialchars($rm_k); ?>"<?php
+					echo $rm_k === $rm_mode ? ' selected' : ''; ?>><?php
+					echo htmlspecialchars($rm_v['label']); ?></option>
+<?php endforeach; ?>
+			</select>
+			<noscript><button type="submit">Show</button></noscript>
+			<span class="rm-filter-note">Only you can see this.</span>
+		</form>
+<?php endif; ?>
 	    <div id="container-wrapper">
 	        <div id="container"></div>
 	    </div>
@@ -1586,7 +1626,7 @@ if(!$realm_status){
 
 </body>
 <?php
-getFactionsRealmsMapData($conn);
+getFactionsRealmsMapData($conn, isset($rm_mode) ? $rm_mode : 'active');
 getActiveRaidsMapData($conn);
 if($realm_status && isset($_SESSION['userData']['user_id'])){
 	echo "<script>window.myRealmId = ".(int)getRealmID($conn).";</script>";

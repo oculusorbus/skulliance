@@ -1217,22 +1217,33 @@ require_once __DIR__ . '/harness-strip.php';
 /* COMMENTS STRIPPED: the page explains WHY it cannot call
    admin_require(), so the check below matches the explanation and
    fails on the correct file. Same trap as the news avatar check. */
-$rmPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms-map.php'));
-ok(strpos($rmPage, 'adminIsSuper()') !== false,
-   'the map page no longer tests who is asking, so the filter is open to anybody');
-ok(preg_match('/\$rm_admin\s*&&\s*isset\(\$_GET\[.realms.\]\)/', $rmPage) === 1,
+/*
+ * THE FILTER LIVES ON realms.php, NOT ON THE PUBLIC MAP.
+ *
+ * It was built on realms-map.php first, which was the wrong page: that
+ * one exists to show a stranger the living board with no login and no
+ * furniture. A tool for the owner belongs where the owner works, and
+ * putting an admin control on a public page means maintaining it on a
+ * surface strangers hit for no benefit to anybody.
+ */
+$realmsPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms.php'));
+ok(strpos($realmsPage, 'adminIsSuper()') !== false,
+   'the realms page no longer tests who is asking, so the filter is open to every member');
+ok(preg_match('/\$rm_admin\s*&&\s*isset\(\$_GET\[.realms.\]\)/', $realmsPage) === 1,
    'the mode is read from the query string without checking the reader is the owner first -- '
  . 'hiding the dropdown is not the same as refusing the parameter');
-ok(strpos($rmPage, 'getFactionsRealmsMapData($conn, $rm_mode)') !== false,
+ok(preg_match('/getFactionsRealmsMapData\(\$conn, isset\(\$rm_mode\)/', $realmsPage) === 1,
    'the page builds a mode and then does not pass it, so the dropdown changes nothing');
-ok(strpos($rmPage, 'admin_require()') === false,
-   'realms-map.php calls admin_require(), which answers 404 -- this page exists to be public');
-/* AND THE OTHER CALLER IS UNTOUCHED: realms.php must keep getting the
-   default without having to ask for it. */
-$realmsPage = file_get_contents(__DIR__ . '/realms.php');
-ok(strpos($realmsPage, 'getFactionsRealmsMapData($conn);') !== false,
-   'realms.php no longer takes the default view, so the member map and the public map can '
- . 'now disagree about what a realm is');
+ok(strpos($realmsPage, 'admin_require()') === false,
+   'realms.php calls admin_require(), which answers 404 for every member on the page');
+
+$rmPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms-map.php'));
+ok(strpos($rmPage, 'getFactionsRealmsMapData($conn);') !== false,
+   'the public map no longer takes the default view, so a stranger sees something other than '
+ . 'the living board');
+ok(strpos($rmPage, '$_GET[\'realms\']') === false,
+   'the public map reads a filter out of the query string again -- it has no dropdown, so '
+ . 'that is a parameter nobody can see and nobody asked for');
 
 /* DISPLAY ONLY, and that is the line not to cross: if this filter ever
    reaches the raid target list, hiding a realm also makes it unraidable

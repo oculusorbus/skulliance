@@ -486,3 +486,24 @@
     .popup-image { max-height: 34vh; }
     .popup-content { width: 100%; padding: 16px 14px; }
 }
+
+/* ---------------------------------------------------------------------
+ * THE OWNER'S VIEW FILTER, on realms.php and realms-map.php both.
+ *
+ * HERE RATHER THAN INLINE ON EITHER PAGE. The control is rendered by two
+ * pages and this stylesheet is the one thing they already share, so a
+ * second copy of these rules is a second thing to keep in step -- and
+ * the one that drifts is always the page nobody is looking at.
+ *
+ * The select does NOT carry .dropdown: dist/flexbox.css pins that class
+ * to width:300px !important with a 20px face in a 30px box, which clips
+ * its own text. Colours are stated rather than inherited for the same
+ * reason the admin pickers state theirs.
+ * ------------------------------------------------------------------ */
+.rm-filter { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  margin:0 0 12px; font-size:.82rem; color:rgba(255,255,255,.65); }
+.rm-filter select { max-width:100%; padding:8px 11px; font-size:.9rem;
+  border-radius:6px; background:#0d1e2e; color:#D6DDDE;
+  border:1px solid rgba(0,200,160,.25); }
+.rm-filter-note { color:rgba(255,255,255,.35); font-size:.72rem; }
+@media (max-width:560px) { .rm-filter select { width:100%; } }
