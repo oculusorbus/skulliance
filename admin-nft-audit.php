@@ -28,11 +28,39 @@ admin_require();   // before any output, and before header.php
 require_once __DIR__ . '/lib/verify-admin-lib.php';
 require_once __DIR__ . '/lib/nft-audit.php';
 
-$na_rep = null; $na_who = null; $na_said = ''; $na_addr = array();
+require_once __DIR__ . '/verify-robinhood.php';   // and verify-polygon.php through it
+
+/* Which chain this page is being asked about. Cardano is the default
+   because that is what it was before the EVM half existed. */
+$na_chain = isset($_POST['chain']) ? (int) $_POST['chain'] : VA_CARDANO;
+$na_evm   = array(VA_POLYGON => 'Polygon', VA_ROBINHOOD => 'Robinhood Chain');
+if ($na_chain !== VA_CARDANO && !isset($na_evm[$na_chain])) $na_chain = VA_CARDANO;
+
+$na_rep = null; $na_who = null; $na_said = ''; $na_addr = array(); $na_ev = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	$na_who = va_find_user($conn, $_POST['player']);
 	if (!$na_who) {
 		$na_said = 'No player by that name, Discord id or user id.';
+	} else if (isset($na_evm[$na_chain])) {
+		/*
+		 * THE EVM HALF RUNS THE VERIFIER'S OWN READ. See na_evm_audit():
+		 * there is no cheaper question to ask an ERC-721 that is not
+		 * Enumerable, so rather than invent a second way of being wrong
+		 * this prints every join the real pass goes through.
+		 */
+		@set_time_limit(240);
+		/* Robinhood has rh_opts(); Polygon builds its options inline in
+		   poly_verify_user(), so its shape is written out here. Both are
+		   the same five keys verifyNFTsPolygon() reads. */
+		$na_opt = ($na_chain === VA_ROBINHOOD) ? rh_opts($conn, 180) : array(
+			'api_base'  => getChainSetting($conn, POLYGON_CHAIN_ID, 'api_base', ''),
+			'gateway'   => getChainSetting($conn, POLYGON_CHAIN_ID, 'ipfs_gateway', ''),
+			'deadline'  => time() + 180,
+			'evm_chain' => 137,
+			'chain_id'  => POLYGON_CHAIN_ID,
+			'nodes'     => poly_nodes(),
+		);
+		$na_ev  = na_evm_audit($conn, (int) $na_who['id'], $na_chain, $na_opt);
 	} else {
 		$na_addr = va_wallets($conn, (int) $na_who['id'], VA_CARDANO);
 		if (!$na_addr) {
@@ -56,25 +84,107 @@ admin_chrome('nftaudit');
 ?>
 <?php include 'admin-css.php'; ?>
 <div class="row"><div class="adm">
-	<h3>NFT audit <span class="adm-note">&middot; Cardano only</span></h3>
-	<p class="adm-note">Asks the chain what is in a player's wallets <strong>without</strong>
-	   the two filters the verifier applies, and says where each asset falls out. Writes
-	   nothing: no verification, no ownership change, no catalogue row.</p>
-	<p class="adm-msg warn"><strong>This reads Cardano and nothing else.</strong> A player
-	   whose NFTs are on Robinhood Chain or Polygon will show as having nothing here, which
-	   is exactly the shape of mistake this page exists to stop - so it is said out loud
-	   rather than left to be inferred from an empty table. Use <strong>Verify Now</strong>
-	   for those chains; it runs every chain a player has a wallet on.</p>
+	<h3>NFT audit</h3>
+	<p class="adm-note">Asks the chain what a player holds and says where each asset falls
+	   out on the way to becoming a row. Writes nothing: no verification, no ownership
+	   change, no catalogue row, so it is safe to run on anybody, repeatedly, while they
+	   are still in the chat window.</p>
+	<p class="adm-note"><strong>The two chains ask different questions.</strong> Cardano can
+	   be asked what a wallet holds, so the audit drops the verifier's filters and reports
+	   every asset in it. An EVM contract cannot be asked that unless it is Enumerable, and
+	   PERPs is not - so there the audit runs the verifier's own read and prints every join
+	   it passes through, which is where a pass that reports &ldquo;nothing changed&rdquo;
+	   against a wallet holding 38 is actually losing them.</p>
 
 	<form method="post" class="adm-card">
 		<label class="adm-note" for="na-p">Username, Discord id or user id</label><br>
 		<input type="text" id="na-p" name="player" value="<?php
 			echo htmlspecialchars($_POST['player'] ?? ''); ?>" style="max-width:320px">
+		<br>
+		<label class="adm-note" for="na-c">Chain</label><br>
+		<select id="na-c" name="chain" class="na-sel">
+			<option value="<?php echo VA_CARDANO; ?>"<?php
+				echo $na_chain === VA_CARDANO ? ' selected' : ''; ?>>Cardano</option>
+<?php foreach ($na_evm as $na_k => $na_l): ?>
+			<option value="<?php echo (int) $na_k; ?>"<?php
+				echo $na_chain === $na_k ? ' selected' : ''; ?>><?php
+				echo htmlspecialchars($na_l); ?></option>
+<?php endforeach; ?>
+		</select>
 		<button type="submit" class="small-button">Audit</button>
+		<p class="adm-note">An EVM chain has to read every token in the collection to find
+		   one address's, because the contract cannot list what an address owns. Allow up to
+		   a minute per collection.</p>
 	</form>
 
 <?php if ($na_said): ?>
 	<p class="adm-msg warn"><?php echo htmlspecialchars($na_said); ?></p>
+<?php endif; ?>
+
+<?php if ($na_ev): ?>
+	<div class="adm-card">
+		<h4><?php echo htmlspecialchars($na_who['username']); ?>
+			&middot; <?php echo htmlspecialchars($na_evm[$na_chain]); ?></h4>
+
+		<p class="adm-note"><strong>Wallets.</strong>
+<?php if (!$na_ev['wallets']): ?>
+			None linked on any EVM chain.
+<?php else: foreach ($na_ev['wallets'] as $na_w): ?>
+			<span class="na-p"><?php echo htmlspecialchars($na_w['address']); ?></span>
+			<em>filed under chain <?php echo (int) $na_w['chain']; ?></em>
+<?php endforeach; endif; ?>
+		</p>
+		<?php /* THE CHAIN IT IS FILED UNDER IS THE POINT, not noise. One
+		         keypair holds on every EVM chain, and this whole
+		         investigation began with a wallet filed under Polygon
+		         being invisible to a pass that asked for Robinhood. */ ?>
+
+<?php if ($na_ev['error']): ?>
+		<p class="adm-msg warn"><?php echo htmlspecialchars($na_ev['error']); ?></p>
+<?php else: ?>
+		<p class="adm-note">Node <span class="na-p"><?php
+			echo htmlspecialchars($na_ev['node']); ?></span></p>
+		<table class="na-t">
+			<tr><th>Contract</th><th>Supply</th><th>Owners read</th>
+			    <th>Theirs</th><th>Failed chunks</th></tr>
+<?php foreach ($na_ev['rows'] as $na_r): ?>
+			<tr<?php echo $na_r['ok'] ? '' : ' class="na-bad"'; ?>>
+				<td><span class="na-p"><?php echo htmlspecialchars($na_r['contract']); ?></span></td>
+				<td><?php echo (int) $na_r['supply']; ?></td>
+				<td><?php echo (int) $na_r['owners']; ?></td>
+				<td><strong><?php echo (int) $na_r['mine']; ?></strong></td>
+				<td><?php echo $na_r['failed']
+					? htmlspecialchars(implode('; ', array_slice($na_r['failed'], 0, 4)))
+					: '-'; ?></td>
+			</tr>
+<?php if ($na_r['tokens']): ?>
+			<tr><td colspan="5"><span class="na-p">token ids: <?php
+				echo htmlspecialchars(implode(', ', $na_r['tokens'])); ?></span></td></tr>
+<?php endif; endforeach; ?>
+		</table>
+
+		<?php /* THE JOIN THE VERIFIER'S OWN REPORT CANNOT SHOW. It counts
+		         its before against its after, so a token that is on the
+		         chain, in the catalogue, and owned by nobody reads as
+		         "nothing changed" -- which is the sentence that sent this
+		         whole thing in the wrong direction twice. */ ?>
+		<p class="adm-note">
+			<strong><?php echo (int) $na_ev['on_chain']; ?></strong> held on chain &middot;
+			<strong><?php echo (int) $na_ev['in_catalogue']; ?></strong> have a catalogue row &middot;
+			<strong style="color:<?php echo $na_ev['unowned'] ? '#ff8a6b' : '#5ec07f'; ?>">
+				<?php echo (int) $na_ev['unowned']; ?></strong> owned by nobody &middot;
+			<strong style="color:<?php echo $na_ev['owned_by_others'] ? '#ff8a6b' : '#5ec07f'; ?>">
+				<?php echo (int) $na_ev['owned_by_others']; ?></strong> owned by somebody else &middot;
+			<strong style="color:<?php echo $na_ev['absent'] ? '#ff8a6b' : '#5ec07f'; ?>">
+				<?php echo (int) $na_ev['absent']; ?></strong> have no row at all
+		</p>
+		<p class="adm-note">If <em>held on chain</em> is right and the player still shows
+		   nothing, the read is fine and the fault is in the write. If <em>owned by nobody</em>
+		   matches what they are missing, a clear ran and the rebuild did not put it back -
+		   the restore button on <a href="admin-verify.php">Verify a Player</a> is what gives
+		   those back.</p>
+<?php endif; ?>
+	</div>
 <?php endif; ?>
 
 <?php if ($na_rep && $na_rep['error']): ?>
@@ -137,5 +247,10 @@ admin_chrome('nftaudit');
   text-transform:uppercase; letter-spacing:.08em; }
 .na-t tr.na-bad td { background:rgba(192,57,43,.12); }
 .na-p { font-size:.66rem; color:rgba(255,255,255,.35); word-break:break-all; }
+/* The chain picker, answering dist/flexbox.css's `.dropdown` fixed width
+   the same way the View as Player picker does. */
+.adm .na-sel { width:100%; max-width:320px; padding:9px 11px; font-size:1rem;
+  border-radius:6px; background:#0d1e2e; color:#D6DDDE;
+  border:1px solid rgba(0,200,160,.25); margin:0 0 10px; }
 </style>
 </html>

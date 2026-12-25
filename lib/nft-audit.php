@@ -180,3 +180,136 @@ function na_audit($conn, $user_id, $addresses, $chain = null) {
 	});
 	return $rep;
 }
+
+/* ---------------------------------------------------------------------
+ * THE EVM HALF.
+ * ---------------------------------------------------------------------
+ * REPORTED, after the Cardano half had already cleared him: "He loaded
+ * in 26 nfts. He now has 38. We need to retrieve his new nfts. That goes
+ * for every player that buys more nfts and refreshes their wallet on any
+ * chain."
+ *
+ * The Cardano audit above asks Koios what a stake address holds. There
+ * is no such question on an EVM chain: an ERC-721 contract cannot list
+ * what an address owns unless it implements Enumerable, and PERPs does
+ * not -- tokenOfOwnerByIndex reverts. The only way to know is to read
+ * ownerOf for every token and keep the ones that match, which is exactly
+ * what the verifier does.
+ *
+ * So this does not re-ask the chain a different way. It runs the SAME
+ * read the verifier runs and prints every intermediate between the chain
+ * and the row: which wallets were found and under which chain id, which
+ * contracts were asked, what the owner map came back with, how many of
+ * those owners matched, and what the catalogue says afterwards. A pass
+ * that reports "nothing changed" while the chain says 38 is lying at
+ * exactly one of those joins, and this is the list of joins.
+ *
+ * IT WRITES NOTHING, like the half above.
+ * --------------------------------------------------------------------- */
+
+/**
+ * A player's EVM wallets AS STORED, with the chain each is filed under.
+ *
+ * NOT FILTERED BY CHAIN, deliberately. One keypair holds on every EVM
+ * chain, so a wallet linked while connecting for Polygon is the wallet
+ * that holds PERPs on Robinhood -- and the first version of this whole
+ * investigation went wrong because a row filed under one id was invisible
+ * to a pass looking for the other. Showing the id it is filed under is
+ * the point.
+ */
+function na_evm_wallets($conn, $user_id) {
+	$out = array();
+	if (!is_object($conn)) return $out;
+	$user_id = (int) $user_id;
+	$ids = function_exists('evm_chains') ? evm_chains() : array(4, 5);
+	$in  = implode(',', array_map('intval', $ids));
+	$r = @$conn->query("SELECT stake_address, blockchain_id FROM wallets
+	                     WHERE user_id = $user_id AND blockchain_id IN ($in)");
+	while ($r && $row = $r->fetch_assoc()) {
+		$out[] = array('address' => (string) $row['stake_address'],
+		               'chain'   => (int) $row['blockchain_id']);
+	}
+	return $out;
+}
+
+/**
+ * Run the verifier's own read and report every join it passes through.
+ *
+ * $map_fn is the seam: handed one, this never touches the network, which
+ * is how the harness drives a chain that answers 38 and a catalogue that
+ * records none of them.
+ */
+function na_evm_audit($conn, $user_id, $chain, $opt, $map_fn = 'poly_owner_map') {
+	$user_id = (int) $user_id;
+	$chain   = (int) $chain;
+	$rep = array('error' => '', 'wallets' => array(), 'mine' => array(),
+	             'collections' => array(), 'node' => '', 'rows' => array(),
+	             'on_chain' => 0, 'in_catalogue' => 0, 'unowned' => 0,
+	             'owned_by_others' => 0, 'absent' => 0);
+
+	$rep['wallets'] = na_evm_wallets($conn, $user_id);
+	foreach ($rep['wallets'] as $w) {
+		$n = poly_norm_address($w['address']);
+		if ($n !== '') $rep['mine'][$n] = 1;
+	}
+	if (!$rep['mine']) {
+		$rep['error'] = 'No EVM wallet is linked to this player at all.';
+		return $rep;
+	}
+
+	$rep['collections'] = function_exists('getCollectionIDs')
+	                    ? getCollectionIDs($conn, $chain) : array();
+	if (!$rep['collections']) {
+		$rep['error'] = 'No collections are registered on this chain, so the verifier '
+		              . 'returns before it reads anything.';
+		return $rep;
+	}
+
+	$fetch = isset($opt['fetch']) ? $opt['fetch'] : 'poly_http';
+	$rep['node'] = isset($opt['node']) ? $opt['node']
+	             : poly_pick_node(isset($opt['api_base']) ? $opt['api_base'] : '',
+	                              $fetch, (int) $opt['evm_chain'],
+	                              isset($opt['nodes']) ? $opt['nodes'] : null);
+	if ($rep['node'] === '') {
+		$rep['error'] = 'No node answered on chain ' . (int) $opt['evm_chain']
+		              . '. The verifier stops here and changes nothing.';
+		return $rep;
+	}
+
+	foreach ($rep['collections'] as $contract => $collection_id) {
+		$row = array('contract' => (string) $contract, 'collection_id' => (int) $collection_id,
+		             'ok' => false, 'supply' => 0, 'owners' => 0, 'failed' => array(),
+		             'mine' => 0, 'tokens' => array());
+		$map = call_user_func($map_fn, $rep['node'], $contract, $fetch,
+		                      isset($opt['deadline']) ? $opt['deadline'] : 0);
+		$row['ok']     = !empty($map['ok']);
+		$row['supply'] = (int) $map['supply'];
+		$row['owners'] = count($map['owners']);
+		$row['failed'] = $map['failed'];
+		foreach ($map['owners'] as $tid => $own) {
+			if (!isset($rep['mine'][$own])) continue;
+			$row['mine']++;
+			$row['tokens'][] = (int) $tid;
+		}
+		$rep['on_chain'] += $row['mine'];
+
+		/*
+		 * AND WHAT THE CATALOGUE SAYS ABOUT EACH OF THOSE TOKENS. This is
+		 * the join the verifier's own report cannot show: it counts its
+		 * before against its after, so a token that is on the chain, in
+		 * the catalogue, and owned by nobody reads as "nothing changed".
+		 */
+		foreach ($row['tokens'] as $tid) {
+			$aid = poly_asset_id(poly_norm_address($contract), $tid);
+			$esc = $conn->real_escape_string($aid);
+			$q = @$conn->query("SELECT user_id FROM nfts WHERE asset_id = '$esc' LIMIT 1");
+			if (!$q || $q->num_rows === 0) { $rep['absent']++; continue; }
+			$rep['in_catalogue']++;
+			$own = (int) $q->fetch_assoc()['user_id'];
+			if ($own === 0)             $rep['unowned']++;
+			else if ($own !== $user_id) $rep['owned_by_others']++;
+		}
+		$rep['rows'][] = $row;
+	}
+	return $rep;
+}
