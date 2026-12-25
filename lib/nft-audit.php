@@ -489,3 +489,110 @@ function na_evm_resync($conn, $chain, $opt, $apply = false, $map_fn = 'poly_owne
 	arsort($rep['by_user']);
 	return $rep;
 }
+
+/**
+ * Two rows for one token. There is no such thing on an ERC-721.
+ *
+ * ---------------------------------------------------------------------
+ * REPORTED: "I own one Perps Robinhood NFT. That's all that should be in
+ * my account" -- against 77 rows.
+ * ---------------------------------------------------------------------
+ * The resync above reads one row per token (the chain has one owner per
+ * token, so it asks for one row) and therefore cannot see this at all.
+ * It reported 38 wrong on a chain where one account was holding 77.
+ *
+ * WHERE THEY CAME FROM. processNFT()'s "somebody already owns this"
+ * branch treats an already-owned asset as a Cardano RFT -- a fungible
+ * token that genuinely can be held by several people, genuinely needing
+ * a row each -- and calls createNFT(). On an EVM chain that is never
+ * right, and every admin verify run on a player whose tokens were
+ * already wrongly owned minted a fresh copy of the lot.
+ *
+ * WHAT IT KEEPS. The lowest id, which is the row that has been there
+ * longest and the one anything else in the database is most likely to
+ * point at. A row referenced by diamond_skulls is never touched at all,
+ * whichever copy it is -- the point here is to remove corruption, not to
+ * trade it for a dangling reference.
+ *
+ * $apply = false counts and changes nothing.
+ */
+function na_evm_dupes($conn, $chain, $apply = false) {
+	$chain = (int) $chain;
+	$rep = array('error' => '', 'apply' => (bool) $apply, 'assets' => 0,
+	             'extra' => 0, 'removed' => 0, 'protected' => 0, 'rows' => array());
+	if (!is_object($conn)) { $rep['error'] = 'No database connection.'; return $rep; }
+
+	$q = @$conn->query("SELECT asset_id, COUNT(*) AS c FROM nfts
+	                     WHERE blockchain_id = $chain
+	                     GROUP BY asset_id HAVING c > 1
+	                     ORDER BY c DESC LIMIT 2000");
+	if (!$q) { $rep['error'] = 'The duplicate query did not run.'; return $rep; }
+
+	while ($row = $q->fetch_assoc()) {
+		$aid = (string) $row['asset_id'];
+		$rep['assets']++;
+		$esc = $conn->real_escape_string($aid);
+		$all = @$conn->query("SELECT id, user_id FROM nfts
+		                       WHERE blockchain_id = $chain AND asset_id = '$esc'
+		                       ORDER BY id ASC");
+		if (!$all) continue;
+		$ids = array(); $owners = array();
+		while ($r2 = $all->fetch_assoc()) {
+			$ids[] = (int) $r2['id'];
+			$owners[] = (int) $r2['user_id'];
+		}
+		if (count($ids) < 2) continue;
+		$keep  = array_shift($ids);
+		$extra = array();
+		foreach ($ids as $id) {
+			/* NEVER a row something else points at. */
+			$p = @$conn->query("SELECT 1 FROM diamond_skulls WHERE nft_id = $id LIMIT 1");
+			if ($p && $p->num_rows > 0) { $rep['protected']++; continue; }
+			$extra[] = $id;
+		}
+		$rep['extra'] += count($extra);
+		if (count($rep['rows']) < 40) {
+			$rep['rows'][] = array('asset_id' => $aid, 'keep' => $keep,
+			                       'extra' => $extra, 'owners' => $owners);
+		}
+		if ($apply && $extra) {
+			@$conn->query("DELETE FROM nfts WHERE id IN (" . implode(',', $extra) . ")");
+			$rep['removed'] += count($extra);
+		}
+	}
+	return $rep;
+}
+
+/**
+ * The same wallet address on more than one account.
+ *
+ * REPORTED as a worry rather than a finding: "I'm guessing that I
+ * probably have his wallet address in my account wallets page... so now
+ * his wallet is in his account and my account at the same time."
+ *
+ * Worth being able to answer rather than reason about, because if it
+ * WERE true it would produce exactly the symptom seen -- whichever
+ * account a pass reaches last takes the NFTs, every night, forever.
+ */
+function na_shared_wallets($conn) {
+	$out = array();
+	if (!is_object($conn)) return $out;
+	$q = @$conn->query("SELECT stake_address, COUNT(DISTINCT user_id) AS accounts
+	                      FROM wallets
+	                     GROUP BY stake_address HAVING accounts > 1
+	                     LIMIT 200");
+	while ($q && $row = $q->fetch_assoc()) {
+		$esc = $conn->real_escape_string($row['stake_address']);
+		$w = @$conn->query("SELECT w.user_id, u.username, w.blockchain_id
+		                      FROM wallets w LEFT JOIN users u ON u.id = w.user_id
+		                     WHERE w.stake_address = '$esc'");
+		$who = array();
+		while ($w && $wr = $w->fetch_assoc()) {
+			$who[] = array('user_id' => (int) $wr['user_id'],
+			               'username' => (string) $wr['username'],
+			               'chain' => (int) $wr['blockchain_id']);
+		}
+		$out[] = array('address' => (string) $row['stake_address'], 'who' => $who);
+	}
+	return $out;
+}

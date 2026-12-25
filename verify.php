@@ -1267,7 +1267,26 @@ function processNFT($conn, $policy_id, $asset_name, $name, $image, $fingerprint,
 				$fp_esc = $conn->real_escape_string($fingerprint);
 				$is_protected = (isset($collections[$policy_id]) && $collections[$policy_id] == 16)
 					|| ($conn->query("SELECT 1 FROM nfts n JOIN diamond_skulls ds ON ds.nft_id = n.id WHERE n.asset_id = '$fp_esc' LIMIT 1")->num_rows > 0);
-				if($is_protected){
+				/*
+				 * AN ERC-721 TOKEN IS NOT AN RFT. One token id, one owner,
+				 * always -- so "somebody already has this" can only mean the
+				 * row is pointing at the wrong account, never that a second
+				 * copy exists. On an EVM chain the row is corrected in place.
+				 *
+				 * IT USED TO FALL THROUGH TO createNFT() AND MAKE A SECOND
+				 * ROW. Every admin verify run on a player whose tokens were
+				 * already (wrongly) owned duplicated the lot: the reported
+				 * account held 77 rows of a collection it owns 1 of, which is
+				 * 1 real + 38 taken from another player + the duplicates of
+				 * those 38 that this branch minted on the next run.
+				 *
+				 * The RFT branch itself is Cardano's and stays Cardano's: a
+				 * fungible token genuinely can be held by several people and
+				 * genuinely does need a row each.
+				 */
+				$is_evm = function_exists('evm_chains')
+				        ? in_array((int)$blockchain_id, evm_chains(), true) : false;
+				if($is_protected || $is_evm){
 					forceUpdateNFT($conn, $fingerprint, $user_id);
 					$nft_owners[] = $user_id."-".$fingerprint;
 				}else{

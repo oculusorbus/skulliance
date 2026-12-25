@@ -199,7 +199,12 @@ ok(!preg_match('/\b(INSERT|UPDATE|DELETE)\b/i', $naRead),
  . 'window, and it must be safe to run on anybody, repeatedly');
 
 echo "\nand the repair writes only where it was told to\n";
-$fix = $naEnd !== false ? substr($lib, $naEnd) : '';
+/* JUST na_evm_reassign(), not everything after it: na_evm_dupes() lives
+   further down and deletes on purpose, so an open-ended slice would make
+   the no-DELETE check below pass or fail for the wrong function. */
+$fixEnd = strpos($lib, 'function na_evm_resync(');
+$fix = $naEnd !== false
+     ? substr($lib, $naEnd, ($fixEnd !== false ? $fixEnd - $naEnd : strlen($lib) - $naEnd)) : '';
 ok($fix !== '', 'na_evm_reassign() is gone -- a row written to the wrong account then has '
  . 'no way back, because a normal pass never moves a row that has an owner');
 ok(preg_match('/\bUPDATE\s+nfts\s+SET\s+user_id/i', $fix) === 1,
@@ -214,6 +219,35 @@ ok(strpos($fix, 'na_evm_audit($conn, $user_id, $chain, $opt, $map_fn)') !== fals
 ok(strpos($fix, "if (!\$row['ok']) continue;") !== false,
    'the repair moves rows even when the chain read failed for that contract, which is how '
  . 'a bad read becomes a mass reassignment');
+echo "\nthe sweep is counted before it is written\n";
+$syncAt  = strpos($lib, 'function na_evm_resync(');
+$dupAt   = strpos($lib, 'function na_evm_dupes(');
+$sync = $syncAt !== false ? substr($lib, $syncAt, ($dupAt ?: strlen($lib)) - $syncAt) : '';
+ok($sync !== '', 'na_evm_resync() is gone -- a per-player repair never reaches the players '
+ . 'nobody thinks to check');
+ok(strpos($sync, 'if ($apply) {') !== false,
+   'the sweep writes unconditionally, so the count that is supposed to show the damage '
+ . 'first would already have done it');
+ok(strpos($sync, "if (!\$row['ok']) { \$rep['rows'][] = \$row; continue; }") !== false,
+   'the sweep acts on a contract it could not read in full. Every token the map did not '
+ . 'reach reads as owner-unknown, so that un-owns them in bulk');
+
+echo "\nduplicates are removed, and only the later copies\n";
+$dup = $dupAt !== false ? substr($lib, $dupAt) : '';
+ok($dup !== '', 'na_evm_dupes() is gone. One ERC-721 token is one row, and the resync '
+ . 'cannot see a second one because it reads a single row per token');
+ok(strpos($dup, '$keep  = array_shift($ids);') !== false,
+   'the duplicate cleanup does not keep the oldest row. The oldest is the one anything '
+ . 'else in the database is most likely to point at');
+ok(strpos($dup, 'ORDER BY id ASC') !== false,
+   'the duplicate rows are not ordered, so which copy survives is whatever the database '
+ . 'happened to return first');
+ok(strpos($dup, 'FROM diamond_skulls WHERE nft_id') !== false,
+   'the cleanup will delete a row that diamond_skulls points at, trading corruption for a '
+ . 'dangling reference');
+ok(strpos($dup, 'if ($apply && $extra) {') !== false,
+   'the duplicate cleanup deletes without being confirmed');
+
 /* AND ONLY WHEN ASKED. */
 ok(strpos($pageCode = preg_replace('!/\*.*?\*/!s', '', $page), "!empty(\$_POST['reassign'])") !== false,
    'the audit page can repair without being asked to in so many words');

@@ -66,6 +66,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resync'])) {
 	}
 }
 
+/* Duplicate rows, which the resync cannot see: it reads one row per
+   token, because the chain has one owner per token. */
+$na_dup = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['dupes'])) {
+	@set_time_limit(300);
+	$na_dc = (int) $_POST['dupes'];
+	if (isset($na_evm[$na_dc])) {
+		$na_dup = na_evm_dupes($conn, $na_dc, !empty($_POST['confirm']));
+		$na_dup['chain'] = $na_dc;
+	}
+}
+
+/* And whether any address is on two accounts at once. Cheap, and it is
+   the thing that would make all of this come back every night. */
+$na_shared = (isset($_POST['shared']) || isset($_POST['dupes']))
+           ? na_shared_wallets($conn) : null;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	$na_who = va_find_user($conn, $_POST['player']);
 	if (!$na_who) {
@@ -152,6 +169,94 @@ admin_chrome('nftaudit');
 
 <?php if ($na_said): ?>
 	<p class="adm-msg warn"><?php echo htmlspecialchars($na_said); ?></p>
+<?php endif; ?>
+
+	<?php /* DUPLICATES AND SHARED WALLETS. Neither is visible to the
+	         resync below: it reads one row per token, and it never looks
+	         at the wallets table at all. */ ?>
+	<div class="adm-card">
+		<h4>Duplicate rows and shared wallets</h4>
+		<p class="adm-note">One ERC-721 token is one row. A second row for the same token is
+		   corruption - processNFT() used to mint one every time it met a token that already
+		   had an owner, treating it as a Cardano RFT. This finds them, and checks whether any
+		   wallet address is linked to more than one account, which would make the whole
+		   problem come back every night.</p>
+		<form method="post">
+<?php foreach ($na_evm as $na_k => $na_l): ?>
+			<button type="submit" name="dupes" value="<?php echo (int) $na_k; ?>"
+			        class="na-fix">Find duplicates on <?php echo htmlspecialchars($na_l); ?></button>
+<?php endforeach; ?>
+			<button type="submit" name="shared" value="1" class="na-fix">Shared wallets only</button>
+		</form>
+	</div>
+
+<?php if ($na_shared !== null): ?>
+	<div class="adm-card" style="border-color:<?php echo $na_shared ? '#c0392b' : '#5ec07f'; ?>">
+		<h4>Wallets linked to more than one account</h4>
+<?php if (!$na_shared): ?>
+		<p class="adm-msg good">None. Every wallet address on the platform belongs to exactly
+		   one account, so nothing is being fought over nightly.</p>
+<?php else: foreach ($na_shared as $na_sw): ?>
+		<p class="adm-note"><span class="na-p"><?php
+			echo htmlspecialchars($na_sw['address']); ?></span><br>
+<?php foreach ($na_sw['who'] as $na_wh): ?>
+			<strong><?php echo htmlspecialchars($na_wh['username'] !== ''
+				? $na_wh['username'] : '(no username)'); ?></strong>
+			(user <?php echo (int) $na_wh['user_id']; ?>, chain <?php
+				echo (int) $na_wh['chain']; ?>)
+<?php endforeach; ?>
+		</p>
+<?php endforeach; endif; ?>
+	</div>
+<?php endif; ?>
+
+<?php if ($na_dup): ?>
+	<div class="adm-card" style="border-color:<?php
+		echo $na_dup['apply'] ? '#5ec07f' : '#e8b24a'; ?>">
+		<h4><?php echo htmlspecialchars($na_evm[$na_dup['chain']]); ?> &middot; duplicate rows</h4>
+<?php if ($na_dup['error']): ?>
+		<p class="adm-msg warn"><?php echo htmlspecialchars($na_dup['error']); ?></p>
+<?php elseif (!$na_dup['assets']): ?>
+		<p class="adm-msg good">No token on this chain has more than one row.</p>
+<?php else: ?>
+		<p class="adm-note">
+			<strong><?php echo (int) $na_dup['assets']; ?></strong> tokens have more than one row
+			&middot; <strong style="color:#ff8a6b"><?php echo (int) $na_dup['extra']; ?></strong>
+			rows too many<?php if ($na_dup['protected']): ?>
+			&middot; <strong><?php echo (int) $na_dup['protected']; ?></strong> left alone
+			(something points at them)<?php endif; ?>
+<?php if ($na_dup['apply']): ?>
+			&middot; <strong style="color:#5ec07f"><?php echo (int) $na_dup['removed']; ?></strong> removed
+<?php endif; ?>
+		</p>
+		<table class="na-t">
+			<tr><th>Token</th><th>Row kept</th><th>Rows too many</th><th>Owners on those rows</th></tr>
+<?php foreach ($na_dup['rows'] as $na_dr): ?>
+			<tr class="na-bad">
+				<td><span class="na-p"><?php echo htmlspecialchars($na_dr['asset_id']); ?></span></td>
+				<td><?php echo (int) $na_dr['keep']; ?></td>
+				<td><?php echo htmlspecialchars(implode(', ', $na_dr['extra'])); ?></td>
+				<td><?php echo htmlspecialchars(implode(', ', $na_dr['owners'])); ?></td>
+			</tr>
+<?php endforeach; ?>
+		</table>
+<?php if (!$na_dup['apply'] && $na_dup['extra']): ?>
+		<p class="adm-msg warn"><strong>This deletes rows and cannot be undone.</strong>
+		   The oldest row for each token is kept and re-pointed by the re-sync above; only the
+		   later copies go. Rows that anything else in the database points at are never
+		   touched.</p>
+		<form method="post">
+			<input type="hidden" name="dupes" value="<?php echo (int) $na_dup['chain']; ?>">
+			<input type="hidden" name="confirm" value="1">
+			<button type="submit" class="na-fix">Delete the
+				<?php echo (int) $na_dup['extra']; ?> extra rows</button>
+		</form>
+<?php elseif ($na_dup['apply']): ?>
+		<p class="adm-msg good">Done. Run the re-sync above afterwards so the rows that are
+		   left point at whoever actually holds the token.</p>
+<?php endif; ?>
+<?php endif; ?>
+	</div>
 <?php endif; ?>
 
 	<?php /* THE SWEEP. Separate card, separate from any one player. */ ?>
