@@ -657,11 +657,8 @@ function verifyNFTs($conn, $addresses, $policies, $asset_ids, $nft_owners=array(
 			$offset_flag = true;
 		}
 		foreach($addresses AS $index => $address){
-			if(isset($_SESSION['userData']['user_id'])){
-				$user_id = $_SESSION['userData']['user_id'];
-			}else{
-				$user_id = getUserId($conn, $address);
-			}
+			/* THE ADDRESS DECIDES. See skl_owner_of_address(). */
+			$user_id = skl_owner_of_address($conn, $address);
 			// Run verification if first pass OR if stake address for dhp157 aka Davi on second pass, accommodates an extra batch for more than 1,000 UTXOs in a single wallet
 			if($offset_flag == false || $address == "stake1u9h47jzelq38mk7yvaxklducf9uw7lhmfhwk4fm44wfdszsgqdmmz"){
 				// Koios' PostgREST backend intermittently returns a transient 504 /
@@ -1154,6 +1151,45 @@ function processNFTMetadata($conn, $tokenresponsedata, $address, $asset_ids, $nf
  * up. It is not that bug -- nothing had been written for them at all -- but
  * it would have been the next one, and #3 is silent and total.
  */
+/**
+ * WHO OWNS AN ADDRESS. The address decides, never the session.
+ *
+ * ---------------------------------------------------------------------
+ * THIS REPLACED A SHORTCUT THAT TRANSFERRED OTHER PEOPLE'S NFTs.
+ * ---------------------------------------------------------------------
+ * Both call sites used to read:
+ *
+ *     if (isset($_SESSION['userData']['user_id'])) $user_id = $_SESSION...
+ *     else                                         $user_id = getUserId($conn, $address);
+ *
+ * which is correct in exactly one situation -- a player connecting their
+ * own wallet, where the session user IS the owner of every address that
+ * matters -- and wrong in every other.
+ *
+ * verifyNFTs() is handed getAddresses(), EVERY registered wallet on the
+ * platform, so the loop walks strangers' addresses with the connecting
+ * user's id in hand. What stopped that being a catastrophe is
+ * updateNFT()'s `AND user_id = '0'`: only rows that are currently
+ * unowned can be captured, and normally the only zeroed rows are the
+ * connecting user's own, cleared by removeUser() a line earlier.
+ *
+ * ADMIN VERIFY BROKE THAT INVARIANT. It clears the PLAYER's rows and
+ * then runs the pass with the ADMIN's session, so every row it just
+ * zeroed was written to the admin, and every token with no row yet was
+ * CREATED owned by the admin. Reported as "pigman has 38 nfts and it's
+ * showing 26"; the audit found all 38 of his PERPs filed under user 1,
+ * an account holding exactly 1 of them on chain.
+ *
+ * Returns 0 for an address nobody has linked, which is the honest answer
+ * and leaves the row unowned for a later pass to claim. It must never
+ * fall back to "whoever happens to be logged in".
+ */
+function skl_owner_of_address($conn, $address) {
+	if (!is_object($conn) || !is_string($address) || $address === '') return 0;
+	$id = getUserId($conn, $address);
+	return $id === null ? 0 : (int) $id;
+}
+
 function processNFT($conn, $policy_id, $asset_name, $name, $image, $fingerprint, $address, $asset_ids, $nft_owners, $collections, $blockchain_id = 1){
 	if(isset($image)){
 		// Dank Bit Fix
@@ -1213,11 +1249,8 @@ function processNFT($conn, $policy_id, $asset_name, $name, $image, $fingerprint,
 	}else{
 		$ipfs = "";
 	}
-	if(isset($_SESSION['userData']['user_id'])){
-		$user_id = $_SESSION['userData']['user_id'];
-	}else{
-		$user_id = getUserId($conn, $address);
-	}
+	/* THE ADDRESS DECIDES, never the session. See skl_owner_of_address(). */
+	$user_id = skl_owner_of_address($conn, $address);
 	$last_id = 0;
 	if(isset($name)){
 		// Check if NFT already exists in the database or has been added during verification
