@@ -33,38 +33,6 @@
     <language>en</language>
 
     <item>
-      <title>There's a chest under the tree on Christmas Day</title>
-      <link>https://www.skulliance.io/staking/news.php</link>
-      <guid isPermaLink="false">2026-12-25-christmas-chest</guid>
-      <!-- 06:00 UTC IS MIDNIGHT ON THE SERVER, which is the moment the chest
-           itself opens: season_events() dates it 2026-12-25 00:00:00 and
-           strtotime() reads that in America/Chicago (.user.ini), UTC-6 in
-           December. Dated 00:00 UTC this announced the chest six hours before
-           anybody could open one. The feed is held until its own pubDate now,
-           so this date is the publish time and not just a label. -->
-      <pubDate>Fri, 25 Dec 2026 06:00:00 +0000</pubDate>
-      <category>Platform</category>
-      <description>Turn up anywhere on Skulliance on Christmas Day and a chest is waiting: 1,000 DIAMOND, four of the best consumables, two weapons and two pieces of armor. One each, a week to claim it, and the gear is simply yours, to use in your realm or on a Gauntlet. It is the first of many - there is one for every major holiday from here, and one on your own anniversary.</description>
-      <content:encoded><![CDATA[Visit any page on Skulliance on Christmas Day and a chest will be waiting for you.
-
-**What is in it:**
-
-- **1,000 DIAMOND**, straight into your balance
-- **100% Success, Double Rewards, Fast Forward and a Random Reward** - four of the best consumables in the game
-- **Two weapons and two pieces of armor** for your realm
-
-All of it is yours the moment you open the chest - the DIAMOND goes to your balance and the gear and items go straight into your stock, ready to use in a realm or to carry into a Gauntlet. You do not need a realm, and there is nothing to collect.
-
-One chest per member, and you have a week to claim it - it stays open right through to New Year. It will not keep asking once you have taken it.
-
-While you are here, your **Yearly Recap** is worth a look - everything you did on the platform this year, as a deck of cards you can flick through. There is a link straight to it on the chest.
-
-And this is the first of many. There will be a chest for New Year, Valentine's Day, St Patrick's Day, Easter, the Fourth of July, Halloween and Thanksgiving, each in its own colours and each open for a week. There is one more that is not on anybody's calendar: on the anniversary of the day you joined, every year after the first, a plain chest turns up just for you.
-
-Thank you for a year of sieges, raids, crypts, races and very questionable skull-based decisions. Merry Christmas from all of us.]]></content:encoded>
-    </item>
-
-    <item>
       <title>NFT counts on Robinhood Chain are correct again</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-perps-ownership-fix</guid>

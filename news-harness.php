@@ -463,32 +463,26 @@ if (is_array($before) && is_array($after)) {
 }
 @unlink($nh_feed); @rmdir($nh_dir);
 
-/* AND THE REAL CHRISTMAS ITEM LANDS WITH THE CHEST, not before it.
-   season_events() dates the chest 2026-12-25 00:00:00 and strtotime()
-   reads that in America/Chicago (.user.ini), so the feed's +0000 stamp
-   has to carry the offset or the article is six hours early. */
-$nh_tz = date_default_timezone_get();
-date_default_timezone_set('America/Chicago');
-$nh_chest = strtotime('2026-12-25 00:00:00');
-date_default_timezone_set($nh_tz);
-/* READ FROM THE FILE, not from news_items(): the whole point of the fix
-   is that this item is NOT in the published list until its date, so
-   looking for it there would fail for the right reason and tell us
-   nothing about the date it carries. */
+/*
+ * THE CHRISTMAS ITEM IS DELIBERATELY NOT IN THE FEED.
+ *
+ * It was pulled after it went live: "I don't want to spoil the
+ * surprise." The article enumerated the chest's exact contents AND
+ * announced the whole year of chests behind it, so reading it did the
+ * reveal's job for it -- for this chest and for the seven after it.
+ *
+ * The scheduling it was written to prove is checked above against a
+ * feed of its own, so that machinery is still covered with no real
+ * article standing in for it. This check is here so nobody puts the
+ * announcement back without it being a decision.
+ */
 $nh_raw = (string) @file_get_contents(__DIR__ . '/news.xml');
-$nh_at  = strpos($nh_raw, '2026-12-25-christmas-chest');
-$nh_item = null;
-if ($nh_at !== false
-    && preg_match('~<pubDate>([^<]+)</pubDate>~', substr($nh_raw, $nh_at, 600), $nh_m)) {
-	$nh_item = array('ts' => strtotime($nh_m[1]));
-}
-ok($nh_item !== null, 'the Christmas chest item is gone from the feed file');
-if ($nh_item !== null) {
-	ok($nh_item['ts'] === $nh_chest,
-	   'the Christmas article is dated ' . gmdate('d M H:i', (int)$nh_item['ts'])
-	 . ' UTC but the chest opens at ' . gmdate('d M H:i', $nh_chest)
-	 . ' UTC -- a feed date is UTC and the server is not, so the surprise goes out early');
-}
+ok(strpos($nh_raw, '2026-12-25-christmas-chest') === false,
+   'the Christmas chest announcement is back in the feed. It lists what is in the chest '
+ . 'and that there is one for every holiday after it, which is the reveal done in advance');
+ok(stripos($nh_raw, 'four of the best consumables') === false,
+   'the feed names the chest contents somewhere, which is the spoiler whatever item it '
+ . 'is attached to');
 
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
