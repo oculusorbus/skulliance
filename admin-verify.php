@@ -55,6 +55,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 		if (!$av_chains) {
 			$av_said = 'That player has no wallet connected on any chain.';
 		} else {
+			/*
+			 * PUTTING A WIPE BACK. A run that cleared somebody and
+			 * rebuilt nothing is refused and restored automatically now,
+			 * but that is no help to a player it already happened to --
+			 * their rows are sitting at user_id = 0 and the snapshot is
+			 * long gone. This counts them, and assigns them only when
+			 * told to twice.
+			 */
+			$av_restore_n = 0; $av_restore_chain = 0; $av_restored = 0;
+			if (isset($_POST['restore_chain'])) {
+				$av_restore_chain = (int) $_POST['restore_chain'];
+				if (in_array($av_restore_chain, $av_chains, true)) {
+					$av_restore_n = va_restore_unowned($conn, (int) $av_who['id'],
+					                                   $av_restore_chain, false);
+					if (!empty($_POST['restore_confirm']) && $av_restore_n > 0) {
+						$av_restored = va_restore_unowned($conn, (int) $av_who['id'],
+						                                  $av_restore_chain, true);
+					}
+				}
+			}
+
 			$av_pick = isset($_POST['chain']) ? (int) $_POST['chain'] : 0;
 			if ($av_pick && in_array($av_pick, $av_chains, true)) {
 				@set_time_limit(120);
@@ -127,6 +148,31 @@ $av_open     = skl_verify_window_active();
 		 * well not exist. These stack instead, and the button is full
 		 * width underneath its own numbers.
 		 */ ?>
+<?php if (!empty($av_restored)): ?>
+		<p class="adm-msg good"><strong>Put back:</strong> <?php echo (int) $av_restored; ?>
+		   NFT<?php echo $av_restored === 1 ? '' : 's'; ?> on
+		   <?php echo htmlspecialchars(va_chains()[$av_restore_chain]['label'] ?? ''); ?>
+		   now belong to <?php echo htmlspecialchars($av_who['username']); ?> again.</p>
+<?php elseif (!empty($av_restore_n)): ?>
+		<div class="adm-card" style="border-color:#e8b24a">
+			<h4>Put <?php echo (int) $av_restore_n; ?> unowned NFT<?php
+				echo $av_restore_n === 1 ? '' : 's'; ?> back?</h4>
+			<p class="adm-note">There are <strong><?php echo (int) $av_restore_n; ?></strong>
+			   NFTs on <?php echo htmlspecialchars(va_chains()[$av_restore_chain]['label'] ?? ''); ?>
+			   with no owner at all. If this player is the only one who has been cleared on that
+			   chain recently, they are theirs and this puts them back. <strong>If somebody else
+			   has been cleared too, this would hand you their NFTs as well</strong> - that is
+			   the judgement, and it is yours.</p>
+			<form method="post" style="margin:0">
+				<input type="hidden" name="player"
+				       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+				<input type="hidden" name="restore_chain" value="<?php echo (int) $av_restore_chain; ?>">
+				<input type="hidden" name="restore_confirm" value="1">
+				<button type="submit" class="adm-yes">Yes, give them all
+					<?php echo (int) $av_restore_n; ?></button>
+			</form>
+		</div>
+<?php endif; ?>
 		<div class="av-chains">
 <?php
 $av_all = va_chains();
@@ -147,6 +193,15 @@ foreach ($av_chains as $av_c):
 				<button type="submit" class="small-button av-chain-go">Verify <?php
 					echo htmlspecialchars($av_lbl); ?></button>
 			</form>
+<?php if ($av_n === 0): ?>
+			<form method="post" class="av-chain-restore">
+				<input type="hidden" name="player"
+				       value="<?php echo htmlspecialchars($av_who['username']); ?>">
+				<input type="hidden" name="restore_chain" value="<?php echo (int) $av_c; ?>">
+				<button type="submit" class="av-chain-undo">Holding nothing? Look for
+					unowned <?php echo htmlspecialchars($av_lbl); ?> NFTs</button>
+			</form>
+<?php endif; ?>
 <?php endforeach; ?>
 		</div>
 	</div>
@@ -212,6 +267,9 @@ foreach ($av_chains as $av_c):
 /* FULL WIDTH, so the control cannot end up off the edge of a phone --
    which is the whole reason this stopped being a table. */
 .av-chain-go { width:100%; }
+.av-chain-restore { margin:8px 0 0; }
+.av-chain-undo { width:100%; background:transparent; border:1px solid rgba(232,178,74,.4);
+  color:#e8b24a; border-radius:6px; padding:7px 10px; font-size:.78rem; cursor:pointer; }
 @media (min-width:620px) { .av-chain-go { width:auto; } }
 </style>
 <script>

@@ -59,6 +59,36 @@ function va_chains() {
 	);
 }
 
+/**
+ * Put unowned NFTs on one chain back to one player.
+ *
+ * FOR A WIPE THAT ALREADY HAPPENED, where the snapshot is long gone --
+ * the rows still exist, they are simply at user_id = 0. It is a judgement
+ * call and it is the admin's: if nobody else has been cleared on this
+ * chain recently then every unowned row on it is this player's, and if
+ * somebody has, it is not. So this COUNTS FIRST and only assigns when
+ * told to, rather than quietly doing it.
+ *
+ * $apply = false answers "how many would this move?".
+ */
+function va_restore_unowned($conn, $user_id, $chain, $apply = false) {
+	$user_id = (int) $user_id;
+	$chain   = (int) $chain;
+	if ($user_id <= 0 || !($conn instanceof mysqli)) return 0;
+	$r = @$conn->query("SELECT COUNT(*) AS n FROM nfts
+	                     WHERE user_id = 0 AND blockchain_id = $chain");
+	if (!($r instanceof mysqli_result)) return 0;
+	$row = $r->fetch_assoc();
+	$n = (int) $row['n'];
+	if ($apply && $n > 0) {
+		@$conn->query("UPDATE nfts SET user_id = $user_id
+		                WHERE user_id = 0 AND blockchain_id = $chain");
+		error_log('admin verify: restored ' . $n . ' unowned NFT(s) on chain ' . $chain
+		        . ' to user ' . $user_id);
+	}
+	return $n;
+}
+
 /** The EVM chains, which all share one keypair. */
 function va_evm_chains() {
 	if (function_exists('evm_chains')) return evm_chains();
@@ -311,12 +341,48 @@ function va_run_user($conn, $user_id, $run = null, $chain = VA_CARDANO) {
 	$done = true;
 
 	$now = va_owned_ids($conn, $user_id, $chain);
-	$rep['seconds'] = round(microtime(true) - $started, 1);
-	$rep['after']   = count($now);
-	$rep['gained']  = count(array_diff($now, $held));
-	$rep['lost']    = count(array_diff($held, $now));
-	$rep['failed']  = is_array($failed) ? array_values(array_unique($failed)) : array();
-	$rep['ok']      = true;
+
+	/*
+	 * A REBUILD THAT CAME BACK WITH NOTHING IS A BAD READ, NOT A SALE.
+	 *
+	 * This cost a real player 26 NFTs before it existed. The Robinhood
+	 * pass read his wallet, returned zero, reported no failure, and the
+	 * clear stood -- and the report said, in words, "if they have not
+	 * sold, that is a bad read rather than a change". It said the right
+	 * thing and did nothing about it.
+	 *
+	 * Going from SOMETHING to EXACTLY NOTHING on a manual single-player
+	 * refresh is overwhelmingly a chain that could not be read properly
+	 * rather than somebody who sold their entire collection in the last
+	 * few minutes. Losing some is a normal outcome and is left alone;
+	 * losing all of it is refused and put straight back.
+	 *
+	 * The snapshot is already in hand -- it is the same one the shutdown
+	 * handler above would have used -- so this costs one UPDATE and only
+	 * ever touches rows this run itself zeroed.
+	 */
+	$restored = 0;
+	if ($held && !$now) {
+		$ids = implode(',', array_map('intval', $held));
+		@$conn->query("UPDATE nfts SET user_id = $user_id
+		                WHERE user_id = 0 AND id IN ($ids)");
+		$restored = count($held);
+		$now = va_owned_ids($conn, $user_id, $chain);
+		error_log('admin verify: ' . $label . ' rebuild for user ' . $user_id
+		        . ' returned nothing against ' . $restored . ' held; restored.');
+	}
+
+	$rep['seconds']  = round(microtime(true) - $started, 1);
+	$rep['after']    = count($now);
+	$rep['gained']   = count(array_diff($now, $held));
+	$rep['lost']     = count(array_diff($held, $now));
+	$rep['restored'] = $restored;
+	$rep['failed']   = is_array($failed) ? array_values(array_unique($failed)) : array();
+	if ($restored) {
+		$rep['failed'][] = 'the chain returned nothing at all, so the ' . $restored
+		                 . ' NFTs they held were put back rather than taken away';
+	}
+	$rep['ok']       = true;
 	return $rep;
 }
 

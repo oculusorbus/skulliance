@@ -50,6 +50,7 @@ class VaRes extends mysqli_result {
 class VaConn extends mysqli {
 	public $wallets = array('stake1aaa', 'stake1bbb');
 	public $owned = array();         /* queue: one answer per nfts read */
+	public $unowned = 26;            /* rows sitting at user_id = 0 */
 	public $log = array();
 	function __construct() {}
 	#[\ReturnTypeWillChange]
@@ -59,6 +60,12 @@ class VaConn extends mysqli {
 			$out = array();
 			foreach ($this->wallets as $w) $out[] = array('stake_address' => $w);
 			return new VaRes($out);
+		}
+		/* COUNT(*) of unowned rows, for va_restore_unowned(). Without an
+		   answer here it returns 0 before reaching its UPDATE, and a
+		   mutation that restored on the count would be unobservable. */
+		if (stripos($sql, 'COUNT(*) AS n FROM nfts') !== false) {
+			return new VaRes(array(array('n' => $this->unowned)));
 		}
 		if (stripos($sql, 'FROM nfts') !== false && stripos($sql, 'SELECT id') !== false) {
 			$ids = array_shift($this->owned);
@@ -170,6 +177,63 @@ ok($snapAt !== false && $guardAt !== false && $clearAt !== false
 ok(strpos($lib, 'WHERE user_id = 0 AND id IN (') !== false,
    'the restore writes to rows that are not still at zero, so it could take a row verifyNFTs '
  . 'legitimately handed to somebody else');
+
+echo "\na rebuild that comes back with nothing is refused\n";
+/*
+ * THIS COST A REAL PLAYER 26 NFTs. The Robinhood pass read his wallet,
+ * returned zero, reported no failure, and the clear stood -- while the
+ * report said in words "if they have not sold, that is a bad read
+ * rather than a change". It said the right thing and did nothing.
+ *
+ * Going from something to EXACTLY nothing on a manual refresh is
+ * overwhelmingly a chain that could not be read. Losing some is a
+ * normal outcome and is left alone; losing all of it is put back.
+ */
+$c = new VaConn();
+$c->owned = array(array(1,2,3,4,5), array(), array(1,2,3,4,5));  /* before, empty, restored */
+$rep = va_run_user($c, 7, function ($conn, $a, &$f) { /* read fine, found nothing */ });
+ok(isset($rep['restored']) && $rep['restored'] === 5,
+   'a rebuild that returned nothing left the player holding nothing, which is how a manual '
+ . 'refresh turns into a wipe');
+ok($rep['after'] === 5,
+   'the report says they hold ' . $rep['after'] . ' after a restore that put 5 back');
+ok($rep['lost'] === 0, 'the restored NFTs are still being reported as lost');
+ok(!empty($rep['failed']),
+   'a run that had to put everything back reads as a clean run, so nobody would know the '
+ . 'chain could not be read');
+ok($c->said('UPDATE nfts SET user_id = 7'),
+   'nothing was actually written back to the database');
+/* LOSING SOME IS STILL A NORMAL OUTCOME. People do sell. */
+$c2 = new VaConn();
+$c2->owned = array(array(1,2,3,4,5), array(1,2));
+$rep2 = va_run_user($c2, 7, function ($conn, $a, &$f) {});
+ok(empty($rep2['restored']) && $rep2['lost'] === 3,
+   'a player who genuinely sold three NFTs had them handed back, so the tool can never '
+ . 'record a sale');
+
+echo "\nand a wipe that already happened can be put back\n";
+ok(function_exists('va_restore_unowned'),
+   'there is no way to put back a wipe that happened before the refusal existed, and the '
+ . 'rows are sitting at user_id = 0 with the snapshot long gone');
+$c3 = new VaConn();
+$n = va_restore_unowned($c3, 7, VA_ROBINHOOD, false);
+ok($n === 26, 'the count of what could be restored came back as ' . $n . ', not 26');
+ok(!$c3->said('UPDATE nfts SET user_id = 7'),
+   'counting what could be restored writes to the database, so looking is the same as '
+ . 'doing -- on the one operation that must not be accidental');
+$c4 = new VaConn();
+ok(va_restore_unowned($c4, 7, VA_ROBINHOOD, true) === 26
+   && $c4->said('UPDATE nfts SET user_id = 7'),
+   'asking for the restore does not actually write it');
+$vpg = (string) file_get_contents(__DIR__ . '/admin-verify.php');
+ok(strpos($vpg, "!empty(\$_POST['restore_confirm'])") !== false,
+   'the restore applies on the first press, with no count shown and nothing confirmed');
+ok(strpos($vpg, 'in_array($av_restore_chain, $av_chains, true)') !== false,
+   'the restore runs for any chain the request names, including one the player has no '
+ . 'wallet on');
+ok(strpos($vpg, 'would hand you their NFTs as well') !== false,
+   'the restore does not say that it hands over every unowned row on the chain, which is '
+ . 'the one thing somebody pressing it needs to have weighed');
 
 echo "\nit verifies the PLAYER, not one chain\n";
 /*
