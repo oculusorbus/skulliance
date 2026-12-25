@@ -373,6 +373,35 @@ ok(strpos($pk, 'if (apply() > 0)') !== false,
    'pressing Enter on a filter that matches nothing submits whoever was selected BEFORE the '
  . 'typing, which is the one mistake a picker exists to stop');
 
+echo "\nand on a phone the banner is not sitting on the nav\n";
+/*
+ * REPORTED: "I can't navigate the site on mobile with the view as player
+ * banner." #burger-icon is position:fixed at the top with z-index 99 and
+ * the banner is fixed at top:0 with z-index 100000, so it painted over
+ * the only way to move around the site. body's padding-top moved the
+ * PAGE down and left the fixed icon exactly where it was, underneath.
+ *
+ * Rendering it at 390px against the real stylesheet is what settled it:
+ * bar 0-48, burger 0-39, overlapping. At the bottom they do not.
+ */
+$css = (string) @file_get_contents(__DIR__ . '/dist/flexbox.css');
+ok($css !== '', 'dist/flexbox.css could not be read');
+$barAt = strpos($css, '#imp-bar {');
+ok($barAt !== false, 'the impersonation banner has no styling at all');
+$phone = substr($css, $barAt, 2600);
+ok(preg_match('~@media screen and \(max-width: *700px\)~', $phone) === 1,
+   'the banner has no phone rule, so it is fixed to the top on a phone -- straight over '
+ . '#burger-icon, which is the only nav there is at that width');
+ok(strpos($phone, 'top: auto; bottom: 0;') !== false,
+   'the banner is still pinned to the top on a phone. That is where the burger icon is, '
+ . 'and the banner outranks it at z-index 100000');
+ok(strpos($phone, 'body:has(#imp-bar) { padding-top: 0; padding-bottom: 54px; }') !== false,
+   'the page still reserves room at the TOP for a banner that is now at the bottom, so it '
+ . 'pads away from the bar and lets the bar cover the last line of the page');
+ok(strpos($phone, 'body:has(#imp-bar) #quick-menu') !== false,
+   '#quick-menu is also fixed to the bottom and nothing moves it, so the banner covers it '
+ . 'on every page that shows one');
+
 echo "\nthe way out does not need the door it locks\n";
 $pg = harness_strip_comments((string) @file_get_contents(__DIR__ . '/admin-impersonate.php'));
 ok($pg !== '', 'the page could not be read');

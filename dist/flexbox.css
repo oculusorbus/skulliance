@@ -4399,6 +4399,38 @@ input[type="range"]#carbon::-moz-range-thumb, input[type="range"]#balance::-moz-
 #imp-bar .imp-out:hover { background: #ffe9a8; }
 /* The bar is fixed, so the page needs the room back. */
 body:has(#imp-bar) { padding-top: 40px; }
+
+/*
+ * ON A PHONE IT GOES TO THE BOTTOM, because the top is where the nav is.
+ *
+ * REPORTED: "I can't navigate the site on mobile with the view as player
+ * banner." #burger-icon is position:fixed at top:env(safe-area-inset-top)
+ * with z-index 99; this bar is fixed at top:0 with z-index 100000, so it
+ * was painted straight over the only way to move around the site. The
+ * body padding-top below it moved the PAGE down and left the fixed icon
+ * exactly where it was, underneath.
+ *
+ * Nothing about the bar's job argues for the top: it has to be impossible
+ * to miss, which the bottom of a phone screen is. The warning text goes
+ * with it so the bar stays one line -- "Viewing as X" and the way out are
+ * the two things that have to be there, and wrapping to three lines is
+ * what made it tall enough to swallow the icon in the first place.
+ */
 @media screen and (max-width: 700px) {
-  body:has(#imp-bar) { padding-top: 56px; }
+  #imp-bar {
+    top: auto; bottom: 0;
+    border-bottom: 0;
+    border-top: 1px solid rgba(245,196,81,0.45);
+    padding-top: 7px;
+    padding-bottom: calc(7px + env(safe-area-inset-bottom, 0px));
+    flex-wrap: nowrap;
+  }
+  #imp-bar .imp-warn { display: none; }
+  #imp-bar .imp-who {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body:has(#imp-bar) { padding-top: 0; padding-bottom: 54px; }
+  /* #quick-menu is also fixed to the bottom on the pages that show it,
+     so it stacks above rather than underneath. */
+  body:has(#imp-bar) #quick-menu { bottom: 44px; }
 }
