@@ -20,16 +20,33 @@ require_once __DIR__ . '/lib/verify-admin-lib.php';
  * and because verifyNFTs() echoes progress of its own -- which belongs in
  * the buffer this throws away, not down the middle of the page.
  */
-$av_rep = null; $av_who = null; $av_said = '';
+$av_reps = array(); $av_who = null; $av_said = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	$av_who = va_find_user($conn, $_POST['player']);
 	if (!$av_who) {
 		$av_said = 'No player by that name, Discord id or user id.';
 	} else {
-		@set_time_limit(180);
-		ob_start();
-		$av_rep = va_run_user($conn, (int) $av_who['id']);
-		ob_end_clean();
+		/*
+		 * EVERY CHAIN THEY HOLD ON, not just Cardano.
+		 *
+		 * REPORTED: "pigman has 38 nfts and it's showing 26... verify
+		 * player is saying nothing is different according to the chain",
+		 * then "his nfts are on robinhood chain, not cardano". This page
+		 * only ever ran the Cardano verifier, so it faithfully re-read a
+		 * chain he holds nothing on and truthfully reported no change --
+		 * a correct answer to a question nobody asked.
+		 */
+		$av_chains = va_player_chains($conn, (int) $av_who['id']);
+		if (!$av_chains) {
+			$av_said = 'That player has no wallet connected on any chain.';
+		} else {
+			@set_time_limit(300);
+			foreach ($av_chains as $av_c) {
+				ob_start();
+				$av_reps[] = va_run_user($conn, (int) $av_who['id'], null, $av_c);
+				ob_end_clean();
+			}
+		}
 	}
 }
 
@@ -56,15 +73,17 @@ $av_stranded = va_stranded($conn, VA_CARDANO, 50);
 	<p class="adm-msg bad"><?php echo htmlspecialchars($av_said); ?></p>
 <?php endif; ?>
 
-<?php if ($av_rep !== null && $av_who): ?>
+<?php if ($av_reps && $av_who): ?>
+	<?php foreach ($av_reps as $av_rep): ?>
 	<p class="adm-msg <?php
 		echo (!$av_rep['ok'] || $av_rep['failed']) ? 'warn' : 'good'; ?>">
-		<strong><?php echo htmlspecialchars($av_who['username']); ?>:</strong>
+		<strong><?php echo htmlspecialchars($av_who['username']); ?>
+			&middot; <?php echo htmlspecialchars($av_rep['label']); ?>:</strong>
 		<?php echo htmlspecialchars(va_says($av_rep)); ?>
 	</p>
 	<?php if (!empty($av_rep['failed'])): ?>
 	<div class="adm-tablewrap"><table class="adm-table">
-		<thead><tr><th>Wallet that could not be read</th></tr></thead>
+		<thead><tr><th><?php echo htmlspecialchars($av_rep['label']); ?>: could not be read</th></tr></thead>
 		<tbody>
 		<?php foreach ($av_rep['failed'] as $av_addr): ?>
 			<tr><td class="mono"><?php echo htmlspecialchars($av_addr); ?></td></tr>
@@ -72,11 +91,18 @@ $av_stranded = va_stranded($conn, VA_CARDANO, 50);
 		</tbody>
 	</table></div>
 	<?php endif; ?>
+	<?php endforeach; ?>
+	<p class="adm-note">One line per chain this player has a wallet on. A chain that is not
+	   listed is one they have never connected a wallet for, which is a different thing from
+	   holding nothing on it.</p>
 <?php endif; ?>
 
 	<h3>Re-verify one player</h3>
 	<p class="adm-note">
-		Username, Discord id or user id. This clears their Cardano rows and rebuilds them from
+		Username, Discord id or user id. This runs <strong>every chain they have a wallet
+		on</strong> - it used to run Cardano and only Cardano, which meant a player whose
+		NFTs are on another chain got a truthful &ldquo;nothing is different&rdquo; about a
+		chain they hold nothing on. It clears their rows for each chain and rebuilds them from
 		the chain, which is what the player's own Refresh button does -- the difference is that
 		you can do it for them, and this says afterwards what changed. If anything stops it
 		halfway, what they held is put straight back.

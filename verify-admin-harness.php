@@ -171,6 +171,58 @@ ok(strpos($lib, 'WHERE user_id = 0 AND id IN (') !== false,
    'the restore writes to rows that are not still at zero, so it could take a row verifyNFTs '
  . 'legitimately handed to somebody else');
 
+echo "\nit verifies the PLAYER, not one chain\n";
+/*
+ * REPORTED: "pigman has 38 nfts and it's showing 26... verify player is
+ * saying nothing is different according to the chain." Then: "his nfts
+ * are on robinhood chain, not cardano."
+ *
+ * Which was the whole thing. This page ran the Cardano verifier and
+ * nothing else, so for a player whose NFTs are elsewhere it faithfully
+ * re-read a chain they hold nothing on, found it unchanged, and
+ * reported no difference -- a true answer to a question nobody asked.
+ * The worst kind of diagnostic: confidently correct and useless.
+ */
+$valib = (string) file_get_contents(__DIR__ . '/lib/verify-admin-lib.php');
+$vpage = (string) file_get_contents(__DIR__ . '/admin-verify.php');
+ok(function_exists('va_chains'), 'there is no list of chains a player can hold on');
+$vc = va_chains();
+ok(isset($vc[VA_CARDANO], $vc[VA_ROBINHOOD]),
+   'Robinhood Chain is not one of the chains this page can verify, which is the chain the '
+ . 'report that prompted this was about');
+ok(count($vc) >= 3, 'only ' . count($vc) . ' chains can be verified here');
+foreach ($vc as $vid => $vch) {
+	ok(!empty($vch['label']), "chain $vid has no label, so its line would read as blank");
+	if ($vch['run'] !== null) {
+		ok(is_string($vch['run']) && $vch['run'] !== '',
+		   "chain $vid has no runner and is not Cardano, so asking for it does nothing");
+	}
+}
+ok(function_exists('va_player_chains'),
+   'nothing works out which chains a player actually has a wallet on');
+/* THE RUNNER TAKES A CHAIN, and every count inside it uses that chain. */
+ok(strpos($valib, 'function va_run_user($conn, $user_id, $run = null, $chain = VA_CARDANO)') !== false,
+   'va_run_user still verifies Cardano whatever it is asked for');
+ok(substr_count($valib, 'va_owned_ids($conn, $user_id, VA_CARDANO)') === 0,
+   'the before or after count is still hardwired to Cardano, so a Robinhood run would '
+ . 'report the player\'s Cardano holdings as its result');
+ok(strpos($valib, "\$addresses = va_wallets(\$conn, \$user_id, \$chain);") !== false,
+   'the wallets are still read for Cardano whatever chain is being verified');
+/* AND THE EVM CHAINS CALL THEIR OWN PASS rather than a copy of it. */
+ok(strpos($valib, "'run' => 'rh_verify_user'") !== false,
+   'Robinhood does not call rh_verify_user(), so the admin page and the player\'s own '
+ . 'Refresh can come to different answers');
+ok(strpos($valib, "'run' => 'poly_verify_user'") !== false,
+   'Polygon does not call poly_verify_user()');
+/* The page runs them all and labels each. */
+ok(strpos($vpage, 'va_player_chains($conn, (int) $av_who[\'id\'])') !== false,
+   'the page does not ask which chains the player holds on');
+ok(preg_match('/foreach \(\$av_chains as \$av_c\) \{[\s\S]{0,200}?va_run_user\(\$conn, \(int\) \$av_who\[.id.\], null, \$av_c\)/', $vpage) === 1,
+   'the page does not run each of the player\'s chains');
+ok(strpos($vpage, "\$av_rep['label']") !== false,
+   'the result does not say which chain it is about, so two lines of "nothing is '
+ . 'different" are indistinguishable');
+
 echo "\nthe screen is registered, guarded, and honest\n";
 require_once __DIR__ . '/admin-lib.php';
 $tabs = admin_tabs();

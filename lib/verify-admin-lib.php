@@ -31,6 +31,47 @@
  */
 
 if (!defined('VA_CARDANO')) define('VA_CARDANO', 1);
+if (!defined('VA_POLYGON'))   define('VA_POLYGON',   4);
+if (!defined('VA_ROBINHOOD')) define('VA_ROBINHOOD', 5);
+
+/**
+ * THE CHAINS A PLAYER CAN HOLD SOMETHING ON, and how to re-verify each.
+ *
+ * REPORTED: "pigman has 38 nfts and it's showing 26... the verify player
+ * thing on admin is saying nothing is different according to the chain."
+ * Then: "his nfts are on robinhood chain, not cardano."
+ *
+ * Which is the whole bug. This tool only ever ran the Cardano verifier,
+ * so for a player whose NFTs are somewhere else it faithfully re-read a
+ * chain they hold nothing on, found it unchanged, and reported "nothing
+ * is different" -- a true answer to a question nobody asked. The page
+ * now runs every chain the player actually has a wallet on.
+ *
+ * `run` is null for Cardano because its runner needs the address list
+ * and the failure array; the EVM ones are self-contained per-user passes
+ * that already exist.
+ */
+function va_chains() {
+	return array(
+		VA_CARDANO   => array('label' => 'Cardano',        'run' => null),
+		VA_POLYGON   => array('label' => 'Polygon',        'run' => 'poly_verify_user'),
+		VA_ROBINHOOD => array('label' => 'Robinhood Chain','run' => 'rh_verify_user'),
+	);
+}
+
+/** The chains this player has a wallet connected on, in id order. */
+function va_player_chains($conn, $user_id) {
+	$out = array();
+	if (!($conn instanceof mysqli)) return $out;
+	$ids = implode(',', array_map('intval', array_keys(va_chains())));
+	$res = @$conn->query("SELECT DISTINCT blockchain_id FROM wallets
+	                       WHERE user_id = " . (int) $user_id . "
+	                         AND blockchain_id IN ($ids) AND stake_address != ''");
+	if (!($res instanceof mysqli_result)) return $out;
+	while ($row = $res->fetch_assoc()) $out[] = (int) $row['blockchain_id'];
+	sort($out);
+	return $out;
+}
 
 /** Find a player by username, discord id, or numeric user id. */
 function va_find_user($conn, $needle) {
@@ -117,23 +158,28 @@ function va_stranded($conn, $chain = VA_CARDANO, $limit = 50) {
  * that fails, a run that gains rows, one that loses them -- without
  * Koios, a session or a database.
  */
-function va_run_user($conn, $user_id, $run = null) {
+function va_run_user($conn, $user_id, $run = null, $chain = VA_CARDANO) {
 	$user_id = (int) $user_id;
+	$chain   = (int) $chain;
+	$chains  = va_chains();
+	$label   = isset($chains[$chain]) ? $chains[$chain]['label'] : ('chain ' . $chain);
 	$rep = array(
 		'ok' => false, 'why' => '', 'user_id' => $user_id,
+		'chain' => $chain, 'label' => $label,
 		'wallets' => 0, 'before' => 0, 'after' => 0,
 		'gained' => 0, 'lost' => 0, 'failed' => array(), 'seconds' => 0,
 	);
 	if ($user_id <= 0) { $rep['why'] = 'No player.'; return $rep; }
 
-	$addresses = va_wallets($conn, $user_id, VA_CARDANO);
+	$addresses = va_wallets($conn, $user_id, $chain);
 	$rep['wallets'] = count($addresses);
 	if (!$addresses) {
-		$rep['why'] = 'That player has no Cardano wallet connected, so there is nothing to verify.';
+		$rep['why'] = 'That player has no ' . $label . ' wallet connected, so there is '
+		            . 'nothing to verify there.';
 		return $rep;
 	}
 
-	$held = va_owned_ids($conn, $user_id, VA_CARDANO);
+	$held = va_owned_ids($conn, $user_id, $chain);
 	$rep['before'] = count($held);
 
 	/*
@@ -157,14 +203,42 @@ function va_run_user($conn, $user_id, $run = null) {
 	$started = microtime(true);
 	$failed  = array();
 	if ($run === null) {
-		$run = function ($conn, $addresses, &$failed) use ($user_id) {
-			require_once dirname(__DIR__) . '/lib/verify-window.php';
-			skl_verify_window_open();
-			removeUser($conn, $user_id, VA_CARDANO);
-			verifyNFTs($conn, $addresses, getPolicies($conn), getNFTAssetIDs($conn),
-			           array(), 0, $failed);
-			skl_verify_window_close();
-		};
+		/*
+		 * EACH CHAIN RE-VERIFIES ITSELF. Cardano's runner is written out
+		 * here because verifyNFTs() needs the address list and somewhere
+		 * to report failed addresses; the EVM chains already have a
+		 * self-contained per-user pass, and calling theirs rather than
+		 * re-implementing it is what stops this drifting from what the
+		 * player's own Refresh does.
+		 */
+		if ($chain === VA_CARDANO) {
+			$run = function ($conn, $addresses, &$failed) use ($user_id) {
+				require_once dirname(__DIR__) . '/lib/verify-window.php';
+				skl_verify_window_open();
+				removeUser($conn, $user_id, VA_CARDANO);
+				verifyNFTs($conn, $addresses, getPolicies($conn), getNFTAssetIDs($conn),
+				           array(), 0, $failed);
+				skl_verify_window_close();
+			};
+		} else if (isset($chains[$chain]['run']) && $chains[$chain]['run']) {
+			$fn = $chains[$chain]['run'];
+			$run = function ($conn, $addresses, &$failed) use ($user_id, $fn, &$rep) {
+				$base = dirname(__DIR__);
+				if (is_file($base . '/verify-polygon.php'))   require_once $base . '/verify-polygon.php';
+				if (is_file($base . '/verify-robinhood.php')) require_once $base . '/verify-robinhood.php';
+				if (!function_exists($fn)) { $failed[] = $fn . '() is not available'; return; }
+				/* These open and close the verify window themselves, and
+				   clear only this player's rows -- see their own notes. */
+				$out = $fn($conn, $user_id, 90);
+				if (is_array($out) && empty($out['ok'])) {
+					$failed[] = isset($out['message']) && $out['message'] !== ''
+					          ? $out['message'] : 'the chain could not be read just now';
+				}
+			};
+		} else {
+			$rep['why'] = 'There is no verifier for ' . $label . '.';
+			return $rep;
+		}
 	}
 	try {
 		$run($conn, $addresses, $failed);
@@ -175,7 +249,7 @@ function va_run_user($conn, $user_id, $run = null) {
 	}
 	$done = true;
 
-	$now = va_owned_ids($conn, $user_id, VA_CARDANO);
+	$now = va_owned_ids($conn, $user_id, $chain);
 	$rep['seconds'] = round(microtime(true) - $started, 1);
 	$rep['after']   = count($now);
 	$rep['gained']  = count(array_diff($now, $held));

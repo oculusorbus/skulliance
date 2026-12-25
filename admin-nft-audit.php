@@ -36,7 +36,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['player'])) {
 	} else {
 		$na_addr = va_wallets($conn, (int) $na_who['id'], VA_CARDANO);
 		if (!$na_addr) {
-			$na_said = 'That player has no Cardano wallet connected.';
+			$na_other = va_player_chains($conn, (int) $na_who['id']);
+			$na_names = array();
+			foreach (va_chains() as $na_id => $na_c) {
+				if (in_array($na_id, $na_other, true) && $na_id !== VA_CARDANO) $na_names[] = $na_c['label'];
+			}
+			$na_said = 'That player has no Cardano wallet connected'
+			         . ($na_names ? ' - their wallets are on ' . implode(' and ', $na_names)
+			                      . ', which this page cannot read. Use Verify Now.' : '.');
 		} else {
 			@set_time_limit(120);
 			$na_rep = na_audit($conn, (int) $na_who['id'], $na_addr);
@@ -49,10 +56,15 @@ admin_chrome('nftaudit');
 ?>
 <?php include 'admin-css.php'; ?>
 <div class="row"><div class="adm">
-	<h3>NFT audit</h3>
+	<h3>NFT audit <span class="adm-note">&middot; Cardano only</span></h3>
 	<p class="adm-note">Asks the chain what is in a player's wallets <strong>without</strong>
 	   the two filters the verifier applies, and says where each asset falls out. Writes
 	   nothing: no verification, no ownership change, no catalogue row.</p>
+	<p class="adm-msg warn"><strong>This reads Cardano and nothing else.</strong> A player
+	   whose NFTs are on Robinhood Chain or Polygon will show as having nothing here, which
+	   is exactly the shape of mistake this page exists to stop - so it is said out loud
+	   rather than left to be inferred from an empty table. Use <strong>Verify Now</strong>
+	   for those chains; it runs every chain a player has a wallet on.</p>
 
 	<form method="post" class="adm-card">
 		<label class="adm-note" for="na-p">Username, Discord id or user id</label><br>
