@@ -1277,6 +1277,10 @@ function admin_tab_groups() {
 			   only way to see any of them twice -- or at all, out of
 			   season -- is here. Claims nothing. */
 			'season' => array('admin-season.php', 'Holiday Chests'),
+			/* The chain against the catalogue, for a player whose count
+			   is wrong and whose verify run says nothing is different.
+			   Writes nothing. */
+			'nftaudit' => array('admin-nft-audit.php', 'NFT Audit'),
 			/* The match-3 slide intro, gated on having no score on record
 			   for that game -- so the moment anybody has played once it is
 			   unreachable to them. */
