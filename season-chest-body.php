@@ -373,15 +373,72 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
      * IS the anticipation instead of sitting behind it. The reveal waits
      * for whichever finishes last.
      */
+    /*
+     * -----------------------------------------------------------------
+     * THE SAME FOUR SOUNDS THE MISSIONS CHEST USES, in the same order.
+     * -----------------------------------------------------------------
+     * ASKED: "Why doesn't the holiday chests have audio and animation
+     * like the missions and gauntlet chests?" The animation was already
+     * here -- shake, burst, settle, loot flying out of the mouth -- but
+     * it opened in silence, and a chest that rattles without a sound
+     * reads as a chest that is broken rather than one that is building.
+     *
+     * DELIBERATELY NOT A NEW PALETTE. These are the files
+     * missions-claim-modal.php plays, at the volumes it plays them,
+     * because opening a chest should sound like opening a chest
+     * wherever you do it. A holiday is a different colour, not a
+     * different instrument.
+     *
+     * The three on the burst land together on purpose: the swell
+     * arrives, the diamonds hit, and the tick snaps on top. The tick is
+     * quietest because a third voice at full volume is a pile rather
+     * than a chord.
+     *
+     * REDUCED MOTION TAKES THE NOISE WITH IT, the same call the missions
+     * modal makes: somebody who asked for less movement did not ask for
+     * a surprise noise instead.
+     *
+     * SAFE TO FAIL. Autoplay policy, a missing file, a browser with no
+     * Audio -- every one of them is caught and ignored. The chest is the
+     * reveal; the sound is a bonus on top of it. In practice this only
+     * ever runs from a tap on Open, which is the user gesture autoplay
+     * asks for.
+     */
+    var XM_SFX = {
+      open: ['sounds/quest_award_wreath.ogg', 0.55],
+      lid:  ['sounds/diamond_mine_treasurefind_diamonds.ogg', 0.75],
+      tick: ['sounds/tick.ogg', 0.45],
+      done: ['sounds/pokerscore.ogg', 0.6]
+    };
+    var xmAudio = {};
+    function xmSfx(key) {
+      if (REDUCED) return;
+      var def = XM_SFX[key];
+      if (!def) return;
+      try {
+        var a = xmAudio[key];
+        if (!a) { a = xmAudio[key] = new Audio(def[0]); a.volume = def[1]; }
+        a.currentTime = 0;
+        var pr = a.play();
+        if (pr && pr.catch) pr.catch(function () {});
+      } catch (e) {}
+    }
+
     var SHAKE = REDUCED ? 0 : 1100;
+    /* The tick lands just before the lid rather than with it, so the
+       burst is a snap at the end of the rattle and not one noise. */
+    var XM_TICK_BEFORE = 180;
     function build() {
       if (REDUCED) return Promise.resolve();
       chest.classList.add('is-shaking');
+      xmSfx('open');
+      setTimeout(function () { xmSfx('tick'); }, Math.max(0, SHAKE - XM_TICK_BEFORE));
       return new Promise(function (done) { setTimeout(done, SHAKE); });
     }
     function burst(d) {
       chest.classList.remove('is-shaking');
       chest.classList.add('is-bursting');
+      xmSfx('lid');
       reveal(d);
       setTimeout(function () { chest.classList.add('is-settled'); }, 700);
     }
@@ -414,7 +471,10 @@ $sb_tid = 'xm-t-' . preg_replace('/[^a-z0-9]/i', '', $sb_key);
         });
     });
 
-    shut.addEventListener('click', function () { veil.hidden = true; });
+    /* Collect. A press wants an answer, and this one closes the modal,
+       so it is the last thing heard rather than something layered over
+       the reveal -- the same role it plays on the missions chest. */
+    shut.addEventListener('click', function () { xmSfx('done'); veil.hidden = true; });
     veil.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !shut.hidden) veil.hidden = true;
     });

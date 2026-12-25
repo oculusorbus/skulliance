@@ -655,5 +655,54 @@ ok(strpos($body, "this.src = 'icons/skull.png'") !== false,
    'a piece of gear whose art has not been drawn yet shows a broken image rather than the '
  . 'skull the rest of the platform falls back to');
 
+/*
+ * ---------------------------------------------------------------------
+ * IT MAKES A NOISE, AND THE SAME NOISE AS THE OTHER CHEST.
+ * ---------------------------------------------------------------------
+ * ASKED: "Why doesn't the holiday chests have audio and animation like
+ * the missions and gauntlet chests?" The animation was already here.
+ * The sound was not, and a chest that rattles in silence reads as one
+ * that is broken rather than one that is building.
+ *
+ * PINNED AGAINST missions-claim-modal.php RATHER THAN AGAINST A LIST OF
+ * FILENAMES. Opening a chest should sound like opening a chest wherever
+ * you do it, so the check is that the two agree -- a new sound chosen
+ * for one of them is then a deliberate decision about both, not a
+ * divergence nobody notices until somebody opens them back to back.
+ */
+$mcm = (string) @file_get_contents(__DIR__ . '/missions-claim-modal.php');
+ok($mcm !== '', 'missions-claim-modal.php could not be read, so nothing below is comparing');
+foreach (array('open', 'lid', 'tick', 'done') as $k) {
+	ok(preg_match('~' . $k . ':\s*\[\x27(sounds/[^\x27]+)\x27~', $body, $a1) === 1,
+	   'the holiday chest has no "' . $k . '" sound, so that beat of the reveal is silent');
+	ok(preg_match('~' . $k . ':\s*\[\x27(sounds/[^\x27]+)\x27~', $mcm, $b1) === 1,
+	   'the missions chest has no "' . $k . '" sound to compare against');
+	if (!empty($a1[1]) && !empty($b1[1])) {
+		ok($a1[1] === $b1[1],
+		   'the holiday chest plays ' . $a1[1] . ' for "' . $k . '" where the missions chest '
+		 . 'plays ' . $b1[1] . ' -- a holiday is a different colour, not a different instrument');
+	}
+}
+/* AND IT IS ACTUALLY CALLED, at each of the four moments. A sound table
+   nothing plays is the exact bug this is here to catch: defined is not
+   used. */
+ok(strpos($body, "xmSfx('open');") !== false,
+   'the swell is never played, so the rattle starts in silence');
+ok(strpos($body, "xmSfx('tick');") !== false,
+   'the tick is never played, so nothing snaps at the end of the rattle');
+ok(strpos($body, "xmSfx('lid');") !== false,
+   'the lid sound is never played, so the chest bursts open silently');
+ok(strpos($body, "xmSfx('done');") !== false,
+   'closing the modal is silent, so the last press of the whole thing gets no answer');
+/* REDUCED MOTION TAKES THE NOISE WITH IT. Somebody who asked for less
+   movement did not ask for a surprise noise instead. */
+ok(preg_match('~function xmSfx\(key\) \{\s*if \(REDUCED\) return;~', $body) === 1,
+   'the sounds still play for somebody who asked for reduced motion');
+/* AND A FAILED PLAY IS NEVER FATAL -- autoplay policy, a missing file,
+   a browser with no Audio. The chest is the reveal. */
+ok(strpos($body, 'if (pr && pr.catch) pr.catch(function () {});') !== false,
+   'a blocked autoplay rejects an unhandled promise, which on some browsers takes the '
+ . 'rest of the reveal with it');
+
 echo "\n" . ($fails ? "$fails FAILED" : 'all passed') . "\n";
 exit($fails ? 1 : 0);
