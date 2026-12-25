@@ -1831,9 +1831,28 @@ $rl_loader_off = "(function () {\n"
 		if(!rlWide) rlPanel('realm', false);
 		rlMark('locations');
 	}
-	rlPanel('map', false);
-	rlPanel('raids', false);
-	rlPanel('realms', false);
+	/*
+	 * EXCEPT THE ONE JUST OPENED.
+	 *
+	 * These three ran unconditionally, AFTER the branch above had already
+	 * chosen a section -- so arriving at #map, #raids or #realms marked
+	 * the tab and then immediately hid the panel behind it. The nav said
+	 * Map and the page showed nothing, which is what "reloads to a blank
+	 * page" was: not the filter, and not the fragment, but the section
+	 * being closed a line after it was opened.
+	 *
+	 * It defeated the hash handling above for three of its five sections,
+	 * and had done since those lines were written -- the comment there
+	 * describes a fix that only ever worked for #realm and #locations.
+	 *
+	 * They are still needed: neither the #realm-image branch nor the
+	 * default one closes these, and a section left open underneath is the
+	 * empty-gutter bug the wrappers exist for. So they hide everything
+	 * except what was chosen.
+	 */
+	['map', 'raids', 'realms'].forEach(function (s) {
+		if (s !== rlHash) rlPanel(s, false);
+	});
 
 	/*
 	 * SWIPE BETWEEN SECTIONS ON A PHONE.

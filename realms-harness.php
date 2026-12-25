@@ -1253,6 +1253,20 @@ ok(preg_match('~\/\[\?&\]realms=\/\.test\(window\.location\.search~', $realmsPag
  . 'the owner on a different section than the one they were using');
 ok(strpos($realmsPage, "rlHash = 'map';") !== false,
    'the ?realms= check does not actually select the map section');
+/*
+ * AND THE SECTION IS NOT CLOSED A LINE AFTER IT IS OPENED.
+ *
+ * rlPanel('map'|'raids'|'realms', false) ran unconditionally AFTER the
+ * branch that chooses a section, so arriving at any of those three
+ * marked the tab and hid the panel behind it. That is what "reloads to
+ * a blank page" actually was, and it had defeated the hash handling for
+ * three of its five sections since those lines were written.
+ */
+ok(strpos($realmsPage, "rlPanel('map', false);\n\trlPanel('raids', false);") === false,
+   'the three sections are hidden unconditionally again, so #map, #raids and #realms mark '
+ . 'their tab and then close the panel behind it');
+ok(preg_match("~\['map', 'raids', 'realms'\]\.forEach\(function \(s\) \{\s*if \(s !== rlHash\)~", $realmsPage) === 1,
+   'the post-branch cleanup does not spare the section that was just chosen');
 
 $rmPage = harness_strip_comments(file_get_contents(__DIR__ . '/realms-map.php'));
 ok(strpos($rmPage, 'getFactionsRealmsMapData($conn);') !== false,
