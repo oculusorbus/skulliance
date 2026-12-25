@@ -179,8 +179,35 @@ console.log('\nthe button says which, and the card is marked too');
 ok(/var maxed = locMaxed\(k\);/.test(src)
    && /b\.disabled = maxed \|\| S\.carbon < upgradeCost\(k\);/.test(src),
    'the upgrade button is not disabled when the location is maxed');
-ok(/b\.textContent = maxed \? 'Maxed' : 'Upgrade \(' \+ upgradeCost\(k\) \+ '\)';/.test(src),
+ok(/b\.textContent = maxed \? 'Maxed'/.test(src),
    'the button still quotes a price for an upgrade that buys nothing');
+
+/*
+ * AND A THIRD STATE: A LEVEL THAT BUYS ONLY ROOM SAYS SO.
+ *
+ * REPORTED: "weapons upgrade froze at 13 for the entirety! And Barracks
+ * froze at lvl 31! They didn't offer the upgrade after that. Very
+ * strange."
+ *
+ * Nothing was frozen and both numbers were right -- but the Barracks'
+ * RATES bottom out at ten, so everything he bought from 10 to 31 was
+ * reserve room and nothing else, under a button that said "Upgrade" the
+ * whole way. Twenty-one levels with no visible progress is hard to tell
+ * apart from a fault, which is exactly what he reported it as.
+ */
+ok(/function locRateFloored\(k\)/.test(src),
+   'nothing can tell a level that buys speed from one that buys only room, so both are '
+ + 'offered as "Upgrade" and a player cannot see which they are paying for');
+ok(/var roomOnly = !maxed && locRateFloored\(k\);/.test(src),
+   'the room-only case is never computed for the button');
+ok(/roomOnly \? 'More room \(' \+ upgradeCost\(k\) \+ '\)'/.test(src),
+   'a level that buys only storage still reads as an upgrade to output');
+/* THE TWO ARE NOT THE SAME TEST. locMaxed() also requires the pool to
+   have spare room; locRateFloored() is about the RATE alone, which is
+   what makes it stable while the pool fills and empties. */
+ok(!/function locRateFloored\(k\)[\s\S]{0,600}?S\.reserve\.length/.test(src),
+   'locRateFloored() looks at how full a pool is, so it flickers as the game plays and the '
+ + 'button changes its mind mid-siege');
 ok(/card\.classList\.toggle\('rg-loc-maxed', maxed\)/.test(src),
    'only the button is marked, so the card reads as unaffordable rather than as finished');
 ok(/\.rg-loc\.rg-loc-maxed \.rg-loc-name::after \{\s*\n\s*content:'MAXED'/.test(src),

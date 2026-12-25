@@ -3226,6 +3226,40 @@ $rg_theme_img = $rg_theme > 0
     }
     return false;
   }
+  /*
+   * IS THE NEXT LEVEL BUYING ANY SPEED, or only room?
+   *
+   * REPORTED: "weapons upgrade froze at 13 for the entirety! And
+   * Barracks froze at lvl 31! They didn't offer the upgrade after that.
+   * Very strange."
+   *
+   * Neither was frozen and both numbers are right. The Armory's two
+   * rates bottom out together at 13, so 13 really is its last useful
+   * level. The Barracks' rates bottom out at TEN -- everything he bought
+   * from 10 to 31 was reserve room, nothing else -- and the upgrade kept
+   * being offered because room was still worth something, then stopped
+   * the moment his reserve dropped below the cap.
+   *
+   * That is correct and it is unreadable. "Maxed" with no reason reads
+   * as a fault, and twenty-one levels that quietly bought only room read
+   * as progress that was not happening. So the button says which of the
+   * two it is.
+   */
+  function locRateFloored(k) {
+    var now = L(k), next = now + 1;
+    switch (k) {
+      case 'tower': case 'mine': case 'portal': return false;
+      case 'barracks':
+        return barracksRate(next) === barracksRate(now)
+            && reinforceRate(next) === reinforceRate(now);
+      case 'armory':
+        return armoryRate(next) === armoryRate(now)
+            && forgeRate(next) === forgeRate(now);
+      case 'factory': return factoryRate(next) === factoryRate(now);
+      case 'crypt':   return cryptRate(next) === cryptRate(now);
+    }
+    return false;
+  }
   /* ---- END MAXED OUT ---------------------------------------------------- */
 
   function upgradeCost(k) { return 45 + 55 * (S.bought[k] || 0); }
@@ -5252,7 +5286,21 @@ $rg_theme_img = $rg_theme > 0
            afford this", which is the opposite of what is true here. */
         var maxed = locMaxed(k);
         b.disabled = maxed || S.carbon < upgradeCost(k);
-        b.textContent = maxed ? 'Maxed' : 'Upgrade (' + upgradeCost(k) + ')';
+        /*
+         * THREE STATES, NOT TWO. A level that buys only room is not the
+         * same as a level that buys output, and calling both of them
+         * "Upgrade" is what made twenty-one Barracks levels feel like
+         * nothing was happening.
+         */
+        var roomOnly = !maxed && locRateFloored(k);
+        b.textContent = maxed ? 'Maxed'
+                      : (roomOnly ? 'More room (' + upgradeCost(k) + ')'
+                                  : 'Upgrade (' + upgradeCost(k) + ')');
+        b.title = maxed
+          ? 'This one is finished. More levels would change nothing.'
+          : (roomOnly
+             ? 'Output here is already at its fastest. This buys storage, not speed.'
+             : '');
         b.classList.toggle('rg-up-maxed', maxed);
         var card = b.closest ? b.closest('.rg-loc') : null;
         if (card) card.classList.toggle('rg-loc-maxed', maxed);
