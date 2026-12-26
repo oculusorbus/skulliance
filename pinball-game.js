@@ -104,26 +104,6 @@ View.prototype.drawTable = function () {
     ctx.strokeStyle = C.railHi; ctx.lineWidth = Math.max(1, this.s * 0.045);
     ctx.stroke();
   }
-  /*
-   * The lane gate. It is a moving body, so it is drawn from its live
-   * transform rather than from a stored point list -- and it has to be
-   * drawn at all: an invisible one-way wall at the mouth of the
-   * shooter lane is worse than no wall, because the ball turning round
-   * there looks like a bug rather than a mechanism.
-   */
-  if (t.gate) {
-    var gp = t.gate.getPosition(), ga = t.gate.getAngle();
-    var gc = Math.cos(ga), gs = Math.sin(ga);
-    var ax = gp.x - 0.03 * gc, ay = gp.y - 0.03 * gs;
-    var bx = gp.x - 0.57 * gc, by = gp.y - 0.57 * gs;
-    ctx.beginPath();
-    ctx.moveTo(this.px(ax), this.py(ay));
-    ctx.lineTo(this.px(bx), this.py(by));
-    ctx.strokeStyle = C.railHi;
-    ctx.lineWidth = Math.max(2, this.s * 0.07);
-    ctx.stroke();
-  }
-
   /* Slingshots: rubber, so they get the live colour. */
   for (i = 0; i < t.sling.length; i++) {
     var p = t.sling[i].pts;

@@ -1,0 +1,150 @@
+/*
+ * pinball-flow-harness.js -- does this table FLOW?
+ *
+ * The trap harness answers "can the ball always get out". This one
+ * answers the harder question, and it exists because of one sentence
+ * from someone who plays a lot of real pinball:
+ *
+ *   "There's not a smooth flow to the flipper channel. Multiple
+ *    barriers intercept the ball and stair their way down to the
+ *    flippers... Most flips in this game are just trying to hit the
+ *    ball before it's gone."
+ *
+ * That is a measurable claim, and the measurements are below. A ball
+ * that arrives at the bat fast, from a consistent direction, having
+ * changed direction few times on the way, is a ball the player can
+ * aim. A ball that dribbles in at walking pace off four corners is one
+ * the player can only react to. The difference between those two is
+ * most of what "feel" means, so it should not be left to opinion.
+ *
+ *   node pinball-flow-harness.js [seconds]
+ */
+global.window = global;
+global.planck = require('./dist/planck-1.4.2.min.js');
+require('./pinball-engine.js');
+var Vec2 = planck.Vec2;
+var T = Pinball.T;
+
+var SECS = parseFloat(process.argv[2]) || 240;
+var FLIP_Y = 1.75;                 /* the band where a flip is a real choice */
+
+function botGame(seconds, flip) {
+  var g = new Pinball();
+  g.newGame();
+  var ev = {}, h = g.handle.bind(g);
+  g.handle = function (e) { ev[e.type] = (ev[e.type] || 0) + 1; h(e); };
+
+  var zones = {}, arrivals = [], lives = [], drains = { left: 0, right: 0, centre: 0 };
+  var ballStart = 0, lastBalls = g.balls.length, maxCarbon = 1, baseSum = 0;
+  var addR = g.add.bind(g);
+  g.add = function (n) { baseSum += n; return addR(n); };
+
+  var track = {};                  /* per-ball approach record */
+  var steps = Math.round(240 * seconds);
+
+  for (var s = 0; s < steps && !g.over; s++) {
+    if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < 0.85);
+    else g.plungerHeld = false;
+
+    if (flip) {
+      for (var i = 0; i < g.balls.length; i++) {
+        var b = g.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
+        if (p.y < FLIP_Y && v.y < 0 && p.x < T.LANE_X) {
+          if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
+        }
+      }
+    }
+    g.tick(1 / 240);
+    g.flipL.press(false); g.flipR.press(false);
+    if (g.carbonMult > maxCarbon) maxCarbon = g.carbonMult;
+
+    var b0 = g.balls[0];
+    if (b0) {
+      var q = b0.getPosition(), w = b0.getLinearVelocity();
+      var z = q.x > T.LANE_X ? 'lane'
+            : q.y < 2.0  ? 'flippers'
+            : q.y < 4.0  ? 'lower'
+            : q.y < 7.6  ? 'mid' : 'upper';
+      zones[z] = (zones[z] || 0) + 1;
+
+      /* THE APPROACH. From the moment a ball drops below y=4 heading
+         down, count how many times it reverses direction in x before
+         it reaches the flipper plane. Each reversal is a barrier it
+         bounced off instead of a guide it rode. */
+      var id = b0.m_ozId || (b0.m_ozId = ++track.n || (track.n = 1));
+      var t = track[id] || (track[id] = { turns: 0, sx: 0, live: false });
+      if (q.y < 4.0 && q.y > 1.9 && w.y < 0) {
+        t.live = true;
+        var sx = w.x > 0.4 ? 1 : w.x < -0.4 ? -1 : 0;
+        if (sx && t.sx && sx !== t.sx) t.turns++;
+        if (sx) t.sx = sx;
+      }
+      if (t.live && q.y <= 1.9 && q.y > 1.0) {
+        arrivals.push({ sp: Math.hypot(w.x, w.y), turns: t.turns });
+        t.live = false; t.turns = 0; t.sx = 0;
+      }
+    }
+
+    if (g.balls.length < lastBalls) {
+      lives.push((s - ballStart) / 240); ballStart = s;
+      drains.centre++;                   /* refined below if we can tell */
+    }
+    lastBalls = g.balls.length;
+  }
+
+  var sp = arrivals.map(function (a) { return a.sp; }).sort(function (a, b) { return a - b; });
+  var tn = arrivals.map(function (a) { return a.turns; });
+  return {
+    score: g.score, base: baseSum, balls: g.ballNo, over: g.over,
+    maxCarbon: maxCarbon, endCarbon: g.carbonMult,
+    eff: baseSum ? g.score / baseSum : 0,
+    ev: ev, zones: zones, lives: lives,
+    arrivals: arrivals.length,
+    spMed: sp.length ? sp[Math.floor(sp.length / 2)] : 0,
+    spLow: sp.length ? sp[Math.floor(sp.length * 0.1)] : 0,
+    turns: tn.length ? tn.reduce(function (a, b) { return a + b; }, 0) / tn.length : 0,
+    seconds: Math.min(SECS, steps / 240)
+  };
+}
+
+function pc(n, d) { return d ? (100 * n / d).toFixed(0) + '%' : '0%'; }
+
+var r = botGame(SECS, true);
+var n = botGame(SECS, false);
+var tot = 0; for (var k in r.zones) tot += r.zones[k];
+
+console.log('CRYPT RAIDER -- flow report (' + SECS + 's bot game)\n');
+
+console.log('BALL LIFE            target 30-90s');
+var lv = r.lives.slice().sort(function (a, b) { return a - b; });
+console.log('  median ' + (lv.length ? lv[Math.floor(lv.length / 2)].toFixed(1) : '-') +
+            's   shortest ' + (lv.length ? lv[0].toFixed(1) : '-') +
+            's   longest ' + (lv.length ? lv[lv.length - 1].toFixed(1) : '-') + 's');
+
+console.log('\nTHE FLIPPER FEED     the thing that decides whether you can aim');
+console.log('  approaches measured      ' + r.arrivals);
+console.log('  median arrival speed     ' + r.spMed.toFixed(1) + ' u/s' +
+            (r.spMed < 9 ? '   TOO SLOW -- the ball is dribbling in' : ''));
+console.log('  slowest tenth            ' + r.spLow.toFixed(1) + ' u/s');
+console.log('  direction changes on the way down  ' + r.turns.toFixed(2) +
+            (r.turns > 1.0 ? '   TOO MANY -- it is bouncing, not channelling' : ''));
+
+console.log('\nWHERE THE BALL LIVES');
+['flippers', 'lower', 'mid', 'upper', 'lane'].forEach(function (z) {
+  console.log('  ' + z.padEnd(10) + pc(r.zones[z] || 0, tot));
+});
+
+console.log('\nWHAT GETS HIT');
+Object.keys(r.ev).sort(function (a, b) { return r.ev[b] - r.ev[a]; })
+  .forEach(function (k) { console.log('  ' + k.padEnd(10) + r.ev[k]); });
+['bumper', 'rollover', 'standup', 'drop', 'scoop', 'spinner', 'sling', 'orbit']
+  .filter(function (k) { return !r.ev[k]; })
+  .forEach(function (k) { console.log('  ' + k.padEnd(10) + '0   NEVER HIT'); });
+
+console.log('\nSCORING');
+console.log('  score ' + r.score.toLocaleString() + '   base ' + r.base.toLocaleString());
+console.log('  effective multiplier ' + r.eff.toFixed(1) + 'x' +
+            (r.eff < 8 ? '   LOW -- carbon sources too stingy or still resetting' : ''));
+console.log('  max CARBON ' + r.maxCarbon + 'x   at game over ' + r.endCarbon + 'x');
+console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
+            (n.score >= r.score ? '   WARNING: not playing beats playing' : ''));

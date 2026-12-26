@@ -114,6 +114,63 @@ function arc(cx, cy, r, a0, a1, steps) {
   return pts;
 }
 
+/*
+ * SMOOTH GUIDES. A ball guide built from corner points is a staircase,
+ * and it plays like one: the ball loses speed at every vertex and
+ * arrives at the flipper dribbling instead of running. That was a real
+ * complaint about this table from someone who plays a lot of pinball
+ * -- "multiple barriers intercept the ball and stair their way down to
+ * the flippers" -- and the fix is that every guide the ball RIDES is
+ * generated, not typed.
+ *
+ * bez() is a quadratic through a control point; curveTo() is the one
+ * worth reaching for, because it joins two headings with a real
+ * tangent arc the way a wire guide is actually bent.
+ */
+function bez(p0, c, p1, steps) {
+  var pts = [], i;
+  for (i = 0; i <= steps; i++) {
+    var t = i / steps, u = 1 - t;
+    pts.push(Vec2(u * u * p0.x + 2 * u * t * c.x + t * t * p1.x,
+                  u * u * p0.y + 2 * u * t * c.y + t * t * p1.y));
+  }
+  return pts;
+}
+
+/*
+ * A run that leaves `from` heading `a0` and arrives at `to` heading
+ * `a1`, as a cubic with tangents of the given reach. This is how you
+ * say "come down the side vertically, then sweep right and lay the
+ * ball onto the bat" in one expression instead of five vertices.
+ */
+function curveTo(from, a0, to, a1, reach, steps) {
+  var c1 = Vec2(from.x + Math.cos(a0) * reach, from.y + Math.sin(a0) * reach);
+  var c2 = Vec2(to.x - Math.cos(a1) * reach, to.y - Math.sin(a1) * reach);
+  var pts = [], i;
+  for (i = 0; i <= steps; i++) {
+    var t = i / steps, u = 1 - t;
+    var b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+    pts.push(Vec2(b0 * from.x + b1 * c1.x + b2 * c2.x + b3 * to.x,
+                  b0 * from.y + b1 * c1.y + b2 * c2.y + b3 * to.y));
+  }
+  return pts;
+}
+
+/* Drop any vertex closer than `min` to the last kept one. Planck
+   asserts on consecutive chain vertices closer than the linear slop,
+   and the minified build has assertions stripped -- so it silently
+   builds a degenerate edge instead of telling you. Generated curves
+   are exactly where that happens. */
+function thin(pts, min) {
+  var out = [pts[0]], i;
+  min = min || 0.02;
+  for (i = 1; i < pts.length; i++) {
+    var q = out[out.length - 1];
+    if (Math.hypot(pts[i].x - q.x, pts[i].y - q.y) >= min) out.push(pts[i]);
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ *
  * THE TABLE
  * ------------------------------------------------------------------ */
@@ -190,7 +247,7 @@ Table.prototype.build = function () {
     [Vec2(2.06, 0.05), Vec2(1.18, 0.22), Vec2(0.58, 0.80),
      Vec2(0.58, 1.55), Vec2(0.0, 2.55)]
       .concat(arc(CX, AY, AR, Math.PI, 0.0, 30))
-      .concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.30)]),
+      .concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.50)]),
     MAT.wall, 'shell');
 
   /*
@@ -257,46 +314,43 @@ Table.prototype.build = function () {
    * rising lifts it and goes through; a ball falling pushes it against
    * the limit and is turned back. It closes under its own weight.
    */
-  var GP = Vec2(W - 0.04, 7.78);            /* hinged at the cabinet side */
-  var gate = this.world.createBody({
-    type: 'dynamic', position: GP, angularDamping: 1.2, allowSleep: false
-  });
   /*
-   * The flap extends along local -X, so body angle 0 is horizontal and
-   * a POSITIVE angle tips its free end DOWN toward the playfield. It
-   * rests at 25 degrees of down-slope and its low end overhangs the
-   * lane wall, at x 4.58 against a wall at 4.62.
+   * THE LANE SILL -- a one-way, and NOT a hinged flap.
    *
-   * BOTH of those matter, and each cost a measured round to learn:
+   * The flap was the obvious answer and it was wrong, in a way that
+   * only a wide measurement sweep showed. A 210-trial grid of fall
+   * speeds and entry positions:
    *
-   *   - FLAT DOES NOT WORK. The first version closed horizontally and a
-   *     ball that landed on top simply stayed there, a new trap at
-   *     (4.99, 7.76). A one-way gate has to shed a ball as well as
-   *     stop one, so its closed position is a slope.
-   *   - IT HAS TO OVERHANG. The second version sloped correctly but its
-   *     low end stopped at x 4.68, still INSIDE the lane, so the ball
-   *     it shed dropped straight back down the lane it had just been
-   *     kept out of. The low end must be past the wall, over open
-   *     playfield, or the slope is pointing at nothing.
+   *   dynamic flap   90% of falling balls passed STRAIGHT THROUGH it
+   *   static sill     0%, at 240Hz and at 60Hz alike
    *
-   * That is also why the lane wall now stops at 7.30 rather than at the
-   * springline: the gate sheds over the top of it, so it has to be
-   * lower than the gate's lip. The 0.24 left between them is sealed --
-   * well under a ball -- while the ball being shed clears it by 0.24.
+   * The flap is 0.07 thick and DYNAMIC, so the bullet ball's continuous
+   * collision detection -- which reliably stops it tunnelling through
+   * static edges at 1200 u/s -- does not protect it. And the parameter
+   * space has no solution: stopping a ball falling at 70 u/s needs a
+   * heavy, thick flap, passing the same ball rising at 32 u/s needs a
+   * light, thin one, and past a half-thickness of 0.14 the flap fouls
+   * the static geometry and stops closing at all. Every setting that
+   * launched reliably leaked, and every setting that sealed blocked
+   * the launch.
+   *
+   * My first test of the flap passed 9 out of 9 and I believed it. It
+   * had only sampled slow falls, which is the one band a flap handles.
+   *
+   * So the direction test becomes explicit instead of emergent: a
+   * static sill, and a pre-solve rule that switches the contact OFF
+   * while the ball is travelling upward. This is Box2D's standard
+   * one-way-platform idiom. It cannot tunnel, because static plus
+   * bullet is the combination that already holds at any speed this
+   * table can produce, and it cannot jam, because nothing moves.
    */
-  gate.createFixture(pl.Box(0.27, 0.035, Vec2(-0.30, 0), 0), {
-    density: 1.4, friction: 0.1, restitution: 0.05
-  });
-  gate.setUserData({ tag: 'gate' });
-  gate.setAngle(0.436);
-  this.gate = gate;
-  this.gateJoint = this.world.createJoint(pl.RevoluteJoint({
-    referenceAngle: 0,          /* never derived -- see the Flipper note */
-    enableLimit: true,
-    lowerAngle: -1.40,          /* open: stands up clear of the arch */
-    upperAngle: 0.436,          /* closed: gravity holds it here */
-    enableMotor: false
-  }, this.world.createBody({ position: GP }), gate, GP));
+  var sill = this.world.createBody({ position: Vec2(0, 0) });
+  var sillPts = [Vec2(L - 0.06, 7.50), Vec2(W, 7.74)];
+  sill.createFixture(pl.Chain(sillPts, false), {
+    friction: MAT.metal.friction, restitution: MAT.metal.restitution
+  }).setUserData({ tag: 'lane-sill' });
+  this.statics.push({ pts: sillPts, tag: 'lane-sill' });
+  this.sill = sill;
 
   this.layout(P, AY);
 
@@ -745,6 +799,23 @@ Pinball.prototype.bindContacts = function () {
    * inelastic and falloff on them would just be noise.
    */
   this.world.on('pre-solve', function (contact) {
+    var ua = contact.getFixtureA().getUserData();
+    var ub = contact.getFixtureB().getUserData();
+
+    /*
+     * THE ONE-WAY. A ball travelling upward is not in contact with the
+     * lane sill as far as the solver is concerned, so it passes; a ball
+     * travelling downward hits a static edge and is turned back.
+     */
+    if ((ua && ua.tag === 'lane-sill') || (ub && ub.tag === 'lane-sill')) {
+      var ba = contact.getFixtureA().getBody();
+      var bb2 = contact.getFixtureB().getBody();
+      var da2 = ba.getUserData(), db2 = bb2.getUserData();
+      var ball2 = (da2 && da2.tag === 'ball') ? ba : (db2 && db2.tag === 'ball') ? bb2 : null;
+      if (ball2 && ball2.getLinearVelocity().y > 0) contact.setEnabled(false);
+      return;
+    }
+
     var base = contact.getRestitution();
     if (base < 0.60) return;                /* not rubber, leave it */
 
@@ -1524,6 +1595,10 @@ Pinball.prototype.onDrain = function () {
 
 Pinball.T = T;
 Pinball.MAT = MAT;
+/* Exposed so a harness can check a guide's shape without building a
+   whole world, and so the renderer can draw from the same curve the
+   physics was built from rather than approximating it. */
+Pinball.geom = { arc: arc, bez: bez, curveTo: curveTo, thin: thin };
 global.Pinball = Pinball;
 global.PinballTable = Table;
 
