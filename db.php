@@ -9447,6 +9447,55 @@ function getRealmLocationLevel($conn, $realm_id, $location_id){
 	}
 }
 
+/**
+ * WHEN A LOCATION WAS LAST LEVELLED, and whether we can know.
+ *
+ * ASKED FOR: "if they recently created a realm or are actively leveling
+ * locations or actively raiding, that's all considered active for the
+ * default view... That's not good for the player who just created a
+ * realm to not see themselves on the map."
+ *
+ * Nothing recorded it. realms_locations carries a level and a
+ * created_date for the ROW, so a realm that has been levelled every day
+ * for a week was indistinguishable from one untouched since it was
+ * made. This adds the column and the two writers stamp it.
+ *
+ * CHECKED, NOT ASSUMED, AND CACHED FOR THE REQUEST. mysqli_report is off
+ * platform-wide, so a query naming a column that is not there returns
+ * FALSE rather than throwing -- and the map's own query returning false
+ * is an EMPTY MAP, which reads as the feature being broken. So every
+ * caller asks first and leaves the clause out when the answer is no.
+ */
+function realmLevelStampReady($conn) {
+	static $ready = null;
+	if ($ready !== null) return $ready;
+	if (!is_object($conn)) return $ready = false;
+	$r = @$conn->query("SHOW COLUMNS FROM realms_locations LIKE 'last_level_at'");
+	if ($r && $r->num_rows > 0) return $ready = true;
+	/* One attempt, and failure is survivable: without the column the map
+	   simply goes back to counting raids and new realms. */
+	@$conn->query("ALTER TABLE realms_locations
+	               ADD COLUMN last_level_at DATETIME NULL, ADD INDEX (last_level_at)");
+	$r = @$conn->query("SHOW COLUMNS FROM realms_locations LIKE 'last_level_at'");
+	return $ready = ($r && $r->num_rows > 0);
+}
+
+/**
+ * Stamp one, in a statement of its own.
+ *
+ * SEPARATE FROM THE LEVEL WRITE ON PURPOSE. Folding `last_level_at =
+ * NOW()` into the UPDATE that sets the level would mean a missing
+ * column takes the LEVEL with it -- the player pays and the upgrade does
+ * not happen. A level is the thing that matters; the timestamp is for
+ * drawing a map.
+ */
+function stampRealmLocationLevel($conn, $realm_id, $location_id) {
+	if (!realmLevelStampReady($conn)) return;
+	@$conn->query("UPDATE realms_locations SET last_level_at = NOW()
+	                WHERE realm_id = '" . intval($realm_id) . "'
+	                  AND location_id = '" . intval($location_id) . "'");
+}
+
 function upgradeRealmLocationLevel($conn, $realm_id, $location_id, $duration){
 	$current_level = (int)getRealmLocationLevel($conn, $realm_id, $location_id);
 	/*
@@ -9467,6 +9516,7 @@ function upgradeRealmLocationLevel($conn, $realm_id, $location_id, $duration){
 	$target    = min(REALM_UPGRADE_CEILING, (int)$duration);
 	$duration  = max($current_level, $target);
 	$sql = "UPDATE realms_locations SET level = '".$duration."' WHERE realm_id='".$realm_id."' AND location_id='".$location_id."'";
+	stampRealmLocationLevel($conn, $realm_id, $location_id);
 	if ($conn->query($sql) === TRUE) {
 	  //echo "New record created successfully";
 	} else {
@@ -9486,6 +9536,7 @@ function updateRealmLocationLevel($conn, $realm_id, $location_id, $amount, $type
 		}
 	}
 	$sql = "UPDATE realms_locations SET level = '".$new_level."' WHERE realm_id='".$realm_id."' AND location_id='".$location_id."'";
+	stampRealmLocationLevel($conn, $realm_id, $location_id);
 	if ($conn->query($sql) === TRUE) {
 	  //echo "New record created successfully";
 	} else {
@@ -11485,18 +11536,51 @@ if (!defined('REALM_MAP_ACTIVE_DAYS')) define('REALM_MAP_ACTIVE_DAYS', 30);
  * what stops the dropdown and the query disagreeing about what a word
  * means -- the label and the SQL are written on the same line.
  */
-function realm_map_modes() {
-	$recent = 'EXISTS (SELECT 1 FROM raids r WHERE r.created_date >= (NOW() - INTERVAL '
-	        . (int) REALM_MAP_ACTIVE_DAYS . ' DAY) AND (r.offense_id = realms.id OR r.defense_id = realms.id))';
+function realm_map_modes($conn = null) {
+	$d = (int) REALM_MAP_ACTIVE_DAYS;
+	$raided = 'EXISTS (SELECT 1 FROM raids r WHERE r.created_date >= (NOW() - INTERVAL '
+	        . $d . ' DAY) AND (r.offense_id = realms.id OR r.defense_id = realms.id))';
+	/*
+	 * ---------------------------------------------------------------
+	 * THREE WAYS TO BE ALIVE, NOT ONE.
+	 * ---------------------------------------------------------------
+	 * ASKED FOR: "It shouldn't be based off just raiding. If they are
+	 * actively leveling up locations, that's a realm that needs to be
+	 * displayed on the map too. We have several that are new but
+	 * actively leveling and they are being hidden because they haven't
+	 * raided yet. That's not good for the player who just created a
+	 * realm to not see themselves on the map."
+	 *
+	 * Raiding was the only signal, so a realm could be claimed, named,
+	 * themed and levelled every day and still be invisible until
+	 * somebody picked a fight. The worst possible first week: you build
+	 * the thing the map is a map OF, and you are not on it.
+	 *
+	 * So: FOUGHT recently, BUILT recently, or MADE recently. One window
+	 * for all three -- the same REALM_MAP_ACTIVE_DAYS -- because they
+	 * are answering one question, "has anything happened here lately",
+	 * and three numbers would be three things to keep in step.
+	 *
+	 * A NEW REALM IS ON THE MAP THE MOMENT IT EXISTS, which is the part
+	 * that was actually reported, and it stays for the window whether or
+	 * not its owner does anything else. After that it has to earn it
+	 * like everybody else.
+	 */
+	$built = realmLevelStampReady($conn)
+	       ? 'EXISTS (SELECT 1 FROM realms_locations rl WHERE rl.realm_id = realms.id'
+	         . ' AND rl.last_level_at >= (NOW() - INTERVAL ' . $d . ' DAY))'
+	       : '';
+	$made  = 'realms.created_date >= (NOW() - INTERVAL ' . $d . ' DAY)';
+	$alive = '(' . $raided . ' OR ' . $made . ($built !== '' ? ' OR ' . $built : '') . ')';
 	return array(
 		/* The default, and what everybody else sees. */
 		'active'      => array('label' => 'Active realms (default)',
-		                       'where' => 'realms.active = 1 AND ' . $recent),
+		                       'where' => 'realms.active = 1 AND ' . $alive),
 		/* Switched on, but has not fought inside the window. */
 		'technical'   => array('label' => 'Technically active (on, but quiet)',
 		                       'where' => 'realms.active = 1'),
 		'inactive'    => array('label' => 'Inactive (on, but below the bar)',
-		                       'where' => 'realms.active = 1 AND NOT ' . $recent),
+		                       'where' => 'realms.active = 1 AND NOT ' . $alive),
 		'deactivated' => array('label' => 'Deactivated',
 		                       'where' => 'realms.active <> 1'),
 		'all'         => array('label' => 'Every realm ever created',
@@ -11531,7 +11615,7 @@ function getFactionsRealmsMapData($conn, $mode = 'active'){
 	 * string, so it indexes a fixed list and anything unrecognised falls
 	 * to the default -- no caller-supplied text reaches the SQL.
 	 */
-	$modes = realm_map_modes();
+	$modes = realm_map_modes($conn);
 	if (!is_string($mode) || !isset($modes[$mode])) $mode = 'active';
 
 	$select = 'SELECT users.username AS user_name, realms.id AS realm_id, users.discord_id AS u_discord, users.avatar AS u_avatar, realms.name AS realm_name, concat("https://skulliance.io/staking/images/themes/",realms.theme_id,".jpg") AS realm_image, projects.name AS faction_name, projects.currency AS faction_currency FROM `realms` INNER JOIN projects ON projects.id = realms.project_id INNER JOIN users ON users.id = realms.user_id WHERE ';

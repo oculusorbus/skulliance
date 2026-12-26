@@ -1180,6 +1180,67 @@ ok(preg_match('/\$fellback\s*=\s*true/', $mapfn) === 1,
    'the fallback never marks itself, so it cannot announce that it fired');
 ok(strpos($mapfn, 'console.warn') !== false,
    'the fallback is silent, so a filter that emptied the map cannot be told from one that did nothing');
+echo "\nbeing on the map is not only about raiding\n";
+/*
+ * ASKED FOR: "It shouldn't be based off just raiding. If they are
+ * actively leveling up locations, that's a realm that needs to be
+ * displayed on the map too... That's not good for the player who just
+ * created a realm to not see themselves on the map."
+ *
+ * Raiding was the only signal, so a realm could be claimed, named,
+ * themed and levelled daily and still be invisible until somebody
+ * picked a fight with it.
+ */
+ok(strpos($mapfn, 'realms.created_date >= (NOW() - INTERVAL') !== false,
+   'a brand new realm is still not on the map, which is the worst possible first week: you '
+ . 'build the thing the map is a map OF and you are not on it');
+ok(strpos($mapfn, 'rl.last_level_at >= (NOW() - INTERVAL') !== false,
+   'levelling a location counts for nothing, so a realm being built every day stays hidden '
+ . 'until it raids');
+/* ONE WINDOW FOR ALL THREE. They answer one question -- has anything
+   happened here lately -- and three numbers is three things to drift. */
+/* ONE VARIABLE, SET FROM THE CONSTANT, used by all three. Checking for
+   a literal number would be checking for text the source does not
+   contain -- it builds the clauses from $d, which is the point. */
+ok(preg_match('~\\$d = \\(int\\) REALM_MAP_ACTIVE_DAYS;~', $mapfn) === 1,
+   'the window is not taken from REALM_MAP_ACTIVE_DAYS in one place');
+ok(substr_count($mapfn, "\$d . ' DAY") === 3,
+   'the three signals do not share one window variable, so tuning the map means finding '
+ . 'every one of them separately');
+/* AND "INACTIVE" IS THE EXACT COMPLEMENT. If it still means "has not
+   raided", the two views overlap and a new realm appears in both. */
+ok(strpos($mapfn, "'where' => 'realms.active = 1 AND NOT ' . \$alive") !== false,
+   'the inactive view is not the complement of the active one, so a realm can be in both or '
+ . 'in neither');
+
+echo "\na missing column cannot empty the map\n";
+/*
+ * mysqli_report is off platform-wide: a query naming a column that is
+ * not there returns FALSE, and the map's query returning false is an
+ * EMPTY MAP -- which reads as the whole feature being broken rather
+ * than as one clause being unavailable.
+ */
+ok(strpos($mapfn, 'realmLevelStampReady($conn)') !== false,
+   'the levelling clause is added without checking the column exists, so a database that '
+ . 'has not been altered yet renders an empty map');
+require_once __DIR__ . '/harness-strip.php';   /* idempotent; also required further down */
+$dbAll = harness_strip_comments($dbsrc);
+ok(strpos($dbAll, 'function realmLevelStampReady($conn)') !== false,
+   'nothing checks for the timestamp column');
+ok(strpos($dbAll, 'static $ready = null;') !== false,
+   'the column check is not cached, so every map draw runs SHOW COLUMNS');
+/* THE STAMP IS ITS OWN STATEMENT. Folding it into the level UPDATE
+   would mean a missing column takes the LEVEL with it -- the player
+   pays and the upgrade does not happen. */
+ok(strpos($dbAll, 'function stampRealmLocationLevel($conn, $realm_id, $location_id)') !== false,
+   'there is no separate stamp, so the timestamp is riding in the UPDATE that sets the level');
+ok(preg_match('~SET level = .\{0,120\}last_level_at~s', $dbAll) !== 1,
+   'the timestamp is folded into the level UPDATE. A missing column then fails the whole '
+ . 'statement and the player pays for an upgrade that never lands');
+ok(substr_count($dbAll, 'stampRealmLocationLevel($conn, $realm_id, $location_id);') === 2,
+   'only one of the two level writers stamps, so half the levelling on the platform is '
+ . 'invisible to the map');
+
 /* ---------- the five views of the board, for user 1 only ----------- */
 echo "\nthe map filter is a key, never a fragment\n";
 /*

@@ -1235,7 +1235,7 @@ if(!$realm_status){
  */
 require_once __DIR__ . '/admin-lib.php';
 $rm_admin = adminIsSuper();
-$rm_modes = realm_map_modes();
+$rm_modes = realm_map_modes($conn);
 $rm_mode  = 'active';
 if ($rm_admin && isset($_GET['realms']) && isset($rm_modes[(string) $_GET['realms']])) {
 	$rm_mode = (string) $_GET['realms'];
