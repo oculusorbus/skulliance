@@ -118,6 +118,98 @@ View.prototype.drawTable = function () {
   }
 };
 
+/*
+ * THE FEATURES. Drawn from the same records the physics was built
+ * from, so a target that looks hittable is hittable.
+ */
+View.prototype.drawFeatures = function () {
+  var ctx = this.ctx, t = this.g.table, i, S = this.s;
+
+  /* Rollover lanes: thin ovals, lit when the lane is made. */
+  if (t.rollovers) for (i = 0; i < t.rollovers.length; i++) {
+    var ro = t.rollovers[i];
+    ctx.beginPath();
+    ctx.ellipse(this.px(ro.x), this.py(ro.y), ro.r * S * 0.8, ro.r * S * 1.5, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = C.tealDim; ctx.lineWidth = Math.max(1, S * 0.03); ctx.stroke();
+  }
+
+  /* The spinner: a bar across the lane. */
+  if (t.spinners) for (i = 0; i < t.spinners.length; i++) {
+    var sp = t.spinners[i];
+    ctx.save();
+    ctx.translate(this.px(sp.x), this.py(sp.y));
+    ctx.rotate(-sp.ang);
+    ctx.fillStyle = C.amber;
+    ctx.fillRect(-sp.len * S / 2, -S * 0.035, sp.len * S, S * 0.07);
+    ctx.restore();
+  }
+
+  /* Drop targets: solid while up, a dark slot once dropped, so the
+     bank's progress is readable from across the room. */
+  if (t.banks) for (var id in t.banks) {
+    var bank = t.banks[id];
+    for (i = 0; i < bank.targets.length; i++) {
+      var tg = bank.targets[i], p = tg.pts;
+      ctx.beginPath();
+      ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
+      for (var k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
+      ctx.closePath();
+      if (tg.down) {
+        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(0,200,160,.18)';
+      } else {
+        ctx.fillStyle = C.bone; ctx.fill();
+        ctx.strokeStyle = C.teal;
+      }
+      ctx.lineWidth = Math.max(1, S * 0.03); ctx.stroke();
+    }
+  }
+
+  /* Standups, lit when their SKULL letter is collected. */
+  if (t.standups) for (i = 0; i < t.standups.length; i++) {
+    var su = t.standups[i], q = su.pts;
+    var litLetter = this.g.letters && this.g.letters[({rib1:'S',rib2:'K',rib3:'U',jawL:'L',jawR:'L2'})[su.id]];
+    ctx.beginPath();
+    ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
+    for (var j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
+    ctx.closePath();
+    ctx.fillStyle = litLetter ? C.teal : '#2a4152'; ctx.fill();
+    ctx.strokeStyle = litLetter ? C.bone : C.railHi;
+    ctx.lineWidth = Math.max(1, S * 0.028); ctx.stroke();
+  }
+
+  /* Pop bumpers: a ring that flashes white on the kick. */
+  if (t.bumpers) for (i = 0; i < t.bumpers.length; i++) {
+    var bm = t.bumpers[i], hot = bm.lit > 0;
+    var bx = this.px(bm.x), by = this.py(bm.y), br = bm.r * S;
+    ctx.beginPath(); ctx.arc(bx, by, br * 1.42, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? 'rgba(255,255,255,.22)' : 'rgba(0,200,160,.07)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? C.bone : '#16303f'; ctx.fill();
+    ctx.strokeStyle = hot ? '#fff' : C.teal;
+    ctx.lineWidth = Math.max(1.5, S * 0.05); ctx.stroke();
+    /* The skull: two sockets and a jaw, at this size that is all it
+       needs to read as one. */
+    ctx.fillStyle = hot ? '#0a141d' : '#07121a';
+    ctx.beginPath(); ctx.arc(bx - br * 0.33, by - br * 0.18, br * 0.23, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + br * 0.33, by - br * 0.18, br * 0.23, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(bx - br * 0.26, by + br * 0.30, br * 0.52, br * 0.22);
+  }
+
+  /* The Crypt scoop: a mouth that lights when it will do something. */
+  if (t.scoops) for (i = 0; i < t.scoops.length; i++) {
+    var sc = t.scoops[i];
+    var live = this.g.vaultOpen || this.g.lockLit || this.g.multiball || this.g.mode;
+    var sx = this.px(sc.x), sy = this.py(sc.y), sr = sc.r * S;
+    ctx.beginPath(); ctx.arc(sx, sy, sr * 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = live ? 'rgba(245,166,35,.16)' : 'rgba(0,0,0,.35)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fillStyle = '#04080b'; ctx.fill();
+    ctx.strokeStyle = live ? C.amber : C.rail;
+    ctx.lineWidth = Math.max(1.5, S * 0.055); ctx.stroke();
+  }
+};
+
 View.prototype.drawFlipper = function (f) {
   var ctx = this.ctx;
   var b = f.body, p = b.getPosition(), a = b.getAngle();
@@ -167,11 +259,22 @@ View.prototype.drawBall = function (b) {
 
 View.prototype.draw = function () {
   this.resize();
+  var ctx = this.ctx;
+  /*
+   * SCREEN SHAKE, AND SMALL. Two pixels on a bumper, more on a
+   * jackpot. Anything larger stops reading as impact and starts
+   * reading as a bug.
+   */
+  var sh = this.g.shake || 0;
+  ctx.save();
+  if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
   this.clear();
   this.drawTable();
+  this.drawFeatures();
   this.drawFlipper(this.g.flipL);
   this.drawFlipper(this.g.flipR);
   for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
+  ctx.restore();
 };
 
 /* ------------------------------------------------------------------ *
