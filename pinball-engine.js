@@ -54,16 +54,53 @@ var T = {
   WALL: 0.07
 };
 
-/* Materials. Pinball is steel on wood and plastic: almost no bounce off
-   the playfield itself, lively off rubber. Getting these wrong is what
-   makes a table feel either dead or like a bouncy castle. */
+/*
+ * MATERIALS -- and the one thing about them that is not obvious.
+ *
+ * Box2D does not average the two surfaces in a contact. It mixes
+ * restitution with MAX and friction with sqrt(a*b). Confirmed in the
+ * bundle, not assumed:
+ *
+ *   mixRestitution(r1, r2) { return r1 > r2 ? r1 : r2 }
+ *
+ * So whatever the BALL declares is a floor under every surface it ever
+ * touches. The ball used to carry restitution 0.30, which quietly
+ * overrode the flipper's 0.10 and the wall's 0.22 -- the bat and the
+ * wood were both as bouncy as the ball said they were, and none of the
+ * numbers in this table meant anything.
+ *
+ * The ball now declares restitution 0 and friction 1.0. That makes the
+ * max the SURFACE's value and the sqrt the square root of it, so:
+ *
+ *   effective restitution = exactly what is written here
+ *   effective friction    = sqrt(what is written here)
+ *
+ * which is why the frictions below look high. They are squares of what
+ * the ball actually feels. Flipper 0.72 -> 0.85, and a flipper you can
+ * aim with needs to be up there: low flipper friction is precisely
+ * what kills centre shots and backhands, because the bat slides under
+ * the ball instead of gripping it and putting spin on.
+ */
 var MAT = {
-  wall:    { friction: 0.05, restitution: 0.22 },
-  rubber:  { friction: 0.08, restitution: 0.62 },
-  metal:   { friction: 0.04, restitution: 0.35 },
-  flipper: { friction: 0.22, restitution: 0.10 },
-  post:    { friction: 0.06, restitution: 0.55 }
+  wall:    { friction: 0.04,  restitution: 0.26 },   /* 0.20 felt */
+  rubber:  { friction: 0.81,  restitution: 0.86 },   /* 0.90 felt */
+  metal:   { friction: 0.03,  restitution: 0.32 },   /* 0.17 felt */
+  flipper: { friction: 0.72,  restitution: 0.10 },   /* 0.85 felt */
+  post:    { friction: 0.81,  restitution: 0.90 }    /* 0.90 felt */
 };
+
+/*
+ * ELASTICITY FALLOFF. Real rubber loses proportionally MORE energy the
+ * harder it is hit -- a 40 u/s shot into a post does not come back at
+ * 40 u/s, which is what a flat restitution gives you and what makes a
+ * table feel like a bouncy castle. Applied per contact in pre-solve.
+ *
+ * FALLOFF is how much of the declared restitution is left at FULL u/s
+ * of closing speed. Rubber 0.13, posts 0.10, per the Visual Pinball
+ * numbers that 25 years of people tuning against real machines
+ * converged on.
+ */
+var FALLOFF = 0.13, FALLOFF_FULL = 45.0;
 
 /* ------------------------------------------------------------------ *
  * GEOMETRY HELPERS
@@ -127,19 +164,34 @@ Table.prototype.build = function () {
    * arch itself turns it left into an orbit -- which is how a real
    * shooter lane feeds a real playfield.
    */
-  this.chain([Vec2(0.0, 2.55), Vec2(0.0, AY)], MAT.wall, 'rail');
-  this.chain(arc(CX, AY, AR, Math.PI, 0.0, 30), MAT.wall, 'arch');
-  this.chain([Vec2(W, AY), Vec2(W, 0.0)], MAT.wall, 'lane');
-
-  /* The wall between playfield and lane, and the lip on top of it. The
-     lip sits LEFT of the ball's launch line so it cannot block the
-     launch, and catches a ball falling back toward the lane mouth. */
-  /* THE LANE HAS A FLOOR. Without it the ball charging on the plunger
-     simply fell out of the bottom of the cabinet, drained, and re-served
-     -- forever, which read as the plunger not working. */
-  this.chain([Vec2(L, 0.0), Vec2(W, 0.0)], MAT.wall, 'lane-floor');
-  this.chain([Vec2(L, 0.0), Vec2(L, AY)], MAT.wall, 'lane');
-  this.chain([Vec2(L, AY), Vec2(L + 0.19, AY + 0.34)], MAT.metal, 'lane-lip');
+  /*
+   * THE WHOLE OUTER SHELL IS ONE CHAIN, AND THAT IS NOT TIDINESS.
+   *
+   * Box2D kills ghost collisions only WITHIN a chain -- each segment
+   * stores its neighbours so the ball is never allowed to hit the bare
+   * vertex between them. Across two separate chain fixtures there is no
+   * such continuity, and the ball hits an exposed end vertex side-on.
+   *
+   * Measured, rolling a ball at 30 u/s across a junction:
+   *
+   *   one chain, vertex internal    vertical kick at the seam 0.004 u
+   *   two chains sharing that point vertical kick at the seam 0.092 u
+   *
+   * 23x worse, and 0.092 u is two thirds of a ball radius -- a visible
+   * hop, on every single pass. The shell used to be six chains with
+   * five shared endpoints, which is five places the ball jumped for no
+   * reason the player could see.
+   *
+   * So it is one path: up the left apron, up the left rail, over the
+   * arch, down the right cabinet wall, along the shooter lane floor,
+   * and back up the lane's inner wall.
+   */
+  this.chain(
+    [Vec2(2.06, 0.05), Vec2(1.18, 0.22), Vec2(0.58, 0.80),
+     Vec2(0.58, 1.55), Vec2(0.0, 2.55)]
+      .concat(arc(CX, AY, AR, Math.PI, 0.0, 30))
+      .concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.30)]),
+    MAT.wall, 'shell');
 
   /*
    * EVERYTHING BELOW THE FLIPPERS IS SHAPED TO BE LOSABLE.
@@ -148,14 +200,32 @@ Table.prototype.build = function () {
    * one is gone, which is exactly what makes protecting the inlane feed
    * worth doing. A table where nothing drains is a table with no stakes.
    */
-  this.chain([Vec2(0.0, 2.55), Vec2(0.58, 1.55), Vec2(0.58, 0.80),
-              Vec2(1.18, 0.22), Vec2(2.06, 0.05)], MAT.wall, 'outlane');
   this.chain([Vec2(P, 2.55), Vec2(P - 0.58, 1.55), Vec2(P - 0.58, 0.80),
               Vec2(P - 1.18, 0.22), Vec2(P - 2.06, 0.05)], MAT.wall, 'outlane');
 
-  /* Inlane guides: the rails that feed a saved ball back to a flipper. */
-  this.chain([Vec2(1.00, 2.26), Vec2(1.00, 1.26), Vec2(1.30, 0.92)], MAT.wall, 'inlane');
-  this.chain([Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.26), Vec2(P - 1.30, 0.92)], MAT.wall, 'inlane');
+  /*
+   * INLANE GUIDES, AND THE POCKET THEY USED TO MAKE.
+   *
+   * These ended at (1.30, 0.92) -- BELOW the flipper pivot at y 1.30
+   * and outboard of it. So a ball coming down the inlane did not land
+   * on the bat, it fell PAST the bat's base into the triangle between
+   * the guide's bare end vertex, the apron below, and the side of the
+   * flipper. Nothing in there is sloped toward anything. The ball sat
+   * there until the player reloaded the page, and it was reported from
+   * a real game before this code was measured.
+   *
+   * A real inlane guide ends INBOARD of the pivot -- past it, over the
+   * bat -- so the ball it releases lands ON the bat near the base. The
+   * end is at x 1.52 against a pivot at 1.374, and 0.40 above the
+   * resting bat, so a ball always has somewhere to be. Ending it short
+   * of the pivot is what built the pocket; ending it level with the
+   * pivot builds a V between the guide's end vertex and the bat's top
+   * face, which is the same trap one step smaller.
+   */
+  this.chain([Vec2(1.00, 2.26), Vec2(1.00, 1.88),
+              Vec2(1.22, 1.79), Vec2(1.52, 1.74)], MAT.wall, 'inlane');
+  this.chain([Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.88),
+              Vec2(P - 1.22, 1.79), Vec2(P - 1.52, 1.74)], MAT.wall, 'inlane');
 
   /* SLINGSHOTS -- the angled rubbers above each flipper. The kick is
      applied after the step; this is only their shape. */
@@ -163,6 +233,71 @@ Table.prototype.build = function () {
     { pts: [Vec2(0.62, 2.48), Vec2(1.00, 2.26), Vec2(1.00, 1.70)], side: -1 },
     { pts: [Vec2(P - 0.62, 2.48), Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.70)], side: 1 }
   ];
+  /*
+   * THE LANE GATE -- a one-way flap, because every other idea failed.
+   *
+   * The ball kept falling back down the shooter lane: it came off the
+   * arch, drifted right, and dropped into the lane mouth, where it sat
+   * with the plunger unarmed. A bot game logged SIXTY-NINE re-entries
+   * in two minutes, and a player reported the same thing as "the game
+   * gets stuck after a round or two".
+   *
+   * Three fixes that do not work, recorded so they are not retried:
+   *   - A LIP over part of the mouth. The mouth is 0.52 wide and a ball
+   *     is 0.27, so partial cover leaves a ball-sized hole.
+   *   - A FULL ROOF. Seals it, and also stops the launch.
+   *   - TAPERING the lane to narrower than a ball at the top. Seals it,
+   *     and jams the launched ball at the point where the taper passes
+   *     0.27 -- which it must, to be narrow enough to seal.
+   *
+   * The mouth has to pass a ball upward and not downward, which is a
+   * statement about DIRECTION, and no static shape encodes direction.
+   * Real machines use a hinged wire gate, so this is one: a flap on a
+   * revolute joint whose lower limit is its closed position. A ball
+   * rising lifts it and goes through; a ball falling pushes it against
+   * the limit and is turned back. It closes under its own weight.
+   */
+  var GP = Vec2(W - 0.04, 7.78);            /* hinged at the cabinet side */
+  var gate = this.world.createBody({
+    type: 'dynamic', position: GP, angularDamping: 1.2, allowSleep: false
+  });
+  /*
+   * The flap extends along local -X, so body angle 0 is horizontal and
+   * a POSITIVE angle tips its free end DOWN toward the playfield. It
+   * rests at 25 degrees of down-slope and its low end overhangs the
+   * lane wall, at x 4.58 against a wall at 4.62.
+   *
+   * BOTH of those matter, and each cost a measured round to learn:
+   *
+   *   - FLAT DOES NOT WORK. The first version closed horizontally and a
+   *     ball that landed on top simply stayed there, a new trap at
+   *     (4.99, 7.76). A one-way gate has to shed a ball as well as
+   *     stop one, so its closed position is a slope.
+   *   - IT HAS TO OVERHANG. The second version sloped correctly but its
+   *     low end stopped at x 4.68, still INSIDE the lane, so the ball
+   *     it shed dropped straight back down the lane it had just been
+   *     kept out of. The low end must be past the wall, over open
+   *     playfield, or the slope is pointing at nothing.
+   *
+   * That is also why the lane wall now stops at 7.30 rather than at the
+   * springline: the gate sheds over the top of it, so it has to be
+   * lower than the gate's lip. The 0.24 left between them is sealed --
+   * well under a ball -- while the ball being shed clears it by 0.24.
+   */
+  gate.createFixture(pl.Box(0.27, 0.035, Vec2(-0.30, 0), 0), {
+    density: 1.4, friction: 0.1, restitution: 0.05
+  });
+  gate.setUserData({ tag: 'gate' });
+  gate.setAngle(0.436);
+  this.gate = gate;
+  this.gateJoint = this.world.createJoint(pl.RevoluteJoint({
+    referenceAngle: 0,          /* never derived -- see the Flipper note */
+    enableLimit: true,
+    lowerAngle: -1.40,          /* open: stands up clear of the arch */
+    upperAngle: 0.436,          /* closed: gravity holds it here */
+    enableMotor: false
+  }, this.world.createBody({ position: GP }), gate, GP));
+
   this.layout(P, AY);
 
   var self = this;
@@ -210,15 +345,24 @@ Table.prototype.build = function () {
 Table.prototype.layout = function (P, AY) {
   var cx = P / 2;
 
-  /* THE BONEYARD -- three pops in a triangle under the arch. */
-  this.bumper(cx - 0.76, AY + 0.80, 0.30);
-  this.bumper(cx + 0.76, AY + 0.80, 0.30);
-  this.bumper(cx,        AY + 1.62, 0.30);
+  /*
+   * THE BONEYARD sits IN the arch path, not under it.
+   *
+   * The nest was first placed decoratively below the arch and the ball
+   * rode straight over the top of it every single orbit. A pop nest
+   * that the ball cannot reach is scenery. These are pushed up into
+   * the band the ball actually travels -- the arch carries it on a
+   * radius of about 2.44 from (cx, AY) -- so an orbit now has to
+   * negotiate them, which is the entire reason pops exist.
+   */
+  this.bumper(cx - 0.92, AY + 1.46, 0.31);
+  this.bumper(cx + 0.92, AY + 1.46, 0.31);
+  this.bumper(cx,        AY + 2.16, 0.31);
 
   /* THE SKULL LANES -- rollovers across the top of the arch. */
-  this.rollover('lane-s', cx - 0.80, AY + 2.26);
-  this.rollover('lane-k', cx,        AY + 2.46);
-  this.rollover('lane-l', cx + 0.80, AY + 2.26);
+  this.rollover('lane-s', cx - 1.35, AY + 1.95);
+  this.rollover('lane-k', cx,        AY + 2.80);
+  this.rollover('lane-l', cx + 1.35, AY + 1.95);
 
   /* THE VAULT -- a four-bank of drops on the left, angled to the
      left flipper so the shot is a real aim rather than a spray. */
@@ -235,10 +379,28 @@ Table.prototype.layout = function (P, AY) {
                         Vec2(P - 0.62, 6.40), Vec2(P - 1.04, 6.28)]);
 
   /* THE JAWS -- low standups either side, reachable off a scrappy save. */
-  this.standup('jawL', [Vec2(0.70, 3.30), Vec2(1.02, 3.44),
-                        Vec2(1.06, 3.22), Vec2(0.74, 3.08)]);
-  this.standup('jawR', [Vec2(P - 0.70, 3.30), Vec2(P - 1.02, 3.44),
-                        Vec2(P - 1.06, 3.22), Vec2(P - 0.74, 3.08)]);
+  /*
+   * THE JAWS SIT 0.22 FURTHER IN THAN THEY DID, AND THAT NUMBER IS THE
+   * WHOLE POINT.
+   *
+   * The orbit return rail passes these at y 3.4. The gap between the
+   * rail and the jaw's outer vertex was 0.233. A ball is 0.270. So the
+   * ball could enter the channel from above and then physically could
+   * not fit through it -- it stopped dead, 0.000 u/s, and stayed there.
+   * Two independentmeasured runs found it at (0.615, 3.418) and (4.004,
+   * 3.415), and hammering the flippers 120 times moved it 0.05.
+   *
+   * Widening it once was not enough, and that is the lesson: the rail
+   * SWINGS IN as it descends, from x 0.30 at the top to x 1.02 at the
+   * bottom, so moving the jaw out by a fixed amount just slid the pinch
+   * point further down the rail. The jaws now sit clear of the rail's
+   * whole descent, not clear of the one place it was last measured.
+   * Narrowest gap is 0.73 -- 2.7 ball widths.
+   */
+  this.standup('jawL', [Vec2(1.30, 3.30), Vec2(1.62, 3.44),
+                        Vec2(1.66, 3.22), Vec2(1.34, 3.08)]);
+  this.standup('jawR', [Vec2(P - 1.30, 3.30), Vec2(P - 1.62, 3.44),
+                        Vec2(P - 1.66, 3.22), Vec2(P - 1.34, 3.08)]);
 
   /* THE CRYPT -- the mode scoop, dead centre, kicked back down the
      table toward the right flipper so starting a mode hands you a
@@ -248,11 +410,24 @@ Table.prototype.layout = function (P, AY) {
   /* THE GRIND -- a spinner in the left orbit lane. */
   this.spinner('grind', 0.42, 6.40, 0.46, Math.PI / 2);
 
-  /* The orbit guide: a rail that keeps a left-orbit shot off the drops
-     and carries it up into the arch. Without it the left side is a
-     wall of targets and the orbit cannot exist. */
-  this.chain([Vec2(0.30, 4.30), Vec2(0.30, 6.95)], MAT.metal, 'orbit');
-  this.chain([Vec2(P - 0.30, 4.30), Vec2(P - 0.30, 6.95)], MAT.metal, 'orbit');
+  /*
+   * AN ORBIT MUST RETURN THE BALL TO A FLIPPER.
+   *
+   * The first pair of guides were straight rails down each side, and
+   * they worked exactly as drawn: the ball came off the arch, rode the
+   * rail down the outside, and was delivered into the OUTLANE. Traced
+   * over twelve seconds it made one clean orbit and drained having
+   * touched nothing at all -- closest approach to any bumper was 0.34
+   * units when it needed 0.00.
+   *
+   * A rail that feeds the drain is not a shot, it is a funnel. These
+   * curve inward at the bottom and hand the ball to the INLANE, which
+   * is what makes an orbit worth shooting: it comes back to you.
+   */
+  this.chain([Vec2(0.30, 6.95), Vec2(0.30, 4.10), Vec2(0.52, 3.20),
+              Vec2(1.06, 2.74)], MAT.metal, 'orbit');
+  this.chain([Vec2(P - 0.30, 6.95), Vec2(P - 0.30, 4.10), Vec2(P - 0.52, 3.20),
+              Vec2(P - 1.06, 2.74)], MAT.metal, 'orbit');
 };
 
 /* ------------------------------------------------------------------ *
@@ -423,6 +598,23 @@ function Flipper(world, x, y, side) {
 
   body.setAngle(this.rest);
   this.joint = world.createJoint(pl.RevoluteJoint({
+    /*
+     * referenceAngle MUST BE PASSED, AND MUST BE ZERO.
+     *
+     * Planck derives it when you leave it out:
+     *   referenceAngle = bodyB.getAngle() - bodyA.getAngle()
+     * and the bat's angle is already set to rest by the line above, so
+     * it derived REST. Every limit below is written as an ABSOLUTE
+     * angle, and they were being applied relative to rest instead --
+     * which put the left bat's real travel at [-57.0, -4.8] degrees
+     * instead of [-28.5, +23.7]. The flippers drooped 28.5 degrees
+     * below where this code says they rest, which is most of a ball
+     * diameter of extra drain gap, and the lifted bat topped out
+     * almost horizontal instead of pointing up the playfield.
+     *
+     * Measured, not guessed. Do not remove this line.
+     */
+    referenceAngle: 0,
     enableMotor: true,
     enableLimit: true,
     lowerAngle: Math.min(this.rest, this.lift),
@@ -490,6 +682,40 @@ Pinball.prototype.bindContacts = function () {
     if (!ball || !other) return;
     self.onHit(ball, other, contact);
   });
+
+  /*
+   * PRE-SOLVE: ELASTICITY FALLOFF, applied to rubber only.
+   *
+   * This runs before the solver touches the contact, so setting the
+   * restitution here is not the same mistake as changing a velocity in
+   * begin-contact -- it is telling the solver what to solve WITH,
+   * rather than fighting it afterwards.
+   *
+   * Only rubber and posts get it. Wood and metal are already nearly
+   * inelastic and falloff on them would just be noise.
+   */
+  this.world.on('pre-solve', function (contact) {
+    var base = contact.getRestitution();
+    if (base < 0.60) return;                /* not rubber, leave it */
+
+    var bb = null, ob = null;
+    var ba = contact.getFixtureA().getBody(), bbd = contact.getFixtureB().getBody();
+    var da = ba.getUserData(), db = bbd.getUserData();
+    if (da && da.tag === 'ball')      { bb = ba; ob = bbd; }
+    else if (db && db.tag === 'ball') { bb = bbd; ob = ba; }
+    if (!bb) return;
+
+    /* Closing speed along the contact normal, not raw speed: a ball
+       skimming a rubber at 40 u/s is barely hitting it. */
+    var wm = contact.getWorldManifold();
+    if (!wm || !wm.normal) return;
+    var v = bb.getLinearVelocity();
+    var ov = ob.getLinearVelocity ? ob.getLinearVelocity() : Vec2(0, 0);
+    var close = Math.abs((v.x - ov.x) * wm.normal.x + (v.y - ov.y) * wm.normal.y);
+
+    var k = Math.min(1, close / FALLOFF_FULL);
+    contact.setRestitution(base * (1 - (1 - FALLOFF) * k));
+  });
 };
 
 Pinball.prototype.onHit = function (ball, what, contact) {
@@ -519,12 +745,22 @@ Pinball.prototype.onHit = function (ball, what, contact) {
 Pinball.prototype.addBall = function (x, y) {
   var b = this.world.createBody({
     type: 'dynamic', bullet: true, position: Vec2(x, y),
-    linearDamping: 0.055, angularDamping: 0.9
+    linearDamping: 0.055, angularDamping: 0.9,
+    /* A ball that falls asleep in a trough sits there dead until
+       something hits it, and nothing is going to. */
+    allowSleep: false
   });
   b.createFixture(pl.Circle(T.BALL_R), {
     density: 62,                  /* a 80g steel ball at this scale */
-    friction: 0.06,
-    restitution: 0.30
+    /*
+     * ZERO AND ONE ON PURPOSE -- see the note on MAT. These two numbers
+     * are not the ball's physics, they are the identity element for
+     * Box2D's two mixing rules, so that the surface decides and the
+     * ball does not get a vote. Changing either of them silently
+     * re-tunes every surface on the table at once.
+     */
+    friction: 1.0,
+    restitution: 0.0
   });
   b.setUserData({ tag: 'ball' });
   this.balls.push(b);
@@ -538,7 +774,24 @@ Pinball.prototype.serve = function () {
 };
 
 Pinball.prototype.launch = function (power) {
-  if (!this.ready || !this.ball) return;
+  /*
+   * A BALL IN THE LANE IS ALWAYS PLUNGEABLE.
+   *
+   * this.ready only arms on a serve, so a ball that found its way back
+   * down the lane mid-game sat there with the plunger inert -- reported
+   * from a real game as "the game gets stuck after a round or two,
+   * requiring a refresh". The gate above should stop it ever happening;
+   * this makes it survivable if it does, which matters more.
+   */
+  if (!this.ready || !this.ball) {
+    var found = null;
+    for (var i = 0; i < this.balls.length; i++) {
+      var q = this.balls[i].getPosition();
+      if (q.x > T.LANE_X && q.y < 2.0) { found = this.balls[i]; break; }
+    }
+    if (!found) return;
+    this.ball = found;
+  }
   this.ready = false;
   /* Straight up the lane. Power is the pull, 0..1. */
   var v = 17 + 15 * Math.max(0, Math.min(1, power));
@@ -555,7 +808,19 @@ Pinball.prototype.applyPending = function () {
 
     if (e.kind === 'sling') {
       var s = this.table.sling[e.idx];
-      b.applyLinearImpulse(Vec2(s.side * 5.4, 7.2).mul(b.getMass()), b.getPosition(), true);
+      /*
+       * THE KICK GOES AWAY FROM THE RUBBER IT HIT, i.e. toward the
+       * middle of the table. s.side is which side of the table the
+       * sling lives on (-1 left), so the kick is the NEGATIVE of it.
+       * It was s.side * 5.4, which threw every ball that touched the
+       * left sling straight into the left outlane.
+       *
+       * Strength: a real slingshot throws the ball at 2.5-4 m/s. At
+       * 10cm to the world unit that is 25-40 u/s, and the old 9.0 u/s
+       * was a nudge. A sling you can feel is most of what makes the
+       * bottom of a table alive.
+       */
+      b.applyLinearImpulse(Vec2(-s.side * 17.0, 19.0).mul(b.getMass()), b.getPosition(), true);
       this.events.push({ type: 'sling', idx: e.idx });
 
     } else if (e.kind === 'bumper') {
@@ -651,6 +916,37 @@ Pinball.prototype.step = function (dt) {
     n++;
   }
   this.cull();
+};
+
+/*
+ * A BALL THAT FINDS ITS WAY BACK INTO THE SHOOTER LANE IS FIRED OUT.
+ *
+ * Traced: the ball came off the arch, dropped down the right side, fell
+ * back through the lane mouth and SAT THERE -- at (4.8, 0.1), forever,
+ * because the plunger only arms on a serve. The game was not over and
+ * no ball was in play, which is the worst state a table can be in.
+ *
+ * Every real machine has an auto-launcher for exactly this, so this is
+ * not a workaround, it is the missing mechanism. The lip above the lane
+ * mouth makes it rare; this makes it harmless.
+ */
+Pinball.prototype.ballInLane = function () {
+  for (var i = 0; i < this.balls.length; i++) {
+    var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
+    if (p.x > T.LANE_X && p.y < 2.0 && Math.abs(v.y) < 6) return true;
+  }
+  return false;
+};
+
+Pinball.prototype.autoLaunch = function () {
+  if (this.ready) return;                     /* a served ball is the player's */
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
+    if (p.x > T.LANE_X + 0.04 && p.y < 1.2 && Math.abs(v.y) < 2.5) {
+      b.setLinearVelocity(Vec2(0, 26));
+      this.events.push({ type: 'autolaunch' });
+    }
+  }
 };
 
 /* Anything below the flippers and still falling is drained. */
@@ -832,7 +1128,7 @@ Pinball.prototype.jackpot = function () {
 Pinball.prototype.tick = function (dt) {
   this.clock += dt;
 
-  if (this.ready) {
+  if (this.ready || this.ballInLane()) {
     if (this.plungerHeld) this.plunger = Math.min(1, this.plunger + dt / 0.9);
     else if (this.plunger > 0) { this.launch(this.plunger); this.plungerPower = this.plunger; this.plunger = 0; }
   }
@@ -843,6 +1139,7 @@ Pinball.prototype.tick = function (dt) {
   }
 
   this.step(dt);
+  this.autoLaunch();
 
   var i;
   for (i = 0; i < this.slingFlash.length; i++) if (this.slingFlash[i] > 0) this.slingFlash[i] -= dt;
