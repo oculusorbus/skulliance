@@ -87,9 +87,6 @@ View.prototype.resize = function () {
   var cv = this.cv;
   var box = cv.getBoundingClientRect();
   var dpr = Math.min(global.devicePixelRatio || 1, 2);
-  var w = Math.max(1, Math.round(box.width * dpr));
-  var h = Math.max(1, Math.round(box.height * dpr));
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   /*
    * THE VIEW IS ONE DECK TALL, NOT THE WHOLE TABLE.
    *
@@ -132,10 +129,40 @@ View.prototype.resize = function () {
    * that are the entire aesthetic. Below 1x -- a very small window --
    * fall back to fitting, since a blurry table beats a cropped one.
    */
-  var fit = Math.min(w / NW, h / NH);
-  this.blit = fit >= 1 ? Math.floor(fit) : fit;
-  this.bx = Math.round((w - NW * this.blit) / 2);
-  this.by = Math.round((h - NH * this.blit) / 2);
+  /*
+   * THE BACKING STORE IS AN EXACT MULTIPLE OF THE BOARD, and CSS does
+   * the last fraction.
+   *
+   * It used to size the canvas to the CSS box and then draw the board
+   * at Math.floor(fit) centred inside it, so everything between one
+   * integer scale and the next became black bars. At 485 device
+   * pixels the fit is 2.52 and the board drew at 2x: fifty pixels of
+   * nothing down each side, a fifth of a phone screen, reported as
+   * "the pinball canvas needs to be full width on mobile".
+   *
+   * Three ways out and only one of them is free. A fractional blit
+   * inside the canvas is the thing the comment above rightly warns
+   * about -- it resamples away the hard edges that are the whole
+   * aesthetic. Shrinking the ELEMENT to the integer width keeps the
+   * bars, just outside the canvas instead of inside it. So: render at
+   * the next integer multiple UP, which is always crisp because it is
+   * an integer, and let the browser scale the element down to the box
+   * by the remaining fraction. A downscale of a stable nearest-
+   * neighbour render is the benign direction -- it is what every
+   * modern pixel-art game does on a non-integer display, and there is
+   * nothing to shimmer because the source never moves between frames.
+   *
+   * aspect-ratio in the stylesheet is 192/288, which is NW:NH exactly,
+   * so the element and the buffer are the same shape and the scale is
+   * uniform. Capped at 8x so a desktop cannot allocate a canvas out of
+   * proportion to what it shows.
+   */
+  var want = Math.max(1, Math.round(box.width * dpr));
+  this.blit = Math.max(1, Math.min(8, Math.ceil(want / NW)));
+  var cw = NW * this.blit, ch = NH * this.blit;
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  this.bx = 0;
+  this.by = 0;
   /* Inside the buffer the scale is fixed and the origin is zero. */
   this.s = PPU;
   this.ox = 0;
