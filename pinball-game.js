@@ -81,11 +81,17 @@ View.prototype.resize = function () {
    * survive a fractional scale, so the window is a fixed shape and the
    * letterboxing absorbs the difference.
    */
-  this.viewH = 10.00;
+  /*
+   * 9.00, not 10.00. The deck is 7.50 of play; the rest is margin, and
+   * on the bottom deck most of the margin below it is outhole -- dead
+   * screen the player never looks at. Tightening it makes everything
+   * eleven per cent bigger on a phone, which is where this is played.
+   */
+  this.viewH = 9.00;
   this.s = Math.min(w / T.W, h / this.viewH);
   this.ox = (w - T.W * this.s) / 2;
   this.oy = (h - this.viewH * this.s) / 2;
-  if (this.camY === undefined) this.camY = -1.25;
+  if (this.camY === undefined) this.camY = -0.80;
 };
 
 /*
@@ -122,9 +128,9 @@ View.prototype.track = function (dt) {
   }
   var d = (lo === null) ? (this.deck || 0) : deckIndex(lo);
   this.deck = d;
-  var want = d * T.PITCH - 1.25;
+  var want = d * T.PITCH - 0.80;
   var max = Math.max(0, T.H - this.viewH);
-  if (want < -1.25) want = -1.25; else if (want > max) want = max;
+  if (want < -0.80) want = -0.80; else if (want > max) want = max;
 
   if (this.camTo !== want) { this.camFrom = this.camY; this.camTo = want; this.camT = 0; }
   if (this.camY !== want) {

@@ -574,11 +574,30 @@ Table.prototype.buildUpper = function (deck) {
   this.chain([Vec2(0.00, yBot), Vec2(0.00, 5.80)], MAT.wall, 'cabinet');
   if (deck === 0) this.chain([Vec2(W, yBot), Vec2(W, 4.20)], MAT.wall, 'cabinet');
   else this.chain([Vec2(W, yBot), Vec2(W, 5.80)], MAT.wall, 'cabinet');
-  /* Only the shooter channel gets a floor. The left strip is left
-     open on purpose: a ball that finds its way in falls out of the
-     bottom of the cabinet and is culled, which is a drain. A floor
-     there is a well with nothing to do but hold a ball. */
-  if (deck === 0) this.chain([Vec2(W, yBot), Vec2(W - 0.40, yBot)], MAT.wall, 'lane-floor');
+  /*
+   * THE SHOOTER CHANNEL, and it needs an INNER WALL to be a channel.
+   *
+   * It shipped without one. There was an outer wall, a floor, and
+   * nothing on the inboard side -- so the "lane" was an open corner of
+   * the playfield, the ball sat in it looking like a stray, and the
+   * owner's report was exactly right: "there's not even a plunger
+   * channel". A corridor is two walls. One wall is a corner.
+   *
+   * It runs from the outhole up to 2.80, where it opens into the
+   * region below the lane's return curve; from there the merge curve
+   * at 4.20 carries the ball over into the orbit lane. So it reads as
+   * a shooter lane at the bottom, where the player is looking when
+   * they plunge, and stops being one where it has to.
+   *
+   * The left strip gets no floor on purpose: a ball that finds its way
+   * in falls out of the bottom of the cabinet and is culled, which is
+   * a drain. A floor there is a well with nothing to do but hold a
+   * ball.
+   */
+  if (deck === 0) {
+    this.chain([Vec2(W - 0.44, yBot), Vec2(W - 0.44, 2.80)], MAT.wall, 'shooter');
+    this.chain([Vec2(W, yBot), Vec2(W - 0.44, yBot)], MAT.wall, 'lane-floor');
+  }
 
   this.spire(deck, top);
   this.content(deck, top);
