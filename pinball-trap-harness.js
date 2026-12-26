@@ -38,6 +38,7 @@ global.window = global;
 global.planck = require('./dist/planck-1.4.2.min.js');
 require('./pinball-engine.js');
 var Vec2 = planck.Vec2;
+require(__dirname + '/pinball-entities.js');
 
 var STEP    = parseFloat(process.argv[2]) || 0.40;
 var SECONDS = 12;         /* long enough for a slow roll down the table */
@@ -52,7 +53,8 @@ var FLIP = [false, true];
 
 var traps = [], tested = 0, drained = 0;
 
-for (var y = 0.6; y <= 10.2; y += STEP) {
+var TOP = Pinball.T.H - 0.45;      /* the whole stack, not one deck */
+for (var y = 0.6; y <= TOP; y += STEP) {
   for (var x = 0.25; x <= 5.0; x += STEP) {
     for (var vi = 0; vi < VEL.length; vi++) {
       for (var fi = 0; fi < FLIP.length; fi++) {

@@ -68,7 +68,7 @@ include 'header.php';
 				<div class="pb-plunge"><i id="pb-plunge"></i></div>
 				<div class="pb-keys">
 					<span><kbd>&larr;</kbd><kbd>Z</kbd> left</span>
-					<span><kbd>Space</kbd> plunger</span>
+					<span><kbd>&uarr;</kbd><kbd>Space</kbd> plunger</span>
 					<span><kbd>&rarr;</kbd><kbd>/</kbd> right</span>
 				</div>
 			</div>
@@ -139,12 +139,14 @@ include 'header.php';
 	var $score = document.getElementById('pb-score');
 	var $ball  = document.getElementById('pb-ball');
 	var $say   = document.getElementById('pb-say');
+	var $mult  = document.getElementById('pb-mult');
+	var $deck  = document.getElementById('pb-deck');
 	var $pl    = document.getElementById('pb-plunge');
 	var $over  = document.getElementById('pb-over');
 	var $final = document.getElementById('pb-final');
 
 	/* The HUD is written from the game, never the other way round. */
-	var lastScore = -1, lastBall = -1, lastSay = '';
+	var lastScore = -1, lastBall = -1, lastSay = '', lastMult = -1, lastDeck = -1;
 	game.onSay = function (t) { game.say = t; game.sayAt = performance.now(); };
 
 	var origDraw = view.draw.bind(view);
@@ -155,8 +157,11 @@ include 'header.php';
 			$score.textContent = game.score.toLocaleString();
 		}
 		if (game.ballNo !== lastBall) { lastBall = game.ballNo; $ball.textContent = game.ballNo; }
+		if (game.carbonMult !== lastMult) { lastMult = game.carbonMult; $mult.textContent = game.carbonMult + 'x'; }
+		var dk = game.activeDeck ? game.activeDeck() + 1 : 1;
+		if (dk !== lastDeck) { lastDeck = dk; $deck.textContent = dk; }
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';
-		var say = game.say || (game.ready ? 'PULL THE PLUNGER' : '');
+		var say = game.say || (game.ready ? 'HOLD TO PULL THE PLUNGER' : '');
 		if (say !== lastSay) { lastSay = say; $say.textContent = say; }
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
@@ -166,7 +171,7 @@ include 'header.php';
 
 	document.getElementById('pb-again').addEventListener('click', function () {
 		$over.hidden = true;
-		lastScore = -1; lastBall = -1;
+		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();
 	});
 

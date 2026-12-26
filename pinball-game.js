@@ -309,8 +309,12 @@ View.prototype.draw = function () {
   this.clear();
   this.drawTable();
   this.drawFeatures();
-  this.drawFlipper(this.g.flipL);
-  this.drawFlipper(this.g.flipR);
+  /* Every deck's, not just the bottom one's -- on a stack the player
+     can be on any floor, and the others are visible as they scroll by. */
+  for (var d = 0; d < this.g.decks.length; d++) {
+    this.drawFlipper(this.g.decks[d].flipL);
+    this.drawFlipper(this.g.decks[d].flipR);
+  }
   for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
   ctx.restore();
 };
@@ -339,7 +343,11 @@ function bindInput(game, canvas) {
     var k = e.key;
     if (k === 'ArrowLeft' || k === 'a' || k === 'A' || k === 'z' || k === 'Z') return 'left';
     if (k === 'ArrowRight' || k === 'd' || k === 'D' || k === '/') return 'right';
-    if (k === ' ' || k === 'ArrowDown' || k === 'Enter') return 'launch';
+    /* UP as well as Space, so the whole game is playable one-handed
+       from the arrow cluster: left, right and plunge without ever
+       reaching across the keyboard. */
+    if (k === ' ' || k === 'ArrowUp' || k === 'ArrowDown' ||
+        k === 'w' || k === 'W' || k === 'Enter') return 'launch';
     return null;
   }
   global.addEventListener('keydown', function (e) {
@@ -356,11 +364,27 @@ function bindInput(game, canvas) {
     var box = canvas.getBoundingClientRect();
     return (t.clientX - box.left) < box.width / 2 ? 'left' : 'right';
   }
+  /*
+   * AND THE PLUNGER, WITHOUT A BUTTON FOR IT.
+   *
+   * A phone has no spare thumb and no room for a third control, so the
+   * screen means different things at the only two moments that exist:
+   * while a ball is sitting in the shooter lane, ANY touch pulls the
+   * plunger and letting go fires it; once the ball is in play, the
+   * same touches are the flippers.
+   *
+   * There is never a moment when both readings are plausible -- the
+   * ball is either waiting or it is not -- so this needs no mode
+   * switch, no button and no explanation.
+   */
   var active = {};
+  function waiting() {
+    return game.ready || (game.ballInLane && game.ballInLane());
+  }
   function onStart(e) {
     for (var i = 0; i < e.changedTouches.length; i++) {
       var t = e.changedTouches[i];
-      active[t.identifier] = touchSide(t);
+      active[t.identifier] = waiting() ? 'launch' : touchSide(t);
       set(active[t.identifier], true);
     }
     e.preventDefault();

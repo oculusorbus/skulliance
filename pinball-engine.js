@@ -74,7 +74,7 @@ var Vec2 = pl.Vec2;
 var T = {
   W: 5.14,            /* 20.25in playfield, in 10cm units */
   DECK_H: 10.67,      /* one deck, 42in */
-  DECKS: 1,           /* raised as the stacked layout lands */
+  DECKS: 2,           /* raised as the stacked layout lands */
   H: 10.67,           /* total, = DECK_H * DECKS; set below */
   BALL_R: 0.135,      /* 1-1/16in ball */
   GRAVITY: -11.1,     /* 9.81 * sin(6.5deg), scaled */
@@ -263,10 +263,32 @@ function thin(pts, min) {
 function Table(world) {
   this.world = world;
   this.statics = [];
+  /*
+   * EVERY PRIMITIVE BELOW IS BUILT IN DECK-LOCAL COORDINATES AND
+   * TRANSLATED BY dy.
+   *
+   * That one variable is what makes the stack cheap. A deck is authored
+   * once, at y 0, and placed at 0, 10.67, 21.34 -- so the decks cannot
+   * drift apart, a layout fix lands on all of them at once, and there
+   * is no second copy of the geometry to forget about. It also means
+   * the alternative, writing the offset into several hundred
+   * coordinates by hand, never has to happen and never has to be
+   * checked.
+   */
+  this.dy = 0;
+  this.sling = [];
   this.build();
 }
 
+/* Deck-local -> world. The one place the stack offset is applied. */
+Table.prototype.off = function (pts) {
+  var d = this.dy;
+  if (!d) return pts;
+  return pts.map(function (v) { return Vec2(v.x, v.y + d); });
+};
+
 Table.prototype.chain = function (pts, mat, tag) {
+  pts = this.off(pts);
   var b = this.world.createBody();
   var f = b.createFixture(pl.Chain(pts, false), {
     friction: mat.friction, restitution: mat.restitution
@@ -276,8 +298,21 @@ Table.prototype.chain = function (pts, mat, tag) {
   return b;
 };
 
+/*
+ * THE STACK. One deck, authored once, placed N times.
+ */
 Table.prototype.build = function () {
-  var W = T.W, H = T.H, L = T.LANE_X;
+  for (var d = 0; d < T.DECKS; d++) {
+    this.dy = d * T.DECK_H;
+    this.deckTag = d ? '#' + d : '';
+    this.buildDeck(d);
+  }
+  this.dy = 0;
+  this.deckTag = '';
+};
+
+Table.prototype.buildDeck = function (deck) {
+  var W = T.W, H = T.DECK_H, L = T.LANE_X;
   /*
    * THE PLAYFIELD IS 0..L, NOT 0..W.
    *
@@ -329,12 +364,110 @@ Table.prototype.build = function () {
    * arch, down the right cabinet wall, along the shooter lane floor,
    * and back up the lane's inner wall.
    */
-  this.chain(
-    [Vec2(2.06, 0.05), Vec2(1.18, 0.22), Vec2(0.58, 0.80),
-     Vec2(0.58, 1.55), Vec2(0.0, 2.55)]
-      .concat(arc(CX, AY, AR, Math.PI, 0.0, 30))
-      .concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.50)]),
-    MAT.wall, 'shell');
+  /*
+   * A DECK IS A BOX WITH ROUNDED TOP CORNERS, NOT A DOME.
+   *
+   * The single-deck table was capped by a semicircular arch, which is
+   * right for one table and wrong for a stack: outside the dome and
+   * inside the deck's rectangle is a crescent of dead space, and on a
+   * stack that crescent sits between one deck's roof and the next
+   * deck's floor. The trap harness found balls parked in it on both
+   * sides. It is not reachable in play, but geometry that exists and
+   * can hold a ball is geometry that will eventually hold a ball.
+   *
+   * So the deck fills its box: vertical side walls, a flat ceiling,
+   * and a quarter-turn in each top corner. The corners are curved
+   * rather than square for the reason the dome was there in the first
+   * place -- a ball travelling straight up into a steep normal simply
+   * reverses, and to redirect it you need a surface it meets at a
+   * shallow angle. A 1.2 radius does that and turns the climb into an
+   * orbit along the ceiling.
+   *
+   * It is also more playfield, and it is what the decks in this
+   * lineage actually look like.
+   *
+   * THE PORTAL is a gap in that ceiling, on the drain gap's own edges
+   * at 2.06 and 2.56. The hole in a deck's floor IS the gap between
+   * its flippers: falling through it and climbing out of it are the
+   * same piece of geometry used in two directions, and neither needs a
+   * line of transfer code.
+   *
+   * The top deck has no portal. Its ceiling is the roof of the
+   * cabinet, and with a hole in it the ball simply flew out of the top
+   * of the table -- measured at 24 u/s and above.
+   */
+  var top = (deck === T.DECKS - 1);
+  var CR = 1.20;                       /* top corner radius */
+  /*
+   * AN UPPER DECK'S APRON IS ALSO ITS FLOOR -- ONE SURFACE, NOT TWO.
+   *
+   * The bottom deck has a steep apron funnelling into a drain, and
+   * nothing below it because below it is the end of the game. A deck
+   * in the middle of a stack needs the same funnel AND a floor to stop
+   * balls falling into the deck below's roof space. Building both put
+   * a chain above and a chain below converging on the same point, and
+   * they close to 0.067 at the gap edge -- a wedge a third of a ball
+   * wide, which parked 420 of them.
+   *
+   * So above the bottom deck the apron is shallow and runs all the way
+   * out to the wall at floor level. It is the funnel and the floor at
+   * once, there is nothing underneath it to fall into, and there is no
+   * second surface to converge with. It is also more forgiving than
+   * the bottom deck's, which is right: only the bottom deck is
+   * supposed to take the ball.
+   */
+  var left = (deck === 0)
+    ? [Vec2(2.06, 0.05), Vec2(1.18, 0.22), Vec2(0.58, 0.80),
+       Vec2(0.58, 1.55), Vec2(0.0, 2.55)]
+    : [Vec2(2.06, 0.05), Vec2(1.18, 0.26), Vec2(0.58, 0.52), Vec2(0.0, 0.86)];
+  var right = [];
+  if (top) {
+    left = left.concat([Vec2(0.0, H - CR)],
+                       arc(CR, H - CR, CR, Math.PI, Math.PI / 2, 10));
+    right = arc(W - CR, H - CR, CR, Math.PI / 2, 0.0, 10);
+  } else {
+    left = left.concat([Vec2(0.0, H)]);
+    right = [Vec2(W, H)];
+  }
+  /* Down to the apron's outer end. On deck 0 it continues into the
+     shooter lane instead; above, the apron IS the floor. */
+  if (deck > 0) right = right.concat([Vec2(W, 0.0)]);
+  if (deck === 0) right = right.concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.50)]);
+
+  /*
+   * THE FLOOR OF AN UPPER DECK IS THE CEILING OF THE ONE BELOW, and it
+   * is sloped toward the portal so nothing can rest on it. A flat
+   * ceiling is a shelf, and a ball on a shelf stays there.
+   */
+
+
+  if (top) {
+    /* The top deck is the only one with a roof. One continuous shell,
+       so there is no seam at the apex. */
+    this.chain(left.concat(right), MAT.wall, 'shell');
+  } else {
+    /*
+     * A DECK BELOW THE TOP HAS NO CEILING, because the deck above
+     * already has a floor and two of them is where the dead space
+     * came from. Giving every deck its own roof left a wedge between
+     * one deck's ceiling and the next deck's apron, widening toward
+     * the walls, and the trap harness parked balls in it 450 times.
+     * One surface per boundary, owned by the deck above.
+     */
+    this.chain(left, MAT.wall, 'shell');
+    this.chain(right, MAT.wall, 'shell');
+    /*
+    /*
+     * No shaft walls. They were needed when the deck was capped by a
+     * dome, because a ball leaving through a hole in a curved roof
+     * carried on sideways over the outside of it. A box-shaped deck
+     * has no outside to escape to -- the opening is simply the gap
+     * between the apron ends, and the deck above's floor is the only
+     * other surface up there. Adding walls anyway put a 0.07 lip
+     * exactly where the sloped ceiling delivers the ball, and parked
+     * 450 balls against it.
+     */
+  }
 
   /*
    * EVERYTHING BELOW THE FLIPPERS IS SHAPED TO BE LOSABLE.
@@ -343,8 +476,14 @@ Table.prototype.build = function () {
    * one is gone, which is exactly what makes protecting the inlane feed
    * worth doing. A table where nothing drains is a table with no stakes.
    */
-  this.chain([Vec2(P, 2.55), Vec2(P - 0.58, 1.55), Vec2(P - 0.58, 0.80),
-              Vec2(P - 1.18, 0.22), Vec2(P - 2.06, 0.05)], MAT.wall, 'outlane');
+  if (deck === 0) {
+    this.chain([Vec2(P, 2.55), Vec2(P - 0.58, 1.55), Vec2(P - 0.58, 0.80),
+                Vec2(P - 1.18, 0.22), Vec2(P - 2.06, 0.05)], MAT.wall, 'outlane');
+  } else {
+    /* The mirror of the shallow apron above: one surface, wall to gap. */
+    this.chain([Vec2(2.56, 0.05), Vec2(3.96, 0.26), Vec2(4.56, 0.52),
+                Vec2(W, 0.86)], MAT.wall, 'outlane');
+  }
 
   /*
    * INLANE GUIDES, AND THE POCKET THEY USED TO MAKE.
@@ -386,10 +525,8 @@ Table.prototype.build = function () {
 
   /* SLINGSHOTS -- the angled rubbers above each flipper. The kick is
      applied after the step; this is only their shape. */
-  this.sling = [
-    { pts: [Vec2(0.62, 2.48), Vec2(1.00, 2.26), Vec2(1.00, 1.70)], side: -1 },
-    { pts: [Vec2(P - 0.62, 2.48), Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.70)], side: 1 }
-  ];
+  this.sling.push({ pts: this.off([Vec2(0.62, 2.48), Vec2(1.00, 2.26), Vec2(1.00, 1.70)]), side: -1 });
+  this.sling.push({ pts: this.off([Vec2(P - 0.62, 2.48), Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.70)]), side: 1 });
   /*
    * THE LANE GATE -- a one-way flap, because every other idea failed.
    *
@@ -444,18 +581,21 @@ Table.prototype.build = function () {
    * bullet is the combination that already holds at any speed this
    * table can produce, and it cannot jam, because nothing moves.
    */
+  if (deck === 0) {
   var sill = this.world.createBody({ position: Vec2(0, 0) });
-  var sillPts = [Vec2(L - 0.06, 7.50), Vec2(W, 7.74)];
+  var sillPts = this.off([Vec2(L - 0.06, 7.50), Vec2(W, 7.74)]);
   sill.createFixture(pl.Chain(sillPts, false), {
     friction: MAT.metal.friction, restitution: MAT.metal.restitution
   }).setUserData({ tag: 'lane-sill' });
   this.statics.push({ pts: sillPts, tag: 'lane-sill' });
   this.sill = sill;
+  }
 
   this.layout(P, AY);
 
   var self = this;
   this.sling.forEach(function (s, i) {
+    if (s.body) return;                 /* already built on a lower deck */
     var b = self.world.createBody();
     var f = b.createFixture(pl.Polygon(s.pts), {
       friction: MAT.rubber.friction, restitution: MAT.rubber.restitution
@@ -498,6 +638,10 @@ Table.prototype.build = function () {
  */
 Table.prototype.layout = function (P, AY) {
   var cx = P / 2;
+  /* Feature ids are suffixed per deck. Without this the second deck's
+     vault would be the same bank record as the first deck's, and
+     knocking a target down upstairs would light the gate downstairs. */
+  var D = this.deckTag || '';   /* '' on deck 0, '#1', '#2' above */
   /*
    * THE UPPER THIRD USES THE ARCH'S CENTRE, NOT THE PLAYFIELD'S.
    *
@@ -522,9 +666,27 @@ Table.prototype.layout = function (P, AY) {
    * radius of about 2.44 from (cx, AY) -- so an orbit now has to
    * negotiate them, which is the entire reason pops exist.
    */
-  this.bumper(ux - 0.92, AY + 1.46, 0.31);
-  this.bumper(ux + 0.92, AY + 1.46, 0.31);
-  this.bumper(ux,        AY + 2.16, 0.31);
+  /*
+   * THE CENTRE COLUMN IS THE PORTAL, SO NOTHING SOLID STANDS IN IT.
+   *
+   * On a stacked table the shot up the middle is the climb, and the
+   * fall comes back down the same line. Anything solid between the
+   * flippers and the arch's opening blocks the route -- measured: a
+   * ball fired up the centre at 26, 30, 34 and 38 u/s all peaked at
+   * exactly y 5.95, which was the crypt scoop swallowing it every
+   * time. So the scoop moves off the centreline (which the owner and
+   * the creative agent both independently wanted anyway, for being a
+   * black hole in the main corridor) and the pop nest opens up.
+   *
+   * Sensors are fine up there -- a rollover the climbing ball passes
+   * through is a free reward for making the shot.
+   *
+   * Two pops rather than three is a placeholder. The nest's real shape
+   * is the design agent's call; this build exists to prove the
+   * transitions, not the layout.
+   */
+  this.bumper(ux - 1.15, AY + 1.55, 0.31);
+  this.bumper(ux + 1.15, AY + 1.55, 0.31);
 
   /*
    * THE SKULL LANES. lane-k was at AY + 2.80, which is 2.81 from the
@@ -533,9 +695,9 @@ Table.prototype.layout = function (P, AY) {
    * sitting 0.07 outside the wall. Not hard to hit: impossible, in a
    * way nothing on screen showed. It is now at 2.36 out.
    */
-  this.rollover('lane-s', ux - 1.35, AY + 1.95);
-  this.rollover('lane-k', ux,        AY + 2.36);
-  this.rollover('lane-l', ux + 1.35, AY + 1.95);
+  this.rollover('lane-s' + D, ux - 1.35, AY + 1.95);
+  this.rollover('lane-k' + D, ux,        AY + 2.36);
+  this.rollover('lane-l' + D, ux + 1.35, AY + 1.95);
 
   /* THE VAULT -- a four-bank of drops on the left, angled to the
      left flipper so the shot is a real aim rather than a spray. */
@@ -555,16 +717,16 @@ Table.prototype.layout = function (P, AY) {
    * Widening the orbit lanes to a usable width moved the rails inward,
    * which is what exposed both. Everything here now clears by 0.48.
    */
-  this.dropBank('vault', [
+  this.dropBank('vault' + D, [
     Vec2(0.92, 5.30), Vec2(0.92, 5.52), Vec2(1.36, 5.52), Vec2(1.36, 5.30)
   ], 4, 0.0, 0.40);
 
   /* THE RIBS -- three standups up the right. */
-  this.standup('rib1', [Vec2(P - 1.30, 5.22), Vec2(P - 0.88, 5.34),
+  this.standup('rib1' + D, [Vec2(P - 1.30, 5.22), Vec2(P - 0.88, 5.34),
                         Vec2(P - 0.84, 5.12), Vec2(P - 1.26, 5.00)]);
-  this.standup('rib2', [Vec2(P - 1.30, 5.86), Vec2(P - 0.88, 5.98),
+  this.standup('rib2' + D, [Vec2(P - 1.30, 5.86), Vec2(P - 0.88, 5.98),
                         Vec2(P - 0.84, 5.76), Vec2(P - 1.26, 5.64)]);
-  this.standup('rib3', [Vec2(P - 1.30, 6.50), Vec2(P - 0.88, 6.62),
+  this.standup('rib3' + D, [Vec2(P - 1.30, 6.50), Vec2(P - 0.88, 6.62),
                         Vec2(P - 0.84, 6.40), Vec2(P - 1.26, 6.28)]);
 
   /* THE JAWS -- low standups either side, reachable off a scrappy save. */
@@ -586,18 +748,18 @@ Table.prototype.layout = function (P, AY) {
    * whole descent, not clear of the one place it was last measured.
    * Narrowest gap is 0.73 -- 2.7 ball widths.
    */
-  this.standup('jawL', [Vec2(1.30, 3.30), Vec2(1.62, 3.44),
+  this.standup('jawL' + D, [Vec2(1.30, 3.30), Vec2(1.62, 3.44),
                         Vec2(1.66, 3.22), Vec2(1.34, 3.08)]);
-  this.standup('jawR', [Vec2(P - 1.30, 3.30), Vec2(P - 1.62, 3.44),
+  this.standup('jawR' + D, [Vec2(P - 1.30, 3.30), Vec2(P - 1.62, 3.44),
                         Vec2(P - 1.66, 3.22), Vec2(P - 1.34, 3.08)]);
 
   /* THE CRYPT -- the mode scoop, dead centre, kicked back down the
      table toward the right flipper so starting a mode hands you a
      live ball rather than a drain. */
-  this.scoop('crypt', cx, 5.95, 0.28, Vec2(5.2, -9.0));
+  this.scoop('crypt' + D, 3.40, 4.60, 0.26, Vec2(-5.6, -8.4));
 
   /* THE GRIND -- a spinner in the left orbit lane. */
-  this.spinner('grind', 0.42, 6.40, 0.46, Math.PI / 2);
+  this.spinner('grind' + D, 0.42, 6.40, 0.46, Math.PI / 2);
 
   /*
    * AN ORBIT MUST RETURN THE BALL TO A FLIPPER.
@@ -657,6 +819,7 @@ Table.prototype.layout = function (P, AY) {
  * unpredictable without being random.
  */
 Table.prototype.bumper = function (x, y, r) {
+  y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
   var f = b.createFixture(pl.Circle(r), {
     friction: 0.02, restitution: 0.42
@@ -677,6 +840,7 @@ Table.prototype.bumper = function (x, y, r) {
  * a target that is merely shifted still collides with something.
  */
 Table.prototype.dropBank = function (id, pts, n, dx, dy) {
+  pts = this.off(pts);
   var bank = { id: id, targets: [], down: 0 };
   for (var i = 0; i < n; i++) {
     var ox = dx * i, oy = dy * i;
@@ -699,6 +863,7 @@ Table.prototype.dropBank = function (id, pts, n, dx, dy) {
  * repeatable rather than consumed.
  */
 Table.prototype.standup = function (id, pts) {
+  pts = this.off(pts);
   var body = this.world.createBody();
   var f = body.createFixture(pl.Polygon(pts), { friction: 0.05, restitution: 0.42 });
   f.setUserData({ tag: 'standup', id: id });
@@ -718,6 +883,7 @@ Table.prototype.standup = function (id, pts) {
  * just a wall with ambitions.
  */
 Table.prototype.scoop = function (id, x, y, r, kick) {
+  y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
   var f = b.createFixture(pl.Circle(r), { isSensor: true });
   f.setUserData({ tag: 'scoop', id: id });
@@ -728,6 +894,7 @@ Table.prototype.scoop = function (id, x, y, r, kick) {
 /* ROLLOVER LANES. Sensors in the ball's path -- the top lanes that
    spell a word, and the inlanes that light a bonus on the way down. */
 Table.prototype.rollover = function (id, x, y, r) {
+  y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
   var f = b.createFixture(pl.Circle(r || 0.17), { isSensor: true });
   f.setUserData({ tag: 'rollover', id: id });
@@ -739,6 +906,7 @@ Table.prototype.rollover = function (id, x, y, r) {
    it, so a hard shot through one is worth far more than a soft one --
    the cheapest depth on any table. */
 Table.prototype.spinner = function (id, x, y, len, ang) {
+  y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
   var hx = len / 2;
   var f = b.createFixture(pl.Box(hx, 0.035, Vec2(0, 0), ang), { isSensor: true });
@@ -1207,6 +1375,29 @@ Pinball.prototype.step = function (dt) {
  * nest, because the nest sits astride the centre and a rattle does not
  * reach both margins.
  */
+/*
+ * CROSSING A FLOOR. Falling is a demotion, not a death, and climbing
+ * is the reward -- so the two have to be told apart and announced, or
+ * the most important thing that can happen on a stacked table passes
+ * without comment.
+ */
+Pinball.prototype.trackDecks = function () {
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i];
+    var y = b.getPosition().y;
+    var d = deckOf(y);
+    if (b._deck === undefined) { b._deck = d; continue; }
+    if (d === b._deck) continue;
+    /* Only once it is properly on the new floor. A ball bouncing off
+       the underside of the deck above crosses the line by a few
+       centimetres and is not climbing anything. */
+    if (Math.abs(y - (d > b._deck ? d : b._deck) * T.DECK_H) < 0.55) continue;
+    var up = d > b._deck;
+    b._deck = d;
+    this.events.push({ type: up ? 'climb' : 'fall', deck: d });
+  }
+};
+
 Pinball.prototype.trackOrbits = function () {
   var ux = T.W / 2;
   for (var i = 0; i < this.balls.length; i++) {
@@ -1384,7 +1575,24 @@ Pinball.prototype.startBall = function () {
   this.serve();
 };
 
+/*
+ * Reset the named bank on EVERY deck -- each has its own record under
+ * 'id#N', and the caller means "the vault", not one floor's vault.
+ *
+ * The iteration and the work are separate functions on purpose. The
+ * first version had resetBank loop over the matching keys and call
+ * ITSELF, guarded only by k !== id, which is not a guard at all:
+ * resetBank('vault') calls resetBank('vault#1'), which matches
+ * 'vault' and calls straight back. Stack overflow on the first drain.
+ */
 Pinball.prototype.resetBank = function (id) {
+  var base = baseId(id), all = this.table.banks, k;
+  for (k in all) {
+    if (all.hasOwnProperty(k) && baseId(k) === base) this.resetOneBank(k);
+  }
+};
+
+Pinball.prototype.resetOneBank = function (id) {
   var bank = this.table.banks[id]; if (!bank) return;
   for (var i = 0; i < bank.targets.length; i++) {
     var t = bank.targets[i];
@@ -1688,6 +1896,7 @@ Pinball.prototype.tick = function (dt) {
   this.step(dt);
   if (this.stepBullets) this.stepBullets(dt);
   this.autoLaunch();
+  this.trackDecks();
   this.trackOrbits();
   if (this.chain > 0 && this.clock - this.chainAt > this.chainWindow) this.chainPay(false);
 
@@ -1705,7 +1914,19 @@ Pinball.prototype.tick = function (dt) {
   for (i = 0; i < ev.length; i++) this.handle(ev[i]);
 };
 
+/*
+ * Strip the deck suffix. Fixtures are namespaced per deck so that two
+ * decks cannot share a drop-bank record, but the RULES are about what
+ * was hit, not which floor it was on -- a vault is a vault.
+ */
+function baseId(id) {
+  if (!id) return id;
+  var i = id.indexOf('#');
+  return i < 0 ? id : id.slice(0, i);
+}
+
 Pinball.prototype.handle = function (e) {
+  if (e.id) e.id = baseId(e.id);
   switch (e.type) {
     case 'launch':
       /*
@@ -1796,6 +2017,17 @@ Pinball.prototype.handle = function (e) {
       this.score += Math.round(PTS.bullet * this.carbonMult);
       this.ballBase += PTS.bullet;
       this.chainKeep(PTS.bullet);
+      break;
+
+    case 'climb':
+      this.talk('DECK ' + (e.deck + 1), 2.0);
+      this.shake = Math.max(this.shake, 3);
+      break;
+
+    case 'fall':
+      /* No points lost and nothing said about failure -- a fall is a
+         change of floor, and it must not read like a drain. */
+      this.talk('FALLING', 1.6);
       break;
 
     case 'orbit':
