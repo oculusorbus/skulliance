@@ -78,7 +78,23 @@ include 'header.php';
 </div>
 
 <style>
-.pb-wrap { display:flex; justify-content:center; padding:10px 0 24px; }
+/*
+ * THE CABINET IS ITS OWN STACKING CONTEXT, PINNED AT ZERO.
+ *
+ * Reported: on a phone the burger menu opened BEHIND the playfield and
+ * could not be tapped. The cabinet has positioned descendants
+ * (.pb-field is relative so the game-over card can sit on the glass)
+ * with no z-index of their own, which puts them in the same painting
+ * step as the platform's own fixed furniture and leaves the order to
+ * document position.
+ *
+ * z-index:0 on the wrapper settles it for good: everything the game
+ * draws is now sealed inside one context that sits below the quick
+ * menu (2) and the open navbar (98), whatever is added inside it
+ * later. A game must never be able to paint over the way out of it.
+ */
+.pb-wrap { display:flex; justify-content:center; align-items:center; padding:10px 0 24px;
+  position:relative; z-index:0; }
 .pb-cab { width:100%; max-width:430px; }
 
 .pb-glass { background:linear-gradient(#111f2b,#0a141d); border:1px solid #23394a;
@@ -94,7 +110,18 @@ include 'header.php';
   letter-spacing:.14em; color:#f5a623; min-height:1.3em; }
 
 .pb-field { position:relative; background:#05080c; border:1px solid #23394a; border-top:0; }
-#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:5.14 / 10.67; touch-action:none; }
+.pb-field { display:flex; justify-content:center; align-items:stretch; }
+/*
+ * THE CANVAS IS THE SHAPE OF THE BUFFER, 192 x 288, and not the shape
+ * of the old single-deck table it inherited (5.14 / 10.67).
+ *
+ * The view frames ONE DECK now -- 6.00 x 9.00 world units -- and the
+ * renderer letterboxes the buffer inside whatever box it is given. A
+ * canvas half again too slender therefore spent about a third of the
+ * element on black bars down both sides, on the one device where
+ * screen area is scarcest.
+ */
+#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none; }
 
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   background:rgba(5,8,12,.82); }
@@ -119,6 +146,39 @@ include 'header.php';
 .pb-keys kbd { background:#0d1e2e; border:1px solid #2d4a5c; border-radius:3px;
   padding:1px 4px; margin-right:2px; color:#a9c2d0; font-size:.58rem; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
+
+/*
+ * ON A PHONE THE WHOLE CABINET FITS THE SCREEN AND SITS IN THE MIDDLE
+ * OF IT.
+ *
+ * The table is 5.14 by 10.67 -- more than twice as tall as it is wide
+ * -- so sizing it by WIDTH, which is what a normal responsive page
+ * does, makes it 816px tall on a 393px phone. The backglass and the
+ * key legend then push the flippers below the fold, and the one part
+ * of a pinball table a player must see at all times is the part he
+ * has to scroll to.
+ *
+ * So on a phone the cabinet is sized by HEIGHT instead: the playfield
+ * takes whatever is left after the backglass and the plunger strip,
+ * and the canvas takes its width from that height. --pb-fit is set
+ * from script because the platform's navbar is position:fixed at some
+ * widths and in flow at others, so there is no constant to subtract
+ * and 100svh is wrong in both directions.
+ */
+@media (max-width:700px) {
+  .pb-wrap { padding:6px 0 10px; min-height:var(--pb-fit,auto); }
+  .pb-cab { display:flex; flex-direction:column; height:var(--pb-fit,auto);
+    max-height:var(--pb-fit,none); }
+  .pb-glass, .pb-bottom { flex:0 0 auto; }
+  .pb-glass { padding:6px 10px 7px; }
+  .pb-title { margin-bottom:5px; }
+  .pb-stats b { font-size:1.06rem; }
+  .pb-say { margin-top:5px; }
+  .pb-bottom { padding:7px 10px 8px; }
+  .pb-field { flex:1 1 auto; min-height:0; }
+  /* height drives, width follows: the reverse of the base rule */
+  #pb-canvas { width:auto; height:100%; max-width:100%; margin:0 auto; }
+}
 </style>
 
 <script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
@@ -208,6 +268,34 @@ include 'header.php';
 		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();
 	});
+
+	/*
+	 * THE FIT. Measure once the layout has settled, and again whenever
+	 * the window changes shape -- which on a phone includes the URL
+	 * bar collapsing, hence visualViewport as well as resize.
+	 *
+	 * It measures the wrap's own distance from the top of the document
+	 * rather than assuming a navbar height, so it is correct whether
+	 * the nav is fixed, in flow, or absent.
+	 */
+	var wrap = document.querySelector('.pb-wrap'), cab = document.querySelector('.pb-cab');
+	function fit() {
+		if (!wrap || !cab) return;
+		if (window.innerWidth > 700) { cab.style.removeProperty('--pb-fit'); view.resize(); return; }
+		var r = wrap.getBoundingClientRect();
+		var top = r.top + (window.scrollY || window.pageYOffset || 0);
+		var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+		var avail = Math.max(320, vh - top - 10);
+		cab.style.setProperty('--pb-fit', avail + 'px');
+		view.resize();
+	}
+	fit();
+	window.addEventListener('resize', fit);
+	window.addEventListener('orientationchange', fit);
+	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+	/* One more after the fonts and the navbar have settled, or the
+	   first measurement is taken against a layout that then moves. */
+	window.addEventListener('load', function () { setTimeout(fit, 60); });
 
 	pinballRun(game, view);
 })();

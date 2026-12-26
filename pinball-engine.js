@@ -824,25 +824,54 @@ Table.prototype.content = function (deck, top) {
    * that gap is 0.13 and the pop catches again.
    */
   /*
-   * THE SHOULDERS SIT ABOVE THE SPIRE'S MOUTH, NOT ACROSS IT.
+   * STOP STACKING THINGS OVER THE CENTRE SHOT. The shoulders go
+   * BESIDE the mouth, not above it.
    *
-   * They were at y 4.08-4.90, which is the same band the mouth flares
-   * through -- so every shot met a shoulder before the funnel could do
-   * anything, and the shot sweep said so plainly: 46 of 64 shots from
-   * each flipper landed on a Reaper, and the Spire was reached twice.
-   * The hardest and most important shot on the table was being
-   * intercepted by its own scenery.
+   * Three arrangements have now been tried and the first two both
+   * failed the same way. At 4.08-4.90 the shoulders sat across the
+   * mouth and intercepted 46 of 64 shots. Raised to 4.70-5.40 they
+   * sat directly over the saucer's acceptance cone with 0.04 of
+   * margin, which is nothing -- the ball clears the saucer's rim and
+   * immediately meets a slab.
    *
-   * At 4.70-5.40 the mouth gets the whole band below them to gather a
-   * ball in, and the slab still reads as a skull with a throat up the
-   * middle. It is also still a bash target from both flippers -- which
-   * the sweep confirms is the easiest thing on the table to hit, and
-   * that is correct for a big object in the centre.
+   * The fix is not a third height. It is to put them either side, so
+   * that NOTHING is above the mouth and the cone is clear from the bat
+   * all the way in:
+   *
+   *     left shoulder   x 2.20-2.64,  y 4.00-5.40
+   *     the mouth       the saucer at (3.00, 4.30), r 0.36
+   *     right shoulder  x 3.36-3.80,  y 4.00-5.40
+   *
+   * The shoulders become the miss-left and miss-right targets flanking
+   * the centre shot, which is exactly the job a bash toy beside a
+   * scoop should have -- and two tall blocks either side of a hole is
+   * a far better 16-bit silhouette than a slab on a stick. Two eye
+   * sockets and a jaw.
+   *
+   * TWO THINGS ABOUT THE SHAPE, AND BOTH OF THEM ARE THE DIFFERENCE
+   * BETWEEN A TARGET AND A BALL TRAP. I shipped them as plain
+   * rectangles and the harness came back with ten traps on all three
+   * decks within the minute; the owner caught the same thing on video.
+   *
+   *   NO FLAT TOP. A horizontal ledge anywhere on a playfield holds a
+   *   ball forever -- gravity in this model is straight down, so a
+   *   flat surface is a shelf no matter what is beside it, and no
+   *   amount of wall geometry rescues it. The top slopes 0.50 over
+   *   0.57, about 41 degrees, which is far past anything this
+   *   friction can hold, and it slopes OUTWARD so a ball that lands
+   *   on a shoulder is returned to the playfield rather than to the
+   *   centre.
+   *
+   *   FLUSH WITH THE COLUMN. At 2.64 the inner face left a 0.13 slot
+   *   against the column wall at 2.77 -- not wide enough to pass, not
+   *   narrow enough to refuse, which is exactly the band the
+   *   clearance rule forbids. The inner face IS the column wall now,
+   *   so the slot does not exist to be jammed in.
    */
-  this.standup('reapL' + D, [Vec2(2.20, 4.70), Vec2(2.20, 5.10),
-                             Vec2(2.77, 5.40), Vec2(2.77, 4.70)]);
-  this.standup('reapR' + D, [Vec2(W - 2.20, 4.70), Vec2(W - 2.77, 4.70),
-                             Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 5.10)]);
+  this.standup('reapL' + D, [Vec2(2.20, 4.00), Vec2(2.20, 4.90),
+                             Vec2(2.77, 5.40), Vec2(2.77, 4.00)]);
+  this.standup('reapR' + D, [Vec2(W - 2.20, 4.00), Vec2(W - 2.77, 4.00),
+                             Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 4.90)]);
 
   /*
    * THE FLANKING POPS are load-bearing, not decoration. They sit under
@@ -934,6 +963,22 @@ Table.prototype.content = function (deck, top) {
      * reason is dozens of targets at any given time.
      */
     this.scoop('jack' + D, CX, 7.10, 0.18, Vec2(-6.0, -9.0));
+    /*
+     * THE VAULT'S CENTRE IS A BONE NEST, and it is only legal because
+     * the top deck has no climb column -- see spire(), which stops
+     * building walls here.
+     *
+     * These two sat at dead centre with the column walls at 2.77 and
+     * 3.23 running straight through them: a 0.28 bumper at x 3.00
+     * overlaps both walls by 0.05, so each one was a pair of
+     * pinch-points, and the trap harness duly parked a ball at
+     * (3.09, 5.85) on every run. The owner filmed the same thing.
+     *
+     * Overlapping geometry is never a near miss. A bumper is a kicker
+     * that needs a fresh contact to fire; a ball resting in the wedge
+     * between it and a wall generates none, so the one device that
+     * could rescue the ball is the device holding it.
+     */
     this.bumper(CX, 6.75, 0.28);
     this.bumper(CX, 5.45, 0.28);
     /*
@@ -965,11 +1010,25 @@ Table.prototype.content = function (deck, top) {
   }
 
   /*
-   * THE SKULL GATE across the Spire's mouth -- the wall that has to
-   * come down before the hole exists. Three targets on the Crypt; the
-   * Pit's is permanently down, because the Pit wants you to leave.
+   * THE SKULL GATE -- the wall that has to come down before the hole
+   * exists. Three targets on the Crypt and the Vault; the Pit's is
+   * permanently down, because the Pit wants you to leave.
+   *
+   * 3.70, BELOW the mouth saucer, not 4.74 above it. Above it the
+   * gate was inside the column the saucer FIRES UP, which is the
+   * exact mistake written down three paragraphs into spire(): the
+   * climb crosses three horizontal surfaces and every one of them has
+   * to be passable. A raised gate up there would have swallowed the
+   * kick and looked like the shot not working.
+   *
+   * Below the saucer it does the job it is named for: it stands
+   * between the flipper and the mouth, so the mouth is a shot you
+   * OPEN rather than one that is simply there. The saucer's capture
+   * region reaches down to y 3.81 at the centreline, so 3.70 is
+   * clear of it -- a ball meets the gate before the sensor, which is
+   * what makes the gate mean anything.
    */
-  if (deck > 0) this.bankLine('gate' + D, 2.77, 4.74, 3.23, 4.74, 3, 0.05);
+  if (deck > 0) this.bankLine('gate' + D, 2.77, 3.70, 3.23, 3.70, 3, 0.05);
 
   /*
    * THE VAULT DOOR, placed on a computed shot line: the right
@@ -1079,50 +1138,80 @@ Table.prototype.spire = function (deck, top) {
   var XL = 2.77, XR = 3.23, D = this.deckTag;
 
   /*
-   * A FLARED MOUTH. 0.90 across at the gate, tapering to the lane's
-   * 0.46 by y 4.80.
+   * THE FUNNEL IS GONE, AND IT COULD NEVER HAVE WORKED. THIS IS A
+   * THEOREM, NOT A TUNING PROBLEM.
    *
-   * 1.08 across at the mouth, tapering to the lane's 0.46 by y 4.70,
-   * with a short outward kink at each bottom end.
+   * The flared mouth ran from 1.08 across at y 4.02 to the lane's 0.46
+   * at y 4.74, which puts its walls 23.3 degrees off the lane axis.
+   * One bounce off a wall at angle psi maps an incoming deviation d to
+   * an outgoing deviation of (2*psi - d) on the OPPOSITE side. Work
+   * that through at this restitution:
    *
-   * The kink matters: a chain's end vertex is collidable from every
-   * side, so a bare one standing in the shot line does not gather a
-   * ball into the funnel, it bounces it off a corner. Traced, a shot
-   * rising at x 2.46 reversed at y 3.73 and came straight back down.
+   *     a shot 2 degrees off axis  leaves the wall at -30.3
+   *     a shot 5 degrees off axis  leaves the wall at -31.3
+   *     a shot 15 degrees off axis leaves the wall at -34.9
    *
-   * Running the walls all the way out to the slingshots fixed that and
-   * made everything worse -- they then formed a long diagonal across
-   * the lower playfield that blocked every other shot, and the sweep
-   * went from 46 Reaper hits to 29 shots reaching nothing at all. The
-   * kink is the version that moves the corner without building a wall.
+   * A converging funnel gathers only balls that are MORE than 23.3
+   * degrees off axis. Every shot that was already going in is thrown
+   * out -- the better the shot, the harder the funnel rejects it. That
+   * is the 2-in-64, and it is why flaring the mouth WIDER did not help:
+   * flaring increases psi and makes it worse. To gather shots inside 15
+   * degrees needs psi under 7.5, which over this height means a mouth
+   * 0.65 wide -- barely a flare, and far too small a target.
    *
-   * The Spire is the hardest shot on the table and its acceptance
-   * window was 0.46 wide. Every real ramp entry flares for exactly
-   * this reason, it is invisible once the ball is in the lane, and it
-   * is the cheapest thing that can be done for a shot that otherwise
-   * never gets made. It only works, though, if nothing stands in the
-   * band it flares through -- see the Reaper.
+   * Raising the mouth up the table, which was the next thing I was
+   * going to try, would have been the third failure. Over 2.7 units at
+   * 30 u/s the ball drops 0.045: the path is already straight, there is
+   * nothing to straighten. What moving the mouth up actually does is
+   * shrink the angle it subtends from the bat -- the same mouth at y
+   * 5.50 accepts 15.0 degrees instead of 23.1, a THIRD less.
+   *
+   * A WALL DE-AIMS. A SENSOR DOES NOT. So the mouth is a saucer, which
+   * is the same fix that already worked at the other end of this same
+   * column.
    */
-  this.chain([Vec2(2.28, 3.92), Vec2(2.46, 4.02), Vec2(XL, 4.70), Vec2(XL, 5.00)],
-             MAT.metal, 'spire');
-  /*
-   * THE WALL TOPS JOIN THE ORBIT'S INNER RAIL rather than ending in
-   * mid-air beneath it.
-   *
-   * Left as bare ends they stood 0.13 below the rail's own ends, and a
-   * ball wedged in the notch between the two -- touching the spire
-   * wall and the rail at once, with nowhere to go. Chamfering them
-   * only moved the notch. Running them out to the rail's endpoints
-   * (2.62 and 3.38, where its apex gap begins) removes the notch
-   * entirely, and it widens the column's mouth, which the VUK fires
-   * straight up the middle of anyway.
-   */
-  this.chain([Vec2(T.W - 2.28, 3.92), Vec2(T.W - 2.46, 4.02), Vec2(XR, 4.70),
-              Vec2(XR, 7.00), Vec2(3.38, 7.03)], MAT.metal, 'spire');
-  this.chain([Vec2(XL, 5.70), Vec2(XL, 7.00), Vec2(2.62, 7.03)], MAT.metal, 'spire');
 
   /*
-   * AND IT ENDS IN A SAUCER, NOT IN A HOLE THROUGH THE ROOF.
+   * THE SKULL'S MOUTH -- a saucer at the BOTTOM of the column.
+   *
+   * A ball whose centre crosses the sensor while rising is captured
+   * regardless of its angle, so nothing de-aims it. Acceptance, from
+   * each flipper:
+   *
+   *     the 0.46 lane players were asked to thread    7.8 / 8.0 deg
+   *     this saucer, r 0.36 at y 4.30                14.0 / 14.5 deg
+   *
+   * That is 26% of each flipper's 53.5-degree fan, which is the right
+   * share for a centre shot on a six-shot table.
+   *
+   * The capture is DIRECTIONAL -- rising at better than 6 u/s, the
+   * same rule the old apex mouth used -- so a ball dribbling back down
+   * the column is not swallowed by the device that just launched it.
+   */
+  this.scoop('mouth' + D, 3.00, 4.30, 0.36, Vec2(0, 17.0), 6.0);
+
+  /*
+   * THE COLUMN. Two straight walls, from just above the saucer to the
+   * orbit's inner rail, and NO GAP in either of them.
+   *
+   * The left wall used to stop at 5.26 and resume at 5.70 -- a
+   * deliberate stall-out gap, from when a ball could stall in the
+   * column and needed somewhere to go. Nothing stalls now: the saucer
+   * holds the ball dead still and fires it at a known speed. All the
+   * gap can do is leak.
+   *
+   * The tops join the rail's own endpoints at 2.62 and 3.38, where its
+   * apex gap begins. Left bare they stood 0.13 below it and a ball
+   * wedged in the notch between the two, touching both with nowhere to
+   * go; chamfering only moved the notch.
+   */
+  if (!top) {
+    this.chain([Vec2(XL, 4.70), Vec2(XL, 7.00), Vec2(2.62, 7.03)], MAT.metal, 'spire');
+    this.chain([Vec2(XR, 4.70), Vec2(XR, 7.00), Vec2(3.38, 7.03)], MAT.metal, 'spire');
+  }
+
+  /*
+   * AND IT STILL ENDS IN A SAUCER, NOT IN A HOLE THROUGH THE ROOF.
    *
    * The Spire and the orbit wanted the same surface at the apex, and
    * every rule I wrote to let one through while holding the other
@@ -1130,31 +1219,17 @@ Table.prototype.spire = function (deck, top) {
    * to hold an orbit is strict enough to block a climb. There is no
    * better test; there is only a different shape.
    *
-   * So the dome is now SOLID everywhere, with no hole, no cap and no
+   * So the dome is SOLID everywhere, with no hole, no cap and no
    * velocity or position test anywhere in it, and the climb ends in a
    * saucer just below the apex that holds the ball and then fires it
    * straight up through a gate that is open only while it fires.
-   *
-   * That is a VUK -- the most common device in pinball, instantly
-   * readable, and a far better 16-bit image than an invisible rule.
-   * It also halves what the shot costs: reaching the next deck
-   * outright needs 13.7 u/s at the bat and realistically 16-18 with
-   * lane losses, where the saucer needs 11.3, which the better half of
-   * returns already deliver.
    */
   if (!top) {
     /* 6.80, not 7.10: the inner rail's apex is at 7.04, so a saucer
        above it sits IN the orbit lane and swallows orbiting balls.
        Traced -- a ball fired into the left lane rode the dome and
        dropped straight into it. Below the rail it is reachable only
-       from the Spire's column, which is the point.
-
-       The kick is 30, not the 20 the arithmetic suggests: from the
-       eject point a frictionless 20 would clear the next deck's floor
-       four times over, but the ball rubs the shaft walls the whole way
-       and measured it peaked at 9.12 against a floor at 9.70. Short by
-       half a unit, which is the difference between a device that works
-       and one that teases. */
+       from the Spire's column, which is the point. */
     this.scoop('spire' + D, 3.00, 6.80, 0.18, Vec2(0, 30.0));
     /* Up to 8.90 only -- above that is the deck above's fall vane, and
        two things cannot share one column. The VUK fires straight up
@@ -1162,11 +1237,34 @@ Table.prototype.spire = function (deck, top) {
     this.chain([Vec2(XL, HP), Vec2(2.60, HP + 0.70), Vec2(2.60, 8.90)], MAT.metal, 'spire');
     this.chain([Vec2(XR, HP), Vec2(T.W - 2.60, HP + 0.70), Vec2(T.W - 2.60, 8.90)],
                MAT.metal, 'spire');
-  } else {
-    /* The top deck's Spire is capped and its head is the jackpot. */
-    this.chain([Vec2(XL, 7.00), Vec2(XR, 7.00)], MAT.wall, 'spire-cap');
   }
+  /*
+   * AND THE TOP DECK HAS NO COLUMN AT ALL. There is nothing above the
+   * Vault to climb to, so a tube from 4.70 to a cap at 7.00 was a
+   * dead end that existed only to be jammed in -- and it was, by the
+   * two centre bumpers it ran straight through.
+   *
+   * Its mouth saucer stays, and it is better for it: the Vault's
+   * mouth now fires the ball at 17 u/s straight into the bone nest,
+   * which is the loudest thing on the table and exactly what the
+   * payoff floor should pay out in.
+   */
 };
+
+/*
+ * THE RULE THIS COLUMN KEEPS TEACHING ME, WRITTEN DOWN SO IT STOPS.
+ *
+ * The climb crosses exactly three horizontal surfaces per deck: the
+ * mouth saucer, the dome, and the fall vane above. EVERY ONE OF THEM
+ * MUST BE ONE-WAY, and they should all be built from the same
+ * primitive.
+ *
+ * Anything solid in this column blocks the climb, and -- this is the
+ * expensive part -- it does not LOOK like it is blocking the climb. It
+ * looks like the shot is too hard. The apex cap cost a multi-hour
+ * detour. The solid fall vanes cost another and ate 1,118 balls. Same
+ * bug, different surface, twice.
+ */
 
 Table.prototype.bumper = function (x, y, r) {
   y += this.dy;
@@ -1232,13 +1330,16 @@ Table.prototype.standup = function (id, pts) {
  * SENSOR, NOT SOLID. The ball has to pass INTO it; a solid scoop is
  * just a wall with ambitions.
  */
-Table.prototype.scoop = function (id, x, y, r, kick) {
+Table.prototype.scoop = function (id, x, y, r, kick, up) {
   y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
   var f = b.createFixture(pl.Circle(r), { isSensor: true });
   f.setUserData({ tag: 'scoop', id: id });
   this.scoops = this.scoops || [];
-  this.scoops.push({ id: id, x: x, y: y, r: r, kick: kick, lit: 0 });
+  /* `up`: a saucer that only captures a ball RISING through it faster
+     than this. A scoop standing in a column the ball also falls down
+     needs it, or the device swallows what it just launched. */
+  this.scoops.push({ id: id, x: x, y: y, r: r, kick: kick, up: up || 0, lit: 0 });
 };
 
 /* ROLLOVER LANES. Sensors in the ball's path -- the top lanes that
@@ -1605,7 +1706,8 @@ Pinball.prototype.onHit = function (ball, what, contact) {
     case 'bumper':   p.push({ kind: 'bumper',  ball: ball, idx: what.idx }); break;
     case 'drop':     p.push({ kind: 'drop',    ball: ball, bank: what.bank, i: what.i }); break;
     case 'standup':  p.push({ kind: 'standup', ball: ball, id: what.id }); break;
-    case 'scoop':    p.push({ kind: 'scoop',   ball: ball, id: what.id }); break;
+    case 'scoop':    p.push({ kind: 'scoop',   ball: ball, id: what.id,
+                               vy: ball.getLinearVelocity().y }); break;
     case 'rollover': p.push({ kind: 'rollover', ball: ball, id: what.id }); break;
     case 'spinner':  p.push({ kind: 'spinner', ball: ball, id: what.id }); break;
     case 'captive':  p.push({ kind: 'captive', ball: ball }); break;
@@ -1808,16 +1910,23 @@ Pinball.prototype.applyPending = function () {
        * machine disables a saucer's switch for a moment after it
        * fires, for exactly this.
        */
-      if (this.clock - (this.scoopAt || -9) < 1.6) continue;
       var sc = null, k;
       for (k = 0; k < this.table.scoops.length; k++)
         if (this.table.scoops[k].id === e.id) sc = this.table.scoops[k];
+      if (sc && this.clock - (sc.deadAt || -9) < 1.6) continue;
       if (!sc) continue;
+      /* The directional test. A falling ball is not captured -- see
+         scoop(). Measured at contact, not here: the queue is drained
+         after the sub-step and the number has already changed. */
+      if (sc.up > 0 && !(e.vy > sc.up)) continue;
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
       b.setPosition(Vec2(sc.x, sc.y));
       b.setActive(false);
-      this.heldBall = { body: b, scoop: sc, until: 1.25 };
+      /* A VUK holds just long enough to read as a capture. The long
+         1.25 belongs to a scoop that is starting a mode and has
+         something to say; the mouth is a launcher. */
+      this.heldBall = { body: b, scoop: sc, until: baseId(sc.id) === 'mouth' ? 0.40 : 1.25 };
       this.events.push({ type: 'scoop', id: e.id });
     }
   }
@@ -1827,10 +1936,33 @@ Pinball.prototype.applyPending = function () {
 Pinball.prototype.releaseHeld = function () {
   var h = this.heldBall; if (!h) return;
   this.heldBall = null;
-  this.scoopAt = this.clock;        /* its switch is dead for a moment */
+  /*
+   * ITS OWN switch is dead for a moment, not every switch on the
+   * table.
+   *
+   * This was global, and the moment the mouth saucer went in at the
+   * bottom of the same column that would have silently broken the
+   * climb: the mouth fires, 1.6 seconds of deafness follow, and the
+   * ball reaches the apex saucer 0.2 seconds later to find it dead.
+   * The shot would have looked like it simply did not work -- which is
+   * this column's signature failure, for the third time.
+   */
+  h.scoop.deadAt = this.clock;
   if (baseId(h.scoop.id) === 'spire') this.spireKick = 0.35;
   h.body.setActive(true);
-  h.body.setPosition(Vec2(h.scoop.x, h.scoop.y - h.scoop.r - T.BALL_R - 0.02));
+  /*
+   * EJECT ON THE SIDE THE KICK POINTS, not always below.
+   *
+   * A saucer that fires upward and then drops the ball in from
+   * underneath has to shoot it back through its own sensor, which is
+   * why the dead-switch rule above exists at all. Placing the ball
+   * where it is going means the sensor is behind it from the first
+   * frame.
+   */
+  var kx = h.scoop.kick.x, ky = h.scoop.kick.y;
+  var kl = Math.sqrt(kx * kx + ky * ky) || 1;
+  var out = h.scoop.r + T.BALL_R + 0.02;
+  h.body.setPosition(Vec2(h.scoop.x + (kx / kl) * out, h.scoop.y + (ky / kl) * out));
   h.body.setLinearVelocity(h.scoop.kick);
   this.events.push({ type: 'eject', id: h.scoop.id });
 };

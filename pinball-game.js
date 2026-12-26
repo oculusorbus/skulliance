@@ -491,23 +491,38 @@ View.prototype.disc = function (x, y, r, ramp, lit) {
 View.prototype.drawFeatures = function () {
   var ctx = this.ctx, t = this.g.table, i, S = this.s;
 
-  /* Rollover lanes: thin ovals, lit when the lane is made. */
-  if (t.rollovers) for (i = 0; i < t.rollovers.length; i++) {
+  /* Rollover lanes: painted INTO the board -- flush, no shadow, no
+     mount, and lit from WITHIN rather than from above. That inversion
+     is the whole trick: objects lit from the top-left and inserts lit
+     from inside is what makes a board read as a physical machine with
+     lamps under the plastic rather than as a drawing. */
+  var Pi = global.PBPal;
+  if (t.rollovers && Pi) for (i = 0; i < t.rollovers.length; i++) {
     var ro = t.rollovers[i];
-    ctx.beginPath();
-    ctx.ellipse(this.px(ro.x), this.py(ro.y), ro.r * S * 0.8, ro.r * S * 1.5, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = C.tealDim; ctx.lineWidth = Math.max(1, S * 0.03); ctx.stroke();
+    var rx = Math.round(this.px(ro.x)), ry = Math.round(this.py(ro.y));
+    ctx.strokeStyle = Pi.of('EMBER', 1); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(rx, ry, Math.round(ro.r * PPU * 0.8), Math.round(ro.r * PPU * 1.5), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = Pi.of('EMBER', 3);
+    ctx.fillRect(rx - 1, ry - 2, 2, 4);
   }
 
-  /* The spinner: a bar across the lane. */
-  if (t.spinners) for (i = 0; i < t.spinners.length; i++) {
+  /* The spinner: a brass blade, drawn as whole pixels rather than
+     through ctx.rotate(), because the hardware could not rotate and a
+     rotated sprite resamples into a smear. */
+  if (t.spinners && Pi) for (i = 0; i < t.spinners.length; i++) {
     var sp = t.spinners[i];
-    ctx.save();
-    ctx.translate(this.px(sp.x), this.py(sp.y));
-    ctx.rotate(-sp.ang);
-    ctx.fillStyle = C.amber;
-    ctx.fillRect(-sp.len * S / 2, -S * 0.035, sp.len * S, S * 0.07);
-    ctx.restore();
+    var sx = Math.round(this.px(sp.x)), sy = Math.round(this.py(sp.y));
+    var hl = Math.round(sp.len * PPU / 2);
+    var vert = Math.abs(Math.cos(sp.ang)) < 0.5;
+    ctx.fillStyle = Pi.of('VOID', 0);
+    if (vert) ctx.fillRect(sx - 1 + 2, sy - hl + 3, 3, hl * 2);
+    else ctx.fillRect(sx - hl + 2, sy - 1 + 3, hl * 2, 3);
+    ctx.fillStyle = Pi.of('BRASS', 3);
+    if (vert) ctx.fillRect(sx - 1, sy - hl, 3, hl * 2);
+    else ctx.fillRect(sx - hl, sy - 1, hl * 2, 3);
+    ctx.fillStyle = Pi.of('BRASS', 4);
+    if (vert) ctx.fillRect(sx - 1, sy - hl, 1, hl * 2);
+    else ctx.fillRect(sx - hl, sy - 1, hl * 2, 1);
   }
 
   /* Drop targets: solid while up, a dark slot once dropped, so the
@@ -520,14 +535,30 @@ View.prototype.drawFeatures = function () {
       ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
       for (var k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
       ctx.closePath();
+      /* Down is a SLOT, not a faded target: the face is gone and what
+         is left is the hole it went into. Up is bone with an iron
+         edge, and a one-pixel lit top so a bank of five reads as five
+         objects standing up rather than one pale shape. */
       if (tg.down) {
-        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(0,200,160,.18)';
+        ctx.fillStyle = Pi ? Pi.of('VOID', 1) : '#05080c'; ctx.fill();
+        ctx.strokeStyle = Pi ? Pi.of('VOID', 2) : '#0b1118';
       } else {
-        ctx.fillStyle = C.bone; ctx.fill();
-        ctx.strokeStyle = C.teal;
+        ctx.fillStyle = Pi ? Pi.of('BONE', 2) : '#c8d2d8'; ctx.fill();
+        ctx.strokeStyle = Pi ? Pi.of('IRON', 1) : '#243038';
       }
-      ctx.lineWidth = Math.max(1, S * 0.03); ctx.stroke();
+      ctx.lineWidth = 1; ctx.stroke();
+      if (!tg.down && Pi) {
+        ctx.fillStyle = Pi.of('BONE', 4);
+        var tlo = p[0], thi = p[0];
+        for (k = 1; k < p.length; k++) {
+          if (p[k].y > tlo.y) tlo = p[k];
+          else if (p[k].y === tlo.y && p[k].x > tlo.x) thi = p[k];
+        }
+        for (k = 0; k < p.length; k++) if (p[k] !== tlo && p[k].y === tlo.y) thi = p[k];
+        ctx.fillRect(Math.round(this.px(Math.min(tlo.x, thi.x))),
+                     Math.round(this.py(tlo.y)),
+                     Math.max(1, Math.round(Math.abs(thi.x - tlo.x) * PPU)), 1);
+      }
     }
   }
 
@@ -539,9 +570,11 @@ View.prototype.drawFeatures = function () {
     ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
     for (var j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
     ctx.closePath();
-    ctx.fillStyle = litLetter ? C.teal : '#2a4152'; ctx.fill();
-    ctx.strokeStyle = litLetter ? C.bone : C.railHi;
-    ctx.lineWidth = Math.max(1, S * 0.028); ctx.stroke();
+    ctx.fillStyle = Pi ? Pi.of(litLetter ? 'TEAL' : 'IRON', litLetter ? 3 : 2)
+                       : (litLetter ? '#00c8a0' : '#2a4152');
+    ctx.fill();
+    ctx.strokeStyle = Pi ? Pi.of(litLetter ? 'TEAL' : 'IRON', litLetter ? 4 : 3) : '#3c5468';
+    ctx.lineWidth = 1; ctx.stroke();
   }
 
   /*
@@ -556,25 +589,61 @@ View.prototype.drawFeatures = function () {
     var bm = t.bumpers[i], hot = bm.lit > 0;
     var ramp = hot ? 'EMBER' : P.deck(this.deck || 0).accent;
     this.disc(bm.x, bm.y, bm.r, ramp, hot);
+    /*
+     * A SKULL, NOT A SMILEY. Two round eyes and a curved mouth bar is
+     * a smiley face at any size -- it was reported as one -- and the
+     * reason is that a skull is not a face with the same features in
+     * darker colours. The three things that make the read are:
+     *
+     *   SQUARE SOCKETS, not circles. A circular eye reads as a
+     *   pupil; a square one reads as a hole through bone.
+     *   SOCKETS SET HIGH AND WIDE, with the cranium bulging above
+     *   them -- more than half the height is forehead.
+     *   TEETH, not a mouth. A single bar is a smile. Three gaps cut
+     *   out of a jaw block is a row of teeth, and the gaps are what
+     *   the eye reads, not the teeth.
+     *
+     * There is no nose: at eighteen pixels a nose triangle is two
+     * pixels and only muddies the socket line.
+     */
     var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
+    var u = Math.max(1, Math.round(br * 0.26));       /* the unit of the face */
     ctx.fillStyle = P.of('VOID', 0);
-    ctx.beginPath(); ctx.arc(bx - br * 0.33, by - br * 0.16, Math.max(1, br * 0.22), 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(bx + br * 0.33, by - br * 0.16, Math.max(1, br * 0.22), 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(Math.round(bx - br * 0.26), Math.round(by + br * 0.28),
-                 Math.max(2, Math.round(br * 0.52)), Math.max(1, Math.round(br * 0.22)));
+    /* sockets: square, high, and wider apart than a face's eyes */
+    ctx.fillRect(bx - u * 2, by - u * 2, u * 1.5 | 0 || 1, u * 1.5 | 0 || 1);
+    ctx.fillRect(bx + u - 1, by - u * 2, u * 1.5 | 0 || 1, u * 1.5 | 0 || 1);
+    /* the jaw: a block of bone with the teeth cut out of it */
+    var jw = u * 3, jx = bx - Math.round(jw / 2), jy = by + Math.round(u * 0.4);
+    ctx.fillStyle = P.of(hot ? 'EMBER' : P.deck(this.deck || 0).accent, 4);
+    ctx.fillRect(jx, jy, jw, u);
+    ctx.fillStyle = P.of('VOID', 0);
+    for (var tt = 0; tt < 2; tt++) ctx.fillRect(jx + u - 1 + tt * u, jy, 1, u);
   }
 
-  /* The Crypt scoop: a mouth that lights when it will do something. */
-  if (t.scoops) for (i = 0; i < t.scoops.length; i++) {
+  /*
+   * The scoops: a hole, and the hole is the point. A real scoop is
+   * read as a HOLE because its near lip is lit and its far lip is in
+   * shadow -- the eye reads that pair as depth before it reads
+   * anything else. So: an iron collar, a lit lower arc, and the void
+   * inside. When the scoop will do something the collar goes EMBER and
+   * a lamp burns in the throat.
+   */
+  if (t.scoops && Pi) for (i = 0; i < t.scoops.length; i++) {
     var sc = t.scoops[i];
     var live = this.g.vaultOpen || this.g.lockLit || this.g.multiball || this.g.mode;
-    var sx = this.px(sc.x), sy = this.py(sc.y), sr = sc.r * S;
-    ctx.beginPath(); ctx.arc(sx, sy, sr * 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = live ? 'rgba(245,166,35,.16)' : 'rgba(0,0,0,.35)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fillStyle = '#04080b'; ctx.fill();
-    ctx.strokeStyle = live ? C.amber : C.rail;
-    ctx.lineWidth = Math.max(1.5, S * 0.055); ctx.stroke();
+    var cx = Math.round(this.px(sc.x)), cy = Math.round(this.py(sc.y));
+    var cr = Math.max(3, Math.round(sc.r * PPU * 1.35));
+    ctx.fillStyle = Pi.of(live ? 'EMBER' : 'IRON', 2);
+    ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = Pi.of('VOID', 0);
+    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0, Math.PI * 2); ctx.fill();
+    /* the near lip, lit */
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'IRON', 4); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, cr - 0.5, 0.15, Math.PI - 0.15); ctx.stroke();
+    if (live) {
+      ctx.fillStyle = Pi.of('EMBER', 3);
+      ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, cr - 3), 0, Math.PI * 2); ctx.fill();
+    }
   }
 };
 
@@ -602,35 +671,61 @@ View.prototype.drawFlipper = function (f) {
     else cap = sh;                       /* the rubber round at the tip */
   }
   if (!verts) return;
-  ctx.save();
-  ctx.translate(this.px(p.x), this.py(p.y));
-  /* The world's y flips, so an angle flips with it. */
-  ctx.rotate(-a);
-  ctx.beginPath();
-  for (var i = 0; i < verts.length; i++) {
-    var vx = verts[i].x * this.s, vy = -verts[i].y * this.s;
-    if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
-  }
-  ctx.closePath();
-  var gx = ctx.createLinearGradient(0, -this.s * 0.12, 0, this.s * 0.12);
-  gx.addColorStop(0, '#f4f7f9');
-  gx.addColorStop(1, '#8fa6b4');
-  ctx.fillStyle = f.held ? C.teal : gx;
-  ctx.fill();
-  ctx.strokeStyle = '#05080c'; ctx.lineWidth = Math.max(1, this.s * 0.022);
-  ctx.stroke();
+  var Pi = global.PBPal;
+  var ramp = f.held ? 'TEAL' : 'BONE';
+  var self = this;
 
-  /* And the tip cap, so the bat visibly ends in a round rather than a
-     chamfer -- which is the whole reason it is there. */
-  if (cap) {
+  /* The bat is drawn three times: once as its own hard shadow, once
+     as the body, once as the lit upper edge. A gradient was wrong
+     here -- a five-step ramp cannot hold a gradient, so the ramp has
+     to be spent as BANDS, and a bat is two bands: struck by the lamp,
+     and not. */
+  function bat(dx, dy, fill, edge) {
+    ctx.save();
+    ctx.translate(self.px(p.x) + dx, self.py(p.y) + dy);
+    ctx.rotate(-a);                      /* world y flips, so does the angle */
     ctx.beginPath();
-    ctx.arc(cap.m_p.x * this.s, -cap.m_p.y * this.s, cap.m_radius * this.s, 0, Math.PI * 2);
-    ctx.fillStyle = f.held ? C.teal : gx;
-    ctx.fill();
-    ctx.strokeStyle = '#05080c';
-    ctx.stroke();
+    for (var i = 0; i < verts.length; i++) {
+      var vx = verts[i].x * self.s, vy = -verts[i].y * self.s;
+      if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (cap) {
+      ctx.beginPath();
+      ctx.arc(cap.m_p.x * self.s, -cap.m_p.y * self.s, cap.m_radius * self.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (edge) {
+      ctx.strokeStyle = edge; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (var j = 0; j < verts.length; j++) {
+        var ex = verts[j].x * self.s, ey = -verts[j].y * self.s;
+        if (j === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
+      }
+      ctx.closePath(); ctx.stroke();
+      if (cap) {
+        ctx.beginPath();
+        ctx.arc(cap.m_p.x * self.s, -cap.m_p.y * self.s, cap.m_radius * self.s, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
-  ctx.restore();
+
+  if (Pi) {
+    bat(2, 3, Pi.of('VOID', 0), null);
+    bat(0, 0, Pi.of(ramp, 2), Pi.of('VOID', 1));
+    /* the lamp side: the same silhouette one pixel up, two steps brighter */
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(this.px(p.x) - this.s, this.py(p.y) - this.s, this.s * 2, this.s * 0.9);
+    ctx.clip();
+    bat(0, -1, Pi.of(ramp, 4), null);
+    ctx.restore();
+  } else {
+    bat(0, 0, '#c8d2d8', '#05080c');
+  }
 };
 
 /*
