@@ -507,25 +507,43 @@ Table.prototype.buildChassis = function (deck) {
    */
 
   /*
-   * THIS CURVE'S CLEARANCE TO THE PIVOT IS COMPUTED, NOT EYEBALLED.
+   * THE LEDGE RUNS ALL THE WAY TO THE FLIPPER NOW, and the rule it
+   * used to obey was solving the wrong problem.
    *
-   * Two constraints, and they fight: the divider must stay 0.382 from
-   * the pivot (0.112 of swept disc plus a ball) or a ball wedges
-   * against the bat's base where no flipper can reach it -- and the
-   * OUTLANE between it and the outer wall must stay wider than a ball
-   * or a ball wedges in there instead. Moving it out of one put it
-   * into the other, four times running, each time on all three decks.
+   * The old note said: stay 0.382 from the pivot (0.112 of swept disc
+   * plus a ball) or a ball wedges against the bat's base where no
+   * flipper can reach it. So it stopped SHORT, at (1.70, 1.70), and
+   * below that the outlane was open to the apron. Pivot clearance
+   * 0.525, which is 0.413 of free air next to the bat's heel.
    *
-   * Measured, the span between the outer wall and the pivot is simply
-   * not 0.42 + 0.382 wide. A full-length divider cannot exist there.
+   * 0.413 is a ball and a half. It is not clearance, it is a POCKET,
+   * and the whole rule amounts to guaranteeing that a ball can always
+   * get behind the flipper. Reported exactly that way: "the gap
+   * between the back of the flipper and the adjacent curled ledge is
+   * brutal -- balls get caught in there then roll out bouncing off
+   * the heel of the flipper with nothing the player can do." It is
+   * also most of why 84% of balls crossed flipper height outside a
+   * flipper and were never offered to the player at all.
    *
-   * So it is SHORT: it ends at (1.70, 1.70), above and outboard of
-   * everything, and below that the outlane is open to the apron.
-   * Corridor 0.592, pivot clearance 0.525 -- both comfortable. The
-   * outlane still exists as a route; it just stops being a corridor
-   * before it reaches the place where a corridor will not fit.
+   * THE OLD RULE'S PREMISE FAILS WHEN THE LEDGE IS NEAR THE PIVOT.
+   * "Where no flipper can reach it" is true out along the bat, where a
+   * jammed ball sits past the tip. It is false here. Sampled along the
+   * new curve, the only places a ball can come to rest against it are
+   * 0.42 to 0.51 from the pivot, and the bat is 0.78 long -- so a ball
+   * that does settle there is sitting on the bat's own face and the
+   * next flip throws it. That is what was asked for: a chance to hit
+   * the ball after it is caught.
+   *
+   * It ends at (1.98, 1.50), which is 0.209 from the pivot and leaves
+   * 0.097 to the swept bat. A ball is 0.27, so nothing fits through
+   * any more: the pocket is sealed rather than narrowed, which is also
+   * what keeps it out of the 0.27-0.42 band where a ball jams.
+   *
+   * The outlane still exists as a route -- it is the corridor outboard
+   * of this ledge, untouched at 0.592. What has gone is the hole
+   * between the ledge and the bat.
    */
-  this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.70, 1.70), -0.95, 0.62, 24),
+  this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
             MAT.wall, 'outlane-in');
   this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
             MAT.wall, 'outlane-out');
