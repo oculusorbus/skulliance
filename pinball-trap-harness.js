@@ -77,8 +77,23 @@ for (var y = 0.6; y <= TOP; y += STEP) {
 
         tested++;
         var gone = false, slow = 0, last = null;
+        /*
+         * HELD, THEN RELEASED.
+         *
+         * A ball resting between two raised flippers is a CRADLE, not
+         * a trap -- it is the single most basic skill in pinball and
+         * the player gets out of it by letting go. Holding the bats up
+         * for the whole run reported 92 cradles as traps, which is the
+         * harness testing a situation no player is ever in.
+         *
+         * So the flippers are held for the first 60% and released for
+         * the rest. Trapped now means trapped even once the player
+         * stops holding, which is the only definition that matters.
+         */
+        var release = 240 * SECONDS * 0.6;
         for (var i = 0; i < 240 * SECONDS; i++) {
-          g.flipL.press(held); g.flipR.press(held);
+          var hold = held && i < release;
+          g.flipL.press(hold); g.flipR.press(hold);
           g.tick(1 / 240);
           if (g.balls.indexOf(b) < 0) { gone = true; break; }
           var p = b.getPosition(), v = b.getLinearVelocity();

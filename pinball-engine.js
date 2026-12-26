@@ -72,21 +72,37 @@ var Vec2 = pl.Vec2;
  * through. Adding one is data.
  */
 var T = {
-  W: 5.14,            /* 20.25in playfield, in 10cm units */
-  DECK_H: 10.67,      /* one deck, 42in */
-  DECKS: 2,           /* raised as the stacked layout lands */
-  H: 10.67,           /* total, = DECK_H * DECKS; set below */
+  /*
+   * WIDEBODY, AND THE EXTRA WIDTH GOES INTO THE LANES.
+   *
+   * 6.00 units is 23.6in. The 0.86 gained over the old 20.25in body
+   * goes entirely into the return lanes, not into the drain gap -- a
+   * wider table with the same lanes only makes the centre drain
+   * relatively wider, which is the opposite of what is wanted.
+   *
+   * 1 world unit = 32 native pixels, so the cabinet is 192px across
+   * and a deck's camera window is 192 x 320. That renders at exactly
+   * 2x on a phone, 3x and 4x above it, and nothing is ever drawn at a
+   * fractional scale -- which 16-bit pixel art cannot survive.
+   */
+  W: 6.00,            /* 23.6in widebody -- 192 native px */
+  PLAY: 7.50,         /* a deck's playable height */
+  SHAFT: 2.20,        /* between decks: the fall, and the camera slide */
+  PITCH: 9.70,        /* deck base to deck base */
+  DECK_H: 9.70,       /* alias, for anything that reasons in deck units */
+  DECKS: 3,           /* THE PIT, THE CRYPT, THE VAULT */
+  H: 0,               /* computed below */
   BALL_R: 0.135,      /* 1-1/16in ball */
   GRAVITY: -11.1,     /* 9.81 * sin(6.5deg), scaled */
-  LANE_X: 4.62,       /* wall between playfield and shooter lane */
+  LANE_X: 0.63,       /* centre of the left lane -- where the plunger feeds */
   WALL: 0.07
 };
-T.H = T.DECK_H * T.DECKS;
+T.H = T.PITCH * (T.DECKS - 1) + T.PLAY + T.SHAFT;
 
 /* Which deck a world y belongs to. The ball's deck is the only thing
    the camera, the drain rule and the HUD need to agree on. */
 function deckOf(y) {
-  var d = Math.floor(y / T.DECK_H);
+  var d = Math.floor(y / T.PITCH);
   return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
 }
 
@@ -141,6 +157,21 @@ var FALLOFF = 0.13, FALLOFF_FULL = 45.0;
 /* ------------------------------------------------------------------ *
  * GEOMETRY HELPERS
  * ------------------------------------------------------------------ */
+/*
+ * A half-ellipse, which is what a dome actually is. A circle forces
+ * the width and the height to be the same number, and on a table that
+ * is 6.00 wide and has 1.70 of headroom above the springline, they are
+ * not.
+ */
+function ellipse(cx, cy, a, b, t0, t1, steps) {
+  var pts = [], i;
+  for (i = 0; i <= steps; i++) {
+    var t = t0 + (t1 - t0) * (i / steps);
+    pts.push(Vec2(cx + Math.cos(t) * a, cy + Math.sin(t) * b));
+  }
+  return pts;
+}
+
 function arc(cx, cy, r, a0, a1, steps) {
   var pts = [], i;
   for (i = 0; i <= steps; i++) {
@@ -301,523 +332,561 @@ Table.prototype.chain = function (pts, mat, tag) {
 /*
  * THE STACK. One deck, authored once, placed N times.
  */
+/*
+ * ==================================================================== *
+ * THE TABLE -- three decks, one chassis
+ * ==================================================================== *
+ *
+ * Everything below y 3.80 on a deck is IDENTICAL on all three. The
+ * player learns the bottom of the table once; what changes above it is
+ * the content and the meaning. That is one buildChassis() called three
+ * times, and it is why the stack reads as one machine rather than as
+ * three unrelated screens.
+ *
+ * The decks run bottom to top as a danger gradient:
+ *
+ *   DECK 1  THE PIT    0.00 - 7.50    the only fatal drain on the table
+ *   DECK 2  THE CRYPT  9.70 - 17.20   home floor
+ *   DECK 3  THE VAULT 19.40 - 26.90   the payoff, and the safest
+ *
+ * The higher you are, the more a mistake costs in POSITION and the
+ * less it costs in BALLS. Falling is a demotion; only the Pit takes
+ * the ball.
+ */
 Table.prototype.build = function () {
   for (var d = 0; d < T.DECKS; d++) {
-    this.dy = d * T.DECK_H;
+    this.dy = d * T.PITCH;
     this.deckTag = d ? '#' + d : '';
-    this.buildDeck(d);
+    this.buildChassis(d);
+    this.buildUpper(d);
   }
   this.dy = 0;
   this.deckTag = '';
 };
 
-Table.prototype.buildDeck = function (deck) {
-  var W = T.W, H = T.DECK_H, L = T.LANE_X;
-  /*
-   * THE PLAYFIELD IS 0..L, NOT 0..W.
-   *
-   * L is the wall that separates the playfield from the shooter lane,
-   * and EVERY right-hand feature measures from it. Measuring the right
-   * outlane from the table edge instead put it straight through the
-   * shooter lane -- the launched ball hit the back of the outlane wall
-   * two units up and died there, every time. The lane is a corridor
-   * beside the playfield, not part of it.
-   */
-  var P = L, AY = 7.60, CX = W / 2, AR = W / 2;
+/*
+ * -------------------------------------------------------------------- *
+ * THE LOWER CHASSIS
+ * -------------------------------------------------------------------- *
+ *
+ * The horizontal budget, which every other number here follows from:
+ *
+ *   0.00 - 0.40   shaft channel / cabinet border
+ *   0.40 - 0.86   LEFT LANE      0.46 = 1.70 ball diameters
+ *   0.86 - 5.14   open playfield, centred on 3.00
+ *   5.14 - 5.60   RIGHT LANE
+ *   5.60 - 6.00   shaft channel / border
+ *
+ * Every guide the ball rides is GENERATED as a curve, not typed as
+ * corner points. The table this replaces had a four-corner staircase
+ * where its inlane should have been, and a player who plays a lot of
+ * real pinball described exactly that: "multiple barriers intercept
+ * the ball and stair their way down to the flippers... most flips in
+ * this game are just trying to hit the ball before it's gone."
+ */
+Table.prototype.buildChassis = function (deck) {
+  var CX = T.W / 2, HP = T.PLAY;
+
+  /* --- the side lanes, and the returns they feed ------------------ */
+  var m = this.mirror.bind(this);
+
+  /* Outer wall of the lane, curving in to the OUTLANE MOUTH LIP. */
+  this.pair(curveTo(Vec2(0.40, 4.40), -Math.PI / 2, Vec2(0.90, 2.90), -0.95, 0.80, 24),
+            MAT.wall, 'lane-outer');
+  /* Inner rail, ending exactly ON the slingshot's top vertex -- no
+     gap, and no bare end vertex for the ball to catch on. */
+  this.pair(curveTo(Vec2(0.86, 4.60), -Math.PI / 2, Vec2(1.46, 3.94), -1.00, 0.55, 20),
+            MAT.wall, 'lane-inner');
 
   /*
-   * THE UPPER PLAYFIELD IS FULL CABINET WIDTH. The lane only has a wall
-   * beside it BELOW the arch.
-   *
-   * Two failed attempts are worth recording, because both are the
-   * obvious thing to try. Capping the lane with a dome sent every
-   * launch straight back down it. Replacing the dome with a tight
-   * quarter-turn did the same: a ball travelling straight up into a
-   * surface whose normal is steep simply REVERSES. To redirect a ball
-   * you need a wall it meets at a shallow angle, which means a large
-   * radius whose tangent is near-vertical where the ball arrives.
-   *
-   * The arch is already exactly that. So the lane wall stops at the
-   * springline, the ball rises into the open top of the table, and the
-   * arch itself turns it left into an orbit -- which is how a real
-   * shooter lane feeds a real playfield.
+   * THE SPLIT POST. Left of it is the outlane and a lost ball; right
+   * of it is the inlane and a flipper. One object decides, and the
+   * player can see it deciding.
    */
-  /*
-   * THE WHOLE OUTER SHELL IS ONE CHAIN, AND THAT IS NOT TIDINESS.
-   *
-   * Box2D kills ghost collisions only WITHIN a chain -- each segment
-   * stores its neighbours so the ball is never allowed to hit the bare
-   * vertex between them. Across two separate chain fixtures there is no
-   * such continuity, and the ball hits an exposed end vertex side-on.
-   *
-   * Measured, rolling a ball at 30 u/s across a junction:
-   *
-   *   one chain, vertex internal    vertical kick at the seam 0.004 u
-   *   two chains sharing that point vertical kick at the seam 0.092 u
-   *
-   * 23x worse, and 0.092 u is two thirds of a ball radius -- a visible
-   * hop, on every single pass. The shell used to be six chains with
-   * five shared endpoints, which is five places the ball jumped for no
-   * reason the player could see.
-   *
-   * So it is one path: up the left apron, up the left rail, over the
-   * arch, down the right cabinet wall, along the shooter lane floor,
-   * and back up the lane's inner wall.
-   */
-  /*
-   * A DECK IS A BOX WITH ROUNDED TOP CORNERS, NOT A DOME.
-   *
-   * The single-deck table was capped by a semicircular arch, which is
-   * right for one table and wrong for a stack: outside the dome and
-   * inside the deck's rectangle is a crescent of dead space, and on a
-   * stack that crescent sits between one deck's roof and the next
-   * deck's floor. The trap harness found balls parked in it on both
-   * sides. It is not reachable in play, but geometry that exists and
-   * can hold a ball is geometry that will eventually hold a ball.
-   *
-   * So the deck fills its box: vertical side walls, a flat ceiling,
-   * and a quarter-turn in each top corner. The corners are curved
-   * rather than square for the reason the dome was there in the first
-   * place -- a ball travelling straight up into a steep normal simply
-   * reverses, and to redirect it you need a surface it meets at a
-   * shallow angle. A 1.2 radius does that and turns the climb into an
-   * orbit along the ceiling.
-   *
-   * It is also more playfield, and it is what the decks in this
-   * lineage actually look like.
-   *
-   * THE PORTAL is a gap in that ceiling, on the drain gap's own edges
-   * at 2.06 and 2.56. The hole in a deck's floor IS the gap between
-   * its flippers: falling through it and climbing out of it are the
-   * same piece of geometry used in two directions, and neither needs a
-   * line of transfer code.
-   *
-   * The top deck has no portal. Its ceiling is the roof of the
-   * cabinet, and with a hole in it the ball simply flew out of the top
-   * of the table -- measured at 24 u/s and above.
-   */
-  var top = (deck === T.DECKS - 1);
-  var CR = 1.20;                       /* top corner radius */
-  /*
-   * AN UPPER DECK'S APRON IS ALSO ITS FLOOR -- ONE SURFACE, NOT TWO.
-   *
-   * The bottom deck has a steep apron funnelling into a drain, and
-   * nothing below it because below it is the end of the game. A deck
-   * in the middle of a stack needs the same funnel AND a floor to stop
-   * balls falling into the deck below's roof space. Building both put
-   * a chain above and a chain below converging on the same point, and
-   * they close to 0.067 at the gap edge -- a wedge a third of a ball
-   * wide, which parked 420 of them.
-   *
-   * So above the bottom deck the apron is shallow and runs all the way
-   * out to the wall at floor level. It is the funnel and the floor at
-   * once, there is nothing underneath it to fall into, and there is no
-   * second surface to converge with. It is also more forgiving than
-   * the bottom deck's, which is right: only the bottom deck is
-   * supposed to take the ball.
-   */
-  var left = (deck === 0)
-    ? [Vec2(2.06, 0.05), Vec2(1.18, 0.22), Vec2(0.58, 0.80),
-       Vec2(0.58, 1.55), Vec2(0.0, 2.55)]
-    : [Vec2(2.06, 0.05), Vec2(1.18, 0.26), Vec2(0.58, 0.52), Vec2(0.0, 0.86)];
-  var right = [];
-  if (top) {
-    left = left.concat([Vec2(0.0, H - CR)],
-                       arc(CR, H - CR, CR, Math.PI, Math.PI / 2, 10));
-    right = arc(W - CR, H - CR, CR, Math.PI / 2, 0.0, 10);
-  } else {
-    left = left.concat([Vec2(0.0, H)]);
-    right = [Vec2(W, H)];
-  }
-  /* Down to the apron's outer end. On deck 0 it continues into the
-     shooter lane instead; above, the apron IS the floor. */
-  if (deck > 0) right = right.concat([Vec2(W, 0.0)]);
-  if (deck === 0) right = right.concat([Vec2(W, 0.0), Vec2(L, 0.0), Vec2(L, 7.50)]);
+  this.post(1.18, 2.46, 0.080);
+  this.post(T.W - 1.18, 2.46, 0.080);
 
   /*
-   * THE FLOOR OF AN UPPER DECK IS THE CEILING OF THE ONE BELOW, and it
-   * is sloped toward the portal so nothing can rest on it. A flat
-   * ceiling is a shelf, and a ball on a shelf stays there.
+   * THE INLANE FLOOR -- the single most important curve on the table.
+   *
+   * It ends at (2.34, 1.90) travelling at -0.50 rad, and -0.50 rad is
+   * -28.6 degrees, which is the bat's REST ANGLE. That is not a free
+   * parameter: the guide's exit and the resting flipper face are
+   * collinear, so the ball rolls off the guide ONTO the bat near its
+   * base, already moving along it. If the rest angle ever changes,
+   * this changes with it.
+   */
+  this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.34, 1.90), -0.50, 0.36, 20),
+            MAT.wall, 'inlane');
+
+  /*
+   * THE CRUSH RULE, which is the geometric form of the trap that cost
+   * six balls in ninety-six on the last table:
+   *
+   *   NO STATIC VERTEX MAY COME WITHIN 0.30 OF THE FLIPPER POLYGON AT
+   *   ANY ANGLE ACROSS ITS SWEEP.
+   *
+   * The obvious place to end this guide, (2.34, 1.76), clears the
+   * swept bat by 0.225 -- less than a ball -- and nothing on screen
+   * would show it. (2.34, 1.90) sits at radius 0.646 from the pivot at
+   * 68 degrees, and clears by 0.355. Moving it down 0.14 breaks it.
    */
 
+  this.pair(curveTo(Vec2(1.10, 2.34), -1.38, Vec2(2.30, 0.62), -0.60, 0.92, 24),
+            MAT.wall, 'outlane-in');
+  this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
+            MAT.wall, 'outlane-out');
 
-  if (top) {
-    /* The top deck is the only one with a roof. One continuous shell,
-       so there is no seam at the apex. */
-    this.chain(left.concat(right), MAT.wall, 'shell');
+  /*
+   * SLINGSHOTS. The kicking face is 0.985 long -- a real rubber is
+   * about four inches -- and its outward normal is 24 degrees above
+   * horizontal, where a real sling is about 25.
+   */
+  this.sling.push({ pts: this.off([Vec2(1.46, 3.94), Vec2(1.88, 3.04), Vec2(1.40, 3.00)]), side: -1 });
+  this.sling.push({ pts: this.off([Vec2(T.W - 1.46, 3.94), Vec2(T.W - 1.88, 3.04), Vec2(T.W - 1.40, 3.00)]), side: 1 });
+
+  /*
+   * And give them bodies. The rewrite that introduced buildChassis
+   * dropped this loop, so for several hours the slingshots were pure
+   * data: drawn on screen, counted in the rules, and completely
+   * absent from the physics. Nothing errored, and a returning ball
+   * sailed through the one object that is supposed to throw it back
+   * up the table.
+   */
+  var self = this;
+  this.sling.forEach(function (sl, i) {
+    if (sl.body) return;                     /* built on a lower deck */
+    var b = self.world.createBody();
+    b.createFixture(pl.Polygon(sl.pts), {
+      friction: MAT.rubber.friction, restitution: MAT.rubber.restitution
+    }).setUserData({ tag: 'sling', idx: i });
+    sl.body = b;
+  });
+
+  /*
+   * THE DRAIN MOUTH, x 2.60 to 3.40. On the Pit that is the end of the
+   * ball. On any deck above it, the same hole is the way down -- and
+   * the Spire, directly above it, is the way up. One column, two
+   * directions, no transfer code.
+   */
+};
+
+/* A chain and its mirror about the centreline, in one call. The table
+   is symmetric below 3.80 and typing both halves is how they drift. */
+Table.prototype.pair = function (pts, mat, tag) {
+  this.chain(pts, mat, tag);
+  this.chain(this.mirror(pts), mat, tag);
+};
+
+Table.prototype.mirror = function (pts) {
+  var W = T.W;
+  return pts.map(function (v) { return Vec2(W - v.x, v.y); }).reverse();
+};
+
+Table.prototype.post = function (x, y, r) {
+  var b = this.world.createBody({ position: Vec2(x, y + this.dy) });
+  b.createFixture(pl.Circle(r), {
+    friction: MAT.post.friction, restitution: MAT.post.restitution
+  }).setUserData({ tag: 'post' });
+  this.posts = this.posts || [];
+  this.posts.push({ x: x, y: y + this.dy, r: r });
+  return b;
+};
+
+/*
+ * -------------------------------------------------------------------- *
+ * THE UPPER DECK -- the dome, the Spire, and the content
+ * -------------------------------------------------------------------- *
+ */
+Table.prototype.buildUpper = function (deck) {
+  var W = T.W, CX = W / 2, HP = T.PLAY, top = (deck === T.DECKS - 1);
+
+  /*
+   * THE DOME, as two concentric half-ellipses.
+   *
+   * Outer is the shell; inner is the orbit's inside rail, leaving a
+   * 0.46 lane the whole way round -- the same width as the straights,
+   * so an orbit does not pinch at the top.
+   *
+   * THE APEX GAP in the inner rail is the best idea on the table and
+   * it is pure geometry. A ball on the inside of a dome needs
+   * v^2 >= gR to stay in contact at the top; at R ~ 2.0 that is about
+   * 4.7 u/s. So a RIPPED orbit holds the rail and completes the loop,
+   * and a WEAK one has already left the rail before the apex and drops
+   * through the gap into the pop nest. No diverter, no sensor, no
+   * special case -- the ball's own speed decides, which is how
+   * Medieval Madness feeds its pops.
+   *
+   * The same opening is the Spire's exit. One hole, two jobs.
+   */
+  /*
+   * THE OUTER DOME SPRINGS FROM THE CABINET WALL ITSELF, x 0 to 6.00,
+   * not from the lane at 0.40.
+   *
+   * Springing it from the lane leaves a triangle of dead space in each
+   * top corner, outside the dome and inside the cabinet -- enclosed,
+   * unreachable in play, and perfectly capable of holding a ball,
+   * which is what the harness found. A dome that spans the whole
+   * cabinet has no outside.
+   *
+   * Split at the apex so the Spire can pass through it.
+   */
+  this.chain(ellipse(CX, 5.80, CX, 1.70, Math.PI, 1.6476, 17), MAT.wall, 'dome');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.4940, 0, 17), MAT.wall, 'dome');
+  /* The apex gap is x 2.62 to 3.38 -- 0.76 wide. The first attempt
+     used round angles and produced a 1.56 gap, which is most of the
+     rail: every orbit fell through it and the lane may as well not
+     have existed. The angles are solved from the x values now. */
+  this.chain(ellipse(CX, 5.80, 2.14, 1.24, Math.PI, 1.7492, 14), MAT.metal, 'orbit');
+  this.chain(ellipse(CX, 5.80, 2.14, 1.24, 1.3924, 0, 14), MAT.metal, 'orbit');
+
+  /* The straights that feed it. */
+  this.chain([Vec2(0.40, 6.65), Vec2(0.40, 4.40)], MAT.wall, 'lane-outer');
+  this.pair([Vec2(0.86, 5.80), Vec2(0.86, 4.60)], MAT.metal, 'lane-inner');
+  if (deck > 0) {
+    this.chain([Vec2(W - 0.40, 6.65), Vec2(W - 0.40, 4.40)], MAT.wall, 'lane-outer');
   } else {
     /*
-     * A DECK BELOW THE TOP HAS NO CEILING, because the deck above
-     * already has a floor and two of them is where the dead space
-     * came from. Giving every deck its own roof left a wedge between
-     * one deck's ceiling and the next deck's apron, widening toward
-     * the walls, and the trap harness parked balls in it 450 times.
-     * One surface per boundary, owned by the deck above.
+     * ON THE PIT THE SHOOTER CHANNEL MERGES INTO THE RIGHT LANE
+     * rather than dead-ending beside it.
+     *
+     * Traced before this existed: the plunged ball rose to 5.6,
+     * met the cabinet cap, fell back, and bounced up and down the
+     * channel forever. The channel's outer wall now curves left and
+     * BECOMES the lane's outer wall, so the lane is simply wider at
+     * the bottom and the normal 0.46 by the springline -- which is
+     * what a real shooter lane merging into an orbit looks like.
      */
-    this.chain(left, MAT.wall, 'shell');
-    this.chain(right, MAT.wall, 'shell');
+    this.chain(curveTo(Vec2(W, 4.20), Math.PI / 2, Vec2(W - 0.40, 6.65), Math.PI / 2, 1.20, 18),
+               MAT.wall, 'lane-outer');
+  }
+
+  /*
+   * THE CABINET. The dome springs from x 0.40, so the strip outside it
+   * has to be capped or it is a crescent of dead space above the deck
+   * -- the exact shape that parked 450 balls on the last layout. The
+   * wall runs up to the springline and a short cap closes it off.
+   *
+   * On the Pit the right-hand strip runs BELOW the playfield as well,
+   * and that is the shooter lane: see serve().
+   */
+  var yBot = (deck === 0) ? -0.70 : 0.00;
+  this.chain([Vec2(0.00, yBot), Vec2(0.00, 5.80)], MAT.wall, 'cabinet');
+  if (deck === 0) this.chain([Vec2(W, yBot), Vec2(W, 4.20)], MAT.wall, 'cabinet');
+  else this.chain([Vec2(W, yBot), Vec2(W, 5.80)], MAT.wall, 'cabinet');
+  /* Only the shooter channel gets a floor. The left strip is left
+     open on purpose: a ball that finds its way in falls out of the
+     bottom of the cabinet and is culled, which is a drain. A floor
+     there is a well with nothing to do but hold a ball. */
+  if (deck === 0) this.chain([Vec2(W, yBot), Vec2(W - 0.40, yBot)], MAT.wall, 'lane-floor');
+
+  this.spire(deck, top);
+  this.content(deck, top);
+};
+
+/*
+ * -------------------------------------------------------------------- *
+ * PER-DECK CONTENT
+ * -------------------------------------------------------------------- *
+ * Six good shots per deck -- orbit left, orbit right, the Spire, the
+ * Reaper, the Vault Door and the apex gap -- rather than fourteen
+ * mediocre ones. Every position below was derived from a flipper's
+ * shot fan, not chosen because it looked balanced on screen.
+ */
+Table.prototype.content = function (deck, top) {
+  var D = this.deckTag, W = T.W, CX = W / 2;
+
+  /*
+   * THE REAPER -- two shoulders with the Spire between them, so the
+   * centre shot either rebounds off a shoulder or threads the gate.
+   * Reachable at +-16 degrees of bat angle from either flipper.
+   */
+  /*
+   * The shoulders stop at 4.90, BELOW the Spire's stall-out gap. They
+   * were taller, and a shoulder that reaches into that gap plugs it:
+   * a stalled climber then has the sill under it and the Reaper beside
+   * it and nowhere to go. 1096 starts ended there.
+   */
+  this.standup('reapL' + D, [Vec2(2.52, 4.08), Vec2(2.52, 4.58),
+                             Vec2(2.77, 4.90), Vec2(2.77, 4.08)]);
+  this.standup('reapR' + D, [Vec2(W - 2.52, 4.08), Vec2(W - 2.77, 4.08),
+                             Vec2(W - 2.77, 4.90), Vec2(W - 2.52, 4.58)]);
+
+  /*
+   * THE FLANKING POPS are load-bearing, not decoration. They sit under
+   * the Reaper's shoulders, so anything that rolls off the slab lands
+   * on a bumper and is thrown back UP the table instead of falling to
+   * the drain. The one object most likely to feed the centre is the
+   * one with bumpers under it.
+   */
+  /*
+   * CENTRED IN THEIR CORRIDOR, not placed by eye.
+   *
+   * The corridor here runs from the lane's return curve at x 1.11 to
+   * the Reaper's shoulder at 2.52. A 0.30 pop at 1.66 left 0.25 on
+   * one side -- under a ball -- and the harness duly found a ball
+   * wedged there. At 1.80 with r 0.28 both gaps are 0.41 and 0.44,
+   * which clears the rule: a gap is either under 0.27 so a ball
+   * cannot enter, or over 0.42 so it passes with room. Never between.
+   */
+  /*
+   * Raised to 4.50, where the lane's return curve has moved further
+   * out and the corridor is 1.47 wide instead of 1.27. At 4.20 the
+   * clearance on the lane side was exactly 0.27 -- one ball, to the
+   * centimetre -- and a ball duly wedged there on all three decks.
+   * The corridor is measured at the feature's own height, not at a
+   * convenient one.
+   */
+  this.bumper(1.79, 4.50, 0.28);
+  this.bumper(W - 1.79, 4.50, 0.28);
+
+  /* THE BONEYARD, inside the inner dome, fed by the apex gap -- so a
+     weak orbit that cannot hold the rail falls into a bumper nest. */
+  /* Dropped to 6.20 so the gap to the inner rail above is 0.48
+     rather than 0.34 -- again, out of the band. */
+  /*
+   * 2.07, so the gap to the Spire's wall is 0.42 rather than 0.15.
+   *
+   * At 2.34 a ball could come to rest in the V between the bumper's
+   * shoulder and the wall -- and once at rest it generates no new
+   * contact, so the bumper never fires again to dislodge it. A
+   * bumper cannot rescue a ball that is merely leaning on it.
+   */
+  this.bumper(2.07, 5.98, 0.28);
+  this.bumper(W - 2.07, 5.98, 0.28);
+
+  /* THE SKULL LANES, in the orbit itself: riding a full loop rolls
+     all three, which is what makes an orbit feel like an orbit. */
+  /*
+   * IN THE LANE, between the two rails -- not under the inner one.
+   *
+   * At x 1.62 the orbit lane runs from y 6.75 to 7.31, and these were
+   * at 6.55: inside the dome, where an orbiting ball never goes. A
+   * rollover an orbit cannot roll is not a rollover.
+   */
+  this.rollover('lane-s' + D, 1.62, 7.03, 0.17);
+  this.rollover('lane-k' + D, CX, 7.27, 0.17);
+  this.rollover('lane-l' + D, W - 1.62, 7.03, 0.17);
+
+  /* THE GRIND, a spinner in the left lane -- hit from the right
+     flipper's cradle, which is the easiest shot a player has. */
+  this.spinner('grind' + D, 0.63, 6.10, 0.42, Math.PI / 2);
+
+  if (top) {
     /*
-    /*
-     * No shaft walls. They were needed when the deck was capped by a
-     * dome, because a ball leaving through a hole in a curved roof
-     * carried on sideways over the outside of it. A box-shaped deck
-     * has no outside to escape to -- the opening is simply the gap
-     * between the apron ends, and the deck above's floor is the only
-     * other surface up there. Adding walls anyway put a 0.07 lip
-     * exactly where the sloped ceiling delivers the ball, and parked
-     * 450 balls against it.
+     * DECK 3, THE VAULT. The payoff floor, and the busiest, because
+     * it is the safest in consequence -- nothing up here costs a ball.
+     * "It reads as empty" is answered by making one deck genuinely
+     * dense rather than by sprinkling objects on all three.
      */
+    this.scoop('jack' + D, CX, 7.10, 0.18, Vec2(-6.0, -9.0));
+    this.bumper(CX, 5.45, 0.30);
+    /* Dropped 0.26 clear of the Vault Door's lowest target -- they
+       were 0.12 apart, and a ball wedged between them. */
+    this.standup('ringL' + D, [Vec2(1.14, 3.60), Vec2(1.52, 3.72),
+                               Vec2(1.56, 3.48), Vec2(1.18, 3.36)]);
+    this.standup('ringR' + D, [Vec2(W - 1.14, 3.60), Vec2(W - 1.18, 3.36),
+                               Vec2(W - 1.56, 3.48), Vec2(W - 1.52, 3.72)]);
+    this.bankLine('vault' + D, 1.24, 4.10, 1.76, 5.02, 4, 0.05);
+    this.bankLine('vault2' + D, W - 1.24, 4.10, W - 1.76, 5.02, 4, 0.05);
+    return;
   }
 
   /*
-   * EVERYTHING BELOW THE FLIPPERS IS SHAPED TO BE LOSABLE.
-   *
-   * The outlanes are steep and narrow on purpose: a ball that gets into
-   * one is gone, which is exactly what makes protecting the inlane feed
-   * worth doing. A table where nothing drains is a table with no stakes.
+   * THE SKULL GATE across the Spire's mouth -- the wall that has to
+   * come down before the hole exists. Three targets on the Crypt; the
+   * Pit's is permanently down, because the Pit wants you to leave.
    */
+  if (deck > 0) this.bankLine('gate' + D, 2.77, 4.40, 3.23, 4.40, 3, 0.05);
+
+  /*
+   * THE VAULT DOOR, placed on a computed shot line: the right
+   * flipper's cradle shot leaves at 118.5 degrees and crosses x 1.56
+   * at y 4.60. The bank sits at 1.52 there.
+   */
+  this.bankLine('vault' + D, 1.24, 4.10, 1.76, 5.02, 4, 0.05);
+  this.scoop('crypt' + D, 1.52, 5.60, 0.20, Vec2(6.4, -8.6));
+
   if (deck === 0) {
-    this.chain([Vec2(P, 2.55), Vec2(P - 0.58, 1.55), Vec2(P - 0.58, 0.80),
-                Vec2(P - 1.18, 0.22), Vec2(P - 2.06, 0.05)], MAT.wall, 'outlane');
-  } else {
-    /* The mirror of the shallow apron above: one surface, wall to gap. */
-    this.chain([Vec2(2.56, 0.05), Vec2(3.96, 0.26), Vec2(4.56, 0.52),
-                Vec2(W, 0.86)], MAT.wall, 'outlane');
+    /* THE GRAVES, flanking the Pit's always-open Spire mouth. */
+    this.bankLine('graveL' + D, 1.92, 4.30, 2.16, 4.74, 1, 0.06);
+    this.bankLine('graveR' + D, W - 1.92, 4.30, W - 2.16, 4.74, 1, 0.06);
+    /*
+     * THE CENTRE POST, Deck 1 only. Against a 0.259 raised-flipper
+     * gap a post on the tip line would seal the drain outright, so it
+     * sits well above it at 1.96: the corridor becomes two 0.33
+     * channels, a centre drain is still entirely possible, and a
+     * dead-centre ball bounces off something round about half the time
+     * and lands on a bat.
+     */
+    /* Offset 4cm off the centreline on purpose. Dead centre, a ball
+       dropped straight down balances on top of it -- an unstable
+       equilibrium the solver is perfectly happy to hold forever. Real
+       posts are not machined onto the drain's axis either. */
+    this.post(CX + 0.04, 1.96, 0.075);
+  }
+};
+
+/*
+ * -------------------------------------------------------------------- *
+ * THE SPIRE
+ * -------------------------------------------------------------------- *
+ *
+ * A vertical lane on the centreline, from the gate at y 4.40 up
+ * through the dome's apex and on into the deck above. It is the one
+ * structural idea on this table and everything else arranges around
+ * it.
+ *
+ * WHY THE CENTRELINE. Both flippers' shot fans were computed, and the
+ * near-vertical shots -- the right bat fired at +4 degrees, the left
+ * at -4 -- land at x 3.18 and x 2.82. Both inside a 0.46 lane centred
+ * on 3.00. So BOTH FLIPPERS SHOOT THE SPIRE, from opposite ends of
+ * their sweep: the right must flip early, just off the cradle, and the
+ * left must flip late. The same shot, two completely different
+ * timings, and the most legible object on the board.
+ *
+ * IT IS GATED BY A WALL, NOT A HOLE. A drop target sits across the
+ * mouth. While it is up the centre shot rebounds off it and scores;
+ * knock it down and the Spire opens. The table this replaces had a
+ * scoop at dead centre with a 0.415 capture radius, and the owner
+ * called it a black hole before he could have known the number. The
+ * lesson, in the creative agent's words, is that Medieval Madness's
+ * castle is a WALL with a hole behind it, and the hole only exists
+ * once you have earned it.
+ *
+ * AND BECAUSE IT IS A LANE THAT GOES UP FROM ITS MOUTH, A FALLING
+ * BALL CANNOT BE SWALLOWED BY IT. There is no capture anywhere near
+ * the centreline. That property is the whole reason this shape was
+ * chosen over a saucer.
+ *
+ * A FAILED CLIMB IS NOT PUNISHED. Below the one-way sill at y 5.20 a
+ * ball that runs out of climb simply falls back out of the mouth into
+ * play, replayable at once. Above it, a gap in the left wall dumps a
+ * stalled climber into the Boneyard: you tried to climb and got a
+ * bumper frenzy instead, which is the right consolation prize and
+ * costs one gap.
+ */
+/*
+ * A bank of drop targets laid along a line, which is how a real bank
+ * is placed: you choose the shot vector first and the targets follow
+ * it. Typing the polygons by hand is how they end up facing nowhere.
+ */
+Table.prototype.bankLine = function (id, x0, y0, x1, y1, n, thick) {
+  var dx = x1 - x0, dy = y1 - y0;
+  var len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  var step = len / n, h = step * 0.46, t = thick || 0.05;
+  var px = -uy, py = ux;
+  var cx = x0 + ux * step * 0.5, cy = y0 + uy * step * 0.5;
+  var poly = [
+    Vec2(cx - ux * h - px * t, cy - uy * h - py * t),
+    Vec2(cx + ux * h - px * t, cy + uy * h - py * t),
+    Vec2(cx + ux * h + px * t, cy + uy * h + py * t),
+    Vec2(cx - ux * h + px * t, cy - uy * h + py * t)
+  ];
+  this.dropBank(id, poly, n, ux * step, uy * step);
+};
+
+Table.prototype.spire = function (deck, top) {
+  var HP = T.PLAY, SH = T.SHAFT;
+  var XL = 2.77, XR = 3.23;
+
+  if (top) {
+    /* No way up from the top deck. The column is capped and the apex
+       opening becomes the jackpot saucer instead. */
+    this.chain([Vec2(XL, 4.40), Vec2(XL, HP)], MAT.metal, 'spire');
+    this.chain([Vec2(XR, 4.40), Vec2(XR, HP)], MAT.metal, 'spire');
+    this.chain([Vec2(XL, HP), Vec2(XR, HP)], MAT.wall, 'spire-cap');
+    return;
   }
 
   /*
-   * INLANE GUIDES, AND THE POCKET THEY USED TO MAKE.
-   *
-   * These ended at (1.30, 0.92) -- BELOW the flipper pivot at y 1.30
-   * and outboard of it. So a ball coming down the inlane did not land
-   * on the bat, it fell PAST the bat's base into the triangle between
-   * the guide's bare end vertex, the apron below, and the side of the
-   * flipper. Nothing in there is sloped toward anything. The ball sat
-   * there until the player reloaded the page, and it was reported from
-   * a real game before this code was measured.
-   *
-   * A real inlane guide ends INBOARD of the pivot -- past it, over the
-   * bat -- so the ball it releases lands ON the bat near the base. The
-   * end is at x 1.52 against a pivot at 1.374, and 0.40 above the
-   * resting bat, so a ball always has somewhere to be. Ending it short
-   * of the pivot is what built the pocket; ending it level with the
-   * pivot builds a V between the guide's end vertex and the bat's top
-   * face, which is the same trap one step smaller.
-   *
-   * And that is exactly what happened next, so the height is now
-   * measured rather than chosen. With a bat RAISED to -25.7 degrees
-   * its top face at x 3.10 is at y 1.481, and the guide's end vertex
-   * was at 1.740: a clearance of 0.259 against a 0.270 ball. Short by
-   * eleven thousandths. The ball wedged between the two and the motor
-   * held it crushed there indefinitely -- releasing the button did not
-   * free it -- and it cost six balls in ninety-six, with six games in
-   * thirty never reaching GAME OVER.
-   *
-   * The end is at 1.82, which clears the raised bat by more than a
-   * ball everywhere it can be met. The pinch only ever existed with a
-   * flipper UP, which is why a harness that held them down read clean
-   * through the whole thing.
+   * The walls FLARE in the shaft, from the Spire's 0.46 out to the
+   * drain mouth's 0.80. They have to: the mouth of the deck above is
+   * wider than the Spire below it, so a ball falling through the
+   * outside of that mouth would land on the top edge of a Spire wall
+   * and sit there. Measured at (2.73, 9.84) and its mirror.
    */
-  this.chain([Vec2(1.00, 2.26), Vec2(1.00, 1.88),
-              Vec2(1.22, 1.86), Vec2(1.52, 1.82)], MAT.wall, 'inlane');
-  this.chain([Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.88),
-              Vec2(P - 1.22, 1.86), Vec2(P - 1.52, 1.82)], MAT.wall, 'inlane');
+  this.chain([Vec2(XL, 4.40), Vec2(XL, 5.00)], MAT.metal, 'spire');
+  /*
+   * THE WALLS STOP AT THE ORBIT LANE AND RESUME ABOVE IT.
+   *
+   * The Spire's column and the orbit's lane want the same space at the
+   * apex, and in 2D they genuinely share it -- there is no over or
+   * under. So they CROSS: the walls break for the 0.46 of lane, a
+   * climbing ball passes straight through at speed, and an orbiting
+   * ball crosses the column without noticing. There is only ever one
+   * ball, so the crossing costs nothing.
+   *
+   * A side effect worth keeping: a climb that is slightly too slow
+   * leaks sideways into the orbit lane and becomes a loop instead. A
+   * near miss turns into a different reward rather than into nothing.
+   */
+  /*
+   * The four wall ends either side of the crossing are CHAMFERED. A
+   * bare chain end standing up in the orbit lane is a perch, and the
+   * harness found balls resting on all four of them -- rarely, two to
+   * four starts out of six thousand, which is exactly the frequency
+   * that reaches a player eventually and never reaches a test.
+   */
+  this.chain([Vec2(XL, 5.70), Vec2(XL, 6.94), Vec2(XL - 0.12, 7.06)], MAT.metal, 'spire');
+  this.chain([Vec2(XR, 4.40), Vec2(XR, 6.94), Vec2(XR + 0.12, 7.06)], MAT.metal, 'spire');
+  this.chain([Vec2(XL - 0.12, 7.44), Vec2(XL, 7.56), Vec2(XL, HP), Vec2(2.60, HP + 0.70), Vec2(2.60, HP + SH)],
+             MAT.metal, 'spire');
+  this.chain([Vec2(XR + 0.12, 7.44), Vec2(XR, 7.56),
+              Vec2(T.W - 2.60, HP + 0.70), Vec2(T.W - 2.60, HP + SH)],
+             MAT.metal, 'spire');
 
-  /* SLINGSHOTS -- the angled rubbers above each flipper. The kick is
-     applied after the step; this is only their shape. */
-  this.sling.push({ pts: this.off([Vec2(0.62, 2.48), Vec2(1.00, 2.26), Vec2(1.00, 1.70)]), side: -1 });
-  this.sling.push({ pts: this.off([Vec2(P - 0.62, 2.48), Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.70)]), side: 1 });
   /*
-   * THE LANE GATE -- a one-way flap, because every other idea failed.
+   * AND THE DOME'S OWN APEX OPENING IS SPEED-GATED.
    *
-   * The ball kept falling back down the shooter lane: it came off the
-   * arch, drifted right, and dropped into the lane mouth, where it sat
-   * with the plunger unarmed. A bot game logged SIXTY-NINE re-entries
-   * in two minutes, and a player reported the same thing as "the game
-   * gets stuck after a round or two".
+   * Left open, every orbit flew out through the roof. Closed, nothing
+   * can ever climb. So the cap is solid only to a ball travelling
+   * SIDEWAYS -- which is what an orbiting ball at the apex is doing,
+   * with v.y near zero -- and transparent to anything moving
+   * vertically.
    *
-   * Three fixes that do not work, recorded so they are not retried:
-   *   - A LIP over part of the mouth. The mouth is 0.52 wide and a ball
-   *     is 0.27, so partial cover leaves a ball-sized hole.
-   *   - A FULL ROOF. Seals it, and also stops the launch.
-   *   - TAPERING the lane to narrower than a ball at the top. Seals it,
-   *     and jams the launched ball at the point where the taper passes
-   *     0.27 -- which it must, to be narrow enough to seal.
+   * Both directions, and the second one was learned the hard way. A
+   * cap that passed only RISING balls was a shelf: a climber that ran
+   * out of speed above it could never come back down, and 913 starts
+   * ended sitting on it. It also slopes, so a ball that does come to
+   * rest on it slides off the low side into the orbit lane and
+   * becomes a loop instead of a problem.
    *
-   * The mouth has to pass a ball upward and not downward, which is a
-   * statement about DIRECTION, and no static shape encodes direction.
-   * Real machines use a hinged wire gate, so this is one: a flap on a
-   * revolute joint whose lower limit is its closed position. A ball
-   * rising lifts it and goes through; a ball falling pushes it against
-   * the limit and is turned back. It closes under its own weight.
+   * Same static sill and pre-solve trick as the shooter channel, with
+   * the test on speed rather than sign. A hinged flap would fail here
+   * for the same reason it failed there.
+   */
+  var cap = this.world.createBody();
+  /* 29 degrees of slope, not 15. At 15 the ball's own friction was
+     enough to hold it mid-cap, short of the edge it needed to reach. */
+  var cp = this.off([Vec2(XR, 7.60), Vec2(XL, 7.34)]);
+  cap.createFixture(pl.Chain(cp, false), {
+    friction: MAT.metal.friction, restitution: MAT.metal.restitution
+  }).setUserData({ tag: 'spire-cap' });
+  this.statics.push({ pts: cp, tag: 'spire-cap' });
+
+  /*
+   * THE ONE-WAY SILL, which is the static-plus-pre-solve rule proven
+   * on the shooter lane and NOT a hinged flap. A flap was tried there
+   * and 90% of falling balls passed straight through it; no flap
+   * setting can both seal against a fall and pass a launch.
    */
   /*
-   * THE LANE SILL -- a one-way, and NOT a hinged flap.
-   *
-   * The flap was the obvious answer and it was wrong, in a way that
-   * only a wide measurement sweep showed. A 210-trial grid of fall
-   * speeds and entry positions:
-   *
-   *   dynamic flap   90% of falling balls passed STRAIGHT THROUGH it
-   *   static sill     0%, at 240Hz and at 60Hz alike
-   *
-   * The flap is 0.07 thick and DYNAMIC, so the bullet ball's continuous
-   * collision detection -- which reliably stops it tunnelling through
-   * static edges at 1200 u/s -- does not protect it. And the parameter
-   * space has no solution: stopping a ball falling at 70 u/s needs a
-   * heavy, thick flap, passing the same ball rising at 32 u/s needs a
-   * light, thin one, and past a half-thickness of 0.14 the flap fouls
-   * the static geometry and stops closing at all. Every setting that
-   * launched reliably leaked, and every setting that sealed blocked
-   * the launch.
-   *
-   * My first test of the flap passed 9 out of 9 and I believed it. It
-   * had only sampled slow falls, which is the one band a flap handles.
-   *
-   * So the direction test becomes explicit instead of emergent: a
-   * static sill, and a pre-solve rule that switches the contact OFF
-   * while the ball is travelling upward. This is Box2D's standard
-   * one-way-platform idiom. It cannot tunnel, because static plus
-   * bullet is the combination that already holds at any speed this
-   * table can produce, and it cannot jam, because nothing moves.
+   * The sill SLOPES, down toward the stall-out gap. A flat one is a
+   * shelf: a ball that climbs past it and runs out of speed has
+   * nowhere to roll, and sits on it for the rest of the game. The
+   * harness found 1092 starts doing exactly that. Sloped, a stalled
+   * climber rolls left and drops out of the gap into the Boneyard,
+   * which is the consolation prize the design asks for.
    */
-  if (deck === 0) {
-  var sill = this.world.createBody({ position: Vec2(0, 0) });
-  var sillPts = this.off([Vec2(L - 0.06, 7.50), Vec2(W, 7.74)]);
-  sill.createFixture(pl.Chain(sillPts, false), {
+  var sill = this.world.createBody();
+  var sp = this.off([Vec2(XR, 5.50), Vec2(XL, 5.16)]);
+  sill.createFixture(pl.Chain(sp, false), {
     friction: MAT.metal.friction, restitution: MAT.metal.restitution
   }).setUserData({ tag: 'lane-sill' });
-  this.statics.push({ pts: sillPts, tag: 'lane-sill' });
-  this.sill = sill;
-  }
-
-  this.layout(P, AY);
-
-  var self = this;
-  this.sling.forEach(function (s, i) {
-    if (s.body) return;                 /* already built on a lower deck */
-    var b = self.world.createBody();
-    var f = b.createFixture(pl.Polygon(s.pts), {
-      friction: MAT.rubber.friction, restitution: MAT.rubber.restitution
-    });
-    f.setUserData({ tag: 'sling', idx: i });
-    s.body = b;
-  });
+  this.statics.push({ pts: sp, tag: 'lane-sill' });
 };
 
-/*
- * ------------------------------------------------------------------ *
- * THE LAYOUT -- CRYPT RAIDER
- * ------------------------------------------------------------------ *
- * Read bottom to top, which is how a player meets it.
- *
- *   THE JAWS, either side of the flippers: two standup targets you hit
- *   by accident as often as on purpose, because a table needs
- *   something to reward a scrappy save.
- *
- *   THE CRYPT, dead centre at mid-table: a scoop. The one shot that
- *   stops the ball, which is why it is the mode starter -- the game
- *   gets its moment to speak and the player gets a breath.
- *
- *   THE VAULT, a four-bank of drop targets on the left. Visible
- *   progress from across the room; clear it and something happens.
- *
- *   THE RIBS, three standups up the right, feeding the same idea from
- *   the other hand so neither flipper is the boring one.
- *
- *   THE BONEYARD, three pop bumpers nested under the arch. The chaos
- *   engine: every table needs a place where the ball stops being
- *   yours for a second.
- *
- *   THE SKULL LANES, three rollovers across the top, and the orbit
- *   that feeds them -- the shot that already worked on day one,
- *   because the arch turns the ball for free.
- *
- *   THE GRIND, a spinner in the left orbit. Hit it hard and it pays
- *   for the whole trip.
- */
-Table.prototype.layout = function (P, AY) {
-  var cx = P / 2;
-  /* Feature ids are suffixed per deck. Without this the second deck's
-     vault would be the same bank record as the first deck's, and
-     knocking a target down upstairs would light the gate downstairs. */
-  var D = this.deckTag || '';   /* '' on deck 0, '#1', '#2' above */
-  /*
-   * THE UPPER THIRD USES THE ARCH'S CENTRE, NOT THE PLAYFIELD'S.
-   *
-   * Below the springline the playfield is 0..P and its middle is P/2.
-   * Above it the table is full cabinet width and the dome is centred
-   * on W/2, which is 0.26 further right. Everything up here was laid
-   * out on the lower centre, so the whole Boneyard and all three Skull
-   * Lanes sat a quarter of a unit off-axis inside their own dome --
-   * which is why lane-s had 0.04 of clearance against the wall while
-   * lane-l had 0.34, and why the left and right orbits never behaved
-   * like mirrors of each other. Up here, ux is the centre.
-   */
-  var ux = T.W / 2;
-
-  /*
-   * THE BONEYARD sits IN the arch path, not under it.
-   *
-   * The nest was first placed decoratively below the arch and the ball
-   * rode straight over the top of it every single orbit. A pop nest
-   * that the ball cannot reach is scenery. These are pushed up into
-   * the band the ball actually travels -- the arch carries it on a
-   * radius of about 2.44 from (cx, AY) -- so an orbit now has to
-   * negotiate them, which is the entire reason pops exist.
-   */
-  /*
-   * THE CENTRE COLUMN IS THE PORTAL, SO NOTHING SOLID STANDS IN IT.
-   *
-   * On a stacked table the shot up the middle is the climb, and the
-   * fall comes back down the same line. Anything solid between the
-   * flippers and the arch's opening blocks the route -- measured: a
-   * ball fired up the centre at 26, 30, 34 and 38 u/s all peaked at
-   * exactly y 5.95, which was the crypt scoop swallowing it every
-   * time. So the scoop moves off the centreline (which the owner and
-   * the creative agent both independently wanted anyway, for being a
-   * black hole in the main corridor) and the pop nest opens up.
-   *
-   * Sensors are fine up there -- a rollover the climbing ball passes
-   * through is a free reward for making the shot.
-   *
-   * Two pops rather than three is a placeholder. The nest's real shape
-   * is the design agent's call; this build exists to prove the
-   * transitions, not the layout.
-   */
-  this.bumper(ux - 1.15, AY + 1.55, 0.31);
-  this.bumper(ux + 1.15, AY + 1.55, 0.31);
-
-  /*
-   * THE SKULL LANES. lane-k was at AY + 2.80, which is 2.81 from the
-   * arch centre -- and the furthest a ball CENTRE can ever be from
-   * that point is the arch radius less the ball radius, 2.435. It was
-   * sitting 0.07 outside the wall. Not hard to hit: impossible, in a
-   * way nothing on screen showed. It is now at 2.36 out.
-   */
-  this.rollover('lane-s' + D, ux - 1.35, AY + 1.95);
-  this.rollover('lane-k' + D, ux,        AY + 2.36);
-  this.rollover('lane-l' + D, ux + 1.35, AY + 1.95);
-
-  /* THE VAULT -- a four-bank of drops on the left, angled to the
-     left flipper so the shot is a real aim rather than a spray. */
-  /*
-   * THE VAULT AND THE RIBS BOTH SIT 0.22 FURTHER IN THAN THEY DID, FOR
-   * THE SAME REASON THE JAWS DID.
-   *
-   * This is now the third time the same bug has been found in a
-   * different place, so it is worth stating as a rule: ANY mid-table
-   * feature has to clear the orbit rail beside it by more than a ball,
-   * and "more than a ball" means a real margin, not a hair. The vault
-   * cleared the rail by 0.26 and the ribs by 0.22, against a 0.27
-   * ball. Both were traps waiting for a ball to arrive at the right
-   * angle; the ribs were caught by the harness at (4.04, 6.74) and the
-   * vault only escaped because no grid point happened to land in it.
-   *
-   * Widening the orbit lanes to a usable width moved the rails inward,
-   * which is what exposed both. Everything here now clears by 0.48.
-   */
-  this.dropBank('vault' + D, [
-    Vec2(0.92, 5.30), Vec2(0.92, 5.52), Vec2(1.36, 5.52), Vec2(1.36, 5.30)
-  ], 4, 0.0, 0.40);
-
-  /* THE RIBS -- three standups up the right. */
-  this.standup('rib1' + D, [Vec2(P - 1.30, 5.22), Vec2(P - 0.88, 5.34),
-                        Vec2(P - 0.84, 5.12), Vec2(P - 1.26, 5.00)]);
-  this.standup('rib2' + D, [Vec2(P - 1.30, 5.86), Vec2(P - 0.88, 5.98),
-                        Vec2(P - 0.84, 5.76), Vec2(P - 1.26, 5.64)]);
-  this.standup('rib3' + D, [Vec2(P - 1.30, 6.50), Vec2(P - 0.88, 6.62),
-                        Vec2(P - 0.84, 6.40), Vec2(P - 1.26, 6.28)]);
-
-  /* THE JAWS -- low standups either side, reachable off a scrappy save. */
-  /*
-   * THE JAWS SIT 0.22 FURTHER IN THAN THEY DID, AND THAT NUMBER IS THE
-   * WHOLE POINT.
-   *
-   * The orbit return rail passes these at y 3.4. The gap between the
-   * rail and the jaw's outer vertex was 0.233. A ball is 0.270. So the
-   * ball could enter the channel from above and then physically could
-   * not fit through it -- it stopped dead, 0.000 u/s, and stayed there.
-   * Two independentmeasured runs found it at (0.615, 3.418) and (4.004,
-   * 3.415), and hammering the flippers 120 times moved it 0.05.
-   *
-   * Widening it once was not enough, and that is the lesson: the rail
-   * SWINGS IN as it descends, from x 0.30 at the top to x 1.02 at the
-   * bottom, so moving the jaw out by a fixed amount just slid the pinch
-   * point further down the rail. The jaws now sit clear of the rail's
-   * whole descent, not clear of the one place it was last measured.
-   * Narrowest gap is 0.73 -- 2.7 ball widths.
-   */
-  this.standup('jawL' + D, [Vec2(1.30, 3.30), Vec2(1.62, 3.44),
-                        Vec2(1.66, 3.22), Vec2(1.34, 3.08)]);
-  this.standup('jawR' + D, [Vec2(P - 1.30, 3.30), Vec2(P - 1.62, 3.44),
-                        Vec2(P - 1.66, 3.22), Vec2(P - 1.34, 3.08)]);
-
-  /* THE CRYPT -- the mode scoop, dead centre, kicked back down the
-     table toward the right flipper so starting a mode hands you a
-     live ball rather than a drain. */
-  this.scoop('crypt' + D, 3.40, 4.60, 0.26, Vec2(-5.6, -8.4));
-
-  /* THE GRIND -- a spinner in the left orbit lane. */
-  this.spinner('grind' + D, 0.42, 6.40, 0.46, Math.PI / 2);
-
-  /*
-   * AN ORBIT MUST RETURN THE BALL TO A FLIPPER.
-   *
-   * The first pair of guides were straight rails down each side, and
-   * they worked exactly as drawn: the ball came off the arch, rode the
-   * rail down the outside, and was delivered into the OUTLANE. Traced
-   * over twelve seconds it made one clean orbit and drained having
-   * touched nothing at all -- closest approach to any bumper was 0.34
-   * units when it needed 0.00.
-   *
-   * A rail that feeds the drain is not a shot, it is a funnel. These
-   * curve inward at the bottom and hand the ball to the INLANE, which
-   * is what makes an orbit worth shooting: it comes back to you.
-   */
-  /*
-   * THE ORBIT LANE IS 0.44 WIDE, AND THAT NUMBER WAS THE WHOLE
-   * PROBLEM WITH THE TOP HALF OF THIS TABLE.
-   *
-   * These rails sat at x 0.30. The shell is at x 0. So the lane was
-   * 0.30 across and the ball is 0.27: the ball's CENTRE had a window
-   * three millimetres wide to thread, which in practice means the
-   * orbit was not a lane, it was a wall with a rumour of a gap in it.
-   *
-   * Everything upstairs depended on it. The scoop, the spinner and two
-   * of the three pop bumpers measured zero hits across whole games,
-   * and the obvious reading was that those features were badly placed.
-   * They were not. The ball had no road to them. A Williams orbit lane
-   * runs about 1.4 to 1.6 ball diameters; this is now 1.63.
-   */
-  this.chain([Vec2(0.44, 6.95), Vec2(0.44, 4.10), Vec2(0.60, 3.20),
-              Vec2(1.06, 2.74)], MAT.metal, 'orbit');
-  this.chain([Vec2(P - 0.44, 6.95), Vec2(P - 0.44, 4.10), Vec2(P - 0.60, 3.20),
-              Vec2(P - 1.06, 2.74)], MAT.metal, 'orbit');
-};
-
-/* ------------------------------------------------------------------ *
- * PLAYFIELD FEATURES
- * ------------------------------------------------------------------ *
- * Everything the ball can hit that is not a wall. Each one registers a
- * fixture with a tag, and the contact handler turns that tag into a
- * score, a sound and -- for the ones that do something physical -- an
- * entry on the pending queue.
- *
- * NOTHING HERE CHANGES A VELOCITY DIRECTLY. Kicks are queued and
- * applied after the world step, for the reason onHit() gives: mutating
- * a body inside the contact callback fights the solver that is still
- * resolving that very contact, and the result is a bumper that
- * sometimes fires and sometimes swallows the ball.
- */
-
-/*
- * POP BUMPERS. The engine of a pinball table: three of them in a nest
- * turn a lazy ball into chaos and make the upper playfield worth
- * visiting. A real one fires a solenoid ring downward and throws the
- * ball along the line from its centre, which is what makes the rebound
- * unpredictable without being random.
- */
 Table.prototype.bumper = function (x, y, r) {
   y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
@@ -950,10 +1019,30 @@ function Flipper(world, x, y, side) {
    * mirroring lives in the geometry where it belongs.
    */
   var reach = -side * len;
+  var tip = 0.070;
+  var fd = { density: 34, friction: MAT.flipper.friction, restitution: MAT.flipper.restitution };
   body.createFixture(pl.Polygon([
     Vec2(0, -thick), Vec2(0, thick),
-    Vec2(reach, thick * 0.50), Vec2(reach, -thick * 0.50)
-  ]), { density: 34, friction: MAT.flipper.friction, restitution: MAT.flipper.restitution });
+    Vec2(reach, tip), Vec2(reach, -tip)
+  ]), fd);
+  /*
+   * THE ROUND TIP CAP, and it is worth more than it looks.
+   *
+   * A bat that ends in a flat chamfer ends in two corners, and those
+   * two corners form a shallow wedge that GUIDES A BALL DOWN THE
+   * MIDDLE -- precisely the complaint that there is dead space where
+   * the ball slips past two raised flippers. A real flipper ends in a
+   * rubber round, so this one does too: two fixtures on one body,
+   * which Box2D handles without comment.
+   *
+   * With it, the surface gap between two fully raised bats is 0.259
+   * against a 0.270 ball. A ball CANNOT pass between them -- it wedges
+   * and pops back out, which is what a cradle is for. At rest the gap
+   * is 1.13 ball diameters, so a centre drain with the flippers down
+   * is still entirely possible. The drain should punish not flipping,
+   * not flipping wrong.
+   */
+  body.createFixture(pl.Circle(tip, Vec2(reach, 0)), fd);
   body.setUserData({ tag: 'flipper' });
   this.body = body;
   this.len = len;
@@ -964,7 +1053,7 @@ function Flipper(world, x, y, side) {
    * the Williams standard. A shallower rest makes the flipper gap a
    * funnel; a steeper one makes every ball roll off the tip.
    */
-  var REST = 0.497, SWEEP = 0.91;
+  var REST = 0.497, SWEEP = 0.933;      /* -28.5 deg rest, +25.0 deg lift */
   this.rest =  side * REST;
   this.lift = -side * (SWEEP - REST);
 
@@ -1032,8 +1121,14 @@ function Pinball(opts) {
    * put them 4 ball-widths apart and every single ball drained straight
    * down the middle untouched.
    */
-  var cx = T.LANE_X / 2, gap = 0.50;
-  var reach = 0.78 * Math.cos(0.497);          /* tip offset, pivot to tip */
+  /*
+   * PIVOTS AT 2.10 AND 3.90 -- a separation of 1.80 on a 6.00 cabinet.
+   *
+   * Placed from the computed SURFACE gap rather than from tip-centre
+   * to tip-centre, which is what the old 0.500 figure measured and is
+   * not what a ball meets.
+   */
+  var pivL = 2.10, pivR = T.W - 2.10;
 
   /*
    * ONE PAIR PER DECK, ALL DRIVEN BY THE SAME TWO BUTTONS.
@@ -1050,8 +1145,8 @@ function Pinball(opts) {
     this.decks.push({
       index: d,
       y0: y0,
-      flipL: new Flipper(this.world, cx - gap / 2 - reach, y0 + 1.30, -1),
-      flipR: new Flipper(this.world, cx + gap / 2 + reach, y0 + 1.30, 1)
+      flipL: new Flipper(this.world, pivL, y0 + 1.30, -1),
+      flipR: new Flipper(this.world, pivR, y0 + 1.30, 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
@@ -1121,12 +1216,35 @@ Pinball.prototype.bindContacts = function () {
      * lane sill as far as the solver is concerned, so it passes; a ball
      * travelling downward hits a static edge and is turned back.
      */
-    if ((ua && ua.tag === 'lane-sill') || (ub && ub.tag === 'lane-sill')) {
+    var sillTag = (ua && ua.tag) || (ub && ub.tag);
+    if (sillTag === 'lane-sill' || sillTag === 'spire-cap') {
       var ba = contact.getFixtureA().getBody();
       var bb2 = contact.getFixtureB().getBody();
       var da2 = ba.getUserData(), db2 = bb2.getUserData();
       var ball2 = (da2 && da2.tag === 'ball') ? ba : (db2 && db2.tag === 'ball') ? bb2 : null;
-      if (ball2 && ball2.getLinearVelocity().y > 0) contact.setEnabled(false);
+      /* A plain sill passes anything rising; the Spire's cap passes
+         only a real climb, so an orbiting ball at the apex -- moving
+         sideways, v.y near zero -- is held by it. */
+      if (!ball2) return;
+      var vy = ball2.getLinearVelocity().y;
+      if (sillTag === 'spire-cap') {
+        /*
+         * Three ways through, and the third is the important one.
+         *
+         * Moving vertically at all -- up OR down -- means climbing or
+         * falling, not orbiting. And a ball that has come to REST on
+         * the cap is not orbiting either; it is stuck, and the only
+         * thing holding it there is the cap. An orbiting ball at the
+         * apex is by definition fast, so letting slow balls through
+         * costs the orbit nothing and removes the last place on this
+         * table a ball could sit forever.
+         */
+        var vv = ball2.getLinearVelocity();
+        var sp2 = Math.hypot(vv.x, vv.y);
+        if (Math.abs(vy) > 4.0 || sp2 < 1.6) contact.setEnabled(false);
+      } else if (vy > 0) {
+        contact.setEnabled(false);
+      }
       return;
     }
 
@@ -1203,8 +1321,23 @@ Pinball.prototype.addBall = function (x, y) {
 };
 
 /* The ball starts in the shooter lane, held by the plunger. */
+/*
+ * THE PLUNGER FEEDS THE RIGHT LANE, and that is a design decision
+ * rather than a convenience.
+ *
+ * The old table had a full-height shooter lane down the right-hand
+ * side: a visible dead slice off an already narrow cabinet, used once
+ * per ball. Here the shooter channel is the strip outside the right
+ * lane on the bottom deck only, and a plunge sends the ball UP that
+ * lane, over the dome, down the left lane and into the left inlane.
+ *
+ * So every ball begins with a free full orbit that ends in a cradle.
+ * It costs nothing, it shows the player the whole deck before they
+ * have to do anything, and it is the most direct answer there is to
+ * "I don't feel in control."
+ */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(T.LANE_X + 0.26, 0.42);
+  this.ball = this.addBall(T.W - 0.20, -0.35);
   this.ready = true;
 };
 
@@ -1222,7 +1355,7 @@ Pinball.prototype.launch = function (power) {
     var found = null;
     for (var i = 0; i < this.balls.length; i++) {
       var q = this.balls[i].getPosition();
-      if (q.x > T.LANE_X && q.y < 2.0) { found = this.balls[i]; break; }
+      if (q.x > T.W - 0.44 && q.y < 2.0) { found = this.balls[i]; break; }
     }
     if (!found) return;
     this.ball = found;
@@ -1266,12 +1399,47 @@ Pinball.prototype.applyPending = function () {
        * rebounds are unpredictable without being random: the outcome
        * depends on WHERE you hit it, not how hard.
        */
+      /*
+       * AND THE NEST HAS TO LET GO.
+       *
+       * Four pops in one column, each RE-ENERGISING the ball to a
+       * fixed speed, is a trap that no geometry check can find,
+       * because the ball never stops moving. Measured: two bot games
+       * in three never drained at all -- one logged 3,073 bumper hits
+       * across five minutes and the game simply would not end.
+       *
+       * Real machines have ball search for exactly this. Here the nest
+       * tires: after twenty hits in quick succession the kick decays,
+       * and once it falls below the ball's own speed gravity wins and
+       * the ball leaves. It recovers in a couple of seconds, so a
+       * normal visit to the pops is untouched and only a lock is
+       * broken. Nothing is teleported and nothing is cancelled.
+       */
+      var now = this.clock;
+      if (now - (this.nestAt || 0) > 1.2) this.nestRun = 0;
+      this.nestRun = (this.nestRun || 0) + 1;
+      this.nestAt = now;
+      var kick = 15.5;
+      if (this.nestRun > 18) kick = 15.5 - (this.nestRun - 18) * 1.1;
+      /*
+       * Past about thirty hits the coil simply stops firing and the
+       * bumper becomes a passive post, so the ball keeps only what
+       * restitution gives it and gravity takes it out of the nest.
+       *
+       * Decaying the kick toward a floor was not enough: at 4 u/s in a
+       * 0.48 pocket under the orbit rail the ball still bounced
+       * indefinitely, and a bot game logged 965 hits across four
+       * minutes without the game ending. Zero is not a small kick,
+       * it is no kick, and that is the difference.
+       */
       var bm = this.table.bumpers[e.idx];
-      var d = Vec2.sub(b.getPosition(), Vec2(bm.x, bm.y));
-      var L = d.length() || 1;
-      d.mul(1 / L);
-      b.setLinearVelocity(Vec2(d.x * 15.5, d.y * 15.5));
-      bm.lit = 0.11;
+      if (kick > 0 && bm) {
+        var d = Vec2.sub(b.getPosition(), Vec2(bm.x, bm.y));
+        var L = d.length() || 1;
+        d.mul(1 / L);
+        b.setLinearVelocity(Vec2(d.x * kick, d.y * kick));
+      }
+      if (bm) bm.lit = 0.11;
       this.events.push({ type: 'bumper', idx: e.idx });
 
     } else if (e.kind === 'drop') {
@@ -1308,6 +1476,17 @@ Pinball.prototype.applyPending = function () {
        * and this is how a table buys that without pausing.
        */
       if (this.heldBall) continue;
+      /*
+       * A SCOOP CANNOT RE-CATCH THE BALL IT JUST SPAT OUT.
+       *
+       * The kickout aims back across the playfield, and on this
+       * geometry the ball sometimes comes straight home: measured,
+       * 1,171 captures and 1,166 ejects across ten bot games, a loop
+       * that scores forever and never ends the ball. Every real
+       * machine disables a saucer's switch for a moment after it
+       * fires, for exactly this.
+       */
+      if (this.clock - (this.scoopAt || -9) < 1.6) continue;
       var sc = null, k;
       for (k = 0; k < this.table.scoops.length; k++)
         if (this.table.scoops[k].id === e.id) sc = this.table.scoops[k];
@@ -1326,6 +1505,7 @@ Pinball.prototype.applyPending = function () {
 Pinball.prototype.releaseHeld = function () {
   var h = this.heldBall; if (!h) return;
   this.heldBall = null;
+  this.scoopAt = this.clock;        /* its switch is dead for a moment */
   h.body.setActive(true);
   h.body.setPosition(Vec2(h.scoop.x, h.scoop.y - h.scoop.r - T.BALL_R - 0.02));
   h.body.setLinearVelocity(h.scoop.kick);
@@ -1381,6 +1561,44 @@ Pinball.prototype.step = function (dt) {
  * the most important thing that can happen on a stacked table passes
  * without comment.
  */
+/*
+ * BALL SEARCH, which every real machine has and for exactly this
+ * reason.
+ *
+ * A pinball table can always find a state where the ball keeps moving
+ * and keeps scoring and never comes back: a pop nest that re-energises
+ * it, an orbit it has enough speed to hold forever, a kicker that
+ * returns it to its own mouth. None of it is a geometric trap -- the
+ * trap harness cannot see it, because the ball is not stuck, it is
+ * busy -- and the symptom is a game that simply will not end. Three
+ * bot games in eight sat past five minutes.
+ *
+ * So: if nothing has reached a flipper and nothing has drained for
+ * twenty-five seconds, the machine goes looking. It nudges the ball
+ * downward, harder each time, until it comes back. A real machine
+ * fires its coils and rattles the cabinet; this is the same idea with
+ * the same justification, and it is the only thing in the engine that
+ * acts on the ball without the player causing it.
+ */
+Pinball.prototype.ballSearch = function (dt) {
+  if (this.over || this.bonus || !this.balls.length) { this.searchAt = this.clock; return; }
+  for (var i = 0; i < this.balls.length; i++) {
+    var p = this.balls[i].getPosition();
+    var ly = p.y - Math.floor(p.y / T.PITCH) * T.PITCH;
+    if (ly < 2.4) { this.searchAt = this.clock; return; }   /* in reach of a bat */
+  }
+  if (this.clock - (this.searchAt || 0) < 25) return;
+
+  var n = (this.searches || 0) + 1;
+  this.searches = n;
+  this.searchAt = this.clock;
+  this.talk('BALL SEARCH', 1.6);
+  for (i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], v = b.getLinearVelocity();
+    b.setLinearVelocity(Vec2(v.x * 0.35, -Math.abs(v.y) * 0.35 - 2.0 * n));
+  }
+};
+
 Pinball.prototype.trackDecks = function () {
   for (var i = 0; i < this.balls.length; i++) {
     var b = this.balls[i];
@@ -1413,7 +1631,7 @@ Pinball.prototype.trackOrbits = function () {
 Pinball.prototype.ballInLane = function () {
   for (var i = 0; i < this.balls.length; i++) {
     var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
-    if (p.x > T.LANE_X && p.y < 2.0 && Math.abs(v.y) < 6) return true;
+    if (p.x > T.W - 0.44 && p.y < 2.0 && Math.abs(v.y) < 6) return true;
   }
   return false;
 };
@@ -1422,7 +1640,7 @@ Pinball.prototype.autoLaunch = function () {
   if (this.ready) return;                     /* a served ball is the player's */
   for (var i = 0; i < this.balls.length; i++) {
     var b = this.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
-    if (p.x > T.LANE_X + 0.04 && p.y < 1.2 && Math.abs(v.y) < 2.5) {
+    if (p.x > T.W - 0.44 && p.y < 1.2 && Math.abs(v.y) < 2.5) {
       b.setLinearVelocity(Vec2(0, 26));
       this.events.push({ type: 'autolaunch' });
     }
@@ -1434,7 +1652,14 @@ Pinball.prototype.cull = function () {
   for (var i = this.balls.length - 1; i >= 0; i--) {
     var b = this.balls[i];
     var p = b.getPosition();
-    if (p.y < -0.6 || p.x < -1 || p.x > T.W + 1) {
+    /*
+     * -1.30, not -0.60. The shooter channel's floor is at -0.70, so a
+     * ball resting in it sits at -0.565 -- three centimetres above the
+     * old cull line, and any bounce drained a ball that was waiting to
+     * be plunged. The outhole has to be below the lowest thing a ball
+     * is allowed to rest on.
+     */
+    if (p.y < -1.30 || p.x < -1 || p.x > T.W + 1) {
       this.world.destroyBody(b);
       this.balls.splice(i, 1);
       if (b === this.ball) this.ball = null;
@@ -1572,6 +1797,8 @@ Pinball.prototype.startBall = function () {
    * them.
    */
   this.ballSave = (this.ballNo === 1) ? 15 : 10;
+  this.searches = 0;
+  this.searchAt = this.clock;
   this.serve();
 };
 
@@ -1896,6 +2123,7 @@ Pinball.prototype.tick = function (dt) {
   this.step(dt);
   if (this.stepBullets) this.stepBullets(dt);
   this.autoLaunch();
+  this.ballSearch(dt);
   this.trackDecks();
   this.trackOrbits();
   if (this.chain > 0 && this.clock - this.chainAt > this.chainWindow) this.chainPay(false);

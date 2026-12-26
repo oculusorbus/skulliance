@@ -67,11 +67,25 @@ View.prototype.resize = function () {
    * unreadable, which defeats the point of having three. So the view
    * frames a deck and the camera scrolls.
    */
-  this.s = Math.min(w / T.W, h / T.DECK_H);
+  /*
+   * THE WINDOW IS EXACTLY ONE DECK PLUS ITS MARGINS: 10.00 units tall
+   * against a deck's 7.50 of play, so 1.25 of the shaft above and 1.25
+   * below are always on screen.
+   *
+   * That margin is the point. You can always see the roof of the deck
+   * below you and the floor of the deck above, a fall is legible
+   * before it lands, and the boundary is never a hard cut.
+   *
+   * 6.00 x 10.00 world units is 192 x 320 native pixels, which is
+   * exactly 2x on a phone and 3x or 4x above it. Pixel art cannot
+   * survive a fractional scale, so the window is a fixed shape and the
+   * letterboxing absorbs the difference.
+   */
+  this.viewH = 10.00;
+  this.s = Math.min(w / T.W, h / this.viewH);
   this.ox = (w - T.W * this.s) / 2;
-  this.viewH = h / this.s;                    /* visible world height */
-  this.oy = 0;
-  if (this.camY === undefined) this.camY = 0;
+  this.oy = (h - this.viewH * this.s) / 2;
+  if (this.camY === undefined) this.camY = -1.25;
 };
 
 /*
@@ -85,22 +99,47 @@ View.prototype.resize = function () {
  * the drain and the top never shows empty space above the apex -- a
  * player needs the drain in shot to judge a save.
  */
+/*
+ * THE CAMERA SNAPS BETWEEN DECKS, IT DOES NOT SCROLL.
+ *
+ * A camera that follows the ball continuously puts the flippers off
+ * the bottom of a phone screen at exactly the moment the player needs
+ * them, and the one thing a game whose complaint is "I don't feel in
+ * control" cannot do is hide the controls. Alien Crush and Kirby both
+ * chose flip-screen for the same reason.
+ *
+ * So the window is pinned to a deck, and when the ball changes floor
+ * it slides to the new one over a quarter of a second. The ball is in
+ * the shaft during the slide and there is nothing up there to hit, so
+ * the player loses nothing -- and a typical fall takes about the same
+ * 0.24s, so the slide and the fall finish together.
+ */
 View.prototype.track = function (dt) {
   var g = this.g, lo = null;
   for (var i = 0; i < g.balls.length; i++) {
     var y = g.balls[i].getPosition().y;
     if (lo === null || y < lo) lo = y;
   }
-  if (lo === null) lo = this.camY + this.viewH * 0.4;
-  var want = lo - this.viewH * 0.40;
+  var d = (lo === null) ? (this.deck || 0) : deckIndex(lo);
+  this.deck = d;
+  var want = d * T.PITCH - 1.25;
   var max = Math.max(0, T.H - this.viewH);
-  if (want < 0) want = 0; else if (want > max) want = max;
-  /* Frame-rate independent smoothing: the same follow at 30fps and
-     144fps, which a bare lerp on dt is not. */
-  var k = 1 - Math.pow(0.0001, dt);
-  this.camY += (want - this.camY) * k;
-  if (Math.abs(want - this.camY) < 0.002) this.camY = want;
+  if (want < -1.25) want = -1.25; else if (want > max) want = max;
+
+  if (this.camTo !== want) { this.camFrom = this.camY; this.camTo = want; this.camT = 0; }
+  if (this.camY !== want) {
+    this.camT = Math.min(1, this.camT + dt / 0.25);
+    var e = this.camT < 0.5 ? 2 * this.camT * this.camT
+                            : 1 - Math.pow(-2 * this.camT + 2, 2) / 2;   /* ease in-out */
+    this.camY = this.camFrom + (want - this.camFrom) * e;
+    if (this.camT >= 1) this.camY = want;
+  }
 };
+
+function deckIndex(y) {
+  var d = Math.floor(y / T.PITCH);
+  return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
+}
 
 /* World (y up) to canvas (y down). The ONE place the flip happens. */
 View.prototype.px = function (x) { return this.ox + x * this.s; };
@@ -142,6 +181,16 @@ View.prototype.drawTable = function () {
     ctx.strokeStyle = C.railHi; ctx.lineWidth = Math.max(1, this.s * 0.045);
     ctx.stroke();
   }
+  /* Posts: rubber-sleeved, and on the Pit one of them is the centre
+     post that decides half the dead-centre drains. */
+  if (t.posts) for (i = 0; i < t.posts.length; i++) {
+    var po = t.posts[i];
+    ctx.beginPath();
+    ctx.arc(this.px(po.x), this.py(po.y), po.r * this.s, 0, Math.PI * 2);
+    ctx.fillStyle = C.tealDim; ctx.fill();
+    ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(1, this.s * 0.03); ctx.stroke();
+  }
+
   /* Slingshots: rubber, so they get the live colour. */
   for (i = 0; i < t.sling.length; i++) {
     var p = t.sling[i].pts;
