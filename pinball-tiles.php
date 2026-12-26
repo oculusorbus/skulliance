@@ -16,8 +16,16 @@
  * loaded from a file; every pixel on screen was computed in the
  * browser by pinball-tiles.js.
  */
-include_once 'db.php';
-admin_require();   // a dev tool, before any output
+/*
+ * The include order is admin-verify.php's, because that one is known to
+ * work. admin_require() lives in admin-lib.php rather than db.php -- I
+ * assumed otherwise and shipped a fatal, having grepped for a CALL to
+ * it and read that as proof of a definition.
+ */
+include 'db.php';
+include 'skulliance.php';
+require_once __DIR__ . '/admin-lib.php';
+admin_require();   // before any output, and before header.php
 
 $page_title_override = 'Crypt Raider tile foundry';
 include 'header.php';
