@@ -405,8 +405,33 @@ ok(preg_match('~background:\s*var\(--msp-[a-z-]+(?:,\s*none)?\),\s*#[0-9a-f]{3,8
  */
 ok(preg_match('~\.arena-wrap \.btn \{[^}]*var\(--msp-ghost~', $dhcCss) === 1,
    "the Arena's quiet button is not using the quiet ramp; it is .btn.go that is the primary");
-ok(preg_match('~\.arena-wrap \.btn\.go \{[^}]*var\(--blood~', $dhcCss) === 1,
-   "the Arena's primary does not keep var(--blood), which #arenaBattle retunes to red");
+/*
+ * AND IT SETS A LAYER, NOT A COLOUR.
+ *
+ * REPORTED: "When clicking the enter the arena button, the button turns
+ * solid green instead of changing color while maintaining font
+ * readability."
+ *
+ * Naming var(--blood) in the `background` SHORTHAND was not keeping the
+ * page's colour, it was replacing it: the shorthand sets
+ * background-color too. The lobby's primary is a translucent wash with
+ * its text in the same green, and `.btn.go:active` matches at the same
+ * specificity as the rule that sets that wash while landing later -- so
+ * a press swapped the wash for solid #00c8a0 under #00c8a0 text.
+ *
+ * background-image alone cannot do that to any surface, which is what
+ * this file's own header always claimed it did.
+ */
+ok(preg_match('~\.arena-wrap \.btn\.go \{\s*background-image:~', $dhcCss) === 1,
+   "the Arena's primary sets a background COLOUR again. The shorthand replaces whatever "
+ . "fill the surface chose -- a translucent wash becomes solid, and text picked to sit on "
+ . "the wash is then the same colour as the button");
+foreach (array('.arena-wrap .btn', '.arena-wrap .btn.go',
+               '.arena-wrap .btn.go:hover', '.arena-wrap .btn.go:active') as $sel) {
+	$q = preg_quote($sel, '~');
+	ok(preg_match('~' . $q . ' \{\s*background:[^}]~', $dhcCss) !== 1,
+	   $sel . ' uses the background shorthand, which overwrites the colour the page chose');
+}
 ok(preg_match('~\.arena-wrap \.btn:(hover|active)\s*\{~', $dhcCss) !== 1,
    'the quiet button has a hover or active fill of its own, which overrides the page and flips its colour on press');
 /* Same fallbacks as the missions layer, for the same reason. */

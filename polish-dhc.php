@@ -77,10 +77,34 @@ define('DHC_POLISH', 1);
  * press. Both are fixed by the rule I set myself and then broke here:
  * keep the colour the page chose and add layers ON TOP of it.
  */
-.arena-wrap .btn { background: var(--msp-ghost, none), var(--panel2, #0d1e2e); }
+/*
+ * ---------------------------------------------------------------------
+ * background-image, NOT the background SHORTHAND. The rule above, kept.
+ * ---------------------------------------------------------------------
+ * REPORTED: "When clicking the enter the arena button, the button turns
+ * solid green instead of changing color while maintaining font
+ * readability."
+ *
+ * The shorthand sets background-COLOR as well as the layers, so naming
+ * var(--blood) here did not keep the colour the page chose -- it
+ * replaced it. The lobby's primary is deliberately a TRANSLUCENT wash,
+ * `rgba(0,200,160,.12)` with its text in the same green, and
+ * `.arena-wrap .btn.go:active` matches at the same specificity as the
+ * rule that sets that wash while landing later in the cascade. So a
+ * press swapped the translucent fill for a SOLID #00c8a0 and left the
+ * text at #00c8a0: green on green, unreadable for exactly as long as a
+ * finger was down.
+ *
+ * Only the layer is set now, so background-color is never touched and
+ * every surface keeps whatever it chose -- the lobby's wash, the teal
+ * primary, the #e0466b inside #arenaBattle. This is what the paragraph
+ * above always said this file does, and the shorthand was the one thing
+ * stopping it being true.
+ */
+.arena-wrap .btn { background-image: var(--msp-ghost, none); }
 /* Hover is the page's own: it moves the border and the text to --ochre
    and deliberately leaves the fill alone, so nothing is overridden. */
-.arena-wrap .btn.go { background: var(--msp-fill, none), var(--blood, #00c8a0); }
-.arena-wrap .btn.go:hover { background: var(--msp-fill, none), var(--blood, #00c8a0); }
-.arena-wrap .btn.go:active { background: var(--msp-fill-in, none), var(--blood, #00c8a0); }
+.arena-wrap .btn.go { background-image: var(--msp-fill, none); }
+.arena-wrap .btn.go:hover { background-image: var(--msp-fill, none); }
+.arena-wrap .btn.go:active { background-image: var(--msp-fill-in, none); }
 </style>
