@@ -122,8 +122,10 @@ include 'header.php';
 </style>
 
 <script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-palette.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-engine.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-entities.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
@@ -133,6 +135,37 @@ include 'header.php';
 	var game = new Pinball();
 	var view = new PinballView(cv, game);
 	pinballBindInput(game, cv);
+
+	/*
+	 * THE AUDIO, AND THE ONE THING ABOUT UNLOCKING IT THAT IS NOT
+	 * OBVIOUS.
+	 *
+	 * WebKit's gesture list for starting audio is explicit and short:
+	 * touchend, click, doubleclick, keydown. touchstart and pointerdown
+	 * are NOT on it. The flippers bind touchstart, which is right for
+	 * latency and useless for unlocking -- so a context unlocked from
+	 * the flipper handler stays suspended on an iPhone and the game
+	 * ships silent, with no error anywhere to say why.
+	 *
+	 * Hence a SEPARATE unlock, on the three events that do count, bound
+	 * to the document and removed once it has fired.
+	 */
+	if (window.PBAudio) {
+		PBAudio.attach(game);
+		var unlocked = false;
+		var kick = function () {
+			if (unlocked) return;
+			unlocked = true;
+			PBAudio.unlock();
+			['click', 'touchend', 'keydown'].forEach(function (e) {
+				document.removeEventListener(e, kick, true);
+			});
+		};
+		['click', 'touchend', 'keydown'].forEach(function (e) {
+			document.addEventListener(e, kick, true);
+		});
+	}
+
 	game.newGame();
 	window.PB = game;            /* a handle for driving it in a test */
 

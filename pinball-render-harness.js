@@ -57,6 +57,7 @@ var PAGE = [
 '<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#05080c}</style>',
 '<canvas id=c width=420 height=700></canvas>',
 '<script>window.__err=[];window.onerror=function(m){window.__err.push(String(m));};<\/script>',
+'<script src="pinball-palette.js"><\/script>',
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>',
 '<script src="pinball-entities.js"><\/script>',
@@ -64,26 +65,43 @@ var PAGE = [
 '<script>',
 'var out={err:window.__err,probe:{}};',
 'try{',
-'  var cv=document.getElementById("c"), ctx=cv.getContext("2d");',
+'  var cv=document.getElementById("c");',
 '  var g=new Pinball(), v=new PinballView(cv,g);',
 '  g.newGame(); v.resize(); v.track(1);',
 '  for(var i=0;i<90;i++) g.tick(1/240);',
 '  v.track(1);',
 '  v.draw();                       /* the frame under test */',
 '  var T=Pinball.T;',
+/*
+ * PROBE THE NATIVE BUFFER, not the screen.
+ *
+ * Everything is drawn into a 192x288 buffer and blitted up, so world
+ * coordinates map to BUFFER pixels. Reading the visible canvas at
+ * those coordinates samples whatever the upscale happens to put there
+ * -- which is how this harness reported a missing right flipper and a
+ * lit control patch on a frame that was in fact drawn correctly.
+ *
+ * And "lit" now means DIFFERENT FROM THE GROUND, not merely bright:
+ * the playfield is painted in the deck's own surface ramp instead of
+ * near-black, so a brightness threshold reads the floor as an object.
+ */
+'  var bc = v.bctx, W = v.nw, H = v.nh;',
+'  var img = bc.getImageData(0,0,W,H).data;',
+'  var g0 = (function(){ var i=((H-6)*W + 6)*4; return [img[i],img[i+1],img[i+2]]; })();',
 '  function lit(wx,wy,r){',
 '    var x=Math.round(v.px(wx)), y=Math.round(v.py(wy)), n=0, tot=0;',
 '    for(var dx=-r;dx<=r;dx++) for(var dy=-r;dy<=r;dy++){',
 '      var px=x+dx, py=y+dy;',
-'      if(px<0||py<0||px>=cv.width||py>=cv.height) continue;',
-'      var d=ctx.getImageData(px,py,1,1).data; tot++;',
-'      if(d[0]>24||d[1]>24||d[2]>32) n++;',
+'      if(px<0||py<0||px>=W||py>=H) continue;',
+'      var i=(py*W+px)*4; tot++;',
+'      var dd=Math.abs(img[i]-g0[0])+Math.abs(img[i+1]-g0[1])+Math.abs(img[i+2]-g0[2]);',
+'      if(dd>40) n++;',
 '    }',
 '    return tot? n/tot : 0;',
 '  }',
 '  var d0=g.decks[0];',
-'  out.probe.leftFlipper  = lit(d0.flipL.body.getPosition().x+0.30, d0.flipL.body.getPosition().y-0.18, 7);',
-'  out.probe.rightFlipper = lit(d0.flipR.body.getPosition().x-0.30, d0.flipR.body.getPosition().y-0.18, 7);',
+'  out.probe.leftFlipper  = lit(d0.flipL.body.getPosition().x+0.34, d0.flipL.body.getPosition().y-0.19, 5);',
+'  out.probe.rightFlipper = lit(d0.flipR.body.getPosition().x-0.34, d0.flipR.body.getPosition().y-0.19, 5);',
 '  var b=g.balls[0];',
 '  out.probe.ball = b ? lit(b.getPosition().x, b.getPosition().y, 4) : -1;',
 '  out.probe.ballAt = b ? [+b.getPosition().x.toFixed(2), +b.getPosition().y.toFixed(2)] : null;',
@@ -91,7 +109,7 @@ var PAGE = [
 '  out.probe.reaper = lit(2.64, 4.50, 6);',
 '  out.probe.vaultBank = lit(1.50, 4.56, 6);',
 '  out.probe.bumper = lit(1.79, 4.50, 7);',
-'  out.probe.emptyMid = lit(3.00, 2.70, 5);',
+'  out.probe.emptyMid = lit(3.00, 2.70, 4);',
 '  out.ready = g.ready; out.balls = g.balls.length;',
 '}catch(e){ out.err.push("THREW: "+(e&&e.message)); }',
 'document.title=JSON.stringify(out);',

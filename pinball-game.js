@@ -38,10 +38,42 @@ var C = {
   ball:    '#dfe6ec'
 };
 
+/*
+ * ONE WORLD UNIT IS 32 NATIVE PIXELS, AND EVERYTHING IS DRAWN AT THAT
+ * SIZE AND THEN BLOWN UP.
+ *
+ * This is the change the whole pixel-art direction rests on, and
+ * nothing else in it is visible until it exists. Until now the
+ * renderer stroked at a floating-point scale that depended on the
+ * window, so NOTHING on this board was ever actually a pixel: every
+ * line was an anti-aliased smear at whatever size the phone happened
+ * to be. That is the real reason it reads as a wireframe rather than
+ * as a game.
+ *
+ * So the table is drawn into a 192 x 288 buffer -- the cabinet is
+ * 6.00 units across and the camera window is 9.00 tall, which at 32
+ * px/unit is exactly 192 x 288 -- and that buffer is then scaled to
+ * the screen with smoothing off. Integer scales wherever they fit, so
+ * one native pixel becomes a clean 2x2 or 3x3 block.
+ *
+ *   tile 16px = 0.5 world units exactly
+ *   ball  2 x 0.135 x 32 = 8.6px, drawn as 9
+ *   flipper 0.78 x 32 = 25px
+ *
+ * Every one of those lands on a whole pixel, which is the only reason
+ * 16-bit art holds together.
+ */
+var PPU = 32;                       /* native pixels per world unit */
+
 function View(canvas, game) {
   this.cv = canvas;
   this.ctx = canvas.getContext('2d');
   this.g = game;
+  /* The native buffer. Everything is drawn here; the visible canvas
+     only ever receives one blit. */
+  this.buf = (global.document && global.document.createElement)
+    ? global.document.createElement('canvas') : null;
+  this.bctx = this.buf ? this.buf.getContext('2d') : null;
   this.resize();
 }
 
@@ -88,9 +120,26 @@ View.prototype.resize = function () {
    * eleven per cent bigger on a phone, which is where this is played.
    */
   this.viewH = 9.00;
-  this.s = Math.min(w / T.W, h / this.viewH);
-  this.ox = (w - T.W * this.s) / 2;
-  this.oy = (h - this.viewH * this.s) / 2;
+  /* The native buffer is a fixed shape; the screen fits around it. */
+  var NW = Math.round(T.W * PPU), NH = Math.round(this.viewH * PPU);
+  if (this.buf && (this.buf.width !== NW || this.buf.height !== NH)) {
+    this.buf.width = NW; this.buf.height = NH;
+  }
+  this.nw = NW; this.nh = NH;
+  /*
+   * The blit scale. Integer where one fits, because a fractional
+   * upscale of pixel art shimmers and resamples away the hard edges
+   * that are the entire aesthetic. Below 1x -- a very small window --
+   * fall back to fitting, since a blurry table beats a cropped one.
+   */
+  var fit = Math.min(w / NW, h / NH);
+  this.blit = fit >= 1 ? Math.floor(fit) : fit;
+  this.bx = Math.round((w - NW * this.blit) / 2);
+  this.by = Math.round((h - NH * this.blit) / 2);
+  /* Inside the buffer the scale is fixed and the origin is zero. */
+  this.s = PPU;
+  this.ox = 0;
+  this.oy = 0;
   if (this.camY === undefined) this.camY = -0.80;
 };
 
@@ -147,23 +196,32 @@ function deckIndex(y) {
   return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
 }
 
-/* World (y up) to canvas (y down). The ONE place the flip happens. */
-View.prototype.px = function (x) { return this.ox + x * this.s; };
-View.prototype.py = function (y) { return this.oy + (this.camY + this.viewH - y) * this.s; };
+/*
+ * World (y up) to BUFFER pixels (y down). The one place the flip
+ * happens, and the one place a world coordinate becomes a pixel.
+ */
+View.prototype.px = function (x) { return x * PPU; };
+View.prototype.py = function (y) { return (this.camY + this.viewH - y) * PPU; };
 
+/*
+ * NO GRADIENT. A createLinearGradient emits a couple of hundred
+ * colours and is the one thing in this renderer that cannot be made
+ * to look 16-bit -- it was the depth cue, and the depth cue is now the
+ * deck's own palette instead, which does the same job and does it in
+ * five colours.
+ */
 View.prototype.clear = function () {
-  var ctx = this.ctx, cv = this.cv;
+  var ctx = this.bctx || this.ctx;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#05080c';
-  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  var P = global.PBPal;
+  ctx.fillStyle = P ? P.of('VOID', 0) : '#000000';
+  ctx.fillRect(0, 0, this.nw, this.nh);
 
-  /* The playfield itself: a soft vertical wash so the top of the table
-     reads as further away. Cheap, and it stops the felt looking flat. */
-  var gx = ctx.createLinearGradient(0, this.py(T.H), 0, this.py(0));
-  gx.addColorStop(0, C.feltHi);
-  gx.addColorStop(1, C.felt);
-  ctx.fillStyle = gx;
-  ctx.fillRect(this.px(0), this.py(T.H), T.W * this.s, T.H * this.s);
+  /* The playfield ground, in the current deck's own surface ramp. */
+  var d = P ? P.deck(this.deck || 0) : null;
+  ctx.fillStyle = d ? P.of(d.surface, 0) : '#0a141d';
+  ctx.fillRect(this.px(0), this.py(T.H), T.W * PPU, T.H * PPU);
 };
 
 View.prototype.chainPath = function (pts) {
@@ -382,7 +440,9 @@ View.prototype.drawBall = function (b) {
 
 View.prototype.draw = function () {
   this.resize();
-  var ctx = this.ctx;
+  var ctx = this.bctx || this.ctx;
+  var saveCtx = this.ctx;
+  this.ctx = ctx;                       /* everything below draws native */
   /*
    * SCREEN SHAKE, AND SMALL. Two pixels on a bumper, more on a
    * jackpot. Anything larger stops reading as impact and starts
@@ -402,6 +462,27 @@ View.prototype.draw = function () {
   }
   for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
   ctx.restore();
+
+  this.ctx = saveCtx;
+  this.present();
+};
+
+/*
+ * The one blit. Smoothing off, integer offset, so a native pixel
+ * becomes a clean block rather than a resampled smudge.
+ */
+View.prototype.present = function () {
+  if (!this.buf) return;
+  var ctx = this.ctx, cv = this.cv;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.mozImageSmoothingEnabled = false;
+  ctx.webkitImageSmoothingEnabled = false;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(this.buf, 0, 0, this.nw, this.nh,
+                this.bx, this.by,
+                Math.round(this.nw * this.blit), Math.round(this.nh * this.blit));
 };
 
 /* ------------------------------------------------------------------ *
