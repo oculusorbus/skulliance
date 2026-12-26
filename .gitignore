@@ -104,3 +104,4 @@ data/
 # Temporary save trace from admin-missions.php (adm_trace). Served 403 by
 # .htaccess regardless; this keeps it out of the repo as well.
 logs/
+*.mov
