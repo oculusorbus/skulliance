@@ -823,10 +823,26 @@ Table.prototype.content = function (deck, top) {
    * which is the exact thing the pops are there to prevent. At 2.20
    * that gap is 0.13 and the pop catches again.
    */
-  this.standup('reapL' + D, [Vec2(2.20, 4.08), Vec2(2.20, 4.58),
-                             Vec2(2.77, 4.90), Vec2(2.77, 4.08)]);
-  this.standup('reapR' + D, [Vec2(W - 2.20, 4.08), Vec2(W - 2.77, 4.08),
-                             Vec2(W - 2.77, 4.90), Vec2(W - 2.20, 4.58)]);
+  /*
+   * THE SHOULDERS SIT ABOVE THE SPIRE'S MOUTH, NOT ACROSS IT.
+   *
+   * They were at y 4.08-4.90, which is the same band the mouth flares
+   * through -- so every shot met a shoulder before the funnel could do
+   * anything, and the shot sweep said so plainly: 46 of 64 shots from
+   * each flipper landed on a Reaper, and the Spire was reached twice.
+   * The hardest and most important shot on the table was being
+   * intercepted by its own scenery.
+   *
+   * At 4.70-5.40 the mouth gets the whole band below them to gather a
+   * ball in, and the slab still reads as a skull with a throat up the
+   * middle. It is also still a bash target from both flippers -- which
+   * the sweep confirms is the easiest thing on the table to hit, and
+   * that is correct for a big object in the centre.
+   */
+  this.standup('reapL' + D, [Vec2(2.20, 4.70), Vec2(2.20, 5.10),
+                             Vec2(2.77, 5.40), Vec2(2.77, 4.70)]);
+  this.standup('reapR' + D, [Vec2(W - 2.20, 4.70), Vec2(W - 2.77, 4.70),
+                             Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 5.10)]);
 
   /*
    * THE FLANKING POPS are load-bearing, not decoration. They sit under
@@ -953,7 +969,7 @@ Table.prototype.content = function (deck, top) {
    * come down before the hole exists. Three targets on the Crypt; the
    * Pit's is permanently down, because the Pit wants you to leave.
    */
-  if (deck > 0) this.bankLine('gate' + D, 2.77, 4.40, 3.23, 4.40, 3, 0.05);
+  if (deck > 0) this.bankLine('gate' + D, 2.77, 4.74, 3.23, 4.74, 3, 0.05);
 
   /*
    * THE VAULT DOOR, placed on a computed shot line: the right
@@ -1066,13 +1082,29 @@ Table.prototype.spire = function (deck, top) {
    * A FLARED MOUTH. 0.90 across at the gate, tapering to the lane's
    * 0.46 by y 4.80.
    *
+   * 1.08 across at the mouth, tapering to the lane's 0.46 by y 4.70,
+   * with a short outward kink at each bottom end.
+   *
+   * The kink matters: a chain's end vertex is collidable from every
+   * side, so a bare one standing in the shot line does not gather a
+   * ball into the funnel, it bounces it off a corner. Traced, a shot
+   * rising at x 2.46 reversed at y 3.73 and came straight back down.
+   *
+   * Running the walls all the way out to the slingshots fixed that and
+   * made everything worse -- they then formed a long diagonal across
+   * the lower playfield that blocked every other shot, and the sweep
+   * went from 46 Reaper hits to 29 shots reaching nothing at all. The
+   * kink is the version that moves the corner without building a wall.
+   *
    * The Spire is the hardest shot on the table and its acceptance
    * window was 0.46 wide. Every real ramp entry flares for exactly
    * this reason, it is invisible once the ball is in the lane, and it
-   * roughly doubles the window -- which is the cheapest thing that can
-   * be done for a shot that currently never gets made.
+   * is the cheapest thing that can be done for a shot that otherwise
+   * never gets made. It only works, though, if nothing stands in the
+   * band it flares through -- see the Reaper.
    */
-  this.chain([Vec2(2.55, 4.40), Vec2(XL, 4.80), Vec2(XL, 5.00)], MAT.metal, 'spire');
+  this.chain([Vec2(2.28, 3.92), Vec2(2.46, 4.02), Vec2(XL, 4.70), Vec2(XL, 5.00)],
+             MAT.metal, 'spire');
   /*
    * THE WALL TOPS JOIN THE ORBIT'S INNER RAIL rather than ending in
    * mid-air beneath it.
@@ -1085,8 +1117,8 @@ Table.prototype.spire = function (deck, top) {
    * entirely, and it widens the column's mouth, which the VUK fires
    * straight up the middle of anyway.
    */
-  this.chain([Vec2(3.45, 4.40), Vec2(XR, 4.80), Vec2(XR, 7.00), Vec2(3.38, 7.03)],
-             MAT.metal, 'spire');
+  this.chain([Vec2(T.W - 2.28, 3.92), Vec2(T.W - 2.46, 4.02), Vec2(XR, 4.70),
+              Vec2(XR, 7.00), Vec2(3.38, 7.03)], MAT.metal, 'spire');
   this.chain([Vec2(XL, 5.70), Vec2(XL, 7.00), Vec2(2.62, 7.03)], MAT.metal, 'spire');
 
   /*
