@@ -214,7 +214,7 @@ View.prototype.drawFlipper = function (f) {
   var ctx = this.ctx;
   var b = f.body, p = b.getPosition(), a = b.getAngle();
   var fx = b.getFixtureList();
-  var verts = fx.getShape().m_vertices;
+  var verts = fx.getShape().m_vertices;   /* mirrored for the right bat */
   ctx.save();
   ctx.translate(this.px(p.x), this.py(p.y));
   /* The world's y flips, so an angle flips with it. */

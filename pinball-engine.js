@@ -388,18 +388,29 @@ function Flipper(world, x, y, side) {
 
   var body = world.createBody({ type: 'dynamic', position: Vec2(x, y) });
   /*
-   * THE BAT ALWAYS POINTS ALONG LOCAL +X and the angle does the rest.
-   * Mirroring the POLYGON for the right flipper as well as its angle is
-   * how the first version ended up with both tips resting UPWARD: two
-   * sign conventions fighting, each correct on its own.
+   * THE BAT IS MIRRORED, AND BOTH ANGLE RANGES STRADDLE ZERO.
+   *
+   * The right flipper first pointed along +x like the left and rested
+   * at PI + 0.497. Its joint limits then spanned the discontinuity at
+   * PI, Box2D resolved the wrap the long way round, and the bat came to
+   * rest at -88 degrees -- straight down, off the playfield. Measured,
+   * not noticed by eye: the tip was at (3.23, 0.52) when it should have
+   * been at (2.56, 0.93).
+   *
+   * So the right bat extends along local -X instead, which puts BOTH
+   * flippers' ranges inside [-0.5, +0.5] where nothing can wrap. The
+   * angle is now a small number either side of zero for both, and the
+   * mirroring lives in the geometry where it belongs.
    */
+  var reach = -side * len;
   body.createFixture(pl.Polygon([
     Vec2(0, -thick), Vec2(0, thick),
-    Vec2(len, thick * 0.50), Vec2(len, -thick * 0.50)
+    Vec2(reach, thick * 0.50), Vec2(reach, -thick * 0.50)
   ]), { density: 34, friction: MAT.flipper.friction, restitution: MAT.flipper.restitution });
   body.setUserData({ tag: 'flipper' });
   this.body = body;
   this.len = len;
+  this.reach = reach;          /* signed: where the tip is in local x */
 
   /*
    * REST IS 28.5 DEGREES BELOW HORIZONTAL, SWEEPING 52 DEGREES UP --
@@ -407,8 +418,8 @@ function Flipper(world, x, y, side) {
    * funnel; a steeper one makes every ball roll off the tip.
    */
   var REST = 0.497, SWEEP = 0.91;
-  if (side < 0) { this.rest = -REST; this.lift = -REST + SWEEP; }
-  else          { this.rest = Math.PI + REST; this.lift = Math.PI + REST - SWEEP; }
+  this.rest =  side * REST;
+  this.lift = -side * (SWEEP - REST);
 
   body.setAngle(this.rest);
   this.joint = world.createJoint(pl.RevoluteJoint({
