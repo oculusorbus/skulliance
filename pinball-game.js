@@ -571,10 +571,23 @@ View.prototype.drawTable = function () {
        coloured area after the field and it outlines every shot, so it
        is the strongest cue for which floor you are on after the floor
        itself. */
+    /*
+     * DUCT, not SINEW. Everything outside the guide list used to be
+     * drawn in the PIT's rail ramp on every deck -- a red-brown --
+     * and nobody saw it because decks one and two are plated and skip
+     * this whole block. On the Reliquary, which is a material deck
+     * and draws all its own geometry, it made 4,064 pixels of
+     * #482424: red walls, red shell, red posts, on a board whose
+     * brief is warm charcoal.
+     *
+     * A wall is not a guide. It takes a structural ramp and the deck's
+     * own rail ramp stays for the things that outline a SHOT, which is
+     * what that cue is for.
+     */
     var ramp = (st.tag === 'orbit' || st.tag === 'spire' ||
                 st.tag === 'lane-inner' || st.tag === 'lane-outer' ||
                 st.tag === 'inlane' || st.tag === 'vane' ||
-                st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'SINEW';
+                st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'DUCT';
     this.drawRail(st.pts, ramp);
   }
   /*
@@ -620,7 +633,10 @@ View.prototype.drawTable = function () {
   var P2 = global.PBPal;
   if (t.posts && P2 && !this.plated) for (i = 0; i < t.posts.length; i++) {
     var po = t.posts[i];
-    this.disc(po.x, po.y, po.r, 'ICHOR', false);
+    /* MARROW, not ICHOR. "ICHOR 3-4 means LIT, never a surface, never
+       decor" is this palette's own rule and a post at rest is a pin,
+       not a lamp. Invisible until a material deck drew its posts. */
+    this.disc(po.x, po.y, po.r, 'MARROW', false);
   }
 
   /* Slingshots: rubber, so they take the live ramp, and they flash a
@@ -954,7 +970,10 @@ View.prototype.drawFeatures = function () {
     /* The plate paints the rosette; what it cannot paint is the
        moment one fires. Same rule as every other object. */
     if (this.plated && !hot) continue;
-    var ramp = hot ? 'EMBER' : P.deck(this.deck || 0).accent;
+    /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
+       accent is ICHOR, so every bumper on that floor sat there teal.
+       The accent ramp is for the moment it FIRES. */
+    var ramp = hot ? 'EMBER' : 'SHELL';
     this.disc(bm.x, bm.y, bm.r, ramp, hot);
     /*
      * A VALVE, NOT A FACE -- and this is the third design, because the
@@ -999,7 +1018,12 @@ View.prototype.drawFeatures = function () {
       var th = (k / RIBS) * Math.PI * 2 + 0.11;
       /* alternate the two bone steps so the fan has a grain rather
          than reading as a solid star */
-      ctx.strokeStyle = P.of(hot ? 'MARROW' : 'ROSE', hot ? 4 : (k & 1 ? 3 : 2));
+      /* MARROW both ways. ROSE 2-3 is #6e2420/#a8403a -- fourteen red
+         spokes per bumper, which is what made the Reliquary's pops
+         read as red starbursts. Bone ribs are bone at rest and bright
+         bone when struck; the colour change is the HIT, not the
+         object. */
+      ctx.strokeStyle = P.of('MARROW', hot ? 4 : (k & 1 ? 3 : 2));
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(bx + Math.cos(th) * br * 0.96, by + Math.sin(th) * br * 0.96);
@@ -1007,7 +1031,7 @@ View.prototype.drawFeatures = function () {
       ctx.stroke();
     }
     /* the lit collar the ribs close onto */
-    ctx.strokeStyle = P.of(hot ? 'MARROW' : 'ROSE', hot ? 4 : 3); ctx.lineWidth = 1;
+    ctx.strokeStyle = P.of('MARROW', hot ? 4 : 3); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(bx, by, Math.max(2, br * 0.38), 0, Math.PI * 2); ctx.stroke();
     /* the aperture, dilating by a pixel on a hit */
     var ar = Math.max(2, Math.round(br * (hot ? 0.34 : 0.26)));
@@ -1015,9 +1039,19 @@ View.prototype.drawFeatures = function () {
     ctx.beginPath();
     ctx.ellipse(bx, by, Math.max(1, Math.round(ar * 0.58)), ar, 0, 0, Math.PI * 2);
     ctx.fill();
-    /* one wet pixel at the rim: this object's entire chroma budget */
-    ctx.fillStyle = P.of('ICHOR', hot ? 4 : 3);
-    ctx.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
+    /*
+     * ONE WET PIXEL, AND ONLY WHILE IT IS LIVE.
+     *
+     * This is what the owner meant by "what are the little green dots
+     * on the bumper". It was drawn at rest as well as hot, so on a
+     * material deck every pop carried a permanent teal speck -- decor
+     * in the one ramp this palette reserves for LIT. A pixel that is
+     * always on is not a signal.
+     */
+    if (hot) {
+      ctx.fillStyle = P.of('ICHOR', 4);
+      ctx.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
+    }
   }
 
   /*
