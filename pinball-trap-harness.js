@@ -159,8 +159,35 @@ var REACH = [];
     }
   }
 })();
+/*
+ * REACHABILITY IS A REGION QUESTION, NOT A DISTANCE ONE.
+ *
+ * The first version asked whether a ball in play ever came within
+ * half a unit of the resting point, and it got the two sides of the
+ * table different answers for the same geometry: (1.76, 7.5) sealed
+ * and its exact mirror (4.24, 7.5) reachable. Both sit on the OUTSIDE
+ * of the dome. What differed was traffic on the orbit lane, which
+ * runs INSIDE the dome at the same x and about 0.4 below -- close
+ * enough to pass a distance test while being on the other side of a
+ * solid wall.
+ *
+ * The dome is the divider, so the dome is the test. A point above it
+ * can only be reached by something else above it.
+ */
+function aboveDome(x, ly) {
+  var u = (x - T.W / 2) / (T.W / 2);
+  if (u <= -1 || u >= 1) return false;
+  return ly > 5.80 + 1.70 * Math.sqrt(1 - u * u) + 0.08;
+}
 function reachable(at) {
+  var d = Math.max(0, Math.min(T.DECKS - 1, Math.floor(at[1] / T.PITCH)));
+  var ly = at[1] - d * T.PITCH;
+  var outside = aboveDome(at[0], ly);
   for (var i = 0; i < REACH.length; i++) {
+    var rd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(REACH[i][1] / T.PITCH)));
+    var rly = REACH[i][1] - rd * T.PITCH;
+    /* a sample only counts if it is on the same side of the dome */
+    if (aboveDome(REACH[i][0], rly) !== outside) continue;
     if (Math.hypot(REACH[i][0] - at[0], REACH[i][1] - at[1]) < 0.50) return true;
   }
   return false;

@@ -40,6 +40,7 @@ function botGame(seconds, flip) {
   g.add = function (n) { baseSum += n; return addR(n); };
 
   var track = {};                  /* per-ball approach record */
+  var approachNo = 0;              /* so the misses are deterministic */
   var steps = Math.round(240 * seconds);
 
   for (var s = 0; s < steps && !g.over; s++) {
@@ -71,7 +72,30 @@ function botGame(seconds, flip) {
         var b = g.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
         var bd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(p.y / T.PITCH)));
         var by = p.y - bd * T.PITCH;
-        if (by < FLIP_Y && v.y < 0 && p.x > T.LANE_X) {
+        /*
+         * THE BOT MISSES, BECAUSE A PLAYER DOES.
+         *
+         * Pressing a flipper every single time the ball is low and
+         * descending is not a hard player, it is an infallible one:
+         * 39 approaches and ZERO drains across four minutes, so the
+         * report's headline number -- ball life -- had no samples at
+         * all and printed "-s". A table whose stakes cannot be
+         * measured is a table with no measured stakes.
+         *
+         * One approach in six is let go. Deterministic from the
+         * step counter rather than Math.random, so two runs of this
+         * harness are comparable and a regression is a regression
+         * rather than a roll.
+         */
+        var inZone = (by < FLIP_Y && v.y < 0 && p.x > T.LANE_X);
+        /* decide ONCE per approach, not once per frame. Per-frame it
+           is not a miss model at all -- the flipper flickers on and
+           off through the whole approach, which is a different and
+           much worse player, and it collapsed the run to one
+           approach and no drains. */
+        if (inZone && !b._inZone) { b._inZone = true; b._miss = (++approachNo % 6 === 0); }
+        else if (!inZone && by > FLIP_Y + 0.6) b._inZone = false;
+        if (inZone && !b._miss) {
           if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
         }
       }
