@@ -3324,7 +3324,11 @@ Pinball.prototype.tick = function (dt) {
   if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
   if (this.ballSave > 0) this.ballSave -= dt;
   if (this.say && this.clock > this.sayUntil) this.say = '';
-  if (this.mode && this.clock > this.modeEnds) this.endMode(false);
+  /* The clock running out ends a mode -- but for a mode whose
+     objective IS the clock, running out is how you win it. */
+  if (this.mode && this.clock > this.modeEnds) {
+    this.endMode(this.mode.need === 0);
+  }
 
   var ev = this.events; this.events = [];
   for (i = 0; i < ev.length; i++) this.handle(ev[i]);
@@ -3343,6 +3347,19 @@ function baseId(id) {
 
 Pinball.prototype.handle = function (e) {
   if (e.id) e.id = baseId(e.id);
+  /*
+   * MODE PROGRESS, counted here rather than in each case, so a shot
+   * added to the table later cannot be left out of the mode that
+   * claims to be about it. A mode with an empty `feeds` counts
+   * nothing on purpose -- see TOWER SIEGE.
+   */
+  if (this.mode && this.mode.need > 0 && e.type !== 'modestart') {
+    var fd = this.mode.feeds;
+    if (fd.length && (fd[0] === '*' || fd.indexOf(e.type) >= 0)) {
+      this.modeProg = (this.modeProg || 0) + 1;
+      if (this.modeProg >= this.mode.need) { this.endMode(true); }
+    }
+  }
   /* THE TABLE SPEAKS HERE. pinball-audio.js is optional -- absent, the
      game is silent and otherwise identical. It never writes to `this`. */
   var selfE = this;
@@ -3576,7 +3593,32 @@ Pinball.prototype.onCrypt = function () {
   }
   if (this.multiball) { this.jackpot(); return; }
   if (this.lockLit) { this.lockBall(); return; }
-  if (this.mode) { this.endMode(true); return; }
+  /*
+   * THE CRYPT DURING A MODE IS A SHORTCUT, NOT A BYPASS.
+   *
+   * It used to end any mode as a win outright, which is how all five
+   * modes came to be the same mode: PORTAL BREACH completed at 0/3
+   * orbits seven seconds after it started, because the Crypt is a
+   * frequently-hit shot and the objective was never consulted. Worth
+   * a THIRD of whatever the mode is counting, rounded up. A flat three
+   * links forced every objective above three to stop the shortcut
+   * winning outright, which made the orbit mode ask for four orbits in
+   * a game that produces five, and mode completion fell to 9%. A
+   * fraction scales, so each `need` can be set by what the board
+   * actually delivers. It still
+   * finishes any mode already at its target, so the shot that starts a
+   * mode can always be the shot that ends it.
+   */
+  if (this.mode) {
+    if (this.mode.need > 0) {
+      this.modeProg = (this.modeProg || 0) + Math.max(1, Math.ceil(this.mode.need / 3));
+      this.add(PTS.modeStep);
+      if (this.modeProg >= this.mode.need) { this.endMode(true); return; }
+      this.talk(this.mode.name + '  ' + this.modeProg + '/' + this.mode.need, 2.2);
+      return;
+    }
+    this.endMode(true); return;
+  }
   if (this.vaultOpen) { this.vaultOpen = false; this.resetBank('vault'); this.startMode(); return; }
   /* The Crypt with nothing lit. It is the hardest shot on the table
      and it was worth a quarter of a rollover, which taught the player
@@ -3588,12 +3630,67 @@ Pinball.prototype.onCrypt = function () {
   this.talk('CRYPT');
 };
 
+/*
+ * THE FIVE MODES, and what each one actually asks for.
+ *
+ * `feeds` is the list of event types that advance it and `need` is how
+ * many. Until now neither existed: a mode ended successfully only when
+ * the ball found the Crypt scoop, whatever the mode was, so all five
+ * were the same mode wearing five names and five pieces of
+ * instructional text that described shots the game was not counting.
+ * PORTAL BREACH said HIT THE ORBITS and did not care if you ever hit
+ * one.
+ *
+ * Each list is the shots the mode's own name promises, so the text
+ * under the score is the rule and not flavour:
+ *
+ *   PORTAL BREACH asks for two orbits. The orbit is the backbone shot
+ *   and the board produces about five a game, so two inside 35
+ *   seconds is a real ask and four was an impossible one.
+ *   ARMORY BURN asks for the Reaper's standups, ten of them: the one
+ *   objective you finish by keeping the ball in the lower third.
+ *   MINE COLLAPSE means it: anything that scores counts, which is the
+ *   one mode a panicking player can finish.
+ *   TOWER SIEGE asks for nothing but the clock. Surviving IS the
+ *   objective, which is why it is the only one with no ball save --
+ *   the goal text has always said so.
+ *   CRYPT RISING asks for six drop targets and gets the longest
+ *   clock on the table to do it in.
+ *
+ * A mode still also completes on the Crypt scoop. That is the mercy
+ * rule, not the objective: the shot that started the mode can always
+ * end it, so no mode can ever strand a player who cannot find its
+ * target.
+ */
 var MODES = [
-  { id: 'portal',  name: 'PORTAL BREACH',   secs: 35, goal: 'HIT THE ORBITS' },
-  { id: 'armory',  name: 'ARMORY BURN',     secs: 30, goal: 'RAMP FOR VALUE' },
-  { id: 'mine',    name: 'MINE COLLAPSE',   secs: 25, goal: 'EVERYTHING SCORES' },
-  { id: 'tower',   name: 'TOWER SIEGE',     secs: 35, goal: 'NO BALL SAVE' },
-  { id: 'crypt',   name: 'CRYPT RISING',    secs: 40, goal: 'BURY THEM' }
+  /*
+   * THE ORDER IS THE DIFFICULTY RAMP, because startMode takes the
+   * first one not yet done. The easiest mode has to come first: it is
+   * the only mode most players will ever see, and a first mode nobody
+   * finishes teaches them that modes are scenery. Portal used to be
+   * first and completed 0 times in 12 games.
+   */
+  { id: 'mine',    name: 'MINE COLLAPSE',   secs: 30, goal: 'EVERYTHING SCORES',
+    feeds: ['*'], need: 20 },
+  /*
+   * NOT THE SPINNER, though 'ARMORY BURN - RAMP FOR VALUE' asked for a
+   * ramp this table does not have and a rip it cannot deliver.
+   * Measured: 58 spinner passes across eight games, 38 of them
+   * launches, and the handler deliberately pays nothing during the
+   * skill window -- so the spinner is launch decoration and not a shot
+   * at all. A mode cannot be built on it. Worth fixing on the board
+   * one day; not worth contorting a mode around today.
+   */
+  { id: 'armory',  name: 'ARMORY BURN',     secs: 35, goal: 'BURN THE REAPER',
+    feeds: ['standup'], need: 8 },
+  { id: 'crypt',   name: 'CRYPT RISING',    secs: 40, goal: 'BURY THE BANK',
+    feeds: ['drop'], need: 6 },
+  { id: 'tower',   name: 'TOWER SIEGE',     secs: 35, goal: 'SURVIVE - NO BALL SAVE',
+    feeds: [], need: 0 },
+  /* Last, because it is the hardest: the orbit is the one shot on this
+     table that cannot be stumbled into. */
+  { id: 'portal',  name: 'PORTAL BREACH',   secs: 40, goal: 'HIT THE ORBITS',
+    feeds: ['orbit'], need: 2 }
 ];
 
 /*
@@ -3620,8 +3717,13 @@ Pinball.prototype.goal = function () {
     return 'JACKPOT ' + this.jackpots + '/4 - THE CRYPT';
   }
   if (this.mode) {
-    return this.mode.name + ' - ' + this.mode.goal +
-           ' (' + Math.max(0, Math.ceil(this.modeEnds - this.clock)) + ')';
+    var left = Math.max(0, Math.ceil(this.modeEnds - this.clock));
+    /* The count, where there is one -- a goal with no number on it is
+       an instruction, and a goal with one is a target. */
+    var of = this.mode.need > 0
+      ? '  ' + Math.min(this.modeProg || 0, this.mode.need) + '/' + this.mode.need
+      : '';
+    return this.mode.name + ' - ' + this.mode.goal + of + '  (' + left + ')';
   }
   if (this.lockLit)   return 'LOCK LIT - THE MOUTH';
   if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
@@ -3653,6 +3755,11 @@ Pinball.prototype.startMode = function () {
   if (!pick) { this.add(40000); this.talk('REALM RAZED - ALL MODES', 4); return; }
   this.mode = pick;
   this.modeEnds = this.clock + pick.secs;
+  this.modeProg = 0;
+  /* TOWER SIEGE's goal text has promised this since the modes were
+     written. Honouring it is what makes it a different mode from the
+     other four rather than a different label. */
+  if (pick.id === 'tower') this.ballSave = 0;
   this.talk(pick.name + ' - ' + pick.goal, 3.5);
   this.shake = 8;
   this.events.push({ type: 'modestart', id: pick.id });
