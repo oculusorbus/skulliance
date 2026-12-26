@@ -617,6 +617,17 @@ View.prototype.drawFeatures = function () {
   var Pi = global.PBPal;
   if (t.rollovers && Pi) for (i = 0; i < t.rollovers.length; i++) {
     var ro = t.rollovers[i];
+    /*
+     * AN UNLIT INSERT IS NOT AN OBJECT, IT IS A HOLE IN THE PLASTIC.
+     *
+     * The plate paints the lanes; drawing a red bezel with a yellow
+     * bar in it over them put three flat lozenges across the top of
+     * the board that belonged to no material on it. An insert's whole
+     * job is to be dark until it means something -- that is why a
+     * real one is under the playfield -- so it is simply not there
+     * until its lane is collected.
+     */
+    if (this.plated && !ro.lit) continue;
     var rx = Math.round(this.px(ro.x)), ry = Math.round(this.py(ro.y));
     ctx.strokeStyle = Pi.of('EMBER', 1); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(rx, ry, Math.round(ro.r * PPU * 0.8), Math.round(ro.r * PPU * 1.5), 0, 0, Math.PI * 2); ctx.stroke();
@@ -629,6 +640,10 @@ View.prototype.drawFeatures = function () {
      rotated sprite resamples into a smear. */
   if (t.spinners && Pi) for (i = 0; i < t.spinners.length; i++) {
     var sp = t.spinners[i];
+    /* A spinner at rest is in the plate. What the plate cannot show
+       is the blade turning, which is the only time it is worth
+       looking at. */
+    if (this.plated && !(sp.spin > 0)) continue;
     var sx = Math.round(this.px(sp.x)), sy = Math.round(this.py(sp.y));
     var hl = Math.round(sp.len * PPU / 2);
     var vert = Math.abs(Math.cos(sp.ang)) < 0.5;

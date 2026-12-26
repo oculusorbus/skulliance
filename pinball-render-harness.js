@@ -181,6 +181,8 @@ var PAGE = [
 '  }',
 '  g.letters = { S: true, K: true, U: true, L: true, L2: true };',
 '  for (var bi = 0; bi < g.table.bumpers.length; bi++) g.table.bumpers[bi].lit = 1;',
+'  for (var ri = 0; ri < g.table.rollovers.length; ri++) g.table.rollovers[ri].lit = true;',
+'  for (var si = 0; si < g.table.spinners.length; si++) g.table.spinners[si].spin = 1;',
 '  g.lockLit = true;',
 '  v.draw();',
 '  img = bc.getImageData(0,0,W,H).data;',
