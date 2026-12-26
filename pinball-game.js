@@ -218,11 +218,71 @@ View.prototype.clear = function () {
   ctx.fillStyle = P ? P.of('VOID', 0) : '#000000';
   ctx.fillRect(0, 0, this.nw, this.nh);
 
-  /* The playfield ground, in the current deck's own surface ramp. */
+  /*
+   * THE FIELD, as tiles rather than as a flat fill.
+   *
+   * Three kinds, chosen per cell by a HASH of the cell coordinates --
+   * never Math.random(), because the board must be identical every run
+   * or it cannot be authored against, screenshotted or diffed. 70%
+   * plain masonry, 20% a second seed of it, 10% rubble: enough
+   * variation that the eye stops finding the repeat, from one
+   * generator.
+   *
+   * The deck's surface ramp is what makes the three floors tell apart
+   * at a glance -- maroon, teal, violet, at three different
+   * luminances, so the cue survives on a phone in sunlight and for a
+   * colour-blind player. They are the SAME index buffers painted three
+   * ways, which is why three floors cost no more than one.
+   */
   var d = P ? P.deck(this.deck || 0) : null;
-  ctx.fillStyle = d ? P.of(d.surface, 0) : '#0a141d';
-  ctx.fillRect(this.px(0), this.py(T.H), T.W * PPU, T.H * PPU);
+  if (!d || !global.PBTiles) {
+    ctx.fillStyle = '#0a141d';
+    ctx.fillRect(0, 0, this.nw, this.nh);
+    return;
+  }
+  this.field(d);
 };
+
+var TILE = 16;
+
+View.prototype.field = function (d) {
+  var ctx = this.ctx, P = global.PBPal;
+  if (!this.tiles) this.tiles = {};
+  var self = this;
+  function pat(kind, ramp, seed) {
+    var key = kind + ramp + seed;
+    if (!self.tiles[key]) self.tiles[key] = PBTiles.tile(kind, null, TILE, seed, P.PAL[ramp]);
+    return self.tiles[key];
+  }
+  /* Anchor the grid to the DECK, not to world zero: the camera snaps,
+     so each deck's window is its own, and a deck base that is not a
+     whole number of tiles would otherwise shear the masonry. */
+  var base = (this.deck || 0) * T.PITCH;
+  var topY = this.camY + this.viewH;
+  var cols = Math.ceil(this.nw / TILE) + 1;
+  var rows = Math.ceil(this.nh / TILE) + 1;
+  var oy = Math.round((topY - base) * PPU) % TILE;
+  for (var r = -1; r < rows; r++) {
+    for (var c = 0; c < cols; c++) {
+      var wy = base + (topY - base) - (r * TILE + oy) / PPU;
+      var inPlay = (wy >= base - 0.2 && wy <= base + T.PLAY + 0.2);
+      var h = hash2(c, r + Math.round(base * 10));
+      var kind, ramp;
+      if (!inPlay) { kind = 'shaft'; ramp = 'VOID'; }
+      else if (h > 0.90) { kind = 'rubble'; ramp = d.surface; }
+      else if (h > 0.70) { kind = 'deck'; ramp = d.surface; }
+      else { kind = 'deck'; ramp = d.surface; }
+      var seed = (h > 0.70 && h <= 0.90) ? 23 : 7;
+      ctx.drawImage(pat(kind, ramp, seed), c * TILE, r * TILE + oy);
+    }
+  }
+};
+
+function hash2(x, y) {
+  var h = x * 374761393 + y * 668265263;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+}
 
 View.prototype.chainPath = function (pts) {
   var ctx = this.ctx, i;
@@ -231,19 +291,87 @@ View.prototype.chainPath = function (pts) {
   for (i = 1; i < pts.length; i++) ctx.lineTo(this.px(pts[i].x), this.py(pts[i].y));
 };
 
+/*
+ * THE RAIL RENDERER, and it is where the table stops being a
+ * wireframe.
+ *
+ * Every wall on this board is a Planck chain at an arbitrary angle, so
+ * no autotile edge set can express it. Instead each polyline is walked
+ * and given a fixed three-pixel cross-section, and -- the part that
+ * does the work -- WHICH SIDE IS LIT IS DECIDED PER SEGMENT, from the
+ * dot product of its normal with a single light direction up and to
+ * the left.
+ *
+ * That one test gives every rail on the table a consistent top-left
+ * highlight automatically, including the dome's concentric arcs, where
+ * a bright upper curve and a dark lower one is exactly how a 16-bit
+ * artist would have drawn it. It converts geometry that already exists
+ * into something that looks drawn, with no new data at all.
+ *
+ * The shadow is a hard offset, no blur and no alpha. Soft shadows are
+ * the fastest way to stop looking like sprite work.
+ */
+View.prototype.drawRail = function (pts, ramp) {
+  var ctx = this.ctx, P = global.PBPal;
+  if (!P || pts.length < 2) return;
+  var LX = -0.6, LY = -0.8;                 /* the one light, up-left */
+  var lo = P.of(ramp, 0), mid = P.of(ramp, 2), hi = P.of(ramp, 4);
+  var shadow = P.of('VOID', 0);
+  var i, a, b, nx, ny, L, lit;
+
+  /* Pass one: the shadow, offset by whole pixels. */
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  ctx.strokeStyle = shadow; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (i = 0; i < pts.length; i++) {
+    var sx = Math.round(this.px(pts[i].x)) + 2, sy = Math.round(this.py(pts[i].y)) + 3;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+
+  /* Pass two: the core. */
+  ctx.strokeStyle = mid; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (i = 0; i < pts.length; i++) {
+    var cx = Math.round(this.px(pts[i].x)), cy = Math.round(this.py(pts[i].y));
+    if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+  }
+  ctx.stroke();
+
+  /* Pass three: a one-pixel rim, on whichever side faces the light. */
+  ctx.lineWidth = 1;
+  for (i = 0; i + 1 < pts.length; i++) {
+    a = pts[i]; b = pts[i + 1];
+    var dx = b.x - a.x, dy = b.y - a.y;
+    L = Math.hypot(dx, dy); if (!L) continue;
+    nx = -dy / L; ny = dx / L;
+    lit = (nx * LX + ny * LY) > 0;
+    var ox = (lit ? nx : -nx), oy = (lit ? ny : -ny);
+    ctx.strokeStyle = lit ? hi : lo;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(this.px(a.x) + ox * 1.5), Math.round(this.py(a.y) - oy * 1.5));
+    ctx.lineTo(Math.round(this.px(b.x) + ox * 1.5), Math.round(this.py(b.y) - oy * 1.5));
+    ctx.stroke();
+  }
+};
+
 View.prototype.drawTable = function () {
   var ctx = this.ctx, t = this.g.table, i;
-  /* Rails, drawn twice: a wide dark base and a thin bright crown, which
-     is what reads as a metal guide rather than a drawn line. */
+  var P = global.PBPal;
+  var deckRamp = P ? P.deck(this.deck || 0).rail : 'BONE';
   for (i = 0; i < t.statics.length; i++) {
     var st = t.statics[i];
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    this.chainPath(st.pts);
-    ctx.strokeStyle = C.rail; ctx.lineWidth = Math.max(2, this.s * 0.115);
-    ctx.stroke();
-    this.chainPath(st.pts);
-    ctx.strokeStyle = C.railHi; ctx.lineWidth = Math.max(1, this.s * 0.045);
-    ctx.stroke();
+    if (!st.pts || st.pts.length < 2) continue;
+    /* Metal guides take the deck's own rail ramp -- brown on the Pit,
+       pale on the Crypt, gold on the Vault. It is the second largest
+       coloured area after the field and it outlines every shot, so it
+       is the strongest cue for which floor you are on after the floor
+       itself. */
+    var ramp = (st.tag === 'orbit' || st.tag === 'spire' ||
+                st.tag === 'lane-inner' || st.tag === 'lane-outer' ||
+                st.tag === 'inlane' || st.tag === 'vane' ||
+                st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'IRON';
+    this.drawRail(st.pts, ramp);
   }
   /* Posts: rubber-sleeved, and on the Pit one of them is the centre
      post that decides half the dead-centre drains. */

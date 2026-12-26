@@ -141,6 +141,18 @@ function hex(s) {
  * of the two nearest steps this particular pixel takes. That is the
  * crosshatch the era is made of.
  */
+/* Which ramp STEP this pixel takes -- the Bayer threshold decides
+   between the two nearest, which is the crosshatch the era is made
+   of, and it tiles for free because the matrix is indexed by absolute
+   pixel position. */
+function pickIndex(n, v, x, y) {
+  var f = Math.max(0, Math.min(1, v)) * n;
+  var i = Math.floor(f);
+  if (i >= n) return n;
+  var t = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+  return (f - i) > t ? i + 1 : i;
+}
+
 function pick(pal, v, x, y) {
   var n = pal.length - 1;
   var f = Math.max(0, Math.min(1, v)) * n;
@@ -159,6 +171,72 @@ function pick(pal, v, x, y) {
  * surface is a few lines and a palette, not a new pipeline.
  */
 var KIND = {
+  /*
+   * DECK -- the main masonry, about 70% of every floor.
+   *
+   * Two courses per tile, not four: at a 16px tile, four courses is a
+   * 4px block, which is 1.25cm of playfield. Real masonry, and it also
+   * reads from across a phone.
+   *
+   * The per-brick jitter is the cheapest anti-repetition device there
+   * is, because it works BELOW the tile scale -- real masonry is made
+   * of blocks of slightly different stone, and one ramp step of
+   * variation helps even in a run of identical tiles.
+   */
+  deck: function (x, y, s, seed) {
+    var bh = s / 2, bw = s;
+    var row = Math.floor(y / bh);
+    var off = (row & 1) ? s / 2 : 0;
+    var bx = (x + off) % bw, by = y % bh;
+    var mortar = (bx < 1 || by < 1);
+    var v = 0.30 + fbm(x, y, s, seed, 3) * 0.55;
+    v += (1 - by / bh) * 0.18 - 0.09;             /* one light, from above */
+    v += (hash(Math.floor((x + off) / bw), row, seed) - 0.5) * 0.14;
+    return mortar ? v * 0.42 : v;
+  },
+
+  /* RUBBLE -- broken stone, for variation cells and for the Pit,
+     whose floor is supposed to be failing. */
+  rubble: function (x, y, s, seed) {
+    var a = fbm(x, y, s, seed, 4);
+    var b = fbm(x, y, s, seed + 31, 3, 2, 2);
+    var edge = 1 - Math.abs(2 * a - 1);           /* ridged: cell walls */
+    var v = 0.34 + b * 0.44;
+    if (edge > 0.82) v *= 0.46;
+    /* band(), not a sawtooth. (y % (s/2)) wraps arithmetically but
+       jumps hard at every boundary, which draws a visible line across
+       the tile twice over -- including at the seam. */
+    v += band(y, s, 2) * 0.09;
+    return v;
+  },
+
+  /* APRON -- the band below the flippers. Ruled metal, two steps
+     darker than the deck, so each floor visibly bottoms out. */
+  apron: function (x, y, s, seed) {
+    return 0.38 + band(y, s, 4) * 0.10 + fbm(x, y, s, seed, 2, 1, 3) * 0.22;
+  },
+
+  /* SHAFT -- the walls between decks. Stretched vertically so it reads
+     as falling, and the SAME palette on every deck, which is what
+     makes the floor-colour change at a boundary read as a transition
+     rather than as a glitch. */
+  shaft: function (x, y, s, seed) {
+    return 0.16 + fbm(x, y, s, seed, 3, 4, 1) * 0.30 + band(x, s, 3) * 0.06;
+  },
+
+  /* GRATE -- slats over nothing. The drain, the outlanes. */
+  grate: function (x, y, s, seed) {
+    var slat = (y % 4) < 2;
+    if (!slat) return 0.06;
+    return 0.42 + fbm(x, y, s, seed, 2, 1, 2) * 0.18 + ((y % 4) === 0 ? 0.16 : 0);
+  },
+
+  /* VOID -- outside the cabinet. Near black with a speck you can only
+     just see, because nothing should be perfectly flat. */
+  voidf: function (x, y, s, seed) {
+    return 0.02 + (hash(x, y, seed) > 0.996 ? 0.5 : 0);
+  },
+
   /* Cut stone. Running bond, because stacked bond reads as a grid and
      a grid reads as a texture map rather than as masonry. */
   stone: function (x, y, s, seed) {
@@ -202,7 +280,10 @@ var KIND = {
      against it. */
   floor: function (x, y, s, seed) {
     var v = 0.26 + fbm(x, y, s, seed, 3) * 0.26;
-    if (((x + y * 2) % 16) === 0) v += 0.05;       /* faint weave */
+    /* The weave used to be (x + y*2) % 16, which draws a diagonal
+       lattice at a hardcoded pitch -- a visible grid, which is the one
+       thing a tile must never be. A hashed speck has no period. */
+    if (hash(x, y, seed) > 0.985) v += 0.08;
     return v;
   },
 
@@ -217,24 +298,58 @@ var KIND = {
 /* ------------------------------------------------------------------ *
  * PUBLIC
  * ------------------------------------------------------------------ */
-function raw(kind, palName, size, seed) {
+/*
+ * INDEX AND PAINT ARE SEPARATE, which is how the hardware did it and
+ * why palette animation is free.
+ *
+ * index() computes the tile once as PALETTE POSITIONS -- the shape of
+ * the thing, with no colour in it at all. paint() turns positions into
+ * pixels. So changing a tile's colour is not a regeneration, it is a
+ * 256-byte repaint, and that one split is what makes all of the
+ * following cost nothing:
+ *
+ *   a colour cycle          paint() N times with rotated ramps
+ *   lit versus unlit        one index buffer, two ramps
+ *   a hit flash             one index buffer, an all-white ramp
+ *   three decks             THE SAME index buffers, three ramps
+ *
+ * That last one is why a stacked table can have three distinct floors
+ * for the price of one tileset.
+ */
+function index(kind, size, seed) {
   size = size || 32; seed = seed || 1;
   var fn = KIND[kind] || KIND.floor;
-  var pal = (PAL[palName] || PAL.crypt).map(hex);
-  var out = new Uint8ClampedArray(size * size * 4);
+  var n = (PAL.crypt.length - 1);
+  var out = new Uint8Array(size * size);
   for (var y = 0; y < size; y++) {
     for (var x = 0; x < size; x++) {
-      var c = pick(pal, fn(x, y, size, seed), x, y);
-      var i = (y * size + x) * 4;
-      out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2]; out[i + 3] = 255;
+      out[y * size + x] = pickIndex(n, fn(x, y, size, seed), x, y);
     }
+  }
+  return { idx: out, size: size };
+}
+
+function paint(ix, pal) {
+  var size = ix.size, n = pal.length - 1;
+  var out = new Uint8ClampedArray(size * size * 4);
+  for (var i = 0, j = 0; i < ix.idx.length; i++, j += 4) {
+    var c = pal[Math.min(n, ix.idx[i])];
+    out[j] = c[0]; out[j + 1] = c[1]; out[j + 2] = c[2]; out[j + 3] = 255;
   }
   return { data: out, size: size };
 }
 
+function raw(kind, palName, size, seed) {
+  var pal = (PAL[palName] || PAL.crypt).map(hex);
+  return paint(index(kind, size, seed), pal);
+}
+
 /* A canvas ready for ctx.createPattern(tile, 'repeat'). */
-function tile(kind, palName, size, seed) {
-  var r = raw(kind, palName, size, seed);
+/* An explicit ramp may be passed instead of a palette name, which is
+   how the board paints one index buffer in three deck colours. */
+function tile(kind, palName, size, seed, ramp) {
+  var r = ramp ? paint(index(kind, size, seed), ramp.map(hex))
+               : raw(kind, palName, size, seed);
   var cv = makeCanvas(r.size, r.size);
   if (cv.getContext) {
     var ctx = cv.getContext('2d');
@@ -248,7 +363,8 @@ function tile(kind, palName, size, seed) {
 }
 
 global.PBTiles = {
-  tile: tile, raw: raw, palettes: PAL, kinds: Object.keys(KIND),
+  tile: tile, raw: raw, index: index, paint: paint,
+  palettes: PAL, kinds: Object.keys(KIND),
   /* so the renderer can switch the whole board's mood in one call */
   pattern: function (ctx, kind, pal, size, seed) {
     return ctx.createPattern(tile(kind, pal, size, seed), 'repeat');

@@ -32,18 +32,55 @@ function diff(a, b) {
   return (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3;
 }
 
+/*
+ * COMPARE LIKE WITH LIKE, ON EACH AXIS SEPARATELY.
+ *
+ * The first version measured the VERTICAL wrap against HORIZONTAL
+ * interior differences, which fails any texture that is smooth one way
+ * and striped the other -- so ruled metal and slatted grates were
+ * reported as seaming for the crime of being ruled and slatted. Six
+ * perfectly good generators "failed" and the tiles were fine.
+ *
+ * The horizontal wrap is now judged against horizontal neighbours and
+ * the vertical against vertical, which is the only comparison that
+ * means anything.
+ *
+ * And the comparison is against the HARSHEST interior edge, not the
+ * average one. A slatted grate has a hard line every four pixels by
+ * design; measured against the mean row it looks like a seam, measured
+ * against its own slat edges it looks like what it is. The question a
+ * seam test should ask is not "is this edge visible" but "is this edge
+ * WORSE THAN ANYTHING ELSE IN THE TILE" -- because that, and only
+ * that, is what makes the eye find the repeat.
+ *
+ * The denominator also has a floor. A nearly flat tile -- the void,
+ * which is black with the occasional speck -- has interior differences
+ * near zero, and any ratio against them explodes. A seam you cannot
+ * see because there is nothing either side of it is not a seam.
+ */
 function seam(r) {
-  var s = r.size, i, j, wrapX = 0, wrapY = 0, inner = 0, n = 0;
+  var s = r.size, i, j, wrapX = 0, wrapY = 0, innerX = 0, innerY = 0, n = 0;
   for (i = 0; i < s; i++) {
     wrapX += diff(at(r, s - 1, i), at(r, 0, i));      /* right edge meets left */
     wrapY += diff(at(r, i, s - 1), at(r, i, 0));      /* bottom meets top */
   }
-  for (i = 1; i < s - 1; i++) {
-    for (j = 0; j < s; j++) { inner += diff(at(r, i, j), at(r, i + 1, j)); n++; }
+  var colX = [], colY = [];
+  for (i = 0; i < s - 1; i++) {
+    var ax = 0, ay = 0;
+    for (j = 0; j < s; j++) {
+      ax += diff(at(r, i, j), at(r, i + 1, j));
+      ay += diff(at(r, j, i), at(r, j, i + 1));
+    }
+    colX.push(ax / s); colY.push(ay / s); n++;
   }
-  wrapX /= s; wrapY /= s; inner /= n;
-  return { x: wrapX, y: wrapY, inner: inner,
-           rx: inner ? wrapX / inner : 0, ry: inner ? wrapY / inner : 0 };
+  colX.sort(function (a, b) { return a - b; });
+  colY.sort(function (a, b) { return a - b; });
+  wrapX /= s; wrapY /= s;
+  /* the 90th-percentile interior edge: the harshest ordinary line */
+  innerX = Math.max(colX[Math.floor(colX.length * 0.9)], 2);
+  innerY = Math.max(colY[Math.floor(colY.length * 0.9)], 2);
+  return { x: wrapX, y: wrapY, inner: (innerX + innerY) / 2,
+           rx: wrapX / innerX, ry: wrapY / innerY };
 }
 
 function colours(r) {
