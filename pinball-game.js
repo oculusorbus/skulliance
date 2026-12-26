@@ -297,11 +297,30 @@ View.prototype.drawFeatures = function () {
   }
 };
 
+/*
+ * A FLIPPER IS TWO FIXTURES NOW, AND THIS HAS TO LOOK FOR THE RIGHT
+ * ONE.
+ *
+ * Box2D PREPENDS fixtures, so getFixtureList() returns the most
+ * recently added -- which, once the round tip cap was added, is the
+ * CIRCLE. Circles have no m_vertices, so reading .length off it threw,
+ * draw() aborted part-way, and every flipper and every ball stopped
+ * being drawn. The physics was perfect and the bottom of the table
+ * was blank.
+ *
+ * Nothing caught it: the harnesses never render, and I did not look at
+ * the screen before shipping. A screenshot would have taken a minute.
+ */
 View.prototype.drawFlipper = function (f) {
   var ctx = this.ctx;
   var b = f.body, p = b.getPosition(), a = b.getAngle();
-  var fx = b.getFixtureList();
-  var verts = fx.getShape().m_vertices;   /* mirrored for the right bat */
+  var verts = null, cap = null;
+  for (var fx = b.getFixtureList(); fx; fx = fx.getNext()) {
+    var sh = fx.getShape();
+    if (sh.m_vertices) verts = sh.m_vertices;
+    else cap = sh;                       /* the rubber round at the tip */
+  }
+  if (!verts) return;
   ctx.save();
   ctx.translate(this.px(p.x), this.py(p.y));
   /* The world's y flips, so an angle flips with it. */
@@ -319,6 +338,17 @@ View.prototype.drawFlipper = function (f) {
   ctx.fill();
   ctx.strokeStyle = '#05080c'; ctx.lineWidth = Math.max(1, this.s * 0.022);
   ctx.stroke();
+
+  /* And the tip cap, so the bat visibly ends in a round rather than a
+     chamfer -- which is the whole reason it is there. */
+  if (cap) {
+    ctx.beginPath();
+    ctx.arc(cap.m_p.x * this.s, -cap.m_p.y * this.s, cap.m_radius * this.s, 0, Math.PI * 2);
+    ctx.fillStyle = f.held ? C.teal : gx;
+    ctx.fill();
+    ctx.strokeStyle = '#05080c';
+    ctx.stroke();
+  }
   ctx.restore();
 };
 
