@@ -139,7 +139,28 @@ traps.forEach(function (t) {
  * This is the one place a harness is allowed to forgive something,
  * and only because the forgiveness is itself measured.
  */
-var REACH = [];
+/*
+ * WHERE A BALL IN PLAY ACTUALLY GOES, AS AN OCCUPANCY GRID.
+ *
+ * This was a list of sampled positions and a proximity search. It
+ * worked and it was wrong twice over: 600,000 points is enough memory
+ * to get the run killed, and a linear scan per resting point made it
+ * slow enough that I kept backgrounding it.
+ *
+ * A grid at a quarter of a unit answers the same question in a few
+ * kilobytes and in constant time. The cell size is deliberately
+ * coarser than a ball: the question is "does play ever come through
+ * here", not "did a ball pass through this exact spot".
+ */
+var GW = 0.25;
+var GCOLS = Math.ceil(T.W / GW) + 2;
+var GROWS = Math.ceil(T.PITCH * T.DECKS / GW) + 2;
+var SEEN = new Uint8Array(GCOLS * GROWS);
+function cell(x, y) {
+  var c = Math.floor(x / GW), r = Math.floor(y / GW);
+  if (c < 0 || r < 0 || c >= GCOLS || r >= GROWS) return -1;
+  return r * GCOLS + c;
+}
 (function () {
   for (var gi = 0; gi < 14; gi++) {
     var g = new Pinball(); g.newGame();
@@ -152,43 +173,48 @@ var REACH = [];
         if (pp.y - dd * T.PITCH < 1.75 && vv.y < 0 && pp.x > T.LANE_X) {
           if (pp.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
         }
-        if ((st & 7) === 0) REACH.push([pp.x, pp.y]);
+        var ci = cell(pp.x, pp.y);
+        if (ci >= 0) SEEN[ci] = 1;
       }
       g.tick(1 / 240);
       g.flipL.press(false); g.flipR.press(false);
     }
   }
 })();
+
 /*
  * REACHABILITY IS A REGION QUESTION, NOT A DISTANCE ONE.
  *
- * The first version asked whether a ball in play ever came within
- * half a unit of the resting point, and it got the two sides of the
- * table different answers for the same geometry: (1.76, 7.5) sealed
- * and its exact mirror (4.24, 7.5) reachable. Both sit on the OUTSIDE
- * of the dome. What differed was traffic on the orbit lane, which
- * runs INSIDE the dome at the same x and about 0.4 below -- close
- * enough to pass a distance test while being on the other side of a
- * solid wall.
+ * A proximity test gave the two sides of the table different answers
+ * for identical geometry, because the orbit lane runs INSIDE the shell
+ * at the same x and about 0.4 below -- close enough to pass a distance
+ * check while being on the other side of a solid wall. The shell is
+ * the divider, so the shell is the test.
  *
- * The dome is the divider, so the dome is the test. A point above it
- * can only be reached by something else above it.
+ * AND THE SHELL IS PER DECK NOW. This read the old shared dome, which
+ * would have classified every point on the Cavern and the Reliquary
+ * against the wrong roof.
  */
-function aboveDome(x, ly) {
+function aboveShell(x, ly, d) {
+  var S = Pinball.SHELL && Pinball.SHELL[Math.min(d, Pinball.SHELL.length - 1)];
+  if (!S) return false;
   var u = (x - T.W / 2) / (T.W / 2);
   if (u <= -1 || u >= 1) return false;
-  return ly > 5.80 + 1.70 * Math.sqrt(1 - u * u) + 0.08;
+  return ly > S.cy + S.b * Math.sqrt(1 - u * u) + 0.08;
 }
 function reachable(at) {
   var d = Math.max(0, Math.min(T.DECKS - 1, Math.floor(at[1] / T.PITCH)));
-  var ly = at[1] - d * T.PITCH;
-  var outside = aboveDome(at[0], ly);
-  for (var i = 0; i < REACH.length; i++) {
-    var rd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(REACH[i][1] / T.PITCH)));
-    var rly = REACH[i][1] - rd * T.PITCH;
-    /* a sample only counts if it is on the same side of the dome */
-    if (aboveDome(REACH[i][0], rly) !== outside) continue;
-    if (Math.hypot(REACH[i][0] - at[0], REACH[i][1] - at[1]) < 0.50) return true;
+  var outside = aboveShell(at[0], at[1] - d * T.PITCH, d);
+  for (var dx = -2; dx <= 2; dx++) {
+    for (var dy = -2; dy <= 2; dy++) {
+      var sx = at[0] + dx * GW, sy = at[1] + dy * GW;
+      var ci = cell(sx, sy);
+      if (ci < 0 || !SEEN[ci]) continue;
+      var sd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(sy / T.PITCH)));
+      /* a sample only counts if it is on the same side of the shell */
+      if (aboveShell(sx, sy - sd * T.PITCH, sd) !== outside) continue;
+      return true;
+    }
   }
   return false;
 }

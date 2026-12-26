@@ -14,15 +14,25 @@ resampled to the renderer's native 192x288 buffer, which is the whole
 reason it lands pixel for pixel -- the buffer and the plate are the
 same shape by construction, so there is no scaling at draw time.
 
-64 colours per deck, median-cut, sorted dark to light. That is off
-the multiple-of-36 grid the generated decks use, deliberately: that
-grid is PC Engine hardware and this is a painting of one, and 32
-steps could not hold its shadow end without banding it.
+256 colours per deck, median-cut, sorted dark to light.
+
+WHY 256 AND NOT 64: measured, and the payload is IDENTICAL. The data
+is one byte per pixel at any palette size up to 256, so 64 colours
+costs exactly the same bytes as 256 and the only difference is the
+palette array itself, about 1.7KB. At 64 the mean per-channel error
+against the source was 1.57 with 1.9% of pixels off by more than 8;
+at 256 it is 0.80 and 0.5%. 256 is also where it naturally stops --
+it is exactly what one byte addresses, and 257 would need two.
+
+It is off the multiple-of-36 grid the generated decks use,
+deliberately: that grid is PC Engine hardware and this is a painting
+of one. 241 colours on screen is what that hardware could actually
+do, so this is not even extravagant by the period's standards.
 """
 import base64, sys, textwrap
 from PIL import Image
 
-W, H, NCOL = 192, 288, 64
+W, H, NCOL = 192, 288, 256
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
@@ -33,12 +43,10 @@ W, H, NCOL = 192, 288, 64
 # repainted the board without them, which is the better fix and the
 # one to prefer. This is the fallback for what is left over.
 ERASE = {
-    # The ball sitting in the shooter lane. Reported from the live
-    # page as "a placeholder ball in the plunger", and it is exactly
-    # that -- the brightest thing in the whole image at luminance 212
-    # against a plate that otherwise tops out at 137, which is why it
-    # reads as the real ball.
-    0: [(176, 272, 189, 288, 'v')],
+    # Nothing: the artist now works to a standing rule that no
+    # finished board contains a ball or a flipper bat, because every
+    # moving part is drawn by the engine on top of the artwork. This
+    # stays as the fallback for art that cannot be regenerated.
 }
 
 

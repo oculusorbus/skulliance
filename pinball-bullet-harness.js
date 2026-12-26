@@ -54,7 +54,28 @@ ok(g2.bulletsLive === 0, 'a nearly-stationary bullet still expires', 'live=' + g
 
    The honest question is whether bullets shorten a REAL ball. So: bot
    games, identical seeds, with and without a continuous storm. */
+/*
+ * AND IT HAS TO BE AVERAGED, AND THE BOT HAS TO FLIP.
+ *
+ * Two faults, and together they made this check report noise with a
+ * straight face. It ran ONE game per condition, so the whole test
+ * rested on a single ball; and the flip gate was `p.x < T.LANE_X`,
+ * which only presses a flipper while the ball is INSIDE the shooter
+ * lane, where there are no flippers. The bot had never flipped.
+ *
+ * Swept across budgets 1.5 / 1.1 / 0.9 it returned 9%, 100% and
+ * -103% -- a measurement that moves 200 points on a small change to
+ * the thing it is measuring is not measuring it. See the note in
+ * balance-models-need-many-seeds: one seed and one total hid a
+ * tuning that was wrong at both ends.
+ */
 function botLife(storm) {
+  var all = [];
+  for (var g = 0; g < 8; g++) all.push(oneLife(storm, g));
+  all.sort(function (a, b) { return a - b; });
+  return all[all.length >> 1];          /* median, not mean */
+}
+function oneLife(storm, seed) {
   var lives = [], G = new Pinball();
   G.newGame(); G.initBullets(40);
   var start = 0, n = G.balls.length;
@@ -63,13 +84,17 @@ function botLife(storm) {
     else G.plungerHeld = false;
     for (var j = 0; j < G.balls.length; j++) {
       var bl = G.balls[j], p = bl.getPosition(), v = bl.getLinearVelocity();
-      if (p.y < 1.9 && v.y < 0 && p.x < T.LANE_X) {
+      var bd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(p.y / T.PITCH)));
+      /* deck-local, outside the shooter lane, and it misses one
+         approach in six so a miss can still cost something */
+      if (p.y - bd * T.PITCH < 1.9 && v.y < 0 && p.x > T.LANE_X &&
+          ((i + seed * 97) % 6) !== 0) {
         if (p.x < T.W / 2) G.flipL.press(true); else G.flipR.press(true);
       }
     }
     if (storm && i % 10 === 0 && G.balls.length) {
       var q = G.balls[0].getPosition();
-      G.fireRadial(q.x + 1.1, q.y + 0.8, 10, 10, 0.06, i * 0.07);
+      G.fireRadial(q.x + 1.1, q.y + 0.8, 10, 10, 0.06, i * 0.07 + seed);
     }
     G.tick(1 / 240);
     G.flipL.press(false); G.flipR.press(false);

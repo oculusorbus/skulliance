@@ -117,6 +117,15 @@ PAL.TEAL  = PAL.ICHOR;
  *              light on a black edge. Never an area. Alien-hull cold,
  *              not a blue board.
  *   ICHOR 3-4  and EMBER 3-4 mean LIT. Never a surface, never decor.
+ *              AND NOT ON A PLATED DECK AT ALL. That rule was written
+ *              while the board was generated and the brand colour had
+ *              somewhere to sit. Against a painting that is warm
+ *              near-black edge to edge, teal reads as a sticker in
+ *              any shape -- flood-filled it turned two slabs green,
+ *              and reduced to a rim it was still "a lingering green
+ *              outline". A lit object on a plated deck brightens in
+ *              the MATERIAL IT IS MADE OF: MARROW for bone, EMBER for
+ *              a throat with a lamp in it.
  *   BLOOD      damage and the drain warning. Never decorative.
  *   BRAND      the HUD and the Skulliance mark. Never the playfield.
  *   deck ramp  that deck's floor and nothing else. An object in its

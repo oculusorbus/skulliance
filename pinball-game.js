@@ -738,8 +738,19 @@ View.prototype.drawFeatures = function () {
       ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
       for (var jj = 1; jj < q.length; jj++) ctx.lineTo(this.px(q[jj].x), this.py(q[jj].y));
       ctx.closePath();
-      ctx.strokeStyle = Pi.of('ICHOR', 4); ctx.lineWidth = 2; ctx.stroke();
-      ctx.strokeStyle = Pi.of('ICHOR', 2); ctx.lineWidth = 1; ctx.stroke();
+      /*
+       * AND THE RIM IS BONE, NOT TEAL.
+       *
+       * Cutting the flood fill left a green outline, and the owner's
+       * eye is right about it: on a board that is warm near-black
+       * from edge to edge, the brand colour reads as a sticker
+       * whatever shape it is drawn in. The palette's reservation said
+       * ICHOR means LIT, and that rule was written before the board
+       * became a painting -- a lit object here is one the LIGHT has
+       * found, so it brightens in the material it is made of.
+       */
+      ctx.strokeStyle = Pi.of('MARROW', 4); ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', 2); ctx.lineWidth = 1; ctx.stroke();
       continue;
     }
 

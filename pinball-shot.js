@@ -19,6 +19,11 @@ var ROOT = __dirname;
 
 var OUT  = process.argv[2] || path.join(ROOT, 'pinball-shot.png');
 var DECK = parseInt(process.argv[3] || '0', 10) || 0;
+/* --bare renders the GEOMETRY with no plate, which is what you send to
+   the artist to be repainted. A plate is only ever right for the
+   layout it was painted from, so the moment the chassis changes the
+   old one is stale and has to be shot bare again. */
+var BARE = process.argv.indexOf('--bare') >= 0;
 
 var CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -43,6 +48,7 @@ var PAGE = [
 '<script src="pinball-game.js"><\/script>',
 '<script>',
 'var cv=document.getElementById("c");',
+(BARE ? 'window.PBPlate=null;' : ''),
 'var g=new Pinball(), v=new PinballView(cv,g);',
 'g.newGame(); v.resize();',
 'for(var i=0;i<90;i++) g.tick(1/240);',

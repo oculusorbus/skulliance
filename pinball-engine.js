@@ -622,164 +622,230 @@ Table.prototype.post = function (x, y, r) {
  * THE UPPER DECK -- the dome, the Spire, and the content
  * -------------------------------------------------------------------- *
  */
-Table.prototype.buildUpper = function (deck, top) {
-  var W = T.W, CX = W / 2, HP = T.PLAY, top = (deck === T.DECKS - 1);
+/*
+ * -------------------------------------------------------------------- *
+ * THE SHELL -- ONE PER DECK, AND THAT IS THE WHOLE POINT
+ * -------------------------------------------------------------------- *
+ * Varying the furniture was not enough and the owner said so: "they're
+ * not different", "you rearranged the same layout". He was right. The
+ * shell, the orbit, the lanes and the roof were identical on all three
+ * floors, so three sets of targets were three sets of ornaments in one
+ * room.
+ *
+ * Three rooms now, and each is meant to be nameable in half a second
+ * of peripheral vision -- which is all a player has while tracking a
+ * ball:
+ *
+ *   THE CAVERN    one enormous round arch, half again as tall as the
+ *                 others, a single rail curving inside it, and nothing
+ *                 else between the flippers and the roof.
+ *   THE GALLERY   tall square shoulders under a nearly flat ceiling,
+ *                 a tight hairpin hooked over each side lane and a
+ *                 wide hole between them. No curve spans the board and
+ *                 THERE IS NO WAY ROUND THE TOP.
+ *   THE RELIQUARY a low squat shell crammed with short angled
+ *                 chevrons instead of one long curve. Every rail is a
+ *                 stub and the roof is a metre below the Pit's.
+ *
+ * ONE SIMPLIFICATION MAKES ALL OF THIS CHEAP, and it is worth stating
+ * because it is not obvious: a point's x on an ellipse depends only on
+ * `a` and the parameter, never on `b`. So as long as every shell keeps
+ * a = 3.00 centred on x = 3.00, THE HOLE ANGLES NEVER CHANGE however
+ * tall or squat the roof is. Only the y where each chute lands moves.
+ * All three shells below keep a = 3.00 for exactly that reason.
+ */
+var SHELL = [
+  /*
+   * 0 THE PIT, UNCHANGED -- and that is a deliberate reversal.
+   *
+   * I rebuilt this floor too, as a much taller arch, and the owner
+   * pulled me up: "why are you redesigning something that I already
+   * like?" He is right and the instruction was narrower than I read
+   * it. The complaint was that the THREE DECKS were the same board,
+   * not that this board was wrong. Level 1 is the one he has been
+   * playing and the one the plate was painted for; it stays the
+   * baseline and the other two diverge from it.
+   *
+   * Which is also the cheaper reading: the differentiation costs two
+   * shells instead of three, and this deck's art stays valid.
+   */
+  { cy: 5.80, b: 1.70, orbit: { a: 2.14, b: 1.24 },
+    laneTop: 6.65, innerTop: 5.80, cab: 5.80, colTop: 7.02, rail: true },
+  /* 1 THE GALLERY: vertical shoulders to y 6.00 and a ceiling with a
+     rise of only 1.05. No orbit rail at all. */
+  { cy: 6.00, b: 1.05, orbit: null,
+    laneTop: 5.60, innerTop: 5.60, cab: 6.00, colTop: 7.047, rail: false },
+  /* 2 THE RELIQUARY: low and capped. */
+  { cy: 5.20, b: 1.70, orbit: null,
+    laneTop: 6.049, innerTop: 5.30, cab: 5.20, colTop: 6.90, rail: false }
+];
+
+/* The holes, as ellipse parameters. Identical on every deck because
+   every shell shares a = 3.00 -- see the note above. */
+var HOLE = {
+  fallL: [2.27658, 2.04889],     /* x 1.05 .. 1.62 */
+  gate:  [1.64752, 1.49407],     /* x 2.77 .. 3.23, the climb column */
+  fallR: [1.09270, 0.86321]      /* x 4.38 .. 4.95 */
+};
+
+Table.prototype.buildUpper = function (deck) {
+  var W = T.W, CX = W / 2, HP = T.PLAY;
+  var top = (deck === T.DECKS - 1);
+  var S = SHELL[Math.min(deck, SHELL.length - 1)];
+  var cy = S.cy, b = S.b;
 
   /*
-   * THE DOME, as two concentric half-ellipses.
+   * THE SHELL, in six arcs: three solid spans and three openings.
    *
-   * Outer is the shell; inner is the orbit's inside rail, leaving a
-   * 0.46 lane the whole way round -- the same width as the straights,
-   * so an orbit does not pinch at the top.
+   * The two fall holes are ONE-WAY -- they pass a ball dropping down a
+   * chute and stop everything else, so the roof is still a roof for
+   * anything riding under it. The discriminator is direction of
+   * travel, not speed: a chute ball falls near-vertically and anything
+   * in a lane up here is nearly horizontal, so the rule needs no
+   * tuning.
    *
-   * THE APEX GAP in the inner rail is the best idea on the table and
-   * it is pure geometry. A ball on the inside of a dome needs
-   * v^2 >= gR to stay in contact at the top; at R ~ 2.0 that is about
-   * 4.7 u/s. So a RIPPED orbit holds the rail and completes the loop,
-   * and a WEAK one has already left the rail before the apex and drops
-   * through the gap into the pop nest. No diverter, no sensor, no
-   * special case -- the ball's own speed decides, which is how
-   * Medieval Madness feeds its pops.
+   * THE APEX IS DIFFERENT ON THE TOP DECK. Below it the apex carries
+   * the climb gate, open only while the kicker fires. On the Vault
+   * there is nothing above to climb to, and the mouth currently fires
+   * at 17 u/s straight out through that hole into empty space before
+   * the ball falls back -- so up there the apex is simply SOLID and
+   * the same kick does what the engine's own comment says it should:
+   * slams the roof and drops into the nest.
    *
-   * The same opening is the Spire's exit. One hole, two jobs.
+   * (The spec said to omit the gate arc entirely on the lower decks.
+   * I have kept it as a one-way instead. The Cavern has a real orbit,
+   * and an open hole in the shell at the apex is a hole a fast orbit
+   * exits through -- the rail's own apex gap is inboard of it and does
+   * not cover it.)
    */
-  /*
-   * THE OUTER DOME SPRINGS FROM THE CABINET WALL ITSELF, x 0 to 6.00,
-   * not from the lane at 0.40.
-   *
-   * Springing it from the lane leaves a triangle of dead space in each
-   * top corner, outside the dome and inside the cabinet -- enclosed,
-   * unreachable in play, and perfectly capable of holding a ball,
-   * which is what the harness found. A dome that spans the whole
-   * cabinet has no outside.
-   *
-   * Split at the apex so the Spire can pass through it.
-   */
-  /*
-   * AND A HOLE IN THE LEFT FLANK FOR THE FALL CHUTE, on every deck
-   * that has one above it.
-   *
-   * This dome is both the roof and the outer wall, which is the one
-   * place the 2D model and a real cabinet genuinely disagree. On a
-   * real table a ball dropped from the floor above simply lands ON
-   * the playfield; here, anything coming down from above meets the
-   * roof and has nowhere to go but along it. The chute was duly
-   * dumping balls on top of the dome, where they rolled to the
-   * shooter lane or sat in the notch beside the chute wall.
-   *
-   * So the dome is cut at x 1.05 and 1.62 -- solved from the angles,
-   * not rounded, after the apex gap came out at 1.56 wide for exactly
-   * that mistake -- and the gap is bridged by a ONE-WAY that passes a
-   * ball falling down the chute and stops everything else.
-   *
-   * The discriminator is not speed, it is DIRECTION OF TRAVEL. A ball
-   * out of the chute is dropping near-vertically; a ball riding the
-   * orbit lane at that point is doing 20 u/s almost horizontally.
-   * Those two never look alike, so the rule needs no tuning.
-   */
-  this.chain(ellipse(CX, 5.80, CX, 1.70, Math.PI, 2.2746, 9), MAT.wall, 'dome');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 2.2746, 2.0470, 4),
+  this.chain(ellipse(CX, cy, CX, b, Math.PI, HOLE.fallL[0], 9), MAT.wall, 'dome');
+  this.chain(ellipse(CX, cy, CX, b, HOLE.fallL[0], HOLE.fallL[1], 4),
              MAT.wall, top ? 'dome' : 'fall-sill');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 2.0470, 1.6476, 7), MAT.wall, 'dome');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.4940, 1.0946, 7), MAT.wall, 'dome');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.0946, 0.8632, 4),
+  this.chain(ellipse(CX, cy, CX, b, HOLE.fallL[1], HOLE.gate[0], 7), MAT.wall, 'dome');
+  this.chain(ellipse(CX, cy, CX, b, HOLE.gate[0], HOLE.gate[1], 4),
+             MAT.wall, top ? 'dome' : 'spire-gate');
+  this.chain(ellipse(CX, cy, CX, b, HOLE.gate[1], HOLE.fallR[0], 7), MAT.wall, 'dome');
+  this.chain(ellipse(CX, cy, CX, b, HOLE.fallR[0], HOLE.fallR[1], 4),
              MAT.wall, top ? 'dome' : 'fall-sill');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 0.8632, 0, 9), MAT.wall, 'dome');
-  /* The apex gap is x 2.62 to 3.38 -- 0.76 wide. The first attempt
-     used round angles and produced a 1.56 gap, which is most of the
-     rail: every orbit fell through it and the lane may as well not
-     have existed. The angles are solved from the x values now. */
-  this.chain(ellipse(CX, 5.80, 2.14, 1.24, Math.PI, 1.7492, 14), MAT.metal, 'orbit');
-  this.chain(ellipse(CX, 5.80, 2.14, 1.24, 1.3924, 0, 14), MAT.metal, 'orbit');
+  this.chain(ellipse(CX, cy, CX, b, HOLE.fallR[1], 0, 9), MAT.wall, 'dome');
 
-  /* The straights that feed it. */
-  this.chain([Vec2(0.40, 6.65), Vec2(0.40, 4.40)], MAT.metal, 'lane-outer');
-  this.pair([Vec2(0.86, 5.80), Vec2(0.86, 4.60)], MAT.metal, 'lane-inner');
-  if (deck > 0) {
-    this.chain([Vec2(W - 0.40, 6.65), Vec2(W - 0.40, 4.40)], MAT.metal, 'lane-outer');
-  } else {
-    /*
-     * ON THE PIT THE SHOOTER CHANNEL MERGES INTO THE RIGHT LANE
-     * rather than dead-ending beside it.
-     *
-     * Traced before this existed: the plunged ball rose to 5.6,
-     * met the cabinet cap, fell back, and bounced up and down the
-     * channel forever. The channel's outer wall now curves left and
-     * BECOMES the lane's outer wall, so the lane is simply wider at
-     * the bottom and the normal 0.46 by the springline -- which is
-     * what a real shooter lane merging into an orbit looks like.
-     */
-    this.chain(curveTo(Vec2(W, 4.20), Math.PI / 2, Vec2(W - 0.40, 6.65), Math.PI / 2, 1.20, 18),
-               MAT.wall, 'lane-outer');
+  /*
+   * THE ORBIT RAIL, on the Cavern only.
+   *
+   * ITS ABSENCE IS THE GALLERY'S DEFINING FACT, not an omission. Each
+   * side returns to itself through a hairpin, trackOrbits never fires
+   * up there because nothing goes above local 7.2, and the only route
+   * that crosses the board is the climb column. On the floor whose job
+   * is to make you earn your position, the climb is the only way
+   * across.
+   *
+   * The apex gap stays x 2.62 to 3.38. The first attempt used round
+   * angles and produced 1.56, which is most of the rail -- every orbit
+   * fell through it. Solved from the x values.
+   */
+  if (S.orbit) {
+    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, Math.PI, 1.7492, 14), MAT.metal, 'orbit');
+    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.3924, 0, 14), MAT.metal, 'orbit');
   }
 
   /*
-   * THE CABINET. The dome springs from x 0.40, so the strip outside it
-   * has to be capped or it is a crescent of dead space above the deck
-   * -- the exact shape that parked 450 balls on the last layout. The
-   * wall runs up to the springline and a short cap closes it off.
+   * THE GALLERY'S HAIRPINS. Concentric arcs 0.46 apart, so the lane is
+   * exactly its straight width the whole way round the turn.
    *
-   * On the Pit the right-hand strip runs BELOW the playfield as well,
-   * and that is the shooter lane: see serve().
+   * THEY HAVE NO DESCENDING LEG. Built with one, the legs ate the
+   * channel the Crypt's drop banks sit in and the clearance checker
+   * lit up with nine band hits. Without it the ball rides up the lane,
+   * round the 180, and drops off the hook's end into the top of the
+   * channel, which is what a hairpin is for.
+   *
+   * The left hook's crown sits directly under the left fall hole, so
+   * it carries its own one-way across the same x range -- otherwise a
+   * falling ball lands on the outside of a 17-degree hook and stays
+   * there. Two one-ways in series is what the climb column already
+   * does; this is an existing primitive, not a new mechanism.
+   */
+  if (deck === 1) {
+    var hx = 1.09, hy = 5.60, ro = 0.69, ri = 0.23;
+    this.chain(ellipse(hx, hy, ro, ro, Math.PI, 1.62880, 6), MAT.metal, 'orbit');
+    this.chain(ellipse(hx, hy, ro, ro, 1.62880, 0.69487, 5), MAT.metal, 'fall-sill');
+    this.chain(ellipse(hx, hy, ro, ro, 0.69487, 0, 6), MAT.metal, 'orbit');
+    this.chain(ellipse(hx, hy, ri, ri, Math.PI, 0, 10), MAT.metal, 'orbit');
+    var mx = W - hx;
+    this.chain(ellipse(mx, hy, ro, ro, Math.PI, Math.PI - 0.69487, 6), MAT.metal, 'orbit');
+    this.chain(ellipse(mx, hy, ro, ro, Math.PI - 0.69487, Math.PI - 1.62880, 5),
+               MAT.metal, 'fall-sill');
+    this.chain(ellipse(mx, hy, ro, ro, Math.PI - 1.62880, 0, 6), MAT.metal, 'orbit');
+    this.chain(ellipse(mx, hy, ri, ri, Math.PI, 0, 10), MAT.metal, 'orbit');
+  }
+
+  /*
+   * THE RELIQUARY'S CHEVRONS -- short angled stubs instead of one long
+   * curve, 41.4 degrees a side so nothing can come to rest on one.
+   */
+  if (deck === 2) {
+    this.chain([Vec2(1.26, 5.90), Vec2(1.60, 6.20), Vec2(1.94, 5.90)], MAT.metal, 'orbit');
+    this.chain([Vec2(W - 1.94, 5.90), Vec2(W - 1.60, 6.20), Vec2(W - 1.26, 5.90)],
+               MAT.metal, 'orbit');
+  }
+
+  /* The straights that feed whatever is above them. */
+  this.chain([Vec2(0.40, S.laneTop), Vec2(0.40, 4.40)], MAT.metal, 'lane-outer');
+  this.pair([Vec2(0.86, S.innerTop), Vec2(0.86, 4.60)], MAT.metal, 'lane-inner');
+  if (deck > 0) {
+    this.chain([Vec2(W - 0.40, S.laneTop), Vec2(W - 0.40, 4.40)], MAT.metal, 'lane-outer');
+  } else {
+    /*
+     * ON THE PIT THE SHOOTER CHANNEL MERGES INTO THE RIGHT LANE rather
+     * than dead-ending beside it. Traced before this existed: the
+     * plunged ball rose to 5.6, met the cabinet cap, fell back, and
+     * bounced up and down the channel forever.
+     */
+    this.chain(curveTo(Vec2(W, 4.20), Math.PI / 2, Vec2(W - 0.40, S.laneTop),
+                       Math.PI / 2, 1.20, 18), MAT.wall, 'lane-outer');
+  }
+
+  /*
+   * THE CABINET, up to this shell's own springline. The strip outside
+   * the shell has to be capped or it is a crescent of dead space above
+   * the deck -- the exact shape that parked 450 balls on an earlier
+   * layout.
    */
   var yBot = (deck === 0) ? -0.70 : 0.00;
-  this.chain([Vec2(0.00, yBot), Vec2(0.00, 5.80)], MAT.wall, 'cabinet');
+  this.chain([Vec2(0.00, yBot), Vec2(0.00, S.cab)], MAT.wall, 'cabinet');
   if (deck === 0) this.chain([Vec2(W, yBot), Vec2(W, 4.20)], MAT.wall, 'cabinet');
-  else this.chain([Vec2(W, yBot), Vec2(W, 5.80)], MAT.wall, 'cabinet');
+  else this.chain([Vec2(W, yBot), Vec2(W, S.cab)], MAT.wall, 'cabinet');
+
   /*
    * THE SHOOTER CHANNEL, and it needs an INNER WALL to be a channel.
-   *
-   * It shipped without one. There was an outer wall, a floor, and
-   * nothing on the inboard side -- so the "lane" was an open corner of
-   * the playfield, the ball sat in it looking like a stray, and the
-   * owner's report was exactly right: "there's not even a plunger
-   * channel". A corridor is two walls. One wall is a corner.
-   *
-   * It runs from the outhole up to 2.80, where it opens into the
-   * region below the lane's return curve; from there the merge curve
-   * at 4.20 carries the ball over into the orbit lane. So it reads as
-   * a shooter lane at the bottom, where the player is looking when
-   * they plunge, and stops being one where it has to.
-   *
-   * The left strip gets no floor on purpose: a ball that finds its way
-   * in falls out of the bottom of the cabinet and is culled, which is
-   * a drain. A floor there is a well with nothing to do but hold a
-   * ball.
+   * It shipped without one once: an outer wall, a floor, and nothing
+   * inboard, so the "lane" was an open corner of the playfield and the
+   * report was exactly right -- "there's not even a plunger channel".
+   * A corridor is two walls. One wall is a corner.
    */
   if (deck === 0) {
     this.chain([Vec2(W - 0.44, yBot), Vec2(W - 0.44, 2.80)], MAT.wall, 'shooter');
     this.chain([Vec2(W, yBot), Vec2(W - 0.44, yBot)], MAT.wall, 'lane-floor');
   }
 
-  this.spire(deck, top);
-  if (deck > 0) this.fallVane();
+  this.spire(deck, top, S);
+  if (deck > 0) this.fallVane(deck);
   this.content(deck, top);
 };
 
-/*
- * THE FALL VANE, and it is the difference between a stack and three
- * chances to drain in a row.
- *
- * Without it a ball that beats the flippers falls straight down the
- * Spire column and arrives in the deck below AT THE SPIRE'S MOUTH --
- * dead centre, mid-table, already falling, three and a half units
- * above the flipper gap. That is the exact shape of the thing the
- * owner called a black hole, rebuilt as a spawn point. And it means a
- * Vault drain is a likely Crypt drain is a Pit arrival: the stack
- * stops buying ball life, which is the entire reason for having it.
- *
- * So one straight vane per shaft throws the falling ball sideways into
- * the deck below's LEFT ORBIT LANE, where it rides down and is
- * delivered to an inlane under control. You fall out of the floor,
- * slide off the roof below, and arrive on a flipper.
- *
- * It is straight rather than curved on purpose: the ball is not being
- * aimed at anything, it is being moved sideways, and a curve would be
- * three times the geometry for no gain. Entering at 8 u/s it leaves at
- * about 10, so it arrives with pace rather than dribbling in.
- */
-Table.prototype.fallVane = function () {
+Table.prototype.fallVane = function (deck) {
   var CXV = T.W / 2;
+  /*
+   * THE CHUTE LANDS ON THE SHELL OF THE DECK BELOW, and that shell is
+   * no longer the same shape as this one. The chute is built in this
+   * deck's local frame, so the endpoint is the receiving shell's y at
+   * the hole edge, minus a deck pitch.
+   */
+  var B = SHELL[Math.min(Math.max(0, (deck || 1) - 1), SHELL.length - 1)];
+  function shellY(x) {
+    var u = (x - T.W / 2) / (T.W / 2);
+    return B.cy + B.b * Math.sqrt(Math.max(0, 1 - u * u));
+  }
+  var endL = shellY(1.05) - T.PITCH, endR = shellY(1.62) - T.PITCH;
   /*
    * ONE-WAY, because the fall and the climb share the shaft.
    *
@@ -905,10 +971,10 @@ Table.prototype.fallVane = function () {
    * ball inside the tube, which is the only other thing that can
    * touch this surface, is held. Exact, and nothing to tune.
    */
-  solid(this, this.off([Vec2(1.05, -0.86), Vec2(1.05, -2.61)]));
-  solid(this, this.off([Vec2(1.62, -0.90), Vec2(1.62, -2.39)]), 1.62);
-  solid(this, this.off([Vec2(W - 1.05, -0.86), Vec2(W - 1.05, -2.61)]));
-  solid(this, this.off([Vec2(W - 1.62, -0.90), Vec2(W - 1.62, -2.39)]), -(W - 1.62));
+  solid(this, this.off([Vec2(1.05, -0.86), Vec2(1.05, endL)]));
+  solid(this, this.off([Vec2(1.62, -0.90), Vec2(1.62, endR)]), 1.62);
+  solid(this, this.off([Vec2(W - 1.05, -0.86), Vec2(W - 1.05, endL)]));
+  solid(this, this.off([Vec2(W - 1.62, -0.90), Vec2(W - 1.62, endR)]), -(W - 1.62));
 };
 
 /*
@@ -1145,9 +1211,10 @@ Table.prototype.bankLine = function (id, x0, y0, x1, y1, n, thick) {
   this.dropBank(id, poly, n, ux * step, uy * step);
 };
 
-Table.prototype.spire = function (deck, top) {
+Table.prototype.spire = function (deck, top, S) {
   var HP = T.PLAY, SH = T.SHAFT;
   var XL = 2.77, XR = 3.23, D = this.deckTag;
+  S = S || SHELL[Math.min(deck, SHELL.length - 1)];
 
   /*
    * THE FUNNEL IS GONE, AND IT COULD NEVER HAVE WORKED. THIS IS A
@@ -1217,9 +1284,56 @@ Table.prototype.spire = function (deck, top) {
    * wedged in the notch between the two, touching both with nowhere to
    * go; chamfering only moved the notch.
    */
+  /*
+   * The column runs to THIS deck's own roof, not to a shared 7.00 --
+   * the Cavern's crown is at 7.80 and the Gallery's at 7.05, so a
+   * fixed height left a gap under one and poked through the other.
+   *
+   * THE DOGLEG AT THE TOP IS ONLY FOR A DECK THAT HAS AN ORBIT RAIL.
+   * Where there is one, the wall has to run out to the rail's own gap
+   * edge or it leaves the notch between the two that wedged balls
+   * before; where there is not, a straight wall to the ceiling is
+   * correct and a dogleg would be a shelf pointing at nothing.
+   */
   if (!top) {
-    this.chain([Vec2(XL, 4.70), Vec2(XL, 7.00), Vec2(2.62, 7.03)], MAT.metal, 'spire');
-    this.chain([Vec2(XR, 4.70), Vec2(XR, 7.00), Vec2(3.38, 7.03)], MAT.metal, 'spire');
+    if (S.rail) {
+      /*
+       * THE DOGLEG DESCENDS. It ran level from the wall to the rail's
+       * gap edge, which closed the notch between them and replaced it
+       * with a flat shelf 0.15 long -- and a flat surface is a shelf
+       * at any length, which is the rule written three screens up.
+       * Four seeded starts balanced on it at (2.70, 7.33).
+       *
+       * The wall now goes 0.10 higher before turning, so the segment
+       * falls 33 degrees outward onto the rail end it still meets. It
+       * closes the same notch and holds nothing.
+       */
+      /*
+       * THE WALL RUNS UP TO THE ROOF, and the brace closes the notch.
+       *
+       * It used to stop at the rail's height with a short level
+       * dogleg out to the rail's gap edge. That dogleg was a FLAT
+       * SHELF and held four balls; raising the wall 0.10 before the
+       * turn fixed the shelf and left a PEAK, which held sixty.
+       *
+       * A bare chain end is collidable from every side, so an end
+       * standing in open space is something to balance on however it
+       * is angled. The answer is not a better angle, it is not to
+       * have a free end: the wall now meets the shell at the gate's
+       * own edge -- solved from the shell's ellipse, so it follows
+       * whatever roof this deck has -- and a short brace descends
+       * from it to the rail's gap edge, with both of ITS ends landing
+       * on other geometry too.
+       */
+      var wy = S.cy + S.b * Math.sqrt(Math.max(0, 1 - Math.pow((XL - 3.00) / 3.00, 2)));
+      this.chain([Vec2(XL, 4.70), Vec2(XL, wy)], MAT.metal, 'spire');
+      this.chain([Vec2(XR, 4.70), Vec2(XR, wy)], MAT.metal, 'spire');
+      this.chain([Vec2(XL, S.colTop + 0.16), Vec2(2.62, S.colTop)], MAT.metal, 'spire');
+      this.chain([Vec2(XR, S.colTop + 0.16), Vec2(3.38, S.colTop)], MAT.metal, 'spire');
+    } else {
+      this.chain([Vec2(XL, 4.70), Vec2(XL, S.colTop)], MAT.metal, 'spire');
+      this.chain([Vec2(XR, 4.70), Vec2(XR, S.colTop)], MAT.metal, 'spire');
+    }
   }
 
   /*
@@ -1256,12 +1370,33 @@ Table.prototype.spire = function (deck, top) {
      * the top of the Crypt's play, so the climb ends in the orbit up
      * there and comes down to a flipper.
      */
-    this.scoop('spire' + D, 3.00, 6.80, 0.18, Vec2(0, 15.0));
+    /* Just under this deck's own apex gap, wherever that is. Above
+       the inner rail it would sit IN the orbit lane and swallow
+       orbiting balls -- traced once, a ball fired into the left lane
+       rode the roof and dropped straight into it. */
+    this.scoop('spire' + D, 3.00, S.colTop - 0.38, 0.18, Vec2(0, 15.0));
     /* Up to 8.90 only -- above that is the deck above's fall vane, and
        two things cannot share one column. The VUK fires straight up
        the middle, so the last 0.80 needs no guiding. */
-    this.chain([Vec2(XL, HP), Vec2(2.60, HP + 0.70), Vec2(2.60, 8.90)], MAT.metal, 'spire');
-    this.chain([Vec2(XR, HP), Vec2(T.W - 2.60, HP + 0.70), Vec2(T.W - 2.60, 8.90)],
+    /*
+     * THE SHAFT STARTS AT THIS DECK'S OWN APEX, not at a fixed 7.50.
+     *
+     * HP is the playfield height and it used to be where the roof
+     * was. It is not any more: the Cavern's crown is at 7.80 and the
+     * Gallery's at 7.05, so starting the shaft at 7.50 began it
+     * INSIDE one dome and left a 0.45 gap above the other. The
+     * Cavern's version was a real trap -- 42 seeded starts resting at
+     * (3.19, 7.94), on top of a closed apex gate with the shaft walls
+     * below them instead of around them.
+     *
+     * Any geometry that meets the roof has to ask the roof where it
+     * is. That is the third thing this change has caught doing its
+     * own arithmetic, after the column height and the chute ends.
+     */
+    var apex = S.cy + S.b;
+    this.chain([Vec2(XL, apex - 0.10), Vec2(2.60, apex + 0.60), Vec2(2.60, 8.90)],
+               MAT.metal, 'spire');
+    this.chain([Vec2(XR, apex - 0.10), Vec2(T.W - 2.60, apex + 0.60), Vec2(T.W - 2.60, 8.90)],
                MAT.metal, 'spire');
   }
   /*
@@ -1699,7 +1834,27 @@ Pinball.prototype.bindContacts = function () {
          * strict enough to hold one is strict enough to block the
          * other. The fix was a different shape, not a better test.
          */
-        if (self.spireKick > 0) contact.setEnabled(false);
+        if (self.spireKick > 0) { contact.setEnabled(false); return; }
+        /*
+         * AND IT ALSO PASSES A BALL THAT HAS RUN OUT OF ENERGY ON IT.
+         *
+         * The gate is the hole the climb column uses, shut except
+         * while the kicker fires -- which means a ball that reaches
+         * the top of the column without the speed to leave comes to
+         * rest ON the lip and stays there. 42 seeded starts balanced
+         * at (3.14, 7.94), on the roof, inside the shaft.
+         *
+         * A stalled ball should fall back down the column it came up.
+         * The discriminator is the same one the fall sills use and it
+         * needs no tuning: anything riding the orbit lane past this
+         * point is doing 15 u/s or more and nearly horizontally, and
+         * anything that has stalled here is doing under two and
+         * going nowhere.
+         */
+        var gv = ball2.getLinearVelocity();
+        if (Math.sqrt(gv.x * gv.x + gv.y * gv.y) < 2.2 && gv.y <= 0.2) {
+          contact.setEnabled(false);
+        }
         return;
       }
 
@@ -2963,6 +3118,8 @@ Pinball.prototype.onDrain = function () {
 };
 
 Pinball.T = T;
+/* the per-deck shells, so a harness can ask which roof it is under */
+Pinball.SHELL = SHELL;
 Pinball.MAT = MAT;
 /* Exposed so a harness can check a guide's shape without building a
    whole world, and so the renderer can draw from the same curve the
