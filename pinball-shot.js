@@ -45,9 +45,15 @@ var PAGE = [
 'var g=new Pinball(), v=new PinballView(cv,g);',
 'g.newGame(); v.resize();',
 'for(var i=0;i<90;i++) g.tick(1/240);',
-'/* park the camera on the deck under review, no easing */',
-'v.deck=' + DECK + '; v.camY=' + DECK + '*Pinball.T.PITCH-0.80; v.camTo=v.camY;',
-'v.track(1); v.draw();',
+'/* PARK THE CAMERA AFTER track(), NOT BEFORE IT.',
+'   track() recomputes camY from the lowest ball every call, and the',
+'   ball is on the Pit -- so setting the camera first and then calling',
+'   track() wrote three identical files, and nobody (me included) had',
+'   ever actually seen the Crypt or the Vault on screen. */',
+'v.track(1);',
+'v.deck=' + DECK + '; v.camY=' + DECK + '*Pinball.T.PITCH-0.80;',
+'v.camTo=v.camY; v.snap=0;',
+'v.draw();',
 '<\/script>'
 ].join('\n');
 

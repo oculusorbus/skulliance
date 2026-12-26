@@ -209,6 +209,118 @@ var KIND = {
     return mortar ? v * 0.40 : v;
   },
 
+  /* ------------------------------------------------------------ *
+   * THE THREE FLOORS
+   * ------------------------------------------------------------ *
+   * THE ONE RULE THAT KILLS "BRICKS": no surface on this table may
+   * have a seam on BOTH axes.
+   *
+   * `deck` above tests `bx < 1 || by < 1` -- mortar on x AND y -- and
+   * two-axis mortar is a lattice. A lattice is wallpaper, and it is
+   * wallpaper however good the noise laid over it is. That is the
+   * actual mechanism behind "bricks aren't on brand": not the colour,
+   * not the noise, the lattice.
+   *
+   * So each floor gets seams on ONE axis, or none at all, and the
+   * three are the same construction -- plate, seam, fixing -- told as
+   * a decay story. The Pit is where the machine broke; the Vault is
+   * where it is still intact.
+   *
+   * AND THEY ALL LIVE ON STEPS 0 AND 1. The old field returned
+   * v 0.16-0.76, which lands on steps 2 and 3 -- so the bulk of the
+   * screen was the ramp's MIDDLE, everything competed with everything,
+   * and the ball stopped being the brightest object on the table,
+   * which is the one job the palette has. The reference frame's median
+   * luminance is 36 of 255. Steps 0-1 is what that means in numbers.
+   */
+
+  /* THE PIT -- buckled iron floor under slag. Horizontal seams only:
+     one rolled plate edge per tile, no vertical division anywhere, so
+     the eye reads long plate rather than courses of brick. */
+  pit: function (x, y, s, seed) {
+    var v = 0.12 + fbm(x, y, s, seed, 3) * 0.20;
+    if (y === 0) v = 0.02;                       /* the seam itself */
+    else if (y === 1) v += 0.22;                 /* its lip, catching light */
+
+    /* SLAG. Three blobs per tile, placed on the torus so a blob that
+       runs off an edge comes back on the other one -- a blob clipped
+       at the boundary is a seam you can see from across the room. */
+    for (var i = 0; i < 3; i++) {
+      var bx = hash(i, 7, seed) * s, by = hash(i, 11, seed) * s;
+      var r = 2 + hash(i, 13, seed) * 1.4;
+      var dx = Math.abs(x - bx); if (dx > s / 2) dx = s - dx;
+      var dy = Math.abs(y - by); if (dy > s / 2) dy = s - dy;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < r) v += 0.26 * (1 - d / r);
+      else if (d < r + 1.2 && x > bx && y > by) v -= 0.10;   /* its shadow */
+    }
+
+    /* CRACKS, on about one tile in six. A 1px dark line running down
+       from the seam with its flanking pixels raised -- a crack is read
+       from its LIP, not from the dark line. */
+    if (hash(3, 3, seed) < 0.34) {
+      var cx = Math.floor(hash(5, 5, seed) * s);
+      var len = 5 + Math.floor(hash(6, 6, seed) * 5);
+      if (y > 1 && y < 1 + len) {
+        var wob = Math.floor(hash(y, 9, seed) * 2.2) - 1;
+        if (x === ((cx + wob) % s + s) % s) v = 0.02;
+        else if (Math.abs(x - cx - wob) === 1) v += 0.16;
+      }
+    }
+    return v;
+  },
+
+  /* THE CRYPT -- cut-stone ossuary slab with bone inlay. The Pit's
+     seam rotated ninety degrees: same construction, different floor,
+     which is what links three decks into one machine. */
+  ossuary: function (x, y, s, seed) {
+    var v = 0.14 + fbm(x, y, s, seed, 3) * 0.22;
+    if (x === 0) v = 0.03;                       /* the slab joint */
+    else if (x === 1) v += 0.20;                 /* the next slab's lit edge */
+
+    /* THE BONE CHEVRON -- two strokes meeting at a point, which is
+       what stacked long-bones look like at this size. A drawn SKULL
+       at 1/32 of a tile is mush; a chevron still reads. */
+    var ax = 3 + Math.floor(hash(1, 2, seed) * (s - 10));
+    var ay = 4 + Math.floor(hash(2, 1, seed) * (s - 10));
+    var ux = x - ax, uy = y - ay;
+    if (uy >= 0 && uy < 4 && Math.abs(ux) === uy) v += 0.42;
+    else if (uy === -1 && Math.abs(ux) <= 1) v += 0.52;        /* the apex */
+    else if (uy >= 1 && uy < 5 && Math.abs(ux) === uy - 1) v -= 0.12;  /* shadow */
+
+    /* WEEP -- a stain running down from the inlay on some tiles. */
+    if (hash(8, 8, seed) < 0.30 && Math.abs(ux) <= 1 && uy >= 4 && uy < 10) v -= 0.09;
+    return v;
+  },
+
+  /* THE VAULT -- milled brass deck plate. NO seams at all; the rivet
+     is the only rhythm, and it sits at the tile CORNER so it is shared
+     across the boundary. That is the whole trick: a rivet grid reads
+     as engineering, a mortar grid reads as masonry, at identical
+     periodicity. */
+  vault: function (x, y, s, seed) {
+    var v = 0.16 + fbm(x, y, s, seed, 3, 1, 4) * 0.18;   /* brushed along x */
+
+    /* distance to the nearest corner, on the torus */
+    var dx = Math.min(x, s - x), dy = Math.min(y, s - y);
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1.6) v += 0.34;                       /* the rivet body */
+    if (dx <= 1 && dy <= 1 && x < s / 2 && y < s / 2) v += 0.12;  /* its crown */
+    if (d > 1.6 && d < 2.8 && x > s / 2 === false && y > s / 2 === false) v -= 0.10;
+
+    /*
+     * SCORE MARKS -- a machined quarter-arc struck about the rivet.
+     * One quadrant in four, not two, and faint: at radius 6 on a 16px
+     * tile the arc is half the tile wide, so at the strength the spec
+     * suggested the board came out as polka dots and the rivet stopped
+     * being the thing the eye found. The rivet is the rhythm; the arc
+     * is evidence that the plate was machined.
+     */
+    var ring = Math.abs(d - 5.5);
+    if (ring < 0.5 && hash(x < s / 2 ? 0 : 1, y < s / 2 ? 0 : 1, seed) < 0.27) v += 0.07;
+    return v;
+  },
+
   /* RUBBLE -- broken stone, for variation cells and for the Pit,
      whose floor is supposed to be failing. */
   rubble: function (x, y, s, seed) {

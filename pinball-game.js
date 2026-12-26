@@ -266,10 +266,27 @@ View.prototype.field = function (d) {
     for (var c = 0; c < cols; c++) {
       var wy = base + (topY - base) - (r * TILE + oy) / PPU;
       var inPlay = (wy >= base - 0.2 && wy <= base + T.PLAY + 0.2);
+      /*
+       * EACH DECK IS ITS OWN MATERIAL, not one masonry tile in three
+       * colours.
+       *
+       * The old `deck` generator put mortar on BOTH axes, and a
+       * two-axis seam is a lattice -- which is wallpaper, and which
+       * was reported, correctly, as "bricks". Each floor now carries
+       * seams on one axis or none:
+       *
+       *   the Pit      buckled iron plate, horizontal seams, slag
+       *   the Crypt    ossuary slab, vertical joints, bone inlay
+       *   the Vault    milled brass, no seams, rivets at the corners
+       *
+       * Same construction -- plate, seam, fixing -- read as a decay
+       * story down the stack, so the three still read as one machine.
+       */
+      var FLOOR = ['pit', 'ossuary', 'vault'];
       var h = hash2(c, r + Math.round(base * 10));
-      var kind = 'deck', ramp = d.surface, seed = 7;
+      var kind = FLOOR[this.deck || 0] || 'pit', ramp = d.surface, seed = 7;
       if (!inPlay) { kind = 'shaft'; ramp = 'VOID'; }
-      else if (h > 0.92) { kind = 'rubble'; seed = 11; }
+      else if (h > 0.94 && (this.deck || 0) === 0) { kind = 'rubble'; seed = 11; }
       else if (h > 0.72) { seed = 23; }
       ctx.drawImage(pat(kind, ramp, seed), c * TILE, r * TILE + oy);
 
@@ -606,18 +623,75 @@ View.prototype.drawFeatures = function () {
      * There is no nose: at eighteen pixels a nose triangle is two
      * pixels and only muddies the socket line.
      */
+    /*
+     * A SKULL, NOT A SMILEY -- and the fix is not darker features, it
+     * is an INVERTED VALUE STRUCTURE plus two shapes.
+     *
+     * A bright cap with dark features is a PAINTED FACE. That is what
+     * was on the board and that is what it was reported as. A pale
+     * bone dome sunk inside a dark iron collar is a SKULL IN A SOCKET,
+     * and the difference costs nothing.
+     *
+     * Then two shapes do the rest:
+     *
+     *   SOCKETS THAT TILT INWARD. A smiley's eyes are round and
+     *   level. A skull's are angular and lean toward the nose. This
+     *   is the single strongest signal at eighteen pixels and it is
+     *   one pixel of offset.
+     *
+     *   A NASAL APERTURE. The old design had none, and it is the
+     *   second strongest signal there is -- a 2px inverted triangle
+     *   between and below the sockets.
+     *
+     * AND NO MOUTH. The cranium ends and the bottom of the disc is
+     * the collar's shadow, so the jaw reads as being below the cap and
+     * out of sight. A solid horizontal bar is a SMILE at every size;
+     * the jaw motif lives in the apron and the grates instead.
+     */
     var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
-    var u = Math.max(1, Math.round(br * 0.26));       /* the unit of the face */
-    ctx.fillStyle = P.of('VOID', 0);
-    /* sockets: square, high, and wider apart than a face's eyes */
-    ctx.fillRect(bx - u * 2, by - u * 2, u * 1.5 | 0 || 1, u * 1.5 | 0 || 1);
-    ctx.fillRect(bx + u - 1, by - u * 2, u * 1.5 | 0 || 1, u * 1.5 | 0 || 1);
-    /* the jaw: a block of bone with the teeth cut out of it */
-    var jw = u * 3, jx = bx - Math.round(jw / 2), jy = by + Math.round(u * 0.4);
-    ctx.fillStyle = P.of(hot ? 'EMBER' : P.deck(this.deck || 0).accent, 4);
-    ctx.fillRect(jx, jy, jw, u);
-    ctx.fillStyle = P.of('VOID', 0);
-    for (var tt = 0; tt < 2; tt++) ctx.fillRect(jx + u - 1 + tt * u, jy, 1, u);
+
+    /* the cranium: a dome inside the collar, two steps brighter than
+       anything else on the cap */
+    ctx.fillStyle = P.of('BONE', hot ? 4 : 3);
+    ctx.beginPath(); ctx.arc(bx, by - 1, Math.max(2, br * 0.62), 0, Math.PI * 2); ctx.fill();
+    /* the lamp side of the dome */
+    ctx.fillStyle = P.of('BONE', 4);
+    ctx.beginPath();
+    ctx.arc(bx, by - 1, Math.max(2, br * 0.62), Math.PI * 1.05, Math.PI * 1.55); ctx.lineWidth = 1;
+    ctx.strokeStyle = P.of('BONE', 4); ctx.stroke();
+    /* the collar's shadow across the bottom: this is what puts the jaw
+       out of sight without drawing one */
+    ctx.fillStyle = P.of('IRON', 1);
+    ctx.beginPath(); ctx.arc(bx, by, br, 0.22, Math.PI - 0.22); ctx.lineTo(bx + br, by + br); ctx.fill();
+
+    var ew = Math.max(2, Math.round(br * 0.30));          /* socket width */
+    var eh = Math.max(2, Math.round(br * 0.36));          /* socket height */
+    var gap = Math.max(1, Math.round(br * 0.16));
+    var ey = Math.round(by - br * 0.42);
+    ctx.fillStyle = P.of(hot ? 'EMBER' : 'VOID', hot ? 3 : 0);
+    /* each socket is a trapezoid: wider at the top, leaning inward at
+       the bottom. The lean IS the difference from a smiley. */
+    for (var e = 0; e < 2; e++) {
+      var sgn = e ? 1 : -1;
+      var ox = bx + sgn * gap;
+      ctx.beginPath();
+      ctx.moveTo(ox - (e ? 0 : ew), ey);
+      ctx.lineTo(ox + (e ? ew : 0), ey);
+      ctx.lineTo(ox + (e ? ew - 1 : 0) - (e ? 0 : 0), ey + eh);
+      ctx.lineTo(ox - (e ? 0 : ew - 1), ey + eh);
+      ctx.closePath(); ctx.fill();
+    }
+    /* the brow catching light at each socket's upper OUTER corner */
+    ctx.fillStyle = P.of('BONE', 4);
+    ctx.fillRect(bx - gap - ew, ey - 1, 1, 1);
+    ctx.fillRect(bx + gap + ew - 1, ey - 1, 1, 1);
+    /* the nasal aperture */
+    ctx.fillStyle = P.of(hot ? 'EMBER' : 'VOID', hot ? 3 : 0);
+    var nh = Math.max(2, Math.round(br * 0.26));
+    for (var ny = 0; ny < nh; ny++) {
+      var nw = Math.max(1, Math.round((1 - ny / nh) * br * 0.22));
+      ctx.fillRect(bx - nw, ey + eh + 1 + ny, nw * 2, 1);
+    }
   }
 
   /*
@@ -633,13 +707,21 @@ View.prototype.drawFeatures = function () {
     var live = this.g.vaultOpen || this.g.lockLit || this.g.multiball || this.g.mode;
     var cx = Math.round(this.px(sc.x)), cy = Math.round(this.py(sc.y));
     var cr = Math.max(3, Math.round(sc.r * PPU * 1.35));
-    ctx.fillStyle = Pi.of(live ? 'EMBER' : 'IRON', 2);
+    /*
+     * A BLACK DISC IS NOT A HOLE, it is a sticker. What makes the eye
+     * read depth is the LIP PAIR: the near lip lit, the far lip in
+     * shadow, with the dark between them. So the collar is drawn as
+     * two arcs of different value rather than one ring, and the throat
+     * is only as wide as it has to be -- the old version filled the
+     * whole collar with VOID and came out as a black blob the size of
+     * the centre slab.
+     */
+    ctx.fillStyle = Pi.of('IRON', 0);            /* the far lip, in shadow */
     ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = Pi.of('VOID', 0);
-    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0, Math.PI * 2); ctx.fill();
-    /* the near lip, lit */
-    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'IRON', 4); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(cx, cy, cr - 0.5, 0.15, Math.PI - 0.15); ctx.stroke();
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'IRON', 4); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
+    ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
+    ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
     if (live) {
       ctx.fillStyle = Pi.of('EMBER', 3);
       ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, cr - 3), 0, Math.PI * 2); ctx.fill();

@@ -166,18 +166,42 @@ include 'header.php';
  * and 100svh is wrong in both directions.
  */
 @media (max-width:700px) {
-  .pb-wrap { padding:6px 0 10px; min-height:var(--pb-fit,auto); }
-  .pb-cab { display:flex; flex-direction:column; height:var(--pb-fit,auto);
-    max-height:var(--pb-fit,none); }
-  .pb-glass, .pb-bottom { flex:0 0 auto; }
+  /*
+   * FULL WIDTH, AND CENTRED IN WHAT IS LEFT.
+   *
+   * The first cut sized the table by HEIGHT so the whole cabinet fit
+   * the screen, which kept the flippers above the fold but left the
+   * playfield a column down the middle of the phone with the page
+   * either side of it. A pinball table is the only thing on this
+   * screen; it gets the screen.
+   *
+   * So the cabinet BLEEDS to the viewport: 100vw with negative
+   * margins that cancel whatever padding .row and .main are carrying
+   * at this width (4px or 8px, depending on which of flexbox.css's
+   * two .col1of3 rules wins), without this page having to know which.
+   * calc(50% - 50vw) is the standard full-bleed and it is correct
+   * whatever the container's padding turns out to be.
+   *
+   * --pb-fit stays, but only as the wrap's min-height: it is what
+   * centres the cabinet vertically in the space actually available
+   * under the navbar, which is measured in script because the navbar
+   * is position:fixed at some widths and in flow at others.
+   */
+  .pb-wrap { padding:4px 0 8px; min-height:var(--pb-fit,auto); }
+  /* The bleed itself is MEASURED, in fit() below -- not 100vw.
+     100vw counts a classic scrollbar that the layout does not, which
+     puts a few pixels of sideways scroll on the whole page; measuring
+     documentElement.clientWidth and the wrap's own left edge is exact
+     on every device and needs no assumption about scrollbars. */
+  .pb-cab { max-width:none; }
+  /* a full-bleed cabinet has no side edges to draw */
+  .pb-glass, .pb-field, .pb-bottom { border-left:0; border-right:0; border-radius:0; }
   .pb-glass { padding:6px 10px 7px; }
   .pb-title { margin-bottom:5px; }
-  .pb-stats b { font-size:1.06rem; }
+  .pb-stats b { font-size:1.12rem; }
   .pb-say { margin-top:5px; }
   .pb-bottom { padding:7px 10px 8px; }
-  .pb-field { flex:1 1 auto; min-height:0; }
-  /* height drives, width follows: the reverse of the base rule */
-  #pb-canvas { width:auto; height:100%; max-width:100%; margin:0 auto; }
+  #pb-canvas { width:100%; height:auto; }
 }
 </style>
 
@@ -281,12 +305,25 @@ include 'header.php';
 	var wrap = document.querySelector('.pb-wrap'), cab = document.querySelector('.pb-cab');
 	function fit() {
 		if (!wrap || !cab) return;
-		if (window.innerWidth > 700) { cab.style.removeProperty('--pb-fit'); view.resize(); return; }
+		if (window.innerWidth > 700) {
+			wrap.style.removeProperty('--pb-fit');
+			cab.style.width = ''; cab.style.marginLeft = ''; cab.style.marginRight = '';
+			view.resize(); return;
+		}
+		wrap.style.removeProperty('--pb-fit');
 		var r = wrap.getBoundingClientRect();
 		var top = r.top + (window.scrollY || window.pageYOffset || 0);
 		var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-		var avail = Math.max(320, vh - top - 10);
-		cab.style.setProperty('--pb-fit', avail + 'px');
+		var avail = Math.max(320, vh - top - 8);
+		/* Only ever a FLOOR for the wrap, never a cap on the cabinet:
+		   the table is full width now, so its height is whatever that
+		   width implies, and this just centres it in what is left. */
+		wrap.style.setProperty('--pb-fit', avail + 'px');
+		/* The full-width bleed, measured rather than assumed. */
+		var cw = document.documentElement.clientWidth;
+		cab.style.width = cw + 'px';
+		cab.style.marginLeft = (-r.left) + 'px';
+		cab.style.marginRight = '0px';
 		view.resize();
 	}
 	fit();
