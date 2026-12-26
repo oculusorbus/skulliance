@@ -2517,9 +2517,42 @@ Pinball.prototype.step = function (dt) {
 /* The Spire's gate, open for the third of a second its kicker fires. */
 Pinball.prototype.stepSpire = function (dt) {
   if (this.spireKick > 0) this.spireKick = Math.max(0, this.spireKick - dt);
+};
+
+/*
+ * EVERY TIMER THAT ONLY DRAWS SOMETHING, decayed where nothing can
+ * return before it.
+ *
+ * THE STUCK OUTLINES. tick() returns early for the bonus count-up and
+ * again for the game-over frame, and every one of these sat BELOW
+ * those returns -- so a standup lit, a sling fired or a bumper struck
+ * in the instant the ball drained kept its lit state for the whole
+ * count-up and into the next ball. The count-up is, by this engine's
+ * own comment, "the only guaranteed moment of attention in a pinball
+ * game", and it was the one moment the table froze mid-flash.
+ *
+ * The shake froze too, part-way through, and the last talk() line
+ * never cleared.
+ *
+ * The rule this encodes: a timer that only decides how something looks
+ * belongs above every early return, because the table is still being
+ * DRAWN during all of them. Only the ball save stays below -- it is a
+ * rule and not a look, and it must not burn down while no ball is in
+ * play.
+ */
+Pinball.prototype.stepVisuals = function (dt) {
+  var i;
+  for (i = 0; i < this.slingFlash.length; i++) {
+    if (this.slingFlash[i] > 0) this.slingFlash[i] -= dt;
+  }
+  for (i = 0; i < this.table.bumpers.length; i++) {
+    var bm = this.table.bumpers[i]; if (bm.lit > 0) bm.lit -= dt;
+  }
   for (var lf in this.letterFlash) {
     if (this.letterFlash[lf] > 0) this.letterFlash[lf] -= dt;
   }
+  if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
+  if (this.say && this.clock > this.sayUntil) this.say = '';
 };
 
 Pinball.prototype.ballSearch = function (dt) {
@@ -3276,6 +3309,7 @@ Pinball.prototype.jackpot = function () {
  * ------------------------------------------------------------------ */
 Pinball.prototype.tick = function (dt) {
   this.clock += dt;
+  this.stepVisuals(dt);
 
   if (this.ready || this.ballInLane()) {
     if (this.plungerHeld) this.plunger = Math.min(1, this.plunger + dt / 0.9);
@@ -3316,21 +3350,15 @@ Pinball.prototype.tick = function (dt) {
   this.trackOrbits();
   if (this.chain > 0 && this.clock - this.chainAt > this.chainWindow) this.chainPay(false);
 
-  var i;
-  for (i = 0; i < this.slingFlash.length; i++) if (this.slingFlash[i] > 0) this.slingFlash[i] -= dt;
-  for (i = 0; i < this.table.bumpers.length; i++) {
-    var bm = this.table.bumpers[i]; if (bm.lit > 0) bm.lit -= dt;
-  }
-  if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
   if (this.ballSave > 0) this.ballSave -= dt;
-  if (this.say && this.clock > this.sayUntil) this.say = '';
   /* The clock running out ends a mode -- but for a mode whose
      objective IS the clock, running out is how you win it. */
   if (this.mode && this.clock > this.modeEnds) {
     this.endMode(this.mode.need === 0);
   }
 
-  var ev = this.events; this.events = [];
+  var ev = this.events, i;
+  this.events = [];
   for (i = 0; i < ev.length; i++) this.handle(ev[i]);
 };
 

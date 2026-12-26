@@ -257,6 +257,41 @@ console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
  * ------------------------------------------------------------------ */
 var bad = [];
 
+/*
+ * NOTHING STAYS LIT THROUGH THE COUNT-UP.
+ *
+ * tick() returns early for the bonus count-up and again for the
+ * game-over frame, and every presentation timer used to sit below
+ * those returns -- so a standup lit, a sling fired or a bumper struck
+ * in the instant the ball drained kept its lit state for the whole
+ * count-up and into the next ball, and the shake froze part-way
+ * through. Reported as "stuck outlines on impact".
+ *
+ * By rights this is a render check, and the render harness is where it
+ * was first written -- but that one runs the engine inside headless
+ * Chrome and has no Pinball in its own process. This harness does, and
+ * the bug is state over time, which is what this harness is for.
+ */
+(function () {
+  var g = new Pinball();
+  g.newGame();
+  g.ballBase = 50000;
+  g.startBonus(40);
+  if (!g.bonus) { bad.push('COUNT-UP never started -- check cannot run'); return; }
+  g.letterFlash = { reapL: 0.45 };
+  g.slingFlash[0] = 0.45;
+  g.table.bumpers[0].lit = 0.45;
+  g.shake = 8;
+  g.say = 'X'; g.sayUntil = g.clock + 0.1;
+  for (var i = 0; i < 60; i++) g.tick(1 / 60);
+  if (!g.bonus) { bad.push('COUNT-UP ended inside a second -- check did not cover it'); return; }
+  if (g.letterFlash.reapL > 0)      bad.push('STUCK through the count-up: a lit standup');
+  if (g.slingFlash[0] > 0)          bad.push('STUCK through the count-up: a fired sling');
+  if (g.table.bumpers[0].lit > 0)   bad.push('STUCK through the count-up: a struck bumper');
+  if (g.shake !== 0)                bad.push('FROZEN through the count-up: the cabinet shake');
+  if (g.say !== '')                 bad.push('STUCK through the count-up: the last talk() line');
+})();
+
 if (!(n.score < r.score * 0.35)) {
   bad.push('NOT PLAYING scores ' + Math.round(100 * n.score / r.score) +
            '% of playing (' + n.score.toLocaleString() + ' vs ' +
