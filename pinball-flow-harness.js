@@ -255,7 +255,77 @@ console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
  * was playing and both scores were the same farm. A number that can
  * be wrong by 140% without failing anything is not being checked.
  * ------------------------------------------------------------------ */
+/*
+ * WHERE THE BALL DIES, which decides whether the player feels played
+ * with or played against.
+ *
+ * On a real table most balls drain down the MIDDLE -- the exit you
+ * had a flipper under and missed. The outlanes are the unlucky ones.
+ * Here it is inverted: measured over ten games, 84% of balls cross
+ * flipper height outside a flipper and never give the player a shot
+ * at all, and it is lopsided, 57% right against 27% left.
+ *
+ * That is the owner's own complaint stated in numbers -- the return
+ * path "stairs its way down to the flippers" instead of channelling,
+ * so "most flips are just trying to hit the ball before it's gone".
+ *
+ * The inlanes are not the fault: both deliver inboard of their own
+ * pivot, correctly. Balls are not reaching them. The cause is
+ * upstream, in how the lower playfield distributes a falling ball,
+ * and the fix is a design decision about that playfield rather than a
+ * bug to patch -- the outlane divider sits between two constraints
+ * that have already defeated four attempts, and the owner's standing
+ * instruction is not to redesign what already works.
+ *
+ * So this measures and holds the line rather than pretending the
+ * number is fine. The gate is a RATCHET at 90%: it cannot get worse
+ * without failing, and the target printed beside it is the real one.
+ */
 var bad = [];
+
+var drains = (function () {
+  var T = Pinball.T, PIV = 1.30, out = 0, mid = 0, g, i, j, s2, k, b, p, v, d, before;
+  for (var gi = 0; gi < 6; gi++) {
+    g = new Pinball(); g.newGame(); k = 0;
+    for (s2 = 0; s2 < 240 * 400 && !g.over; s2++) {
+      if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < 0.76 + ((gi * 7) % 22) / 100);
+      else g.plungerHeld = false;
+      for (i = 0; i < g.balls.length; i++) {
+        b = g.balls[i]; p = b.getPosition();
+        if (b._py !== undefined && b._py > PIV && p.y <= PIV && p.x < T.W - 0.90) b._cross = p.x;
+        b._py = p.y;
+      }
+      before = g.balls.slice();
+      if (g.balls.length) {
+        b = g.balls[0]; p = b.getPosition(); v = b.getLinearVelocity();
+        d = Math.max(0, Math.min(T.DECKS - 1, Math.floor(p.y / T.PITCH)));
+        if (p.y - d * T.PITCH < 1.75 && v.y < 0 && p.x > T.LANE_X) {
+          k = (k * 1103515245 + 12345 + gi) >>> 0;
+          if ((k >>> 16) % 6 !== 0) { if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true); }
+        }
+      }
+      g.tick(1 / 240); g.flipL.press(false); g.flipR.press(false);
+      for (j = 0; j < before.length; j++) {
+        if (g.balls.indexOf(before[j]) >= 0 || before[j]._cross === undefined) continue;
+        if (before[j]._cross < 2.04 || before[j]._cross > 3.96) out++; else mid++;
+      }
+    }
+  }
+  return { out: out, mid: mid, n: out + mid };
+})();
+
+console.log('\nWHERE THE BALL DIES     target: most drains down the MIDDLE');
+var outPct = drains.n ? Math.round(100 * drains.out / drains.n) : 0;
+console.log('  ' + drains.n + ' drains over 6 games');
+console.log('  past a flipper, no shot offered   ' + outPct + '%   (target under 50)');
+console.log('  down the middle, had a chance     ' + (100 - outPct) + '%');
+if (outPct > 50) {
+  console.log('  ^ the lower playfield funnels to the walls. See the comment');
+  console.log('    on this block: a design call, not a patch. Ratcheted below.');
+}
+if (outPct > 90) {
+  bad.push('DRAIN MIX got worse: ' + outPct + '% of balls never reach a flipper (was 84%)');
+}
 
 /*
  * NOTHING STAYS LIT THROUGH THE COUNT-UP.
