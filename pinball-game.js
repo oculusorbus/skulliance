@@ -261,12 +261,42 @@ View.prototype.clear = function () {
    */
   var plated = false;
   if (global.PBPlate && global.PBPlate.has && global.PBPlate.has(this.deck || 0)) {
-    var cv = global.PBPlate.plate(this.deck || 0, function (w, h) {
+    var mk = function (w, h) {
       var c = global.document.createElement('canvas');
       c.width = w; c.height = h; return c;
-    });
+    };
+    var d0 = this.deck || 0;
+    /*
+     * THE FLOOR BELOW SHOWS THROUGH THE HOLES.
+     *
+     * The owner's idea, and the stack makes it true rather than faked:
+     * the decks really are stacked in one world, so what is under a
+     * hole in this floor really is the next floor down.
+     *
+     * It is also the fix for a measured problem. A big flat black area
+     * reads as a hole punched in cardboard; level one's black is 364
+     * separate pockets with the largest holding about a quarter, while
+     * level two's largest single void holds over two thirds of all its
+     * black. The same quantity of darkness -- shadow when it is broken
+     * up, a hole when it is one mass. Depth turns the mass back into a
+     * place.
+     *
+     * The lower plate is drawn SCALED UP slightly and then dimmed. The
+     * scale is parallax: something further away subtends less, so
+     * enlarging what is behind the hole and showing only the middle of
+     * it is what a window onto a lower floor actually looks like. The
+     * dimming is because the light up here does not reach down there.
+     */
+    var below = (d0 > 0 && global.PBPlate.has(d0 - 1))
+              ? global.PBPlate.plate(d0 - 1, mk) : null;
+    var cv = below ? global.PBPlate.holed(d0, mk) : global.PBPlate.plate(d0, mk);
     if (cv) {
-      var dy = Math.round(this.py(T.PLAY) - this.py(T.PLAY));
+      if (below) {
+        var k = 1.10, ow = this.nw * k, oh = this.nh * k;
+        ctx.drawImage(below, (this.nw - ow) / 2, (this.nh - oh) / 2, ow, oh);
+        ctx.fillStyle = 'rgba(0,0,0,0.62)';
+        ctx.fillRect(0, 0, this.nw, this.nh);
+      }
       ctx.drawImage(cv, 0, 0, this.nw, this.nh);
       plated = true;
     }

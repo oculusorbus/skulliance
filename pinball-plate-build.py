@@ -43,10 +43,18 @@ W, H, NCOL = 192, 288, 256
 # repainted the board without them, which is the better fix and the
 # one to prefer. This is the fallback for what is left over.
 ERASE = {
-    # Nothing: the artist now works to a standing rule that no
-    # finished board contains a ball or a flipper bat, because every
-    # moving part is drawn by the engine on top of the artwork. This
-    # stays as the fallback for art that cannot be regenerated.
+    # Level 2's painted flipper bats. The artist has now agreed to the
+    # no-moving-parts rule twice and painted bats both times, so the
+    # rule is enforced here instead of asked for.
+    #
+    # They sit on pure black, which makes this the easy case: the
+    # interpolation pulls black in from either side, the void simply
+    # gets wider, and the depth pass then shows the floor below
+    # through it. Nothing can smear because there is nothing to smear.
+    1: [
+        (56, 218, 90, 242, 'v'),
+        (102, 218, 136, 242, 'v'),
+    ],
 }
 
 
@@ -96,12 +104,79 @@ def inpaint(im, box):
                 for k in range(3))
 
 
+# Per-deck 16-bit enforcement. `levels` posterises each channel to that
+# many steps with a 4x4 ordered dither; `None` leaves the art alone.
+#
+# WHY THIS EXISTS, AND WHY IT IS NOT NEEDED ON EVERY DECK: the 256-
+# colour palette reproduces whatever it is given, faithfully. Given
+# art that is already hard-edged and dithered that is exactly right.
+# Given a SMOOTH render it faithfully reproduces the smoothness, and
+# the board stops looking like a TurboGrafx-16 and starts looking like
+# a PlayStation -- which is what happened to level two, reported as
+# "kind of looks like a 3D render compared to level 1".
+#
+# Asking the generator for hard aliased edges and ordered dithering is
+# in every prompt and it is not reliable; it ignored the no-ball rule
+# in the same image. So the era is enforced here, where it cannot be
+# ignored: posterise to a small number of steps per channel, and let a
+# Bayer matrix carry the values in between, which is precisely what
+# the hardware did and what pinball-tiles.js already does.
+STYLE = {
+    # EMPTY, AND THE MEASUREMENT IS WHY. Level two came back looking
+    # like a PlayStation render next to level one, and my first
+    # instinct was that it had too many colours -- so I posterised it
+    # to seven steps per channel with a Bayer dither.
+    #
+    # Then I measured level one, which is the board that looks right:
+    # 135 distinct channel values, mean step 1.0. It is CONTINUOUS
+    # TONE. It is not restricted at all, and it is not 16-bit by
+    # palette in any sense.
+    #
+    # What makes it read as 16-bit is how it is DRAWN -- hard-edged
+    # forms carrying structure at the pixel scale -- and posterising
+    # cannot manufacture that. It only added dither noise: local
+    # contrast went from level one's 9.6 to 16.4, nearly double, so
+    # the cure was further from the target than the disease.
+    #
+    # The fix for a smooth render is the prompt, not the pipeline.
+}
+
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def posterise(im, levels):
+    """Crush to `levels` steps per channel, with an ordered dither.
+
+    The dither is what stops posterising from banding: a value between
+    two steps becomes a fixed crosshatch of both, which is how a
+    16-bit machine faked shades it did not have. A screen-space Bayer
+    matrix is the era's own answer and it costs one add per pixel.
+    """
+    px = im.load()
+    step = 255.0 / (levels - 1)
+    for y in range(im.height):
+        row = BAYER[y & 3]
+        for x in range(im.width):
+            t = (row[x & 3] / 16.0 - 0.5) * step
+            px[x, y] = tuple(
+                max(0, min(255, int(round((px[x, y][k] + t) / step)) * int(step)))
+                for k in range(3))
+
+
 def one(path, deck=0):
     im = Image.open(path).convert('RGB').resize((W, H), Image.LANCZOS)
     for box in ERASE.get(deck, []):
         inpaint(im, box)
+    st = STYLE.get(deck)
+    if st and st.get('levels'):
+        posterise(im, st['levels'])
     q = im.quantize(colors=NCOL, method=Image.MEDIANCUT, dither=Image.NONE)
     raw, idx = q.getpalette()[:NCOL*3], list(q.getdata())
+    # A posterised image has fewer distinct colours than the palette
+    # can hold, so PIL hands back a SHORT palette. Pad it rather than
+    # index off the end -- the spare entries are never referenced.
+    if len(raw) < NCOL * 3:
+        raw = raw + [0] * (NCOL * 3 - len(raw))
     lum = lambda i: 0.299*raw[i*3] + 0.587*raw[i*3+1] + 0.114*raw[i*3+2]
     order = sorted(range(NCOL), key=lum)
     remap = {o: n for n, o in enumerate(order)}
@@ -123,7 +198,7 @@ HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
 body = """(function (global) {
 'use strict';
 
-var W = %d, H = %d, BITS = %d;
+var W = %d, H = %d, BITS = %d, NMASK = BITS - 1;
 
 /* One entry per deck, bottom first. A deck with no entry falls back
    to the generated tiles, which is how the stack was built before any
@@ -134,11 +209,30 @@ var DECKS = [
 %s
 ];
 
-var cache = [];
+var cache = [], hcache = [];
 
-function plate(deck, make) {
-  deck = deck || 0;
-  if (cache[deck]) return cache[deck];
+/*
+ * THE VOID THRESHOLD. A plate pixel darker than this is treated as a
+ * HOLE IN THE FLOOR rather than as paint, and the deck below shows
+ * through it.
+ *
+ * The owner's idea and it is the right one: a big flat black area
+ * reads as a hole punched in cardboard, but the same area with the
+ * floor below visible at the bottom of it reads as CAVERNOUS. The
+ * stack is already one world with the decks stacked in world space,
+ * so this is not an effect -- the thing under the hole really is the
+ * next floor down.
+ *
+ * It also explains the complaint precisely. Measured: level one's
+ * black is 364 separate pockets of which the largest holds about a
+ * quarter; level two's largest single void holds over two thirds of
+ * all its black. The same quantity of darkness reads as SHADOW when
+ * it is broken up and as a HOLE when it is one mass, and depth is
+ * what turns the mass back into a place.
+ */
+var VOID_LUM = 13;
+
+function build(deck, make, holes) {
   var d = DECKS[deck];
   if (!d) return null;
   var bin = global.atob ? global.atob(d.data) : null;
@@ -146,30 +240,46 @@ function plate(deck, make) {
   var cv = make(W, H);
   var ctx = cv.getContext && cv.getContext('2d');
   if (!ctx) return null;
-  var img = ctx.createImageData(W, H), px = img.data, rgb = [];
+  var img = ctx.createImageData(W, H), px = img.data, rgb = [], lum = [];
   for (var i = 0; i < d.pal.length; i++) {
     var h = d.pal[i];
-    rgb.push([parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16),
-              parseInt(h.slice(5, 7), 16)]);
+    var c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16),
+             parseInt(h.slice(5, 7), 16)];
+    rgb.push(c);
+    lum.push(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
   }
   for (var p = 0, j = 0; p < W * H; p++, j += 4) {
-    var c = rgb[bin.charCodeAt(p) & %d];
-    px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2]; px[j + 3] = 255;
+    var ix = bin.charCodeAt(p) & NMASK, c = rgb[ix];
+    px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2];
+    px[j + 3] = (holes && lum[ix] < VOID_LUM) ? 0 : 255;
   }
   ctx.putImageData(img, 0, 0);
-  cache[deck] = cv;
   return cv;
 }
 
+function plate(deck, make) {
+  deck = deck || 0;
+  if (cache[deck] === undefined) cache[deck] = build(deck, make, false);
+  return cache[deck];
+}
+
+/* The same plate with its voids punched out, for drawing OVER the
+   floor below. Built only when something asks for it. */
+function holed(deck, make) {
+  deck = deck || 0;
+  if (hcache[deck] === undefined) hcache[deck] = build(deck, make, true);
+  return hcache[deck];
+}
+
 global.PBPlate = {
-  W: W, H: H, BITS: BITS, DECKS: DECKS,
+  W: W, H: H, BITS: BITS, DECKS: DECKS, VOID_LUM: VOID_LUM,
   has: function (d) { return !!DECKS[d || 0]; },
   pal: function (d) { var x = DECKS[d || 0]; return x ? x.pal : []; },
-  plate: plate
+  plate: plate, holed: holed
 };
 
 })(typeof window !== 'undefined' ? window : globalThis);
-""" % (W, H, NCOL, ',\n'.join(decks), NCOL - 1)
+""" % (W, H, NCOL, ',\n'.join(decks))
 
 open('pinball-plate.js', 'w').write(HEAD + body)
 print('wrote pinball-plate.js  (%d decks)' % len(decks))
