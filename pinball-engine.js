@@ -766,6 +766,32 @@ Table.prototype.buildUpper = function (deck) {
      */
     this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, Math.PI, 1.6785, 14), MAT.metal, 'orbit');
     this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.4631, 0, 14), MAT.metal, 'orbit');
+
+    /*
+     * AND THE GAP ITSELF IS A GATE, not a hole.
+     *
+     * Sizing the gap to the column was the right half of the fix and
+     * it hid the other half for a week: the column wall stops at
+     * colTop 7.02 and the orbit LANE runs at 7.21, so above the wall
+     * the gap is simply an open shaft mouth under the lane. Traced it
+     * and every ball in the game had the identical life -- plunge,
+     * right lane, both rollovers, fall into the shaft at x 3.09, then
+     * straight down the centre at v=(0,-13) and out between the
+     * flippers. Ten balls, ten identical traces, not one sling, bumper,
+     * spinner or drop target in a whole game. The table had exactly
+     * one scoring object: the standup that happens to sit in the
+     * shaft.
+     *
+     * It carries the SAME tag as the shell arc directly above it
+     * because it is the same hole -- two sills in series on one shaft,
+     * shut except while the kicker fires, and both passing a ball that
+     * has stalled on the lip. Not a velocity test: the lesson from the
+     * old apex cap was that a climb and an orbit sharing a surface
+     * cannot be told apart by how they are moving, so the kicker says
+     * when the hole is a hole.
+     */
+    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.6785, 1.4631, 4),
+               MAT.metal, 'spire-gate');
   }
 
   /*
@@ -1501,9 +1527,37 @@ Table.prototype.spire = function (deck, top, S) {
      * own arithmetic, after the column height and the chute ends.
      */
     var apex = S.cy + S.b;
-    this.chain([Vec2(XL, apex - 0.10), Vec2(2.60, apex + 0.60), Vec2(2.60, 8.90)],
+    /*
+     * AND IT ASKS FOR THE ROOF OVER ITS OWN X, not for the apex.
+     *
+     * The fourth time this same mistake has been caught, and the one
+     * that cost the most: `apex - 0.10` is 0.095 BELOW the dome at x
+     * 3.23, because the dome is an ellipse and the apex is the roof
+     * over x 3.00 and nowhere else. The overlap meant as a seal hung
+     * both legs into the orbit lane, which is only 0.46 wide, and the
+     * ball's shoulder caught one every single lap:
+     *
+     *     hit [spire] at 3.31,7.30 v=-14.0,3.1
+     *
+     * -- a dead stop at 14 u/s, then a drop into the shaft and
+     * straight down the centre of the table. This is verbatim the
+     * failure the apex-gap comment above says was fixed: "a WALL
+     * ACROSS THE ORBIT LANE at the apex, so the loop could never be
+     * completed... stopped at x 3.36 every single time". The gap was
+     * fixed; the thing hanging over it was not.
+     *
+     * Solved from the shell's own ellipse, so the leg STARTS on the
+     * dome surface and the junction is sealed by construction rather
+     * than by a magic overlap -- which is the only kind of seal that
+     * cannot dangle.
+     */
+    var roofAt = function (x) {
+      var cx = T.W / 2, c = (x - cx) / cx;
+      return S.cy + S.b * Math.sqrt(Math.max(0, 1 - c * c));
+    };
+    this.chain([Vec2(XL, roofAt(XL)), Vec2(2.60, apex + 0.60), Vec2(2.60, 8.90)],
                MAT.metal, 'spire');
-    this.chain([Vec2(XR, apex - 0.10), Vec2(T.W - 2.60, apex + 0.60), Vec2(T.W - 2.60, 8.90)],
+    this.chain([Vec2(XR, roofAt(XR)), Vec2(T.W - 2.60, apex + 0.60), Vec2(T.W - 2.60, 8.90)],
                MAT.metal, 'spire');
   }
   /*
@@ -2214,7 +2268,26 @@ Pinball.prototype.applyPending = function () {
       }
 
     } else if (e.kind === 'standup') {
-      this.events.push({ type: 'standup', id: e.id });
+      /*
+       * A STANDUP CANNOT BE HIT TWICE IN A FIFTH OF A SECOND.
+       *
+       * A real standup target is a switch behind a sprung face: the
+       * face has to return before it can close again, so a ball
+       * leaning on one scores once, not forty times. Here it is a
+       * static edge and a ball rattling in its corner re-triggered it
+       * on every contact -- reapL took 41 hits in one game and was
+       * most of the score.
+       *
+       * 0.20s is the real part's own recovery time and it is well
+       * clear of a genuine double: two separate hits on one target
+       * inside a fifth of a second would need the ball to cross the
+       * board and come back.
+       */
+      this.standupAt = this.standupAt || {};
+      if (this.clock - (this.standupAt[e.id] || -9) >= 0.20) {
+        this.standupAt[e.id] = this.clock;
+        this.events.push({ type: 'standup', id: e.id });
+      }
 
     } else if (e.kind === 'spinner') {
       /* Scored by SPEED: one tick per unit of velocity through it, so a
@@ -2224,7 +2297,10 @@ Pinball.prototype.applyPending = function () {
       this.events.push({ type: 'spinner', id: e.id, ticks: ticks });
 
     } else if (e.kind === 'rollover') {
-      this.events.push({ type: 'rollover', id: e.id });
+      /* Carry whether this ball has been PLAYED on the floor it is
+         rolling over -- the lane set needs it. See case 'rollover'. */
+      this.events.push({ type: 'rollover', id: e.id,
+                         played: b._played === deckOf(b.getPosition().y) });
 
     } else if (e.kind === 'captive') {
       this.events.push({ type: 'captive' });
@@ -2483,7 +2559,30 @@ Pinball.prototype.trackDecks = function () {
      * relaunched, caught by the Vault's, and the player watched three
      * floors go by without touching anything.
      */
-    if (y - d * T.PITCH < 2.0 && b.getLinearVelocity().y < 0) {
+    /*
+     * SITTING IN THE SHOOTER LANE IS NOT BEING PLAYED, and leaving
+     * that out turned the whole game into one deterministic loop.
+     *
+     * A served ball rests at the bottom of the channel, which is
+     * inside the flipper band and drifting downward -- so it was
+     * marked PLAYED on the Pit before the plunger was even pulled.
+     * That unlocked the Pit's apex saucer, so every launch rode the
+     * orbit lane straight into the climb VUK and was fired upstairs
+     * without a flipper ever touching it:
+     *
+     *   drain, launch, lane rollovers, scoop:spire, climb, arrive,
+     *   fall, drain, launch, ...
+     *
+     * identical on every ball. Measured, a bot that flips and a bot
+     * that never flips scored the SAME NUMBER TO THE DIGIT, because
+     * neither of them was playing: the ball was in devices the whole
+     * time.
+     *
+     * The channel is excluded by position. It is the third bug on
+     * this table from treating the shooter lane as playfield.
+     */
+    var inChannel = (b.getPosition().x > T.W - 0.90);
+    if (y - d * T.PITCH < 2.0 && !inChannel && b.getLinearVelocity().y < 0) {
       b._played = d;
       if (b._servedOn === d) b._servedOn = -1;   /* it has been played now */
     }
@@ -2595,12 +2694,44 @@ Pinball.prototype.cull = function () {
  */
 var PTS = {
   sling: 1000, bumper: 2500, rollover: 5000, laneSet: 25000,
+  /* the climb itself; scaled by the floor reached, so 40k to the
+     Crypt and 80k to the Vault before the floor multiplier */
+  climb: 40000,
   standup: 7500, letterNew: 20000, letterDupe: 2500, skullDone: 100000,
   drop: 10000, bankDown: 75000, spinTick: 1500, spinRip: 25000,
   orbit: 30000, cryptPlain: 40000, lock: 125000, jackpot: 150000,
   skillSoft: 50000, skillFull: 125000, modeStep: 50000, modeDone: 250000,
   bullet: 1200
 };
+
+/*
+ * THE CEILING ON EACH FLOOR. See Pinball.prototype.carbon.
+ *
+ * 10, 25, 49 rather than round tens: a ceiling you hit on the nose
+ * reads as a cap, and a cap one short of a round number reads as a
+ * cap with a floor above it. The Vault's 49 is deliberately not 99 --
+ * the last fifty is what multiball and the Super Jackpot are for.
+ */
+var CARBON_CEIL = [10, 25, 49];
+
+/*
+ * EACH FLOOR PAYS IN A DIFFERENT COIN. Without this the floors are one
+ * table at three multipliers, and the only reason to climb is a bigger
+ * number -- which makes the climb arithmetic rather than a decision.
+ *
+ *   THE PIT is where you build. Its chain window is the longest on the
+ *   table, so the floor with the most objects on it is also the floor
+ *   where a long chain is actually achievable.
+ *
+ *   THE GALLERY pays in TIME: completing a mode up there buys ball
+ *   save, which is the currency that matters on the floor whose own
+ *   defining fact is that it has no orbit to recover with.
+ *
+ *   THE RELIQUARY pays in POINTS, flatly, at x3 -- and gets the
+ *   shortest window of the three. The top floor is where you cash out,
+ *   not where you set up.
+ */
+var CHAIN_WINDOW = [4.2, 3.4, 2.6];
 
 /*
  * How much a link in the chain is worth, as a fraction of the base
@@ -2651,6 +2782,10 @@ Pinball.prototype.newGame = function () {
 
   this.letters = {};            /* SKULL progress, this ball */
   this.carbonMult = 1;          /* built by orbits and the spinner */
+  this.floor = 0;               /* which floor's rate you are earning at */
+  this.peak = 0;                /* the highest floor reached this game */
+  this.toldFall = false;        /* the fall lesson is told once per GAME */
+  this.skulls = 0;              /* completed SKULLs */
   this.locks = 0;               /* balls locked toward multiball */
   this.multiball = false;
   this.jackpots = 0;            /* collected this multiball */
@@ -2678,6 +2813,10 @@ Pinball.prototype.newGame = function () {
 };
 
 Pinball.prototype.startBall = function () {
+  /* The floor resets with the ball: a new ball always serves on the
+     Pit, so it always starts earning at x1. The LESSON about what a
+     fall costs is told once per game, not once per ball. */
+  this.floor = 0;
   /*
    * NEITHER CARBON NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
    * SINGLE MOST IMPORTANT LINE IN THE SCORING.
@@ -2763,12 +2902,53 @@ Pinball.prototype.resetOneBank = function (id) {
  * multiplier fighting the three real ones; what a mode is worth now
  * lives in PTS.modeStep and PTS.modeDone where it can be seen.
  */
+/*
+ * EVERY POINT USED TO BE MULTIPLIED BY CARBON TWICE.
+ *
+ * add() scored `n * carbonMult` AND banked the raw `n` into ballBase,
+ * and startBonus then paid `ballBase * carbonMult * bonusMult()`. So
+ * the same point was multiplied on the way in and again at the
+ * count-up, which is where a 37x effective multiplier against a 25x
+ * cap came from -- and why the end-of-ball bonus was 65 per cent of
+ * a whole game.
+ *
+ * It is also most of why NOT PLAYING scored 74 per cent of what
+ * playing scored. A plunge sends the ball up the orbit lane through
+ * the spinner at about 30 u/s, which is roughly 27 ticks, and a
+ * player who never flips simply gets MORE plunges. Doubling the
+ * multiplier doubled that too.
+ *
+ * So the bank stops being "everything that happened" and becomes a
+ * LOOT LEDGER: the things worth collecting pay into it explicitly,
+ * and ordinary shots contribute a quarter of their base so that
+ * "every shot pays something" stays true. The count-up is still
+ * CARBON's one legible moment and still the crescendo -- it just
+ * cannot be farmed by a ball nobody is playing.
+ */
+/*
+ * THE ALTITUDE RULE, IN ONE LINE: every point is multiplied by the
+ * floor it was scored on.
+ *
+ * The stack's physics already says a drain on the Pit costs a BALL
+ * while a drain upstairs costs a FLOOR -- so climbing converts lives
+ * into altitude. Nothing scored it, so the whole structure was free
+ * to ignore. x1 / x2 / x3 is what makes the climb worth the risk and
+ * makes the top floor the place you want to be.
+ */
+var FLOOR_X = [1, 2, 3];
+
 Pinball.prototype.add = function (n) {
+  n = n * (FLOOR_X[this.floor || 0] || 1);
   var pts = Math.round(n * this.carbonMult);
   this.score += pts;
-  this.ballBase += n;          /* raw, pre-multiplier: the bonus needs it */
+  this.ballBase += n * 0.25;   /* a quarter, and the rest is earned */
   this.chainHit(n);
   return pts;
+};
+
+/* The loot ledger proper: a thing collected, banked at face value. */
+Pinball.prototype.lootAdd = function (n) {
+  this.ballBase += Math.round(n);
 };
 
 /*
@@ -2854,9 +3034,55 @@ Pinball.prototype.stepBonus = function (dt) {
 /* CARBON is the number the player steers, so every change to it says
    so out loud. Capped at 99 because an uncapped multiplier stops
    meaning anything long before it stops growing. */
+/*
+ * THE VAULT'S OWN SHOT. The jack saucer sits above the bumper nest,
+ * so only a ball already loose up there can find it -- the top
+ * floor's big award is paid for by surviving the top floor.
+ */
+Pinball.prototype.onJack = function () {
+  if (this.superLit) {
+    this.superLit = false;
+    var v = this.jackpotPot * 2;
+    this.add(v); this.lootAdd(v * 0.25);
+    this.jackpots = 0; this.jackpotPot = 0;
+    this.talk('SUPER JACKPOT', 3.5); this.shake = 12;
+    return;
+  }
+  if (this.multiball) { this.jackpot(); return; }
+  var p = this.add(PTS.jackpot);
+  this.lootAdd(40000);
+  this.carbon(1, 'JACK');
+  this.talk('JACK - ' + p.toLocaleString(), 2.6);
+  this.shake = Math.max(this.shake, 7);
+};
+
 Pinball.prototype.carbon = function (n, why) {
   if (this.carbonMult >= 99) return;
-  this.carbonMult = Math.min(99, this.carbonMult + n);
+  /*
+   * A FLOOR HAS A CEILING, and the ceiling is the reason to climb.
+   *
+   * Uncapped, CARBON is just an accumulator -- a bot that never
+   * touches a flipper reached 44x and scored 37 million, because
+   * every object on the Pit feeds the same number and the Pit has a
+   * lot of objects. The ceiling turns the multiplier from something
+   * you accumulate into something you have to go and earn the right
+   * to raise, which is the whole premise of a table with floors.
+   *
+   * IT GATES GAIN, IT DOES NOT TRIM. A ball that climbs to the Vault,
+   * builds to 40x and then falls to the Pit keeps its 40x -- it
+   * simply cannot add to it down there. Trimming on a fall would make
+   * the fall a punishment twice over, and a fall already costs the
+   * floor and half the chain pot.
+   */
+  var ceil = CARBON_CEIL[this.floor || 0] || 99;
+  if (this.carbonMult >= ceil) {
+    if (!this.toldCeil || this.toldCeil !== ceil) {
+      this.toldCeil = ceil;
+      this.talk('CARBON CAPPED AT ' + ceil + 'x - CLIMB TO RAISE IT', 2.8);
+    }
+    return;
+  }
+  this.carbonMult = Math.min(ceil, this.carbonMult + n);
   this.talk((why || 'CARBON') + ' - ' + this.carbonMult + 'x', 2.2);
 };
 
@@ -2873,7 +3099,7 @@ Pinball.prototype.carbon = function (n, why) {
 Pinball.prototype.chainHit = function (base) {
   var now = this.clock;
   if (this.chain > 0 && now - this.chainAt < this.chainWindow) this.chain++;
-  else { this.chain = 1; this.chainPot = 0; this.chainWindow = 3.0; }
+  else { this.chain = 1; this.chainPot = 0; this.chainWindow = CHAIN_WINDOW[this.floor || 0] || 3.0; }
   this.chainAt = now;
   /*
    * THE LINK FACTOR IS CAPPED AT FOUR, and the cap is the whole
@@ -2968,10 +3194,30 @@ Pinball.prototype.collect = function (letter) {
   var n = 0, i;
   for (i = 0; i < SKULL.length; i++) if (this.letters[SKULL[i]]) n++;
   if (n >= SKULL.length) {
+    /*
+     * COMPLETING THE COLLECTION IS THE GAME'S SECOND-BIGGEST AWARD,
+     * and until now it paid nothing at all. PTS.skullDone was declared
+     * and never spent, this.skulls was declared and never incremented,
+     * and the only thing a completed SKULL did was light the lock --
+     * which is to say the table's named collection was worth 1,200
+     * points and a sentence.
+     *
+     * It pays MORE EACH TIME, by the count, for the same reason the
+     * modes do: the fifth SKULL is no easier than the first and a flat
+     * award makes it pointless to go back for. And it pays in all
+     * three currencies at once -- points now, CARBON for later, and
+     * six seconds of ball save to actually use them -- because a
+     * reward that arrives as one number is a number, and a reward that
+     * arrives as a changed situation is a moment.
+     */
     this.letters = {};
+    this.skulls++;
+    this.add(PTS.skullDone * this.skulls);
+    this.carbon(3 + this.skulls, 'SKULL ' + this.skulls);
+    this.ballSave = Math.max(this.ballSave, 6);
     this.lockLit = true;
-    this.talk('SKULL COMPLETE - VAULT LIT', 3);
-    this.shake = Math.max(this.shake, 4);
+    this.talk('SKULL ' + this.skulls + ' COMPLETE - LOCK LIT', 3);
+    this.shake = Math.max(this.shake, 9);
   } else {
     this.talk('SKULL ' + n + '/5');
   }
@@ -2984,8 +3230,11 @@ Pinball.prototype.lockBall = function () {
   this.locks++;
   this.lockLit = false;
   if (this.locks >= 3) { this.startMultiball(); return; }
-  this.talk('BALL ' + this.locks + ' LOCKED', 2.5);
-  this.add(5000);
+  this.talk('BALL ' + this.locks + ' LOCKED  ' + this.locks + '/3', 2.5);
+  /* PTS.lock, not 5000. A lock is the shot that sets up multiball and
+     it was paying less than two slings -- the last of four declared
+     values that the handler never actually spent. */
+  this.add(PTS.lock);
 };
 
 Pinball.prototype.startMultiball = function () {
@@ -3129,9 +3378,28 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'spinner':
+      /*
+       * A PLUNGE IS NOT A SHOT. The launch rides this spinner at
+       * thirty units a second for about twenty-seven ticks, every
+       * single ball, for free -- and a player who never flips gets
+       * MORE launches than one who does. While the skill-shot window
+       * is open the spinner pays a quarter and awards no CARBON,
+       * because that pass was bought with a plunger and not a flipper.
+       */
+      var free = (this.skillArmed && this.clock < this.skillUntil);
+      if (free) break;          /* the plunge rides this for nothing */
       this.add(PTS.spinTick * e.ticks);
       this.chainExtend();
-      if (e.ticks >= 10) { this.add(PTS.spinRip); this.carbon(2, 'GRIND'); }
+      if (e.ticks >= 10) {
+        this.add(PTS.spinRip);
+        this.lootAdd(4000);
+        /* and a rip buys CARBON at most once every six seconds; it was
+           +2 EVERY time, which was worth +26 across one bot game */
+        if (this.clock - (this.ripAt || -9) > 6) {
+          this.ripAt = this.clock;
+          this.carbon(1, 'GRIND');
+        }
+      }
       break;
 
     case 'rollover':
@@ -3139,11 +3407,40 @@ Pinball.prototype.handle = function (e) {
         this.skillArmed = false;
         this.add(PTS.skillSoft); this.talk('SKILL SHOT - SKULL LANE', 2.4);
       }
+      /*
+       * A LANE ROLLED ON THE LAUNCH PASS PAYS NOTHING.
+       *
+       * It still LIGHTS, which is what makes the skill shot feel like
+       * progress, and the skill-shot award above is what that pass is
+       * worth. But a plunge is not a scoring action: it is free, it
+       * is identical every time, and a player who never flips simply
+       * gets more of them. Paying it even a quarter left "not
+       * playing" ahead of playing.
+       */
+      if (!e.played) break;
       this.add(PTS.rollover);
       this.lanes = this.lanes || {};
       this.lanes[e.id] = true;
+      /*
+       * THE SET CANNOT BE COMPLETED ON A LAUNCH PASS.
+       *
+       * The plunge rides the orbit lane and rolls ALL THREE skull
+       * lanes in one go, every ball, for nothing -- so the set paid
+       * out and bought +2 CARBON on every launch, and a player who
+       * never flips simply gets more launches. Measured, the
+       * rollovers were 33 per cent of a whole game's score and the
+       * two bots scored identically to the digit.
+       *
+       * The lanes still LIGHT on the way up, which is correct and is
+       * what makes a skill shot feel like progress. They just cannot
+       * be cashed until the ball has come down and been played on
+       * this floor, which is the same fact the mouth saucer uses to
+       * tell a shot from an arrival.
+       */
       if (this.lanes['lane-s'] && this.lanes['lane-k'] && this.lanes['lane-l']) {
+        if (!e.played) break;
         this.lanes = {};
+        this.lootAdd(15000);
         this.add(PTS.laneSet); this.carbon(2, 'SKULL LANES');
       }
       break;
@@ -3195,14 +3492,40 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'climb':
-      this.talk('DECK ' + (e.deck + 1), 2.0);
-      this.shake = Math.max(this.shake, 3);
+      this.floor = e.deck;
+      this.peak = Math.max(this.peak || 0, e.deck);
+      this.add(PTS.climb * e.deck);
+      this.lootAdd(25000 * e.deck);
+      this.carbon(e.deck, 'ASCEND');
+      this.chainExtend();
+      this.talk(e.deck === 2 ? 'THE VAULT - EVERYTHING PAYS x3'
+                             : 'THE CRYPT - EVERYTHING PAYS x2', 2.8);
+      this.shake = Math.max(this.shake, 3 + e.deck * 2);
       break;
 
     case 'fall':
-      /* No points lost and nothing said about failure -- a fall is a
-         change of floor, and it must not read like a drain. */
-      this.talk('FALLING', 1.6);
+      /*
+       * A FALL COSTS THE FLOOR, NOT THE BALL -- and the first time it
+       * happens the table says so in words, because a player who has
+       * just watched the ball disappear downward has no reason to
+       * assume otherwise.
+       *
+       * What it takes is the RATE you earn at and the chain you were
+       * running: both forward-looking. What it does NOT take is the
+       * loot you carried up, your CARBON, or your letters. Against a
+       * short ball life, a fall that emptied the bank as well would
+       * make climbing negative expected value and the whole stack a
+       * trap.
+       */
+      this.floor = e.deck;
+      this.chainPot = Math.round(this.chainPot * 0.5);
+      if (this.chain > 0) this.chainPay(false);
+      if (!this.toldFall) {
+        this.toldFall = true;
+        this.talk('A FALL COSTS THE FLOOR, NOT THE BALL', 3.2);
+      } else {
+        this.talk('FELL - DECK ' + (e.deck + 1) + '  x' + FLOOR_X[e.deck], 2.2);
+      }
       break;
 
     case 'orbit':
@@ -3212,9 +3535,22 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'scoop':
+      /*
+       * EVERY SCOOP USED TO RUN THE CRYPT'S AWARD CHAIN.
+       *
+       * handle() switches on e.type and the type is 'scoop' for all
+       * four of them, so the MOUTH -- the climb launcher, hit on
+       * every single climb -- was locking balls, starting modes and
+       * awarding jackpots and announcing "CRYPT" while doing it. Six
+       * of six scoop events in a bot game were the mouth.
+       *
+       * The column's two saucers award on 'climb', which is the event
+       * that actually means something happened.
+       */
+      if (e.id === 'mouth' || e.id === 'spire') break;
+      if (e.id === 'jack') { this.onJack(); break; }
       this.onCrypt();
       break;
-
     case 'drain':
       this.onDrain();
       break;
@@ -3242,7 +3578,13 @@ Pinball.prototype.onCrypt = function () {
   if (this.lockLit) { this.lockBall(); return; }
   if (this.mode) { this.endMode(true); return; }
   if (this.vaultOpen) { this.vaultOpen = false; this.resetBank('vault'); this.startMode(); return; }
-  this.add(2500);
+  /* The Crypt with nothing lit. It is the hardest shot on the table
+     and it was worth a quarter of a rollover, which taught the player
+     to stop taking it -- the one thing the rule set's own header says
+     must never happen. PTS.cryptPlain is what it was always meant to
+     pay. */
+  this.add(PTS.cryptPlain);
+  this.chainExtend();
   this.talk('CRYPT');
 };
 
@@ -3253,6 +3595,54 @@ var MODES = [
   { id: 'tower',   name: 'TOWER SIEGE',     secs: 35, goal: 'NO BALL SAVE' },
   { id: 'crypt',   name: 'CRYPT RISING',    secs: 40, goal: 'BURY THEM' }
 ];
+
+/*
+ * THE GOAL LINE: the one thing to shoot at, right now.
+ *
+ * pinball.php has called this every frame since the HUD was built and
+ * the engine never had it, so the line under the score has been empty
+ * for the game's whole life. A player cannot steer a number they are
+ * never told how to raise -- the CARBON ceiling in particular is
+ * useless as a mechanic if nothing ever says to climb.
+ *
+ * STRICT PRIORITY, not a list. A table that offers five things at
+ * once offers none, so this names exactly one and names the most
+ * valuable one available. The caller only writes the DOM when the
+ * string changes, so the order also has to be stable -- no clocks in
+ * the text except the mode's, which is the one countdown the player
+ * is meant to feel.
+ */
+Pinball.prototype.goal = function () {
+  if (this.over) return '';
+  if (this.ready) return 'PULL BACK AND RELEASE';
+  if (this.multiball) {
+    if (this.superLit) return 'SUPER JACKPOT - THE CRYPT';
+    return 'JACKPOT ' + this.jackpots + '/4 - THE CRYPT';
+  }
+  if (this.mode) {
+    return this.mode.name + ' - ' + this.mode.goal +
+           ' (' + Math.max(0, Math.ceil(this.modeEnds - this.clock)) + ')';
+  }
+  if (this.lockLit)   return 'LOCK LIT - THE MOUTH';
+  if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
+
+  /* SKULL is the collection, so show the holes rather than the count:
+     a player reads which letter is missing far faster than "3/5". */
+  var word = 'SKULL', have = 0, out = '';
+  for (var i = 0; i < 5; i++) {
+    var L = (i === 4) ? 'L2' : word.charAt(i);
+    if (this.letters[L]) { out += word.charAt(i); have++; } else { out += '-'; }
+    if (i < 4) out += ' ';
+  }
+  if (have < 5) return out + '   HIT THE REAPER';
+
+  /* Everything local is done, so the goal is altitude. */
+  var ceil = CARBON_CEIL[this.floor || 0] || 99;
+  if (this.carbonMult >= ceil && (this.floor || 0) < 2) {
+    return 'CARBON CAPPED - CLIMB FOR MORE';
+  }
+  return ['CLIMB TO THE CRYPT', 'CLIMB TO THE VAULT', 'RAZE THE VAULT'][this.floor || 0];
+};
 
 Pinball.prototype.startMode = function () {
   var pick = null;
@@ -3277,8 +3667,16 @@ Pinball.prototype.endMode = function (won) {
     var done = 0, k;
     for (k in this.modesDone) if (this.modesDone[k]) done++;
     this.modesDone[m.id] = true;
-    this.add(15000 * (1 + done * 0.25));
-    this.talk(m.name + ' COMPLETE', 3.2);
+    this.add(PTS.modeDone * (1 + done * 0.25));
+    /* THE GALLERY PAYS IN TIME -- see CHAIN_WINDOW. A mode completed
+       up there is worth eight seconds of ball save, which on the floor
+       with no orbit is worth more than the points are. */
+    if ((this.floor || 0) === 1) {
+      this.ballSave = Math.max(this.ballSave, 8);
+      this.talk(m.name + ' COMPLETE - BALL SAVE', 3.2);
+    } else {
+      this.talk(m.name + ' COMPLETE', 3.2);
+    }
     this.shake = 10;
   } else {
     /* FAILURE COSTS, IT DOES NOT ERASE. The mode can be taken again,

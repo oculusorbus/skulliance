@@ -28,7 +28,15 @@ var T = Pinball.T;
 var SECS = parseFloat(process.argv[2]) || 240;
 var FLIP_Y = 1.75;                 /* the band where a flip is a real choice */
 
-function botGame(seconds, flip) {
+/*
+ * `pull` is the plunger release point, 0..1. It is the only source of
+ * variation in this harness, and it has to come from somewhere: the
+ * engine is fully deterministic, so two runs with the same pull are
+ * the same game to the last digit, and a "median of five" over them is
+ * five copies of one number wearing a statistic's hat.
+ */
+function botGame(seconds, flip, pull) {
+  pull = (pull === undefined) ? 0.85 : pull;
   var g = new Pinball();
   g.newGame();
   var ev = {}, h = g.handle.bind(g);
@@ -44,7 +52,7 @@ function botGame(seconds, flip) {
   var steps = Math.round(240 * seconds);
 
   for (var s = 0; s < steps && !g.over; s++) {
-    if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < 0.85);
+    if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < pull);
     else g.plungerHeld = false;
 
     /*
@@ -177,7 +185,23 @@ function botGame(seconds, flip) {
 function pc(n, d) { return d ? (100 * n / d).toFixed(0) + '%' : '0%'; }
 
 var r = botGame(SECS, true);
-var n = botGame(SECS, false);
+
+/*
+ * THE CONTROL IS A MEDIAN, NOT A GAME. One game each put the two bots
+ * 67% apart on a table where eight games put them 20% apart -- a
+ * single pinball game is mostly which way the first ball bounced, and
+ * a gate that fires on one sample fires on noise. See
+ * [[balance-models-need-many-seeds]]: one seed and one total hid a
+ * tuning that was wrong at both ends.
+ *
+ * Only the control is repeated. Everything above this line is a
+ * reading off one game and is printed as a reading; the gate below is
+ * a verdict and has to earn it.
+ */
+var nRuns = [], nI;
+for (nI = 0; nI < 5; nI++) nRuns.push(botGame(SECS, false, 0.70 + nI * 0.06));
+nRuns.sort(function (a, b) { return a.score - b.score; });
+var n = nRuns[2];
 var tot = 0; for (var k in r.zones) tot += r.zones[k];
 
 console.log('CRYPT RAIDER -- flow report (' + SECS + 's bot game)\n');
@@ -215,3 +239,47 @@ console.log('  effective multiplier ' + r.eff.toFixed(1) + 'x' +
 console.log('  max CARBON ' + r.maxCarbon + 'x   at game over ' + r.endCarbon + 'x');
 console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
             (n.score >= r.score ? '   WARNING: not playing beats playing' : ''));
+
+/* ------------------------------------------------------------------ *
+ * THE GATES
+ * ------------------------------------------------------------------ *
+ * Everything above is a reading. These four are verdicts, and they
+ * exist because every one of them was silently false for weeks while
+ * the readings above printed happily.
+ *
+ * THE FIRST ONE IS THE IMPORTANT ONE. A bot that never touches a
+ * flipper once outscored a bot that played, 76,596 to 54,721, and the
+ * only reason anybody noticed was a hand-written comparison run. The
+ * cause was never the scoring: a shelf hanging 0.09 into the orbit
+ * lane sent every ball down the centre of the table, so neither bot
+ * was playing and both scores were the same farm. A number that can
+ * be wrong by 140% without failing anything is not being checked.
+ * ------------------------------------------------------------------ */
+var bad = [];
+
+if (!(n.score < r.score * 0.35)) {
+  bad.push('NOT PLAYING scores ' + Math.round(100 * n.score / r.score) +
+           '% of playing (' + n.score.toLocaleString() + ' vs ' +
+           r.score.toLocaleString() + ') -- must be under 35%');
+}
+
+var lifeMed = lv.length ? lv[Math.floor(lv.length / 2)] : 0;
+if (lifeMed < 12) bad.push('BALL LIFE median ' + lifeMed.toFixed(1) + 's -- under 12s');
+
+/* A shot nobody can reach is a rule that does not exist. Checked by
+   name against the event stream rather than by grepping the PTS table,
+   because a declared value is not a spent one -- four of them sat
+   declared and unspent in this engine for its whole life. */
+['bumper', 'rollover', 'standup', 'drop', 'scoop', 'spinner', 'sling', 'orbit', 'climb']
+  .forEach(function (k) { if (!r.ev[k]) bad.push('NEVER HIT: ' + k); });
+
+if (r.maxCarbon < 5) bad.push('CARBON only reached ' + r.maxCarbon + 'x -- under 5x');
+
+console.log('');
+if (bad.length) {
+  bad.forEach(function (b) { console.log('  ' + b); });
+  console.log('FAIL -- ' + bad.length + ' gate(s)');
+  process.exitCode = 1;
+} else {
+  console.log('PASS -- the table rewards playing it');
+}
