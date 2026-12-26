@@ -45,14 +45,50 @@ var Vec2 = pl.Vec2;
 /* ------------------------------------------------------------------ *
  * TABLE CONSTANTS
  * ------------------------------------------------------------------ */
+/*
+ * THE TABLE IS A STACK, AND IT IS ONE WORLD.
+ *
+ * Devil's Crush, Demon's Tilt and Xenotilt are all multi-tier: each
+ * floor has its own flippers at its base, and draining from an upper
+ * floor DROPS YOU TO THE FLOOR BELOW rather than costing a ball. You
+ * only truly lose the ball on the bottom deck. That structure is what
+ * this table is being rebuilt around.
+ *
+ * The decision that matters for the engine is that all of it lives in
+ * ONE Planck world, with the decks stacked in world space, and a
+ * camera that follows the ball -- rather than a world per deck with
+ * transfer code between them.
+ *
+ * The reason is that a fall between decks is then LITERALLY GRAVITY.
+ * There is no handoff to write, nothing to keep in sync, no moment
+ * where the ball is in two places or neither, and no new class of bug
+ * at the seam -- which is exactly where this table has produced every
+ * bug it has had. It also means the trap harness and the flow harness
+ * keep working unchanged across the whole stack, and those are the two
+ * things that have caught everything.
+ *
+ * A deck is therefore not an object. It is a band of world y, with its
+ * own flippers at its base and a gap in its apron that the ball falls
+ * through. Adding one is data.
+ */
 var T = {
   W: 5.14,            /* 20.25in playfield, in 10cm units */
-  H: 10.67,           /* 42in */
+  DECK_H: 10.67,      /* one deck, 42in */
+  DECKS: 1,           /* raised as the stacked layout lands */
+  H: 10.67,           /* total, = DECK_H * DECKS; set below */
   BALL_R: 0.135,      /* 1-1/16in ball */
   GRAVITY: -11.1,     /* 9.81 * sin(6.5deg), scaled */
   LANE_X: 4.62,       /* wall between playfield and shooter lane */
   WALL: 0.07
 };
+T.H = T.DECK_H * T.DECKS;
+
+/* Which deck a world y belongs to. The ball's deck is the only thing
+   the camera, the drain rule and the HUD need to agree on. */
+function deckOf(y) {
+  var d = Math.floor(y / T.DECK_H);
+  return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
+}
 
 /*
  * MATERIALS -- and the one thing about them that is not obvious.
@@ -113,6 +149,56 @@ function arc(cx, cy, r, a0, a1, steps) {
   }
   return pts;
 }
+
+/*
+ * A DECK'S FLOOR, AND ITS ONE-WAY.
+ *
+ * This is the piece that makes a stack a stack. Every deck above the
+ * bottom one has an apron with a GAP in the middle: the ball that gets
+ * past the flippers up there falls through it onto the deck below.
+ * That fall needs no code -- the decks share a world and a gravity, so
+ * it is the same fall the ball was already doing.
+ *
+ * What does need care is the other direction. A ball shot UP from the
+ * deck below has to be able to get in, and a ball that fell has to not
+ * be able to bounce back up through the same hole. That is the one-way
+ * problem already solved for the shooter lane, and solved the same
+ * way: a static sill plus a pre-solve rule that disables the contact
+ * while the ball is rising. A hinged flap was tried there and 90% of
+ * falling balls passed straight through it.
+ *
+ * Geometry here is deliberately plain. The playfield that sits on each
+ * deck is a layout question, and the layout is being designed; this is
+ * the floor it stands on.
+ */
+Table.prototype.deckFloor = function (y0, gapL, gapR) {
+  var W = T.W, L = T.LANE_X;
+  /* The apron: two runs sloping in toward the gap, so a ball that
+     misses the flippers is funnelled to it rather than rolling about
+     on a flat floor looking for somewhere to be. */
+  this.chain([Vec2(0, y0 + 1.10), Vec2(0.58, y0 + 0.42), Vec2(gapL, y0 + 0.05)],
+             MAT.wall, 'deck-apron');
+  this.chain([Vec2(L, y0 + 1.10), Vec2(L - 0.58, y0 + 0.42), Vec2(gapR, y0 + 0.05)],
+             MAT.wall, 'deck-apron');
+  /* The shooter lane is continuous up the whole stack, so its floor is
+     not interrupted at a deck boundary. */
+  this.chain([Vec2(L, y0), Vec2(W, y0)], MAT.wall, 'deck-apron');
+};
+
+/*
+ * THE WAY UP. A sill the ball passes through going up and cannot come
+ * back down through. Place one at each deck boundary wherever the
+ * layout wants the climb to be.
+ */
+Table.prototype.deckSill = function (x0, x1, y) {
+  var b = this.world.createBody();
+  var pts = [Vec2(x0, y), Vec2(x1, y)];
+  b.createFixture(pl.Chain(pts, false), {
+    friction: MAT.metal.friction, restitution: MAT.metal.restitution
+  }).setUserData({ tag: 'lane-sill' });
+  this.statics.push({ pts: pts, tag: 'lane-sill' });
+  return b;
+};
 
 /*
  * SMOOTH GUIDES. A ball guide built from corner points is a staircase,
@@ -780,11 +866,56 @@ function Pinball(opts) {
    */
   var cx = T.LANE_X / 2, gap = 0.50;
   var reach = 0.78 * Math.cos(0.497);          /* tip offset, pivot to tip */
-  this.flipL = new Flipper(this.world, cx - gap / 2 - reach, 1.30, -1);
-  this.flipR = new Flipper(this.world, cx + gap / 2 + reach, 1.30, 1);
+
+  /*
+   * ONE PAIR PER DECK, ALL DRIVEN BY THE SAME TWO BUTTONS.
+   *
+   * That is what the Tilt games do and it is the right call rather
+   * than a simplification: the player is only ever on one deck, so
+   * flipping the others costs nothing, and the alternative -- deciding
+   * which deck "owns" the input -- breaks the instant there are two
+   * balls on two decks, which is exactly what multiball will do.
+   */
+  this.decks = [];
+  for (var d = 0; d < T.DECKS; d++) {
+    var y0 = d * T.DECK_H;
+    this.decks.push({
+      index: d,
+      y0: y0,
+      flipL: new Flipper(this.world, cx - gap / 2 - reach, y0 + 1.30, -1),
+      flipR: new Flipper(this.world, cx + gap / 2 + reach, y0 + 1.30, 1)
+    });
+  }
+  /* The bottom deck's pair stay reachable under the old names: every
+     harness and the renderer were written against them. */
+  this.flipL = this.decks[0].flipL;
+  this.flipR = this.decks[0].flipR;
 
   this.bindContacts();
 }
+
+/*
+ * THE TWO BUTTONS. Everything outside the engine presses these rather
+ * than reaching for a particular deck's bats, so adding a deck does
+ * not touch the input code or the renderer.
+ */
+Pinball.prototype.pressLeft = function (on) {
+  for (var i = 0; i < this.decks.length; i++) this.decks[i].flipL.press(on);
+};
+Pinball.prototype.pressRight = function (on) {
+  for (var i = 0; i < this.decks.length; i++) this.decks[i].flipR.press(on);
+};
+
+/* The deck the player is actually on: the LOWEST ball in play, because
+   that is the one in danger and the one the camera must not lose. */
+Pinball.prototype.activeDeck = function () {
+  var lo = null;
+  for (var i = 0; i < this.balls.length; i++) {
+    var y = this.balls[i].getPosition().y;
+    if (lo === null || y < lo) lo = y;
+  }
+  return lo === null ? 0 : deckOf(lo);
+};
 
 Pinball.prototype.bindContacts = function () {
   var self = this;

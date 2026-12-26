@@ -58,15 +58,53 @@ View.prototype.resize = function () {
   var w = Math.max(1, Math.round(box.width * dpr));
   var h = Math.max(1, Math.round(box.height * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  /* Fit the whole table, letterboxed, so no shot is ever off-screen. */
-  this.s = Math.min(w / T.W, h / T.H);
+  /*
+   * THE VIEW IS ONE DECK TALL, NOT THE WHOLE TABLE.
+   *
+   * On a single-deck table those are the same thing and nothing
+   * changes. On a stack they are not: fitting three decks on a phone
+   * would shrink the ball to a few pixels and make every shot
+   * unreadable, which defeats the point of having three. So the view
+   * frames a deck and the camera scrolls.
+   */
+  this.s = Math.min(w / T.W, h / T.DECK_H);
   this.ox = (w - T.W * this.s) / 2;
-  this.oy = (h - T.H * this.s) / 2;
+  this.viewH = h / this.s;                    /* visible world height */
+  this.oy = 0;
+  if (this.camY === undefined) this.camY = 0;
+};
+
+/*
+ * THE CAMERA. It tracks the LOWEST ball, because that is the one in
+ * danger, and it lags deliberately: a camera pinned to the ball makes
+ * the ball look still and the table look like it is shaking, which is
+ * the classic way to make a fast game unreadable. Lagging it means the
+ * ball visibly moves within the frame and the frame follows.
+ *
+ * It is clamped to the table, so the bottom deck never scrolls below
+ * the drain and the top never shows empty space above the apex -- a
+ * player needs the drain in shot to judge a save.
+ */
+View.prototype.track = function (dt) {
+  var g = this.g, lo = null;
+  for (var i = 0; i < g.balls.length; i++) {
+    var y = g.balls[i].getPosition().y;
+    if (lo === null || y < lo) lo = y;
+  }
+  if (lo === null) lo = this.camY + this.viewH * 0.4;
+  var want = lo - this.viewH * 0.40;
+  var max = Math.max(0, T.H - this.viewH);
+  if (want < 0) want = 0; else if (want > max) want = max;
+  /* Frame-rate independent smoothing: the same follow at 30fps and
+     144fps, which a bare lerp on dt is not. */
+  var k = 1 - Math.pow(0.0001, dt);
+  this.camY += (want - this.camY) * k;
+  if (Math.abs(want - this.camY) < 0.002) this.camY = want;
 };
 
 /* World (y up) to canvas (y down). The ONE place the flip happens. */
 View.prototype.px = function (x) { return this.ox + x * this.s; };
-View.prototype.py = function (y) { return this.oy + (T.H - y) * this.s; };
+View.prototype.py = function (y) { return this.oy + (this.camY + this.viewH - y) * this.s; };
 
 View.prototype.clear = function () {
   var ctx = this.ctx, cv = this.cv;
@@ -291,8 +329,10 @@ function bindInput(game, canvas) {
   function set(code, on) {
     if (down[code] === on) return;        /* ignore key repeat */
     down[code] = on;
-    if (code === 'left')  game.flipL.press(on);
-    if (code === 'right') game.flipR.press(on);
+    /* Through the game, not at a particular deck's bats: on a stacked
+       table both buttons drive every floor's flippers at once. */
+    if (code === 'left')  game.pressLeft(on);
+    if (code === 'right') game.pressRight(on);
     if (code === 'launch') game.plungerHeld = on;
   }
   function keyCode(e) {
@@ -350,6 +390,7 @@ function run(game, view) {
     if (!last) last = now;
     var dt = (now - last) / 1000; last = now;
     game.tick(dt);
+    view.track(Math.min(dt, 0.05));
     view.draw();
     global.requestAnimationFrame(frame);
   }
