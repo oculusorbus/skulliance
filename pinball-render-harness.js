@@ -308,6 +308,48 @@ var PAGE = [
 '                 p90:+lum[Math.floor(tot*0.9)].toFixed(0),',
 '                 brightPct:+(100*bright/tot).toFixed(2) };',
 '  })();',
+/*
+ * THE BOARD MUST SLIDE WITH THE BALL.
+ *
+ * For the quarter second of every climb and every fall the camera is
+ * between two decks. The ball's screen position comes from py(), which
+ * follows camY; the plate used to be drawn at the window origin
+ * regardless, so the board stood still and the ball slid across it by
+ * a whole deck pitch. A comment above the blit described the correct
+ * fix and the code had never done it -- which is the "defined is not
+ * used" trap in its purest form, a fix that exists only in prose.
+ *
+ * Measured the way the player sees it: park the camera half a pitch
+ * off square, then move it a known distance and check the PIXELS move
+ * with it. A board pinned to the origin reports a shift of zero.
+ */
+'  (function(){',
+'    function frame(){ v.draw(); return bc.getImageData(0,0,W,H).data; }',
+'    function shiftOf(a,b,maxDy){',
+'      var best = 0, bestScore = Infinity;',
+'      for (var dy = -maxDy; dy <= maxDy; dy++) {',
+'        var sum = 0, n = 0;',
+'        for (var y = maxDy; y < H - maxDy; y += 3) {',
+'          var yy = y + dy; if (yy < 0 || yy >= H) continue;',
+'          for (var x = 8; x < W - 8; x += 3) {',
+'            var i = (y*W+x)*4, j = (yy*W+x)*4;',
+'            sum += Math.abs(a[i]-b[j]) + Math.abs(a[i+1]-b[j+1]) + Math.abs(a[i+2]-b[j+2]);',
+'            n++;',
+'          }',
+'        }',
+'        if (n && sum/n < bestScore) { bestScore = sum/n; best = dy; }',
+'      }',
+'      return best;',
+'    }',
+'    var P2 = Pinball.T.PITCH, PPU2 = 32;',
+'    v.deck = 1; v.camTo = null;',
+'    v.camY = Pinball.T.PITCH - 0.80 - P2 * 0.5;',
+'    var f1 = frame();',
+'    var step = 0.25;',
+'    v.camY += step;',
+'    var f2 = frame();',
+'    out.slide = { want: Math.round(step * PPU2), got: shiftOf(f1, f2, 14) };',
+'  })();',
 '  out.ready = g.ready; out.balls = g.balls.length;',
 '}catch(e){ out.err.push("THREW: "+(e&&e.message)); }',
 'document.title=JSON.stringify(out);',
@@ -370,6 +412,12 @@ check(t.brightPct <= 6, 'bright saturated pixels stay a budget',
       t.brightPct + '%   (reference 3.8, ceiling 6)');
 check(t.p90 >= 40, 'the board has highlights at all',
       'p90 ' + t.p90);
+
+var sl = r.slide || {};
+console.log('\nTHE SLIDE BETWEEN FLOORS');
+check(sl.got !== undefined && Math.abs(sl.got - sl.want) <= 2,
+      'the board moves with the camera, not under it',
+      'camera moved ' + sl.want + 'px, board moved ' + sl.got + 'px');
 
 console.log('\n' + (fails ? 'FAIL -- ' + fails + ' check(s): something between the world and the screen is broken'
                           : 'PASS -- the table draws'));

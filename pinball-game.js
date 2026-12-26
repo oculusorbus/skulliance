@@ -169,6 +169,18 @@ View.prototype.resize = function () {
  * the player loses nothing -- and a typical fall takes about the same
  * 0.24s, so the slide and the fall finish together.
  */
+/*
+ * Where the camera sits when it is square to a deck. One definition,
+ * because the SURFACE has to agree with the CAMERA about this or the
+ * board slides out from under the ball -- see clear().
+ */
+View.prototype.deckWant = function (d) {
+  var want = d * T.PITCH - 0.80;
+  var max = Math.max(0, T.H - this.viewH);
+  if (want < -0.80) return -0.80;
+  return want > max ? max : want;
+};
+
 View.prototype.track = function (dt) {
   var g = this.g, lo = null;
   for (var i = 0; i < g.balls.length; i++) {
@@ -177,9 +189,7 @@ View.prototype.track = function (dt) {
   }
   var d = (lo === null) ? (this.deck || 0) : deckIndex(lo);
   this.deck = d;
-  var want = d * T.PITCH - 0.80;
-  var max = Math.max(0, T.H - this.viewH);
-  if (want < -0.80) want = -0.80; else if (want > max) want = max;
+  var want = this.deckWant(d);
 
   if (this.camTo !== want) { this.camFrom = this.camY; this.camTo = want; this.camT = 0; }
   if (this.camY !== want) {
@@ -254,10 +264,23 @@ View.prototype.clear = function () {
    * atob). A board that fails to a blank screen is the one failure
    * this renderer has already shipped once.
    *
-   * It only paints when the camera is ON that deck and square to it.
-   * Mid-slide between floors the window straddles two decks and a
-   * plate drawn at the window's origin would slide with the camera
-   * while the physics did not.
+   * AND IT SLIDES WITH THE CAMERA, which it did not.
+   *
+   * The comment here used to say the plate "only paints when the
+   * camera is ON that deck and square to it" -- it described the right
+   * fix and the code never did it. The plate was always drawn at the
+   * window origin while the ball's y came from py(), which follows
+   * camY. So for the quarter second of every climb and every fall the
+   * board stood still and the BALL slid across it by a whole deck
+   * pitch. Reported as "the ball doesn't line up with the hole at the
+   * top when transitioning", and it is the one moment in the game when
+   * the player is watching that exact spot.
+   *
+   * Drawing it at the camera's own offset is what the comment wanted
+   * and costs one drawImage argument. The deck being left shows in the
+   * rest of the window, and the 0.70 of pitch that no plate covers --
+   * viewH is 9.00 against a 9.7 pitch -- stays the void colour, which
+   * is what the gap between two floors actually is.
    */
   var plated = false;
   if (global.PBPlate && global.PBPlate.has && global.PBPlate.has(this.deck || 0)) {
@@ -290,14 +313,41 @@ View.prototype.clear = function () {
     var below = (d0 > 0 && global.PBPlate.has(d0 - 1))
               ? global.PBPlate.plate(d0 - 1, mk) : null;
     var cv = below ? global.PBPlate.holed(d0, mk) : global.PBPlate.plate(d0, mk);
+    /* The camera's deviation from square, in buffer pixels. Zero
+       except during the 0.25s slide between floors. */
+    var off = (this.camY - this.deckWant(d0)) * PPU;
+    var sliding = (off < -0.5 || off > 0.5);
+
     if (cv) {
-      if (below) {
+      /*
+       * THE DEPTH EFFECT IS FOR THE SQUARE FRAME ONLY. Parallax needs
+       * a fixed relationship between the two layers and during a slide
+       * there isn't one; a quarter second without parallax is
+       * invisible, a quarter second of WRONG parallax is not.
+       */
+      if (below && !sliding) {
         var k = 1.10, ow = this.nw * k, oh = this.nh * k;
         ctx.drawImage(below, (this.nw - ow) / 2, (this.nh - oh) / 2, ow, oh);
         ctx.fillStyle = 'rgba(0,0,0,0.62)';
         ctx.fillRect(0, 0, this.nw, this.nh);
+        ctx.drawImage(cv, 0, 0, this.nw, this.nh);
+      } else {
+        /* The deck being left fills the rest of the window. Which one
+           it is follows from the sign: the camera trails the ball, so
+           a negative offset means we are still looking down at the
+           floor below. */
+        if (sliding) {
+          var nd = off < 0 ? d0 - 1 : d0 + 1;
+          if (nd >= 0 && nd < T.DECKS && global.PBPlate.has(nd)) {
+            var ncv = global.PBPlate.plate(nd, mk);
+            if (ncv) {
+              ctx.drawImage(ncv, 0, off + (d0 - nd) * T.PITCH * PPU,
+                            this.nw, this.nh);
+            }
+          }
+        }
+        ctx.drawImage(global.PBPlate.plate(d0, mk) || cv, 0, off, this.nw, this.nh);
       }
-      ctx.drawImage(cv, 0, 0, this.nw, this.nh);
       plated = true;
     }
   }
