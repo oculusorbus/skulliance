@@ -701,7 +701,7 @@ View.prototype.drawFeatures = function () {
   /* Standups, lit when their SKULL letter is collected. */
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     var su = t.standups[i], q = su.pts;
-    var litLetter = this.g.letters && this.g.letters[({rib1:'S',rib2:'K',rib3:'U',jawL:'L',jawR:'L2'})[su.id]];
+    var litLetter = this.g.letters && this.g.letters[({slabL:'S',slabR:'K',lidR:'U',coinL:'L',coinR:'L2'})[su.id]];
     /*
      * ON A PLATED DECK AN UNLIT STANDUP IS NOT DRAWN AT ALL.
      *

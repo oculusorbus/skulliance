@@ -211,16 +211,50 @@ var PAGE = [
    one forced down above -- (1.50, 4.56) was the middle of a
    four-target bank that has since moved, which is a probe measuring
    the gap between two targets. */
+/*
+ * A PROBE HAS TO FOLLOW ITS FEATURE TO WHATEVER DECK IT LIVES ON.
+ *
+ * Every probe in here looked at deck 0, which was harmless while all
+ * three decks were the same board and became wrong the moment they
+ * were not: the drop banks moved to the Crypt and the bumpers to the
+ * Vault, so both checks read 0% on a Pit that correctly has neither.
+ *
+ * `onDeck` parks the camera on a floor and redraws, rebuilding the
+ * plate reference for THAT floor, so a probe measures the frame the
+ * player would actually see there.
+ */
+'  function onDeck(d){',
+'    v.deck = d; v.camY = d * Pinball.T.PITCH - 0.80; v.camTo = v.camY;',
+'    v.draw();',
+'    img = bc.getImageData(0,0,W,H).data;',
+'    base = null;',
+'    if (window.PBPlate && window.PBPlate.has && window.PBPlate.has(d)) {',
+'      var p2 = PBPlate.plate(d, function(w,h){var c=document.createElement("canvas");',
+'        c.width=w;c.height=h;return c;});',
+'      if (p2) base = p2.getContext("2d").getImageData(0,0,PBPlate.W,PBPlate.H).data;',
+'    }',
+'    surf = PBPal.PAL[PBPal.deck(d).surface].map(PBPal.rgb)',
+'           .concat(PBPal.PAL.VOID.map(PBPal.rgb));',
+'  }',
+'  function deckOfY(y){ return Math.max(0, Math.min(Pinball.T.DECKS-1,',
+'    Math.floor(y / Pinball.T.PITCH))); }',
 '  var tg0 = null;',
 '  for (var bk2 in g.table.banks) { tg0 = g.table.banks[bk2].targets[0]; break; }',
-'  out.probe.vaultBank = tg0 ? lit((tg0.pts[0].x+tg0.pts[2].x)/2,',
-'                                  (tg0.pts[0].y+tg0.pts[2].y)/2, 4) : -1;',
+'  if (tg0) {',
+'    var tgy = (tg0.pts[0].y+tg0.pts[2].y)/2;',
+'    onDeck(deckOfY(tgy));',
+'    out.probe.vaultBank = lit((tg0.pts[0].x+tg0.pts[2].x)/2, tgy, 4);',
+'  } else out.probe.vaultBank = -1;',
+'  out.bankDeck = tg0 ? deckOfY((tg0.pts[0].y+tg0.pts[2].y)/2) : -1;',
 /* The flanking pops were removed from the table (no radius clears
    a 1.09 corridor), so this probed bare playfield and passed anyway
    on a generated floor, whose texture reads as "not the five ramp
    colours". It takes a real bumper's own position now. */
 '  var bm0 = g.table.bumpers && g.table.bumpers[0];',
-'  out.probe.bumper = bm0 ? lit(bm0.x, bm0.y, 7) : -1;',
+'  if (bm0) { onDeck(deckOfY(bm0.y)); out.probe.bumper = lit(bm0.x, bm0.y, 7); }',
+'  else out.probe.bumper = -1;',
+'  out.bumperDeck = bm0 ? deckOfY(bm0.y) : -1;',
+'  onDeck(0);',
 '  out.probe.emptyMid = lit(3.00, 2.70, 4);',
 /*
  * THE TONE BUDGET, measured against the reference frame rather than
@@ -297,9 +331,9 @@ check(r.probe.leftFlipper  > 0.15, 'the left flipper is on screen',  'lit ' + (r
 check(r.probe.rightFlipper > 0.15, 'the right flipper is on screen', 'lit ' + (r.probe.rightFlipper * 100 | 0) + '%');
 check(r.probe.ball > 0.10, 'the ball is on screen', 'lit ' + (r.probe.ball * 100 | 0) + '%  at ' + JSON.stringify(r.probe.ballAt));
 check(r.probe.sling > 0.15, 'a slingshot is on screen', 'lit ' + (r.probe.sling * 100 | 0) + '%');
-check(r.probe.reaper > 0.15, 'a Reaper shoulder is on screen', 'lit ' + (r.probe.reaper * 100 | 0) + '%');
-check(r.probe.vaultBank > 0.15, 'the Vault Door bank is on screen', 'lit ' + (r.probe.vaultBank * 100 | 0) + '%');
-check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bumper * 100 | 0) + '%');
+check(r.probe.reaper > 0.15, 'a standup target is on screen', 'lit ' + (r.probe.reaper * 100 | 0) + '%');
+check(r.probe.vaultBank > 0.15, 'a drop target bank is on screen', 'lit ' + (r.probe.vaultBank * 100 | 0) + '%  on deck ' + (r.bankDeck + 1));
+check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bumper * 100 | 0) + '%  on deck ' + (r.bumperDeck + 1));
 /* The control. If this one lights up, the probe is measuring the
    background and every result above is meaningless. */
 check(r.probe.emptyMid < 0.12, 'CONTROL: open playfield reads as empty',

@@ -836,18 +836,33 @@ Table.prototype.fallVane = function () {
     }).setUserData({ tag: 'lane-sill' });
     self.statics.push({ pts: p, tag: 'vane' });
   }
-  function solid(self, p) {
+  function solid(self, p, skinX) {
     var w = self.world.createBody();
     w.createFixture(pl.Chain(p, false), {
       friction: MAT.metal.friction, restitution: MAT.metal.restitution
-    }).setUserData({ tag: 'wall' });
+    }).setUserData(skinX === undefined ? { tag: 'wall' }
+                                       : { tag: 'chute-skin', x: skinX });
     self.statics.push({ pts: p, tag: 'chute' });
   }
 
   var W = T.W;
-  /* the centre V, and the two wall catches */
-  oneWay(this, this.off([Vec2(CXV, -0.08), Vec2(1.60, -0.80)]));
-  oneWay(this, this.off([Vec2(CXV, -0.08), Vec2(W - 1.60, -0.80)]));
+  /*
+   * THE CENTRE V MEETS OFF-CENTRE, because two slopes meeting at a
+   * POINT give a ball somewhere to balance.
+   *
+   * Both segments used to end at x 3.00, so the apex was a single
+   * vertex with falling ground on either side -- a ridge, and a ball
+   * landing on it from the deck above sat on it. 32 seeded starts,
+   * 27 of them with a flipper raised. It read as sealed for a while
+   * only because climbs were rare; opening the mouth's acceptance
+   * cone makes it reachable.
+   *
+   * Offsetting the join to 2.90 turns the point into a short
+   * descending run: the left segment now falls across the centreline
+   * rather than stopping on it, so there is no ridge anywhere.
+   */
+  oneWay(this, this.off([Vec2(CXV + 0.34, 0.02), Vec2(2.90, -0.14), Vec2(1.60, -0.80)]));
+  oneWay(this, this.off([Vec2(CXV + 0.10, -0.06), Vec2(W - 1.60, -0.80)]));
   oneWay(this, this.off([Vec2(0.00, -0.26), Vec2(1.02, -0.80)]));
   oneWay(this, this.off([Vec2(W, -0.26), Vec2(W - 1.02, -0.80)]));
 
@@ -869,10 +884,31 @@ Table.prototype.fallVane = function () {
    * harness duly found 192 starts doing exactly that. A tube that is
    * open at the side is not a tube.
    */
+  /*
+   * THE INBOARD WALL OF EACH CHUTE IS ONE-WAY FROM THE OUTSIDE.
+   *
+   * Where it lands on the dome it makes a corner, and the dome slopes
+   * DOWN toward the chute there -- the apex is at the centre, so a
+   * ball on the roof between a chute and the middle rolls outward
+   * into that corner and stops. 84 seeded starts at (1.76, 7.5), and
+   * unlike its mirror it is reachable.
+   *
+   * Two earlier attempts both made it worse. Running the wall on past
+   * the dome as a tangent traded the corner for a LEDGE -- 0.30 of
+   * near-flat roof outside the tube, which a ball bounces onto and
+   * sits on. Ending it exactly on the dome is what produces the
+   * corner in the first place.
+   *
+   * So the wall stops being a wall for anything already outside it.
+   * The test is POSITION, not velocity: a ball outboard of the wall
+   * line passes through and drops into the chute it was leaning on; a
+   * ball inside the tube, which is the only other thing that can
+   * touch this surface, is held. Exact, and nothing to tune.
+   */
   solid(this, this.off([Vec2(1.05, -0.86), Vec2(1.05, -2.61)]));
-  solid(this, this.off([Vec2(1.62, -0.90), Vec2(1.62, -2.39)]));
+  solid(this, this.off([Vec2(1.62, -0.90), Vec2(1.62, -2.39)]), 1.62);
   solid(this, this.off([Vec2(W - 1.05, -0.86), Vec2(W - 1.05, -2.61)]));
-  solid(this, this.off([Vec2(W - 1.62, -0.90), Vec2(W - 1.62, -2.39)]));
+  solid(this, this.off([Vec2(W - 1.62, -0.90), Vec2(W - 1.62, -2.39)]), -(W - 1.62));
 };
 
 /*
@@ -884,339 +920,216 @@ Table.prototype.fallVane = function () {
  * mediocre ones. Every position below was derived from a flipper's
  * shot fan, not chosen because it looked balanced on screen.
  */
+/*
+ * -------------------------------------------------------------------- *
+ * PER-DECK CONTENT
+ * -------------------------------------------------------------------- *
+ * THE THREE FLOORS ARE THREE FLOORS NOW, and the reason they were not
+ * is worse than "I never varied them".
+ *
+ * Every deck ran this same function with one `if (top)` branch, so the
+ * Crypt was byte-identical to the Pit. But the measurement that came
+ * back from the fan map is the real finding: with the Reaper's
+ * shoulders spanning y 4.00-5.40 at x 2.20-2.77 and 3.23-3.80,
+ * EVERY BAND IN BOTH FLIPPERS' FANS crossed y 3.8 somewhere between
+ * x 2.21 and x 4.08. 54 of 87 shots from each bat died on a shoulder
+ * at its base, and nothing a flipper could do reached above y 4.00 on
+ * any deck.
+ *
+ * So the orbit was never entered from a bat. Nor were the Boneyard
+ * pops, the skull lanes, the spinner or the apex gap. The Vault's
+ * extra content sits at y 5.45-7.27 -- the one deck that WAS
+ * different was different in a region no shot could reach. Skinning
+ * three identical reachable boards would have made that worse, not
+ * better.
+ *
+ * The Reaper is gone from all three decks and what replaces it is
+ * placed on measured lines. The reach map, left flipper (the right is
+ * its mirror), as x at a given height:
+ *
+ *   lane            bins      y 4.4        y 5.0        y 5.6
+ *   A far left      --        1.62-1.77    1.31-1.49    1.01-1.21
+ *   B left channel  86-94     2.17-2.77    2.12-2.79    2.07-2.78
+ *   C the column    80-84     2.98-3.25    --           --
+ *   D right channel 70-80     3.23-3.92    3.21-4.14    3.22-4.36
+ *   E far right     64-66     4.23-4.37    4.51-4.69    4.79-4.99
+ *
+ * AND THE BUDGET RULE THAT FALLS OUT OF THE CLEARANCE BAND: a 1.2-wide
+ * channel cannot hold two solids plus two corridors without putting
+ * something in the 0.27-0.42 wedge. So ONE SOLID STRUCTURE PER CHANNEL
+ * PER DECK. Sensors -- scoops, rollovers, spinners -- are free, having
+ * no clearance cost at all. That is the actual reason six shots per
+ * deck is right and fourteen is impossible.
+ */
 Table.prototype.content = function (deck, top) {
   var D = this.deckTag, W = T.W, CX = W / 2;
 
   /*
-   * THE REAPER -- two shoulders with the Spire between them, so the
-   * centre shot either rebounds off a shoulder or threads the gate.
-   * Reachable at +-16 degrees of bat angle from either flipper.
-   */
-  /*
-   * The shoulders stop at 4.90, BELOW the Spire's stall-out gap. They
-   * were taller, and a shoulder that reaches into that gap plugs it:
-   * a stalled climber then has the sill under it and the Reaper beside
-   * it and nowhere to go. 1096 starts ended there.
-   */
-  /*
-   * A FULL SLAB WITH THE SPIRE BORED THROUGH IT -- a skull with a
-   * throat up the middle -- rather than two slivers either side.
+   * SHARED: the staircase is the same staircase on every floor, so the
+   * three orbit rollovers stay common. Riding a full loop rolls all
+   * three, which is what makes an orbit feel like an orbit.
    *
-   * These were 0.25 wide, which is EIGHT NATIVE PIXELS. The loudest
-   * complaint about this table is that it reads as empty, the Reaper
-   * is the one object that answers that, and shrinking it to clear the
-   * Spire was solving the conflict the wrong way round. The slab spans
-   * 2.20 to 3.80 and the Spire is cut out of it, leaving 0.57
-   * shoulders -- 18 px each.
-   *
-   * It also restores the flanking pops' job. At 0.25 the gap between
-   * the shoulder and the pop was 0.45, so anything rolling off the
-   * Reaper fell straight past the bumper into the centre corridor --
-   * which is the exact thing the pops are there to prevent. At 2.20
-   * that gap is 0.13 and the pop catches again.
-   */
-  /*
-   * STOP STACKING THINGS OVER THE CENTRE SHOT. The shoulders go
-   * BESIDE the mouth, not above it.
-   *
-   * Three arrangements have now been tried and the first two both
-   * failed the same way. At 4.08-4.90 the shoulders sat across the
-   * mouth and intercepted 46 of 64 shots. Raised to 4.70-5.40 they
-   * sat directly over the saucer's acceptance cone with 0.04 of
-   * margin, which is nothing -- the ball clears the saucer's rim and
-   * immediately meets a slab.
-   *
-   * The fix is not a third height. It is to put them either side, so
-   * that NOTHING is above the mouth and the cone is clear from the bat
-   * all the way in:
-   *
-   *     left shoulder   x 2.20-2.64,  y 4.00-5.40
-   *     the mouth       the saucer at (3.00, 4.30), r 0.36
-   *     right shoulder  x 3.36-3.80,  y 4.00-5.40
-   *
-   * The shoulders become the miss-left and miss-right targets flanking
-   * the centre shot, which is exactly the job a bash toy beside a
-   * scoop should have -- and two tall blocks either side of a hole is
-   * a far better 16-bit silhouette than a slab on a stick. Two eye
-   * sockets and a jaw.
-   *
-   * TWO THINGS ABOUT THE SHAPE, AND BOTH OF THEM ARE THE DIFFERENCE
-   * BETWEEN A TARGET AND A BALL TRAP. I shipped them as plain
-   * rectangles and the harness came back with ten traps on all three
-   * decks within the minute; the owner caught the same thing on video.
-   *
-   *   NO FLAT TOP. A horizontal ledge anywhere on a playfield holds a
-   *   ball forever -- gravity in this model is straight down, so a
-   *   flat surface is a shelf no matter what is beside it, and no
-   *   amount of wall geometry rescues it. The top slopes 0.50 over
-   *   0.57, about 41 degrees, which is far past anything this
-   *   friction can hold, and it slopes OUTWARD so a ball that lands
-   *   on a shoulder is returned to the playfield rather than to the
-   *   centre.
-   *
-   *   FLUSH WITH THE COLUMN. At 2.64 the inner face left a 0.13 slot
-   *   against the column wall at 2.77 -- not wide enough to pass, not
-   *   narrow enough to refuse, which is exactly the band the
-   *   clearance rule forbids. The inner face IS the column wall now,
-   *   so the slot does not exist to be jammed in.
-   */
-  this.standup('reapL' + D, [Vec2(2.20, 4.00), Vec2(2.20, 4.90),
-                             Vec2(2.77, 5.40), Vec2(2.77, 4.00)]);
-  this.standup('reapR' + D, [Vec2(W - 2.20, 4.00), Vec2(W - 2.77, 4.00),
-                             Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 4.90)]);
-
-  /*
-   * THE FLANKING POPS are load-bearing, not decoration. They sit under
-   * the Reaper's shoulders, so anything that rolls off the slab lands
-   * on a bumper and is thrown back UP the table instead of falling to
-   * the drain. The one object most likely to feed the centre is the
-   * one with bumpers under it.
-   */
-  /*
-   * CENTRED IN THEIR CORRIDOR, not placed by eye.
-   *
-   * The corridor here runs from the lane's return curve at x 1.11 to
-   * the Reaper's shoulder at 2.52. A 0.30 pop at 1.66 left 0.25 on
-   * one side -- under a ball -- and the harness duly found a ball
-   * wedged there. At 1.80 with r 0.28 both gaps are 0.41 and 0.44,
-   * which clears the rule: a gap is either under 0.27 so a ball
-   * cannot enter, or over 0.42 so it passes with room. Never between.
-   */
-  /*
-   * Raised to 4.50, where the lane's return curve has moved further
-   * out and the corridor is 1.47 wide instead of 1.27. At 4.20 the
-   * clearance on the lane side was exactly 0.27 -- one ball, to the
-   * centimetre -- and a ball duly wedged there on all three decks.
-   * The corridor is measured at the feature's own height, not at a
-   * convenient one.
-   */
-  /*
-   * THE FLANKING POPS ARE OUT, and the arithmetic says they cannot go
-   * back where they were.
-   *
-   * Widening the Reaper to a full slab was right -- it was eight
-   * pixels wide -- but it left the corridor beside it 1.09 across,
-   * between the slab's edge at 3.80 and the lane's return curve at
-   * 4.89. A bumper needs more than a ball of clearance on BOTH sides
-   * or a ball drops in and wedges, and the harness duly found one
-   * parked at (3.86, 4.71) on all three decks. Satisfying that in 1.09
-   * needs a radius of 0.145, which is a nine-pixel bumper: not an
-   * object, a dot.
-   *
-   * Their job was to catch what rolls off the Reaper's shoulders so it
-   * does not feed the centre. That job still needs doing and a bumper
-   * in this corridor is not how. Left out rather than left broken.
-   */
-
-  /* THE BONEYARD, inside the inner dome, fed by the apex gap -- so a
-     weak orbit that cannot hold the rail falls into a bumper nest. */
-  /* Dropped to 6.20 so the gap to the inner rail above is 0.48
-     rather than 0.34 -- again, out of the band. */
-  /*
-   * 2.07, so the gap to the Spire's wall is 0.42 rather than 0.15.
-   *
-   * At 2.34 a ball could come to rest in the V between the bumper's
-   * shoulder and the wall -- and once at rest it generates no new
-   * contact, so the bumper never fires again to dislodge it. A
-   * bumper cannot rescue a ball that is merely leaning on it.
-   */
-  this.bumper(2.07, 5.98, 0.28);
-  this.bumper(W - 2.07, 5.98, 0.28);
-
-  /* THE SKULL LANES, in the orbit itself: riding a full loop rolls
-     all three, which is what makes an orbit feel like an orbit. */
-  /*
-   * IN THE LANE, between the two rails -- not under the inner one.
-   *
-   * At x 1.62 the orbit lane runs from y 6.75 to 7.31, and these were
-   * at 6.55: inside the dome, where an orbiting ball never goes. A
-   * rollover an orbit cannot roll is not a rollover.
+   * IN THE LANE, between the two rails -- not under the inner one. At
+   * x 1.62 the orbit lane runs y 6.75 to 7.31, and these were at 6.55:
+   * inside the dome, where an orbiting ball never goes. A rollover an
+   * orbit cannot roll is not a rollover.
    */
   this.rollover('lane-s' + D, 1.62, 7.03, 0.17);
   this.rollover('lane-k' + D, CX, 7.27, 0.17);
   this.rollover('lane-l' + D, W - 1.62, 7.03, 0.17);
 
-  /* THE GRIND, a spinner in the left lane -- hit from the right
-     flipper's cradle, which is the easiest shot a player has. */
-  this.spinner('grind' + D, 0.63, 6.10, 0.42, Math.PI / 2);
-
-  if (top) {
-    /*
-     * DECK 3, THE VAULT. The payoff floor, and the busiest, because
-     * it is the safest in consequence -- nothing up here costs a ball.
-     * "It reads as empty" is answered by making one deck genuinely
-     * dense rather than by sprinkling objects on all three.
-     */
-    /*
-     * THE VAULT IS THE DENSEST DECK, because it has the lowest
-     * consequence -- nothing up here costs a ball -- and because it is
-     * the deck whose job is to answer "it reads as empty". Devil's
-     * Crush is only three screens and never reads as empty, and the
-     * reason is dozens of targets at any given time.
-     */
-    this.scoop('jack' + D, CX, 7.10, 0.18, Vec2(-6.0, -9.0));
-    /*
-     * THE VAULT'S CENTRE IS A BONE NEST, and it is only legal because
-     * the top deck has no climb column -- see spire(), which stops
-     * building walls here.
-     *
-     * These two sat at dead centre with the column walls at 2.77 and
-     * 3.23 running straight through them: a 0.28 bumper at x 3.00
-     * overlaps both walls by 0.05, so each one was a pair of
-     * pinch-points, and the trap harness duly parked a ball at
-     * (3.09, 5.85) on every run. The owner filmed the same thing.
-     *
-     * Overlapping geometry is never a near miss. A bumper is a kicker
-     * that needs a fresh contact to fire; a ball resting in the wedge
-     * between it and a wall generates none, so the one device that
-     * could rescue the ball is the device holding it.
-     */
-    this.bumper(CX, 6.75, 0.28);
-    this.bumper(CX, 5.45, 0.28);
-    /*
-     * CAPTIVE BALLS ARE OUT FOR NOW, and I want to be straight about
-     * why rather than quietly drop them.
-     *
-     * They are the best value per line on the table and the design
-     * agent is right to want them. But a captive needs a channel that
-     * admits exactly one ball, with the captive itself blocking the
-     * mouth, and every length I tried either let the game ball in
-     * beside it -- two balls, neither able to leave -- or sealed it so
-     * nothing could strike it. The harness found balls parked there on
-     * three successive attempts.
-     *
-     * Left out rather than left broken. This needs the geometry
-     * specified properly, not guessed at.
-     */
-    this.rollover('top-a' + D, 2.30, 7.27, 0.16);
-    this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
-    /* Dropped 0.26 clear of the Vault Door's lowest target -- they
-       were 0.12 apart, and a ball wedged between them. */
-    this.standup('ringL' + D, [Vec2(1.14, 3.60), Vec2(1.52, 3.72),
-                               Vec2(1.56, 3.48), Vec2(1.18, 3.36)]);
-    this.standup('ringR' + D, [Vec2(W - 1.14, 3.60), Vec2(W - 1.18, 3.36),
-                               Vec2(W - 1.56, 3.48), Vec2(W - 1.52, 3.72)]);
-    this.bankLine('vault' + D, 1.24, 4.10, 1.76, 5.02, 4, 0.05);
-    this.bankLine('vault2' + D, W - 1.24, 4.10, W - 1.76, 5.02, 4, 0.05);
-    return;
-  }
-
   /*
-   * THE SKULL GATE IS GONE, AND THIS IS THE FOURTH TIME THIS COLUMN
-   * HAS TAUGHT ME THE SAME THING.
+   * THE CLIMB COLUMN RULE, WRITTEN WHERE IT WILL BE READ. The column
+   * -- x 2.77 to 3.23, every deck, floor to dome -- carries the mouth
+   * saucer, the dome gate and the fall vane, and NOTHING ELSE, ever.
    *
-   * The apex cap blocked the climb. The solid fall vanes blocked the
-   * climb and ate 1,118 balls. The top deck's centre bumpers were
-   * built inside the column walls. And then I wrote the rule down --
-   * "anything solid that the column passes through will block the
-   * climb, and it will not look like it is blocking the climb" --
-   * moved the gate from above the saucer to below it, and put a
-   * three-target wall straight back across the same column.
-   *
-   * It did exactly what the rule says. A climb arriving from the deck
-   * below enters at x 3.00 doing 27 u/s and hits the gate at local y
-   * 3.70. Traced: up to 13.10, reversed to -8.4, back down the shaft,
-   * out the bottom of the Pit, drain. Reported as "the middle black
-   * hole immediately spits the ball right down the middle", which is
-   * what it looks like from the player's chair and tells you nothing
-   * about where the wall is.
-   *
-   * SO THE RULE IS NOW ABSOLUTE: the climb column -- x 2.77 to 3.23,
-   * every deck, floor to dome -- carries the mouth saucer, the dome
-   * gate and the fall vane, and NOTHING ELSE, ever. A shot can be
-   * gated by a RULE (an unlit saucer kicks back without awarding);
-   * it cannot be gated by a WALL. The Reaper's shoulders either side
-   * are the targets that flank it.
+   * It has been broken four times and each time it cost hours: the
+   * apex cap, the solid fall vanes (1,118 balls), the top deck's
+   * centre bumpers built inside the walls, and a three-target gate put
+   * straight back across it the same day I wrote the rule down. It
+   * never looks like a blocked climb. It looks like the shot being
+   * hard. A shot can be gated by a RULE -- an unlit saucer that kicks
+   * back without awarding -- never by a WALL.
    */
 
-  /*
-   * THE VAULT DOOR, placed on a computed shot line: the right
-   * flipper's cradle shot leaves at 118.5 degrees and crosses x 1.56
-   * at y 4.60. The bank sits at 1.52 there.
-   */
-  this.bankLine('vault' + D, 1.24, 4.10, 1.76, 5.02, 4, 0.05);
-  this.scoop('crypt' + D, 1.52, 5.60, 0.20, Vec2(6.4, -8.6));
-
-  if (deck === 0) {
-    /* THE GRAVES, flanking the Pit's always-open Spire mouth. */
-    this.bankLine('graveL' + D, 1.92, 4.30, 2.16, 4.74, 1, 0.06);
-    this.bankLine('graveR' + D, W - 1.92, 4.30, W - 2.16, 4.74, 1, 0.06);
-    /*
-     * THE CENTRE POST, Deck 1 only. Against a 0.259 raised-flipper
-     * gap a post on the tip line would seal the drain outright, so it
-     * sits well above it at 1.96: the corridor becomes two 0.33
-     * channels, a centre drain is still entirely possible, and a
-     * dead-centre ball bounces off something round about half the time
-     * and lands on a bat.
-     */
-    /*
-     * NO CENTRE POST, AND THIS IS NOT A SMALL DECISION.
-     *
-     * It was specified at (3.00, 1.96) -- above the flipper tips,
-     * because a post ON the tip line would seal a 0.266 raised gap
-     * outright -- and that reasoning is correct in isolation. But the
-     * Spire runs up the centreline from 4.40, and 1.96 is directly in
-     * its shot line.
-     *
-     * Measured: a ball fired straight up the centre at 12, 15, 18, 21,
-     * 24 and 28 u/s ALL peaked at y 1.75, which is exactly the post's
-     * surface. Not "the climb is hard" -- the climb was impossible at
-     * any speed, and 0% of balls in twelve bot games ever left the
-     * Pit. The whole three-deck table was unreachable because of a
-     * seven-centimetre post.
-     *
-     * A centre post and a centre shot cannot both exist on the
-     * centreline of a 2D table, and the shot the table is built around
-     * wins. Centre-drain protection comes from the flipper gap --
-     * 1.12 ball diameters at rest, 0.98 raised -- and from ball save.
-     */
-  }
+  if (top) return this.contentVault(D, W, CX);
+  if (deck === 1) return this.contentCrypt(D, W, CX);
+  return this.contentPit(D, W, CX);
 };
 
 /*
- * -------------------------------------------------------------------- *
- * THE SPIRE
- * -------------------------------------------------------------------- *
+ * DECK 1, THE PIT -- the room you want to leave.
  *
- * A vertical lane on the centreline, from the gate at y 4.40 up
- * through the dome's apex and on into the deck above. It is the one
- * structural idea on this table and everything else arranges around
- * it.
- *
- * WHY THE CENTRELINE. Both flippers' shot fans were computed, and the
- * near-vertical shots -- the right bat fired at +4 degrees, the left
- * at -4 -- land at x 3.18 and x 2.82. Both inside a 0.46 lane centred
- * on 3.00. So BOTH FLIPPERS SHOOT THE SPIRE, from opposite ends of
- * their sweep: the right must flip early, just off the cradle, and the
- * left must flip late. The same shot, two completely different
- * timings, and the most legible object on the board.
- *
- * IT IS GATED BY A WALL, NOT A HOLE. A drop target sits across the
- * mouth. While it is up the centre shot rebounds off it and scores;
- * knock it down and the Spire opens. The table this replaces had a
- * scoop at dead centre with a 0.415 capture radius, and the owner
- * called it a black hole before he could have known the number. The
- * lesson, in the creative agent's words, is that Medieval Madness's
- * castle is a WALL with a hole behind it, and the hole only exists
- * once you have earned it.
- *
- * AND BECAUSE IT IS A LANE THAT GOES UP FROM ITS MOUTH, A FALLING
- * BALL CANNOT BE SWALLOWED BY IT. There is no capture anywhere near
- * the centreline. That property is the whole reason this shape was
- * chosen over a saucer.
- *
- * A FAILED CLIMB IS NOT PUNISHED. Below the one-way sill at y 5.20 a
- * ball that runs out of climb simply falls back out of the mouth into
- * play, replayable at once. Above it, a gap in the left wall dumps a
- * stalled climber into the Boneyard: you tried to climb and got a
- * bumper frenzy instead, which is the right consolation prize and
- * costs one gap.
+ * The only floor where a drain takes a BALL rather than a floor, so it
+ * is the only floor where the correct play is to stop playing it. It
+ * is therefore the OPEN floor: two cave slabs close the channels above
+ * y 4.62 and everything over them is reached through the column or
+ * around an orbit. Lowest scoring ceiling on the table. What it gives
+ * instead is flow -- a spinner in BOTH orbit lanes, a near-unmissable
+ * mouth, and slab tops that slope outward so a miss returns to a bat
+ * instead of down the middle.
  */
+Table.prototype.contentPit = function (D, W, CX) {
+  /*
+   * The slab's inner face IS the column wall, flush at 2.77 / 3.23, so
+   * there is no slot beside it to jam in -- the engine learned that
+   * one with the Reaper's 0.13 gap.
+   *
+   * The outer face is 1.62 and the base 4.62, both solved rather than
+   * chosen: the lane's return curve passes (1.24, 4.16) and (1.06,
+   * 4.24), so a slab at x 1.52 sits 0.356 from it and a base at 4.40
+   * puts the lower-outer corner 0.419 away. Both are inside the
+   * 0.27-0.42 band where a ball neither passes nor is refused.
+   *
+   * The top slopes 27.6 degrees OUTWARD. A ball that lands on a slab
+   * is returned to its own inlane, never to the centre.
+   */
+  this.standup('slabL' + D, [Vec2(1.62, 4.62), Vec2(1.62, 5.10),
+                             Vec2(2.77, 5.70), Vec2(2.77, 4.62)]);
+  this.standup('slabR' + D, [Vec2(W - 1.62, 4.62), Vec2(W - 2.77, 4.62),
+                             Vec2(W - 2.77, 5.70), Vec2(W - 1.62, 5.10)]);
+
+  /* A spinner in EACH orbit lane. The Pit is the flow floor and a
+     spinner is the cheapest depth any table has. */
+  this.spinner('grindL' + D, 0.63, 6.10, 0.42, Math.PI / 2);
+  this.spinner('grindR' + D, W - 0.63, 6.10, 0.42, Math.PI / 2);
+
+  /* Sensors are free of the clearance budget, so this is where a deck
+     can afford detail. */
+  this.rollover('step-l' + D, 1.90, 4.12, 0.17);
+  this.rollover('step-r' + D, W - 1.90, 4.12, 0.17);
+  this.rollover('creep-l' + D, 1.22, 5.34, 0.17);
+  this.rollover('creep-r' + D, W - 1.22, 5.34, 0.17);
+};
+
 /*
- * A bank of drop targets laid along a line, which is how a real bank
- * is placed: you choose the shot vector first and the targets follow
- * it. Typing the polygons by hand is how they end up facing nowhere.
+ * DECK 2, THE CRYPT -- the room you work in.
+ *
+ * A mistake costs a floor, not a ball, so this is the only deck where
+ * taking risk is correct and the only one with anything CONSUMABLE.
+ * Two drop banks lie along computed shot lines with a reward directly
+ * behind one of them: break the four-target vault bank and the SAME
+ * shot line reaches the scoop that starts a mode. Wall, then hole --
+ * made geometrically true rather than asserted.
  */
+Table.prototype.contentCrypt = function (D, W, CX) {
+  /*
+   * The vault bank moved off (1.24, 4.10), which is in the wedge band
+   * against both the slingshot (0.377) and the lane's inner rail
+   * (0.221) -- pre-existing, not introduced here. Swept x0 1.00-1.70
+   * by y0 3.90-4.60 at 0.04; (1.64, 4.50) is the clean position with
+   * the most margin, 0.511 to the nearest static, and it is still on a
+   * real line (right bins 104-108, left 92-94).
+   *
+   * AND A SLOPE RULE NOBODY HAD WRITTEN DOWN: bankLine's targets are
+   * planks lying ALONG the line, so the line's inclination IS the top
+   * surface's slope. A bank laid near-horizontal is a row of shelves.
+   * Both of these run near 60 degrees.
+   */
+  this.bankLine('vault' + D, 1.64, 4.50, 2.16, 5.42, 4, 0.05);
+  this.scoop('crypt' + D, 1.90, 5.90, 0.20, Vec2(6.4, -8.6));
+  this.bankLine('ossuary' + D, W - 1.64, 4.56, W - 2.03, 5.25, 3, 0.05);
+
+  /* The lid: a tall bash target nothing else on the table has. Its top
+     slopes DOWN AND AWAY from the column -- built the other way first
+     and the trap harness found 24 starts resting on it. The high side
+     goes against the wall, same as the slabs. */
+  this.standup('lidR' + D, [Vec2(3.23, 5.88), Vec2(3.23, 6.62),
+                            Vec2(3.92, 6.18), Vec2(3.92, 5.88)]);
+
+  this.rollover('tomb-l' + D, 1.22, 5.00, 0.17);
+  this.rollover('tomb-r' + D, W - 1.22, 5.00, 0.17);
+};
+
+/*
+ * DECK 3, THE VAULT -- the room you cash out in.
+ *
+ * The safest floor and therefore the densest and the loudest. It is
+ * the only deck with NO CLIMB COLUMN -- spire() stops building walls
+ * up here -- which makes it the only deck whose centreline may carry
+ * objects. So it does: six bumpers in a diamond about the centre, with
+ * the mouth saucer firing the ball straight up into them at 17 u/s.
+ * Nothing is consumed and nothing is earned here. It pays.
+ */
+Table.prototype.contentVault = function (D, W, CX) {
+  /*
+   * The diamond spacings are solved, not arranged. (2.20, 6.10) to
+   * either centreline bumper is 0.471 clear; the first four
+   * arrangements tried were all 0.395, dead in the band. The lower
+   * pair sits at 2.18 rather than 2.20 to buy the gap to the coins.
+   */
+  this.bumper(CX, 5.45, 0.28);
+  this.bumper(CX, 6.75, 0.28);
+  this.bumper(2.20, 6.10, 0.28);
+  this.bumper(W - 2.20, 6.10, 0.28);
+  this.bumper(2.18, 4.78, 0.28);
+  this.bumper(W - 2.18, 4.78, 0.28);
+
+  /* Above the nest, so only a ball already loose in the bumpers finds
+     it. */
+  this.scoop('jack' + D, CX, 7.10, 0.18, Vec2(-6.0, -9.0));
+
+  /* The coins catch the far-flank lob bands that reach nothing on any
+     other deck. FLUSH with the inner rail at 0.86 / 5.14, high side
+     against it: at x 0.96 they were 0.260 from the rail and the trap
+     harness parked balls on top of them. */
+  this.standup('coinL' + D, [Vec2(0.86, 4.84), Vec2(0.86, 5.62),
+                             Vec2(1.30, 5.12), Vec2(1.30, 4.84)]);
+  this.standup('coinR' + D, [Vec2(W - 0.86, 4.84), Vec2(W - 1.30, 4.84),
+                             Vec2(W - 1.30, 5.12), Vec2(W - 0.86, 5.62)]);
+
+  this.standup('ringL' + D, [Vec2(1.14, 3.60), Vec2(1.52, 3.72),
+                             Vec2(1.56, 3.48), Vec2(1.18, 3.36)]);
+  this.standup('ringR' + D, [Vec2(W - 1.14, 3.60), Vec2(W - 1.18, 3.36),
+                             Vec2(W - 1.56, 3.48), Vec2(W - 1.52, 3.72)]);
+
+  this.rollover('top-a' + D, 2.30, 7.27, 0.16);
+  this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
+
+  /* NO DROP BANKS UP HERE. Consumable progression is the Crypt's job;
+     a Vault bank would be a third copy of the same device. */
+};
+
 Table.prototype.bankLine = function (id, x0, y0, x1, y1, n, thick) {
   var dx = x1 - x0, dy = y1 - y0;
   var len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
@@ -1752,6 +1665,23 @@ Pinball.prototype.bindContacts = function () {
      * travelling downward hits a static edge and is turned back.
      */
     var sillTag = (ua && ua.tag) || (ub && ub.tag);
+    /*
+     * A chute's inboard skin: solid from inside the tube, open from
+     * the roof outside it. Signed x in the userData says which side
+     * is outboard -- positive for the left chute, negative for the
+     * right -- so one rule serves both without a mirror flag.
+     */
+    var skin = (ua && ua.tag === 'chute-skin') ? ua : (ub && ub.tag === 'chute-skin') ? ub : null;
+    if (skin) {
+      var sa = contact.getFixtureA().getBody(), sb = contact.getFixtureB().getBody();
+      var sda = sa.getUserData(), sdb = sb.getUserData();
+      var sball = (sda && sda.tag === 'ball') ? sa : (sdb && sdb.tag === 'ball') ? sb : null;
+      if (!sball) return;
+      var bx = sball.getPosition().x;
+      if (skin.x > 0 ? bx > skin.x : bx < -skin.x) contact.setEnabled(false);
+      return;
+    }
+
     if (sillTag === 'lane-sill' || sillTag === 'spire-gate' || sillTag === 'fall-sill') {
       var ba = contact.getFixtureA().getBody();
       var bb2 = contact.getFixtureB().getBody();
@@ -2335,7 +2265,23 @@ var PTS = {
 var CHAIN_K = 0.08;
 
 var SKULL = ['S', 'K', 'U', 'L', 'L2'];
-var STANDUP_LETTER = { rib1: 'S', rib2: 'K', rib3: 'U', jawL: 'L', jawR: 'L2' };
+/*
+ * SKULL, AND THE LETTERS HAVE TO NAME STANDUPS THAT EXIST.
+ *
+ * This mapped rib1/rib2/rib3/jawL/jawR, none of which have been on
+ * the table for some time, so the letters were silently
+ * uncollectable -- the standup handler looked one up, got undefined,
+ * and scored nothing. Nothing failed; the feature just was not there.
+ *
+ * Five letters across five of the six standups the three decks now
+ * carry, one per deck where possible, so SKULL is a reason to climb
+ * rather than something you finish on the floor you started on.
+ */
+var STANDUP_LETTER = {
+  slabL: 'S', slabR: 'K',      /* the Pit   */
+  lidR:  'U',                  /* the Crypt */
+  coinL: 'L', coinR: 'L2'      /* the Vault */
+};
 
 Pinball.prototype.newGame = function () {
   this.score = 0;

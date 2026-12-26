@@ -25,42 +25,18 @@ from PIL import Image
 W, H, NCOL = 192, 288, 64
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed by
-# deck index. The reskin paints the flippers, and painted flippers do not
-# move -- so a live bat drawn over them gives you two, one of which is
-# always wrong. They come out, and the floor behind them is rebuilt.
-ERASE = {
-    # The rects stop short of the centre SPINE (x 88-104). Run one into
-    # it and the row interpolation drags the spine's highlight all the
-    # way across the gap, which paints a bat-shaped gradient exactly
-    # where the bat used to be.
-    0: [(57, 207, 84, 239), (108, 207, 135, 239)],
-}
-
-def inpaint(im, box):
-    """Rebuild a rectangle by interpolating each row across it.
-
-    Right for THIS texture and not in general: the floor is horizontal
-    ribbing, so a row is very nearly constant in x, and interpolating
-    between the clean pixel either side of the gap reproduces the rib
-    at exactly the right height. A patch copied from elsewhere would
-    have to land on the same rib phase, and nothing guarantees that.
-
-    A little hashed jitter goes back on top, because a perfectly smooth
-    span inside a grainy floor reads as a smear even when the tone is
-    right.
-    """
-    x0, y0, x1, y1 = box
-    px = im.load()
-    for y in range(y0, y1):
-        a = px[max(0, x0 - 1), y]
-        b = px[min(im.width - 1, x1), y]
-        span = x1 - x0
-        for i in range(span):
-            t = (i + 1) / (span + 1)
-            j = ((x0 + i) * 7919 ^ y * 104729) & 7
-            c = tuple(min(255, max(0, int(a[k] + (b[k] - a[k]) * t) + j - 4))
-                      for k in range(3))
-            px[x0 + i, y] = c
+# deck index. A reskin that paints the flippers has to have them taken
+# out -- a painted bat cannot move, so a live one drawn over it gives
+# you two and one is always in the wrong place.
+#
+# EMPTY, AND THAT IS THE POINT. The first pass did it here, by
+# interpolating each row across the gap: right for horizontal ribbing,
+# and still a smear you could find if you looked. The owner's call was
+# to ask the artist instead, and regenerating the same board with the
+# bats removed gives a PAINTED fill -- the ribbing, the spine and the
+# shadows continue as if a flipper had never been there. Erasing in
+# code stays here as the fallback for art that cannot be regenerated.
+ERASE = {}
 
 def one(path, deck=0):
     im = Image.open(path).convert('RGB').resize((W, H), Image.LANCZOS)
