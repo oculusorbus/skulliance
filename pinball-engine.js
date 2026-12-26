@@ -3497,7 +3497,10 @@ Pinball.prototype.handle = function (e) {
       /* A short flash on the object itself; the standing state lives
          in the HUD's goal line, not painted on the board. */
       this.letterFlash = this.letterFlash || {};
-      this.letterFlash[e.id] = 0.45;
+      /* 0.20, not 0.45. Nearly half a second is long enough that two
+         hits in a combo overlap into one continuous glow, which is
+         what "they linger extra long" describes. */
+      this.letterFlash[e.id] = 0.20;
       var L = STANDUP_LETTER[e.id];
       /* A letter you already have is worth a fraction, not nothing --
          a shot that pays nothing teaches the player to stop taking it. */

@@ -201,6 +201,33 @@ View.prototype.resize = function () {
  * because the SURFACE has to agree with the CAMERA about this or the
  * board slides out from under the ball -- see clear().
  */
+/*
+ * HOW BRIGHT A LIT THING IS ALLOWED TO BE.
+ *
+ * Two rules, both of which came out of one note: "that top left
+ * highlight always on is distracting... highlights need to be more
+ * subtle, they are too bright and linger extra long."
+ *
+ *   A SUSTAINED STATE BREATHES; ONLY AN IMPACT FLASHES. The lit Crypt
+ *   is lit for as long as the Vault stays open, which can be most of a
+ *   ball. Held at one value it stops being a signal and becomes a
+ *   bright spot you learn to ignore while it still pulls your eye away
+ *   from the ball. A slow swell reads as "alive and waiting" and costs
+ *   nothing to look past.
+ *
+ *   NOTHING SUSTAINED REACHES STEP 4. The top of every ramp is for the
+ *   frames of an actual impact. EMBER 4 is #fcd8b4 -- near white, two
+ *   pixels wide, burning permanently on a board that is warm near-black
+ *   from edge to edge.
+ *
+ * 1.6 seconds, which is slower than anything else that moves on the
+ * table, so it never competes with the ball for attention.
+ */
+View.prototype.breath = function () {
+  var t = (this.g && this.g.clock) || 0;
+  return 0.5 - 0.5 * Math.cos(t * (Math.PI * 2) / 1.6);
+};
+
 View.prototype.deckWant = function (d) {
   var want = d * T.PITCH - 0.80;
   var max = Math.max(0, T.H - this.viewH);
@@ -722,8 +749,10 @@ View.prototype.drawTable = function () {
      * fires.
      */
     ctx.fillStyle = P2.of('BAT', 1); ctx.fill();
-    ctx.strokeStyle = litS ? P2.of('ICHOR', 4) : P2.of('MARROW', 2);
-    ctx.lineWidth = litS ? 2 : 1; ctx.stroke();
+    /* A sling IS an impact, so it may have the top of its ramp -- but
+       for 0.09s, and one pixel wide like everything else. */
+    ctx.strokeStyle = litS ? P2.of('ICHOR', 3) : P2.of('MARROW', 2);
+    ctx.lineWidth = 1; ctx.stroke();
   }
 };
 
@@ -931,8 +960,8 @@ View.prototype.drawFeatures = function () {
        * became a painting -- a lit object here is one the LIGHT has
        * found, so it brightens in the material it is made of.
        */
-      ctx.strokeStyle = Pi.of('MARROW', 4); ctx.lineWidth = 2; ctx.stroke();
-      ctx.strokeStyle = Pi.of('MARROW', 2); ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', 3); ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', 1); ctx.lineWidth = 1; ctx.stroke();
       continue;
     }
 
@@ -1119,10 +1148,33 @@ View.prototype.drawFeatures = function () {
      * whole collar with VOID and came out as a black blob the size of
      * the centre slab.
      */
-    ctx.fillStyle = Pi.of('SHELL', 0);           /* the far lip, in shadow */
-    ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 4); ctx.lineWidth = 2;
+    /*
+     * ON A PLATED DECK, LIGHTING A HOLE ADDS A LAMP. IT DOES NOT
+     * REBUILD THE HOLE.
+     *
+     * The collar below is for a deck that has no painting of its own.
+     * Where there IS one, the hole is already drawn, with better lips
+     * than these two arcs -- so painting a SHELL disc and a VOID
+     * throat over it to carry one ember replaced a modelled hole with
+     * a flat ring, every frame the shot stayed lit, which is most of a
+     * ball. That is most of why this object read as a bright blob
+     * stuck to the board.
+     */
+    if (!this.plated) {
+      ctx.fillStyle = Pi.of('SHELL', 0);         /* the far lip, in shadow */
+      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+    }
+    /* The near lip. One pixel, not two, and a step down from the top
+       of the ramp -- see View.prototype.breath. */
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 3); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
+    if (this.plated) {
+      /* straight to the lamp: the painting is still underneath it */
+      var plr = Math.max(1, Math.round(cr * 0.38));
+      ctx.fillStyle = Pi.of('EMBER', this.breath() > 0.5 ? 3 : 2);
+      ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, plr - 2), 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
     ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
     ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
     if (live) {
@@ -1135,9 +1187,11 @@ View.prototype.drawFeatures = function () {
        * the bottom of it, which is what it is.
        */
       var lr = Math.max(1, Math.round(cr * 0.38));
-      ctx.fillStyle = Pi.of('EMBER', 2);
+      ctx.fillStyle = Pi.of('EMBER', 1);
       ctx.beginPath(); ctx.arc(cx, cy + 1, lr, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = Pi.of('EMBER', 4);
+      /* and the core swells between two steps rather than sitting on
+         the brightest one for as long as the shot stays lit */
+      ctx.fillStyle = Pi.of('EMBER', this.breath() > 0.5 ? 3 : 2);
       ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, lr - 2), 0, Math.PI * 2); ctx.fill();
     }
   }
