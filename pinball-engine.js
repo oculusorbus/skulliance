@@ -892,6 +892,7 @@ function Pinball(opts) {
   this.flipR = this.decks[0].flipR;
 
   this.bindContacts();
+  if (this.initBullets) this.initBullets();
 }
 
 /*
@@ -1283,7 +1284,8 @@ var PTS = {
   standup: 7500, letterNew: 20000, letterDupe: 2500, skullDone: 100000,
   drop: 10000, bankDown: 75000, spinTick: 1500, spinRip: 25000,
   orbit: 30000, cryptPlain: 40000, lock: 125000, jackpot: 150000,
-  skillSoft: 50000, skillFull: 125000, modeStep: 50000, modeDone: 250000
+  skillSoft: 50000, skillFull: 125000, modeStep: 50000, modeDone: 250000,
+  bullet: 1200
 };
 
 /*
@@ -1529,6 +1531,18 @@ Pinball.prototype.chainHit = function (base) {
   else if (this.chain > 8) this.talk('TRANSCENDENT x' + this.chain, 1.6);
 };
 
+/*
+ * Keep a chain breathing without lengthening it. Used by the bullet
+ * layer: the window is reset and the pot grows a little, but the link
+ * count -- which is what CHAIN_K multiplies and what the milestones
+ * read -- is untouched.
+ */
+Pinball.prototype.chainKeep = function (base) {
+  if (this.chain <= 0) return;
+  this.chainAt = this.clock;
+  this.chainPot += base * CHAIN_K * 0.25 * Math.min(this.chain - 1, 6);
+};
+
 /* The big shots buy time on the meter. This is why an orbit is the
    backbone shot rather than just another thing worth points. */
 Pinball.prototype.chainExtend = function () {
@@ -1672,6 +1686,7 @@ Pinball.prototype.tick = function (dt) {
   if (this.pendingBall) { this.pendingBall = false; this.plunger = 0; this.startBall(); }
 
   this.step(dt);
+  if (this.stepBullets) this.stepBullets(dt);
   this.autoLaunch();
   this.trackOrbits();
   if (this.chain > 0 && this.clock - this.chainAt > this.chainWindow) this.chainPay(false);
@@ -1761,6 +1776,26 @@ Pinball.prototype.handle = function (e) {
       this.vaultOpen = true;
       this.talk('VAULT OPEN - SHOOT THE CRYPT', 3.2);
       this.shake = Math.max(this.shake, 6);
+      break;
+
+    /*
+     * A BULLET KEEPS A CHAIN ALIVE. IT DOES NOT BUILD ONE.
+     *
+     * Bullets arrive in dozens, so if they incremented the link count
+     * the chain would become a bullet-farming meter and the PTS table
+     * would stop meaning anything -- which is exactly the failure
+     * already measured once, at 86.2% of all score, re-entering
+     * through a side door.
+     *
+     * So a bullet resets the window and adds to the pot at a quarter
+     * weight, and the link count stays a pure measure of real shots.
+     * That is the whole point of the layer: it stops a chain dying
+     * while the player lines up a shot.
+     */
+    case 'bullet':
+      this.score += Math.round(PTS.bullet * this.carbonMult);
+      this.ballBase += PTS.bullet;
+      this.chainKeep(PTS.bullet);
       break;
 
     case 'orbit':
