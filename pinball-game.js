@@ -1030,7 +1030,19 @@ View.prototype.drawFeatures = function () {
    */
   if (t.scoops && Pi) for (i = 0; i < t.scoops.length; i++) {
     var sc = t.scoops[i];
-    var live = this.g.vaultOpen || this.g.lockLit || this.g.multiball || this.g.mode;
+    /*
+     * ONE SCOOP IS THE SHOT, not all of them.
+     *
+     * This used to read `vaultOpen || lockLit || multiball || mode`
+     * and apply it to EVERY scoop in the list. vaultOpen goes true
+     * within two seconds of every game, so every hole on the board
+     * burned, for almost the whole game, in EMBER -- which is gold,
+     * on a board whose brief says explicitly not gold. The engine
+     * answers this now, by the same priority the goal line uses, so
+     * the lamp and the text cannot disagree.
+     */
+    var lid = this.g.litScoop ? this.g.litScoop() : null;
+    var live = lid && Pinball.baseId(sc.id) === lid;
     /* The plate paints every hole on this board with its own near
        lip and far lip. Drawing a collar over one only flattens it;
        what it cannot paint is the hole being LIT. */
@@ -1053,8 +1065,19 @@ View.prototype.drawFeatures = function () {
     ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
     ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
     if (live) {
-      ctx.fillStyle = Pi.of('EMBER', 3);
-      ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, cr - 3), 0, Math.PI * 2); ctx.fill();
+      /*
+       * A LAMP IN THE THROAT, not a filled disc. Flooding the whole
+       * throat with EMBER turned a hole into a coin -- a flat gold
+       * circle the size of the collar, which is the single most
+       * off-brief thing that can appear on this board. A small lamp
+       * deep in the dark reads as a hole with something burning at
+       * the bottom of it, which is what it is.
+       */
+      var lr = Math.max(1, Math.round(cr * 0.38));
+      ctx.fillStyle = Pi.of('EMBER', 2);
+      ctx.beginPath(); ctx.arc(cx, cy + 1, lr, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = Pi.of('EMBER', 4);
+      ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, lr - 2), 0, Math.PI * 2); ctx.fill();
     }
   }
 };

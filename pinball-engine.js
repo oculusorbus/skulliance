@@ -3372,6 +3372,9 @@ function baseId(id) {
   var i = id.indexOf('#');
   return i < 0 ? id : id.slice(0, i);
 }
+/* The renderer needs the same answer -- see the scoop lamp in
+   pinball-game.js. One definition, not two that drift. */
+Pinball.baseId = baseId;
 
 Pinball.prototype.handle = function (e) {
   if (e.id) e.id = baseId(e.id);
@@ -3737,6 +3740,27 @@ var MODES = [
  * the text except the mode's, which is the one countdown the player
  * is meant to feel.
  */
+/*
+ * WHICH SCOOP IS THE SHOT, by the same priority goal() uses -- so the
+ * lamp on the board and the line under the score can never disagree
+ * about what the player is being told to hit.
+ *
+ * It exists because the renderer was asking a different question. It
+ * had one `live` flag for ALL scoops, built from vaultOpen || lockLit
+ * || multiball || mode, and vaultOpen goes true within two seconds of
+ * every game -- so every hole on the board burned at once, for almost
+ * the whole game. A board where everything is lit says nothing.
+ */
+Pinball.prototype.litScoop = function () {
+  if (this.over || this.ready) return null;
+  if (this.multiball) return 'crypt';
+  if (this.mode)      return 'crypt';
+  if (this.lockLit)   return 'mouth';
+  if (this.vaultOpen) return 'crypt';
+  for (var i = 0; i < SKULL.length; i++) if (!this.letters[SKULL[i]]) return null;
+  return 'spire';
+};
+
 Pinball.prototype.goal = function () {
   if (this.over) return '';
   if (this.ready) return 'PULL BACK AND RELEASE';
