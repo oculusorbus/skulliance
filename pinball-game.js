@@ -718,6 +718,31 @@ View.prototype.drawFeatures = function () {
      * The rest of the time the plate is the art, as it should be.
      */
     if (this.plated && !litLetter) continue;
+
+    /*
+     * A COLLECTED LETTER IS A LAMP, NOT A COAT OF PAINT.
+     *
+     * Flood-filling the shape in ICHOR made the two biggest objects
+     * on the Pit solid brand-teal the moment S and K were collected
+     * -- reported from the live page as "the panels are turning
+     * green". The reservation says it outright: ICHOR 3-4 means LIT
+     * and is never a surface, and a slab is 1.15 by 1.08, which is
+     * about as much surface as this board has.
+     *
+     * On a plated deck the object is already painted underneath, so
+     * being lit means an OUTLINE and nothing else. The plate shows
+     * through and the teal stays a signal.
+     */
+    if (this.plated && Pi) {
+      ctx.beginPath();
+      ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
+      for (var jj = 1; jj < q.length; jj++) ctx.lineTo(this.px(q[jj].x), this.py(q[jj].y));
+      ctx.closePath();
+      ctx.strokeStyle = Pi.of('ICHOR', 4); ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = Pi.of('ICHOR', 2); ctx.lineWidth = 1; ctx.stroke();
+      continue;
+    }
+
     ctx.beginPath();
     ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
     for (var j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));

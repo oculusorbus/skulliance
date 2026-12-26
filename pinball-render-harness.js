@@ -206,7 +206,23 @@ var PAGE = [
 '  var sp = (g.table && g.table.sling && g.table.sling[0]) ? g.table.sling[0].pts : null;',
 '  out.probe.sling = sp ? lit((sp[0].x+sp[1].x+sp[2].x)/3,',
 '                             (sp[0].y+sp[1].y+sp[2].y)/3, 5) : -1;',
-'  out.probe.reaper = lit(2.64, 4.50, 6);',
+/* The first standup's own centroid, and on whichever deck it lives.
+   (2.64, 4.50) was the Reaper's middle, and the Reaper has been gone
+   since the per-deck split -- it had been measuring the playfield
+   just below the slab. */
+'  var su0 = g.table.standups && g.table.standups[0];',
+'  if (su0) {',
+'    var sx0=0, sy0=0;',
+'    for (var sj=0; sj<su0.pts.length; sj++){ sx0+=su0.pts[sj].x; sy0+=su0.pts[sj].y; }',
+'    sx0/=su0.pts.length; sy0/=su0.pts.length;',
+/* ON ITS EDGE, not its centroid. A lit standup on a plated deck is
+   an OUTLINE -- the plate already paints the object, so being lit
+   means a rim and nothing else -- and a probe in the middle of an
+   outline correctly measures nothing. Midpoint of the first edge. */
+'    var ex0=(su0.pts[0].x+su0.pts[1].x)/2, ey0=(su0.pts[0].y+su0.pts[1].y)/2;',
+'    onDeck(deckOfY(sy0)); out.probe.reaper = lit(ex0, ey0, 4);',
+'    out.standupDeck = deckOfY(sy0);',
+'  } else { out.probe.reaper = -1; out.standupDeck = -1; }',
 /* The bank's FIRST target, computed from its own vertices, and the
    one forced down above -- (1.50, 4.56) was the middle of a
    four-target bank that has since moved, which is a probe measuring
@@ -331,7 +347,7 @@ check(r.probe.leftFlipper  > 0.15, 'the left flipper is on screen',  'lit ' + (r
 check(r.probe.rightFlipper > 0.15, 'the right flipper is on screen', 'lit ' + (r.probe.rightFlipper * 100 | 0) + '%');
 check(r.probe.ball > 0.10, 'the ball is on screen', 'lit ' + (r.probe.ball * 100 | 0) + '%  at ' + JSON.stringify(r.probe.ballAt));
 check(r.probe.sling > 0.15, 'a slingshot is on screen', 'lit ' + (r.probe.sling * 100 | 0) + '%');
-check(r.probe.reaper > 0.15, 'a standup target is on screen', 'lit ' + (r.probe.reaper * 100 | 0) + '%');
+check(r.probe.reaper > 0.15, 'a standup target is on screen', 'lit ' + (r.probe.reaper * 100 | 0) + '%  on deck ' + (r.standupDeck + 1));
 check(r.probe.vaultBank > 0.15, 'a drop target bank is on screen', 'lit ' + (r.probe.vaultBank * 100 | 0) + '%  on deck ' + (r.bankDeck + 1));
 check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bumper * 100 | 0) + '%  on deck ' + (r.bumperDeck + 1));
 /* The control. If this one lights up, the probe is measuring the

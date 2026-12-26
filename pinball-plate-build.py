@@ -24,19 +24,69 @@ from PIL import Image
 
 W, H, NCOL = 192, 288, 64
 
-# Regions to erase from a deck's art, in native 192x288 pixels, keyed by
-# deck index. A reskin that paints the flippers has to have them taken
-# out -- a painted bat cannot move, so a live one drawn over it gives
-# you two and one is always in the wrong place.
+# Regions to erase from a deck's art, in native 192x288 pixels, keyed
+# by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
 #
-# EMPTY, AND THAT IS THE POINT. The first pass did it here, by
-# interpolating each row across the gap: right for horizontal ribbing,
-# and still a smear you could find if you looked. The owner's call was
-# to ask the artist instead, and regenerating the same board with the
-# bats removed gives a PAINTED fill -- the ribbing, the spine and the
-# shadows continue as if a flipper had never been there. Erasing in
-# code stays here as the fallback for art that cannot be regenerated.
-ERASE = {}
+# ANYTHING THE ART PAINTS THAT THE GAME ALSO DRAWS HAS TO COME OUT.
+# A painted object cannot move, so the player sees two and one of them
+# is always lying. The flippers were the first case and the artist
+# repainted the board without them, which is the better fix and the
+# one to prefer. This is the fallback for what is left over.
+ERASE = {
+    # The ball sitting in the shooter lane. Reported from the live
+    # page as "a placeholder ball in the plunger", and it is exactly
+    # that -- the brightest thing in the whole image at luminance 212
+    # against a plate that otherwise tops out at 137, which is why it
+    # reads as the real ball.
+    0: [(176, 272, 189, 288, 'v')],
+}
+
+
+def inpaint(im, box):
+    """Rebuild a rectangle by interpolating ACROSS the grain.
+
+    Right for THESE textures and not in general. The floor is
+    horizontal ribbing, so a row is very nearly constant in x and
+    interpolating between the clean pixel either side of a gap
+    reproduces the rib at exactly the right height; a patch copied
+    from elsewhere would have to land on the same rib phase and
+    nothing guarantees that.
+
+    The axis matters and it is the GRAIN that decides it, not the
+    shape of the box. A vertical channel like the shooter lane is
+    constant down a COLUMN and not along a row, so interpolating the
+    wrong way there smears the lane's own walls into the middle of it.
+
+    A little hashed jitter goes back on top, because a perfectly
+    smooth span inside a grainy floor reads as a smear even when the
+    tone is right.
+    """
+    x0, y0, x1, y1 = box[:4]
+    axis = box[4] if len(box) > 4 else 'h'
+    px = im.load()
+    if axis == 'v':
+        for x in range(x0, x1):
+            a = px[x, max(0, y0 - 1)]
+            b = px[x, min(im.height - 1, y1 - 1 if y1 >= im.height else y1)]
+            span = y1 - y0
+            for i in range(span):
+                t = (i + 1) / (span + 1)
+                j = (x * 7919 ^ (y0 + i) * 104729) & 7
+                px[x, y0 + i] = tuple(
+                    min(255, max(0, int(a[k] + (b[k] - a[k]) * t) + j - 4))
+                    for k in range(3))
+        return
+    for y in range(y0, y1):
+        a = px[max(0, x0 - 1), y]
+        b = px[min(im.width - 1, x1), y]
+        span = x1 - x0
+        for i in range(span):
+            t = (i + 1) / (span + 1)
+            j = ((x0 + i) * 7919 ^ y * 104729) & 7
+            px[x0 + i, y] = tuple(
+                min(255, max(0, int(a[k] + (b[k] - a[k]) * t) + j - 4))
+                for k in range(3))
+
 
 def one(path, deck=0):
     im = Image.open(path).convert('RGB').resize((W, H), Image.LANCZOS)
