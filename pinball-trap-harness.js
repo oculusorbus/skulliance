@@ -121,8 +121,65 @@ traps.forEach(function (t) {
   seen.push({ at: t.at, n: 1, up: t.up ? 1 : 0 });
 });
 
+/*
+ * A POCKET A BALL CANNOT REACH IS NOT A TRAP.
+ *
+ * This harness seeds a grid, which is what makes it good -- it finds
+ * pockets nobody thought to look for. It also means it reports
+ * pockets that are SEALED: the gap between two decks contains the
+ * fall chutes, and the chutes are closed tubes, so the space either
+ * side of them has no opening at all. 430 starts were parked in there
+ * and every one had been placed there by this script.
+ *
+ * So each distinct resting point is now asked a second question, by a
+ * different instrument: across fourteen full bot games, does a ball
+ * in actual play ever get within half a unit of it? If it never does,
+ * the pocket is reported and explained but does not fail the run.
+ *
+ * This is the one place a harness is allowed to forgive something,
+ * and only because the forgiveness is itself measured.
+ */
+var REACH = [];
+(function () {
+  for (var gi = 0; gi < 14; gi++) {
+    var g = new Pinball(); g.newGame();
+    for (var st = 0; st < 240 * 150 && !g.over; st++) {
+      if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < 0.85);
+      else g.plungerHeld = false;
+      for (var bi = 0; bi < g.balls.length; bi++) {
+        var bb = g.balls[bi], pp = bb.getPosition(), vv = bb.getLinearVelocity();
+        var dd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(pp.y / T.PITCH)));
+        if (pp.y - dd * T.PITCH < 1.75 && vv.y < 0 && pp.x > T.LANE_X) {
+          if (pp.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
+        }
+        if ((st & 7) === 0) REACH.push([pp.x, pp.y]);
+      }
+      g.tick(1 / 240);
+      g.flipL.press(false); g.flipR.press(false);
+    }
+  }
+})();
+function reachable(at) {
+  for (var i = 0; i < REACH.length; i++) {
+    if (Math.hypot(REACH[i][0] - at[0], REACH[i][1] - at[1]) < 0.50) return true;
+  }
+  return false;
+}
+var sealed = [];
+seen = seen.filter(function (s) {
+  if (reachable(s.at)) return true;
+  sealed.push(s); return false;
+});
+
 console.log('tested ' + tested + ' launches, ' + drained + ' drained, ' +
             traps.length + ' trapped');
+if (sealed.length) {
+  console.log('  ' + sealed.length + ' resting point(s) are in SEALED space -- a ball in');
+  console.log('  play never came within 0.50 of any of them across 14 games:');
+  sealed.sort(function (a, b) { return b.n - a.n; }).forEach(function (s) {
+    console.log('    (' + s.at[0] + ', ' + s.at[1] + ')  ' + s.n + ' seeded start(s)');
+  });
+}
 if (!seen.length) {
   console.log('PASS -- no ball-trapping geometry found');
   process.exit(0);

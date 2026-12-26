@@ -124,8 +124,25 @@ var PAGE = [
 '  var surf = PBPal.PAL[PBPal.deck(v.deck||0).surface].map(PBPal.rgb)',
 '            .concat(PBPal.PAL.VOID.map(PBPal.rgb));',
 '  var base = null;',
-'  if ((v.deck||0) === 0 && window.PBPlate) {',
-'    var pc = PBPlate.plate(function(w,h){var c=document.createElement("canvas");',
+/*
+ * DID THE BOARD ACTUALLY USE THE PLATE?
+ *
+ * The plate shipped twice without being drawn once. pinball-plate.js
+ * was there, the page loaded it, PBPlate existed and had a deck 0 --
+ * and the renderer called plate() with the OLD one-argument signature
+ * after the builder gave it two, so the lookup returned null and the
+ * board fell silently back to the generated tiles. Every check in
+ * here passed, because both this harness and the renderer made the
+ * same wrong call, and the live page shipped the wrong board.
+ *
+ * "The thing exists" is not "the thing is used". So the fact under
+ * test is the renderer's own v.plated flag, which is only true if a
+ * plate was decoded and blitted this frame.
+ */
+'  out.plated = !!v.plated;',
+'  out.hasPlate = !!(window.PBPlate && window.PBPlate.has && window.PBPlate.has(v.deck||0));',
+'  if (window.PBPlate && window.PBPlate.has && window.PBPlate.has(v.deck||0)) {',
+'    var pc = PBPlate.plate(v.deck||0, function(w,h){var c=document.createElement("canvas");',
 '      c.width=w;c.height=h;return c;});',
 '    if (pc) base = pc.getContext("2d").getImageData(0,0,PBPlate.W,PBPlate.H).data;',
 '  }',
@@ -271,6 +288,9 @@ function check(ok, label, detail) {
 }
 
 console.log('CRYPT RAIDER -- renderer\n');
+check(!r.hasPlate || r.plated, 'the board is the PLATE, not the generated tiles',
+      r.hasPlate ? (r.plated ? 'deck 0 blitted its plate' : 'PLATE EXISTS AND WAS NOT DRAWN')
+                 : 'no plate for this deck -- generated tiles are correct here');
 check(!r.err || !r.err.length, 'draw() completes without throwing',
       (r.err && r.err.length) ? r.err.join(' | ') : '');
 check(r.probe.leftFlipper  > 0.15, 'the left flipper is on screen',  'lit ' + (r.probe.leftFlipper  * 100 | 0) + '%');

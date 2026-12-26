@@ -260,8 +260,8 @@ View.prototype.clear = function () {
    * while the physics did not.
    */
   var plated = false;
-  if ((this.deck || 0) === 0 && global.PBPlate) {
-    var cv = global.PBPlate.plate(function (w, h) {
+  if (global.PBPlate && global.PBPlate.has && global.PBPlate.has(this.deck || 0)) {
+    var cv = global.PBPlate.plate(this.deck || 0, function (w, h) {
       var c = global.document.createElement('canvas');
       c.width = w; c.height = h; return c;
     });
