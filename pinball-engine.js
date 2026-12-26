@@ -42,6 +42,35 @@ var pl = global.planck;
 if (!pl) { console.error('pinball: planck did not load'); return; }
 var Vec2 = pl.Vec2;
 
+/*
+ * AUDIO IS NEVER ALLOWED TO KILL A FRAME.
+ *
+ * Every call into the sound module goes through here. It is optional
+ * by design -- the engine runs identically without it -- but "optional"
+ * has to mean "cannot break anything", not merely "need not be
+ * loaded". An audio context that has not been unlocked yet, or a
+ * browser that has quietly lost its audio device, must cost silence
+ * and nothing else.
+ *
+ * This is not hypothetical. The loop used to book its next frame AFTER
+ * doing its work, so a single throw anywhere stopped the game dead --
+ * permanently, with the controls apparently inert. The loop is fixed
+ * too, but a module that can throw into the physics step should not be
+ * relying on the loop's good manners.
+ *
+ * It reports once and then goes quiet, because a fault at sixty hertz
+ * is not a log, it is a denial of service on the console.
+ */
+var pbaDead = false;
+function PBA(fn) {
+  if (pbaDead) return;
+  try { fn(); }
+  catch (e) {
+    pbaDead = true;
+    if (global.console && console.warn) console.warn('[pinball] audio disabled:', e);
+  }
+}
+
 /* ------------------------------------------------------------------ *
  * TABLE CONSTANTS
  * ------------------------------------------------------------------ */
@@ -1312,7 +1341,8 @@ Flipper.prototype.press = function (on) {
      flipper that feels wrong without anyone being able to say why --
      Williams put the threshold at 20ms. This is the same call site the
      physics uses, so the sound cannot lag the bat. */
-  if (global.PBAudio && this.held !== !!on) global.PBAudio.flipper(!!on, this.side);
+  var sd = this.side;
+  if (global.PBAudio && this.held !== !!on) PBA(function () { global.PBAudio.flipper(!!on, sd); });
   this.held = !!on;
   /*
    * FAST UP, SLOWER DOWN. A solenoid snaps and a return spring does
@@ -2178,9 +2208,11 @@ Pinball.prototype.startBonus = function (liveSeconds) {
    * numbers happening to agree. With no audio it stays 1.6.
    */
   var dur = 1.6;
+  var mult = this.carbonMult, lastBall = (this.ballNo >= this.ballsPerGame);
   if (global.PBAudio) {
-    dur = global.PBAudio.countUp(total, this.carbonMult,
-                                 this.ballNo >= this.ballsPerGame) || 1.6;
+    PBA(function () {
+      dur = global.PBAudio.countUp(total, mult, lastBall) || dur;
+    });
   }
   this.bonus = {
     base: this.ballBase, mult: this.carbonMult, x: this.bonusMult(),
@@ -2408,7 +2440,8 @@ Pinball.prototype.tick = function (dt) {
   if (this.stepBullets) this.stepBullets(dt);
   /* Rolling, the chain fuse, the deck key and the ball-save warning --
      all of it state the engine holds and never emits as an event. */
-  if (global.PBAudio) global.PBAudio.frame(this, dt);
+  var selfG = this;
+  if (global.PBAudio) PBA(function () { global.PBAudio.frame(selfG, dt); });
   this.autoLaunch();
   this.stepSpire(dt);
   this.ballSearch(dt);
@@ -2445,7 +2478,8 @@ Pinball.prototype.handle = function (e) {
   if (e.id) e.id = baseId(e.id);
   /* THE TABLE SPEAKS HERE. pinball-audio.js is optional -- absent, the
      game is silent and otherwise identical. It never writes to `this`. */
-  if (global.PBAudio) global.PBAudio.event(e, this);
+  var selfE = this;
+  if (global.PBAudio) PBA(function () { global.PBAudio.event(e, selfE); });
   switch (e.type) {
     case 'launch':
       /*

@@ -574,15 +574,43 @@ function bindInput(game, canvas) {
 /* ------------------------------------------------------------------ *
  * THE LOOP
  * ------------------------------------------------------------------ */
+/*
+ * THE LOOP SCHEDULES ITSELF FIRST AND CATCHES EVERYTHING.
+ *
+ * It used to call requestAnimationFrame AFTER the work, so a single
+ * throw anywhere in tick, track or draw meant the next frame was never
+ * scheduled and the game stopped dead -- permanently, with no error
+ * visible to the player and the controls apparently doing nothing.
+ * That is exactly how this shipped: one bad frame and the plunger
+ * "did not work", because nothing was running to notice the key.
+ *
+ * A game loop is the one piece of code that must survive its own
+ * bugs. The next frame is booked before anything can fail, the work
+ * is wrapped, and a fault is reported once rather than every frame at
+ * sixty hertz.
+ *
+ * dt is clamped as well: a tab left in the background returns a
+ * multi-second first frame, and feeding that to the physics teleports
+ * the ball through the table.
+ */
 function run(game, view) {
-  var last = 0;
+  var last = 0, told = false;
   function frame(now) {
+    global.requestAnimationFrame(frame);          /* booked first */
     if (!last) last = now;
     var dt = (now - last) / 1000; last = now;
-    game.tick(dt);
-    view.track(Math.min(dt, 0.05));
-    view.draw();
-    global.requestAnimationFrame(frame);
+    if (!(dt > 0)) return;
+    if (dt > 0.1) dt = 0.1;                       /* a stall must not teleport */
+    try {
+      game.tick(dt);
+      view.track(dt);
+      view.draw();
+    } catch (e) {
+      if (!told) {
+        told = true;
+        if (global.console && console.error) console.error('[pinball] frame failed:', e);
+      }
+    }
   }
   global.requestAnimationFrame(frame);
 }
