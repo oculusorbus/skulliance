@@ -150,6 +150,12 @@ var PLATE = {
   MARROW:['#1a1715', '#302d2b', '#5c4e3e', '#8a7760', '#b9a386'],
   /* the rails, for the few that still have to be drawn */
   DUCT:  ['#0a0908', '#1d1917', '#3a302c', '#584843', '#8a7268'],
+  /* THE FLIPPERS, sampled off the bats the reskin painted before those
+     were erased from the plate. A painted bat cannot move, so a live
+     one drawn over it gives you two and one is always wrong -- they
+     come out of the art and are drawn here instead, in their own
+     colours, so the swap is invisible. */
+  FLIP:  ['#2a2420', '#4a4038', '#6e5f55', '#8b7a6a', '#b0a08e'],
   /* the bumper rosette, which in the reskin is the one red thing */
   ROSE:  ['#120707', '#3a1512', '#6e2420', '#a8403a', '#d98a72']
 };

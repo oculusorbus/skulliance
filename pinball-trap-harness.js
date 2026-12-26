@@ -37,7 +37,7 @@
 global.window = global;
 global.planck = require('./dist/planck-1.4.2.min.js');
 require('./pinball-engine.js');
-var Vec2 = planck.Vec2;
+var Vec2 = planck.Vec2, T = Pinball.T;
 require(__dirname + '/pinball-entities.js');
 
 var STEP    = parseFloat(process.argv[2]) || 0.40;

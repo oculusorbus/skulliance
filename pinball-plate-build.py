@@ -24,8 +24,48 @@ from PIL import Image
 
 W, H, NCOL = 192, 288, 64
 
-def one(path):
+# Regions to erase from a deck's art, in native 192x288 pixels, keyed by
+# deck index. The reskin paints the flippers, and painted flippers do not
+# move -- so a live bat drawn over them gives you two, one of which is
+# always wrong. They come out, and the floor behind them is rebuilt.
+ERASE = {
+    # The rects stop short of the centre SPINE (x 88-104). Run one into
+    # it and the row interpolation drags the spine's highlight all the
+    # way across the gap, which paints a bat-shaped gradient exactly
+    # where the bat used to be.
+    0: [(57, 207, 84, 239), (108, 207, 135, 239)],
+}
+
+def inpaint(im, box):
+    """Rebuild a rectangle by interpolating each row across it.
+
+    Right for THIS texture and not in general: the floor is horizontal
+    ribbing, so a row is very nearly constant in x, and interpolating
+    between the clean pixel either side of the gap reproduces the rib
+    at exactly the right height. A patch copied from elsewhere would
+    have to land on the same rib phase, and nothing guarantees that.
+
+    A little hashed jitter goes back on top, because a perfectly smooth
+    span inside a grainy floor reads as a smear even when the tone is
+    right.
+    """
+    x0, y0, x1, y1 = box
+    px = im.load()
+    for y in range(y0, y1):
+        a = px[max(0, x0 - 1), y]
+        b = px[min(im.width - 1, x1), y]
+        span = x1 - x0
+        for i in range(span):
+            t = (i + 1) / (span + 1)
+            j = ((x0 + i) * 7919 ^ y * 104729) & 7
+            c = tuple(min(255, max(0, int(a[k] + (b[k] - a[k]) * t) + j - 4))
+                      for k in range(3))
+            px[x0 + i, y] = c
+
+def one(path, deck=0):
     im = Image.open(path).convert('RGB').resize((W, H), Image.LANCZOS)
+    for box in ERASE.get(deck, []):
+        inpaint(im, box)
     q = im.quantize(colors=NCOL, method=Image.MEDIANCUT, dither=Image.NONE)
     raw, idx = q.getpalette()[:NCOL*3], list(q.getdata())
     lum = lambda i: 0.299*raw[i*3] + 0.587*raw[i*3+1] + 0.114*raw[i*3+2]
@@ -38,7 +78,7 @@ def one(path):
 
 decks = []
 for n, path in enumerate(sys.argv[1:]):
-    cols, packed, med = one(path)
+    cols, packed, med = one(path, n)
     print('deck %d  %-40s median luminance %d' % (n, path.split('/')[-1], med))
     pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
                            for i in range(0, NCOL, 8))

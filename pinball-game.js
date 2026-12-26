@@ -909,7 +909,7 @@ View.prototype.drawFlipper = function (f) {
   }
   if (!verts) return;
   var Pi = global.PBPal;
-  var ramp = f.held ? 'ICHOR' : 'BAT';
+  var ramp = 'FLIP';
   var self = this;
 
   /* The bat is drawn three times: once as its own hard shadow, once
@@ -952,13 +952,44 @@ View.prototype.drawFlipper = function (f) {
 
   if (Pi) {
     bat(2, 3, Pi.of('SHELL', 0), null);
-    bat(0, 0, Pi.of(ramp, 2), Pi.of('SHELL', 0));
-    /* the lamp side: the same silhouette one pixel up, two steps brighter */
+    bat(0, 0, Pi.of(ramp, f.held ? 4 : 3), Pi.of('SHELL', 0));
+
+    /*
+     * THE LIT EDGE IS AN EDGE OF THE BAT, NOT A BOX ON THE SCREEN.
+     *
+     * It used to be the whole silhouette redrawn one pixel up and
+     * clipped to a fixed screen-space rectangle around the pivot. A
+     * rectangle does not rotate with the bat, so as the flipper swept
+     * the clip cut it somewhere different every frame -- reported as
+     * "half of the flipper is dark and the other half is bright
+     * green". The green was the second half of the same bug: a held
+     * flipper took the ICHOR ramp, which is the brand teal, on a
+     * board that has no teal anywhere else.
+     *
+     * The light comes from above, so the lit edge is simply the
+     * polygon edge whose midpoint sits highest in the bat's OWN
+     * frame. That rotates with it because it is part of it.
+     */
+    var hi = -1e9, ha = null, hb = null;
+    for (var e = 0; e < verts.length; e++) {
+      var v0 = verts[e], v1 = verts[(e + 1) % verts.length];
+      var my = (v0.y + v1.y) / 2;
+      if (my > hi) { hi = my; ha = v0; hb = v1; }
+    }
     ctx.save();
+    ctx.translate(this.px(p.x), this.py(p.y));
+    ctx.rotate(-a);
+    ctx.strokeStyle = Pi.of(ramp, 4); ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.rect(this.px(p.x) - this.s, this.py(p.y) - this.s, this.s * 2, this.s * 0.9);
-    ctx.clip();
-    bat(0, -1, Pi.of(ramp, 4), null);
+    ctx.moveTo(ha.x * this.s, -ha.y * this.s);
+    ctx.lineTo(hb.x * this.s, -hb.y * this.s);
+    ctx.stroke();
+    /* and the pivot pin, which is what makes a bat read as BOLTED
+       through the board rather than lying on it */
+    ctx.fillStyle = Pi.of(ramp, 4);
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(2, this.s * 0.085), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = Pi.of('SHELL', 0);
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(1, this.s * 0.042), 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   } else {
     bat(0, 0, '#c8d2d8', '#05080c');
