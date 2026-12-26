@@ -76,7 +76,23 @@ function seam(r) {
   colX.sort(function (a, b) { return a - b; });
   colY.sort(function (a, b) { return a - b; });
   wrapX /= s; wrapY /= s;
-  /* the 90th-percentile interior edge: the harshest ordinary line */
+  /*
+   * THE NINETIETH-PERCENTILE INTERIOR EDGE: the harshest ORDINARY
+   * line in the texture.
+   *
+   * I changed this to the interior MAXIMUM to let a ribbed tile
+   * through, on the argument that the right question is "does the
+   * wrap introduce a discontinuity that occurs nowhere else". The
+   * argument is fine and the instrument was ruined: mutation-tested
+   * by breaking the lattice period in vnoise so the noise genuinely
+   * stops wrapping, the max version PASSES every generator and the
+   * p90 version fails eleven of them. A seam check that cannot fail
+   * is not a seam check.
+   *
+   * The ribbed tile is fixed in the TILE instead -- its tube edges
+   * wobble by a pixel across the width, so no single row carries the
+   * whole discontinuity. Which is also what a rib looks like.
+   */
   innerX = Math.max(colX[Math.floor(colX.length * 0.9)], 2);
   innerY = Math.max(colY[Math.floor(colY.length * 0.9)], 2);
   return { x: wrapX, y: wrapY, inner: (innerX + innerY) / 2,

@@ -58,6 +58,7 @@ var PAGE = [
 '<canvas id=c width=420 height=700></canvas>',
 '<script>window.__err=[];window.onerror=function(m){window.__err.push(String(m));};<\/script>',
 '<script src="pinball-palette.js"><\/script>',
+'<script src="pinball-plate.js"><\/script>',
 '<script src="pinball-tiles.js"><\/script>',
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>',
@@ -100,8 +101,34 @@ var PAGE = [
  * ramp is wallpaper. So a pixel that is not one of the five surface
  * colours is, by construction, something standing on the floor.
  */
+/*
+ * "AN OBJECT IS HERE" USED TO MEAN "NOT ONE OF THE FLOOR'S FIVE
+ * COLOURS". THAT DEFINITION DIED WITH THE PLATE.
+ *
+ * The Pit's floor is a 64-colour painting now, and every object drawn
+ * over it is painted in colours sampled FROM that painting -- so a
+ * membership test cannot tell them apart, and it reported 0% for the
+ * flippers, the slings and the Reaper while all three were plainly on
+ * screen.
+ *
+ * So the question becomes the one it should always have been: IS THIS
+ * PIXEL DIFFERENT FROM THE BOARD UNDERNEATH IT? The plate is painted
+ * alone into a scratch buffer and the finished frame is diffed
+ * against it. An object that is not drawn matches the board exactly
+ * and reads zero, which is precisely the failure this harness exists
+ * to catch -- and it needs no list of colours at all.
+ *
+ * On a deck with no plate it falls back to the ramp test, which is
+ * still right there: a generated floor really is five colours.
+ */
 '  var surf = PBPal.PAL[PBPal.deck(v.deck||0).surface].map(PBPal.rgb)',
 '            .concat(PBPal.PAL.VOID.map(PBPal.rgb));',
+'  var base = null;',
+'  if ((v.deck||0) === 0 && window.PBPlate) {',
+'    var pc = PBPlate.plate(function(w,h){var c=document.createElement("canvas");',
+'      c.width=w;c.height=h;return c;});',
+'    if (pc) base = pc.getContext("2d").getImageData(0,0,PBPlate.W,PBPlate.H).data;',
+'  }',
 '  function isFloor(r,g2,b2){',
 '    for(var k=0;k<surf.length;k++){',
 '      var c=surf[k];',
@@ -115,7 +142,10 @@ var PAGE = [
 '      var px=x+dx, py=y+dy;',
 '      if(px<0||py<0||px>=W||py>=H) continue;',
 '      var i=(py*W+px)*4; tot++;',
-'      if(!isFloor(img[i],img[i+1],img[i+2])) n++;',
+'      if (base) {',
+'        if (Math.abs(base[i]-img[i])+Math.abs(base[i+1]-img[i+1])',
+'            +Math.abs(base[i+2]-img[i+2]) > 18) n++;',
+'      } else if(!isFloor(img[i],img[i+1],img[i+2])) n++;',
 '    }',
 '    return tot? n/tot : 0;',
 '  }',
@@ -125,7 +155,16 @@ var PAGE = [
 '  var b=g.balls[0];',
 '  out.probe.ball = b ? lit(b.getPosition().x, b.getPosition().y, 4) : -1;',
 '  out.probe.ballAt = b ? [+b.getPosition().x.toFixed(2), +b.getPosition().y.toFixed(2)] : null;',
-'  out.probe.sling = lit(1.60, 3.40, 6);',
+/* The slingshot's own centroid, computed, not a remembered spot.
+   The probe sat at (1.60, 3.40) from an older layout and had been
+   measuring bare playfield beside the object for some time -- it
+   passed anyway, because on a generated floor the texture itself
+   reads as "not the five ramp colours". The plate took that false
+   positive away, which is how the stale probe surfaced at all. */
+'  var sl = g.decks[0].table ? null : null;',
+'  var sp = (g.table && g.table.sling && g.table.sling[0]) ? g.table.sling[0].pts : null;',
+'  out.probe.sling = sp ? lit((sp[0].x+sp[1].x+sp[2].x)/3,',
+'                             (sp[0].y+sp[1].y+sp[2].y)/3, 5) : -1;',
 '  out.probe.reaper = lit(2.64, 4.50, 6);',
 '  out.probe.vaultBank = lit(1.50, 4.56, 6);',
 '  out.probe.bumper = lit(1.79, 4.50, 7);',

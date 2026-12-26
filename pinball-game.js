@@ -240,10 +240,51 @@ View.prototype.clear = function () {
     ctx.fillRect(0, 0, this.nw, this.nh);
     return;
   }
-  this.field(d);
+
+  /*
+   * THE PLATE WINS WHERE THERE IS ONE.
+   *
+   * The Pit's floor is no longer generated -- it is Grok's reskin of
+   * this exact board, quantised to 64 colours at the native 192x288
+   * and shipped in pinball-plate.js. It lands pixel for pixel because
+   * the buffer and the image are the same size by construction.
+   *
+   * The generated field stays for the decks that have no plate yet,
+   * and as the fallback if the plate cannot be built (no canvas, no
+   * atob). A board that fails to a blank screen is the one failure
+   * this renderer has already shipped once.
+   *
+   * It only paints when the camera is ON that deck and square to it.
+   * Mid-slide between floors the window straddles two decks and a
+   * plate drawn at the window's origin would slide with the camera
+   * while the physics did not.
+   */
+  var plated = false;
+  if ((this.deck || 0) === 0 && global.PBPlate) {
+    var cv = global.PBPlate.plate(function (w, h) {
+      var c = global.document.createElement('canvas');
+      c.width = w; c.height = h; return c;
+    });
+    if (cv) {
+      var dy = Math.round(this.py(T.PLAY) - this.py(T.PLAY));
+      ctx.drawImage(cv, 0, 0, this.nw, this.nh);
+      plated = true;
+    }
+  }
+  this.plated = plated;
+  if (!plated) this.field(d);
 };
 
-var TILE = 16;
+/*
+ * 32, NOT 16. The tile period is the single biggest thing deciding
+ * whether a generated field reads as a surface or as a repeat: at 16
+ * native pixels a 192-wide board shows twelve copies across and the
+ * eye finds the grid in under a second, whatever is drawn in it. At 32
+ * it shows six, and the organic breaks inside a tile have room to be
+ * organic. It costs four times the tile memory, which is four tiny
+ * canvases.
+ */
+var TILE = 32;
 
 View.prototype.field = function (d) {
   var ctx = this.ctx, P = global.PBPal;
@@ -415,7 +456,25 @@ View.prototype.drawTable = function () {
   var ctx = this.ctx, t = this.g.table, i;
   var P = global.PBPal;
   var deckRamp = P ? P.deck(this.deck || 0).rail : 'BONE';
-  for (i = 0; i < t.statics.length; i++) {
+  /*
+   * ON A PLATED DECK THE RAILS ARE ALREADY PAINTED. Drawing mine on
+   * top gave every guide on the board a second, differently-coloured
+   * copy a pixel or two off -- the plate was made FROM a screenshot
+   * of this geometry, so the two agree closely enough that doubling
+   * them reads as a printing error rather than as detail.
+   *
+   * What still gets drawn over the plate is everything that MOVES or
+   * LIGHTS: flippers, the ball, bumpers, slings, targets, scoops.
+   * A painting cannot show state.
+   *
+   * SO THE SKIP IS THE RAIL LOOP ONLY. Returning from the whole
+   * function took the posts and the slingshots with it -- they are
+   * drawn further down the same function -- and the harness caught
+   * it at 0% while I was reading it as "the sling is the same colour
+   * as the plate". Two plausible explanations for one zero, and the
+   * wrong one cost three edits.
+   */
+  if (!this.plated) for (i = 0; i < t.statics.length; i++) {
     var st = t.statics[i];
     if (!st.pts || st.pts.length < 2) continue;
     /* Metal guides take the deck's own rail ramp -- brown on the Pit,
@@ -426,14 +485,14 @@ View.prototype.drawTable = function () {
     var ramp = (st.tag === 'orbit' || st.tag === 'spire' ||
                 st.tag === 'lane-inner' || st.tag === 'lane-outer' ||
                 st.tag === 'inlane' || st.tag === 'vane' ||
-                st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'IRON';
+                st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'SINEW';
     this.drawRail(st.pts, ramp);
   }
   /* Posts: a rubber sleeve on an iron pin, mounted through the board. */
   var P2 = global.PBPal;
   if (t.posts && P2) for (i = 0; i < t.posts.length; i++) {
     var po = t.posts[i];
-    this.disc(po.x, po.y, po.r, 'TEAL', false);
+    this.disc(po.x, po.y, po.r, 'ICHOR', false);
   }
 
   /* Slingshots: rubber, so they take the live ramp, and they flash a
@@ -450,8 +509,36 @@ View.prototype.drawTable = function () {
     ctx.moveTo(Math.round(this.px(p[0].x)), Math.round(this.py(p[0].y)));
     for (k = 1; k < p.length; k++) ctx.lineTo(Math.round(this.px(p[k].x)), Math.round(this.py(p[k].y)));
     ctx.closePath();
-    ctx.fillStyle = P2.of('TEAL', litS ? 4 : 2); ctx.fill();
-    ctx.strokeStyle = P2.of('TEAL', litS ? 4 : 1); ctx.lineWidth = 1; ctx.stroke();
+    /*
+     * A BONE WEDGE WITH A WET RIM, not a teal triangle.
+     *
+     * The slings were the loudest objects on the board and they were
+     * spending the brand colour on two things that never change and
+     * that the player is trying to AVOID. The reservation says it
+     * plainly: ICHOR 3-4 means lit, and a slingshot at rest is not
+     * lit. The rubber takes the chroma, and only while it fires.
+     */
+    /* Bone wedges, as in the reference sheet -- the only warm mid-dark
+       this 36-grid palette has is an olive, and two of them at this
+       size read as green, which is one of the colours the direction
+       rules out. Bone is both correct and the safer failure. */
+    /*
+     * A RUBBER EDGE, OR THE SLING IS INVISIBLE.
+     *
+     * Sampling this object's colour out of the plate made it exactly
+     * the shade the plate already has there -- so it was drawn, and
+     * it differed from the board by nothing, and the harness read it
+     * at 0%. A device the player is constantly being punished by has
+     * to be on screen.
+     *
+     * The body stays the plate's own dark; the RUBBER is the part
+     * that reads, which is also how a real slingshot is built: the
+     * band is the only bright thing on it, and it flashes when it
+     * fires.
+     */
+    ctx.fillStyle = P2.of('BAT', 1); ctx.fill();
+    ctx.strokeStyle = litS ? P2.of('ICHOR', 4) : P2.of('MARROW', 2);
+    ctx.lineWidth = litS ? 2 : 1; ctx.stroke();
   }
 };
 
@@ -534,10 +621,10 @@ View.prototype.drawFeatures = function () {
     ctx.fillStyle = Pi.of('VOID', 0);
     if (vert) ctx.fillRect(sx - 1 + 2, sy - hl + 3, 3, hl * 2);
     else ctx.fillRect(sx - hl + 2, sy - 1 + 3, hl * 2, 3);
-    ctx.fillStyle = Pi.of('BRASS', 3);
+    ctx.fillStyle = Pi.of('BONE', 2);
     if (vert) ctx.fillRect(sx - 1, sy - hl, 3, hl * 2);
     else ctx.fillRect(sx - hl, sy - 1, hl * 2, 3);
-    ctx.fillStyle = Pi.of('BRASS', 4);
+    ctx.fillStyle = Pi.of('BONE', 3);
     if (vert) ctx.fillRect(sx - 1, sy - hl, 1, hl * 2);
     else ctx.fillRect(sx - hl, sy - 1, hl * 2, 1);
   }
@@ -557,15 +644,15 @@ View.prototype.drawFeatures = function () {
          edge, and a one-pixel lit top so a bank of five reads as five
          objects standing up rather than one pale shape. */
       if (tg.down) {
-        ctx.fillStyle = Pi ? Pi.of('VOID', 1) : '#05080c'; ctx.fill();
-        ctx.strokeStyle = Pi ? Pi.of('VOID', 2) : '#0b1118';
+        ctx.fillStyle = Pi ? Pi.of('SHELL', 0) : '#05080c'; ctx.fill();
+        ctx.strokeStyle = Pi ? Pi.of('SHELL', 1) : '#0b1118';
       } else {
-        ctx.fillStyle = Pi ? Pi.of('BONE', 2) : '#c8d2d8'; ctx.fill();
-        ctx.strokeStyle = Pi ? Pi.of('IRON', 1) : '#243038';
+        ctx.fillStyle = Pi ? Pi.of('MARROW', 2) : '#c8d2d8'; ctx.fill();
+        ctx.strokeStyle = Pi ? Pi.of('SHELL', 0) : '#243038';
       }
       ctx.lineWidth = 1; ctx.stroke();
       if (!tg.down && Pi) {
-        ctx.fillStyle = Pi.of('BONE', 4);
+        ctx.fillStyle = Pi.of('MARROW', 3);
         var tlo = p[0], thi = p[0];
         for (k = 1; k < p.length; k++) {
           if (p[k].y > tlo.y) tlo = p[k];
@@ -587,10 +674,47 @@ View.prototype.drawFeatures = function () {
     ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
     for (var j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
     ctx.closePath();
-    ctx.fillStyle = Pi ? Pi.of(litLetter ? 'TEAL' : 'IRON', litLetter ? 3 : 2)
+    /*
+     * A DARK BODY WITH A LIT FACE -- not a dark body with a lit
+     * one-pixel edge, which is what I tried first and which the
+     * render harness correctly refused.
+     *
+     * The harness asks whether a pixel belongs to the floor's palette,
+     * and on a near-monochrome board that is a sharper question than
+     * it was: VOID now owns the whole neutral dark range, so painting
+     * an object in a dark neutral paints it in the GROUND. A single
+     * lit pixel along the top is not an answer either -- thirteen
+     * pixels in a 169-pixel probe is eight per cent, and an object
+     * that is eight per cent visible is eight per cent there.
+     *
+     * Every object in Grok's sheet is built the same way and it is
+     * the oldest trick there is: a dark body, and a LIT FACE taking
+     * the top third. Two bands, both of them proper area.
+     */
+    ctx.fillStyle = Pi ? Pi.of(litLetter ? 'ICHOR' : 'SHELL', litLetter ? 2 : 1)
                        : (litLetter ? '#00c8a0' : '#2a4152');
     ctx.fill();
-    ctx.strokeStyle = Pi ? Pi.of(litLetter ? 'TEAL' : 'IRON', litLetter ? 4 : 3) : '#3c5468';
+    /* the lit face: the same silhouette, clipped to its upper third */
+    var qy = q[0].y, qlo = q[0].y;
+    for (j = 1; j < q.length; j++) { if (q[j].y > qy) qy = q[j].y; if (q[j].y < qlo) qlo = q[j].y; }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, this.py(qy) - 1, this.nw, Math.max(2, (qy - qlo) * PPU * 0.42));
+    ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
+    for (j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
+    ctx.closePath();
+    ctx.fillStyle = Pi ? Pi.of(litLetter ? 'ICHOR' : 'SHELL', litLetter ? 4 : 3) : '#3c5468';
+    ctx.fill();
+    ctx.restore();
+    /* and the outline, in the ground's own black, so it reads as
+       standing proud of the floor rather than painted on it */
+    ctx.beginPath();
+    ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
+    for (j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
+    ctx.closePath();
+    ctx.strokeStyle = Pi ? Pi.of('SHELL', 0) : '#000';
     ctx.lineWidth = 1; ctx.stroke();
   }
 
@@ -607,91 +731,67 @@ View.prototype.drawFeatures = function () {
     var ramp = hot ? 'EMBER' : P.deck(this.deck || 0).accent;
     this.disc(bm.x, bm.y, bm.r, ramp, hot);
     /*
-     * A SKULL, NOT A SMILEY. Two round eyes and a curved mouth bar is
-     * a smiley face at any size -- it was reported as one -- and the
-     * reason is that a skull is not a face with the same features in
-     * darker colours. The three things that make the read are:
+     * A VALVE, NOT A FACE -- and this is the third design, because the
+     * first two both failed the same way for a reason that is not
+     * about craft.
      *
-     *   SQUARE SOCKETS, not circles. A circular eye reads as a
-     *   pupil; a square one reads as a hole through bone.
-     *   SOCKETS SET HIGH AND WIDE, with the cranium bulging above
-     *   them -- more than half the height is forehead.
-     *   TEETH, not a mouth. A single bar is a smile. Three gaps cut
-     *   out of a jaw block is a row of teeth, and the gaps are what
-     *   the eye reads, not the teeth.
+     * Two dark spots side by side above a horizontal line is a FACE.
+     * The brain assembles that into an expression at eighteen pixels
+     * whatever the artist intended, which is why the first version
+     * was called a smiley and the second, a proper bone cranium with
+     * angular sockets and a nasal aperture, was called an angry emoji.
+     * Both were bilateral with two features and a line. Drawing them
+     * better does not help; the problem is the arrangement.
      *
-     * There is no nose: at eighteen pixels a nose triangle is two
-     * pixels and only muddies the socket line.
+     * So: ROTATIONAL SYMMETRY AND ONE CENTRE FEATURE. Six chitin ribs
+     * fanning inward from the collar onto a single almond aperture,
+     * with a wet pixel in its throat. There is no pair for the face
+     * detector to find, and a radial iris is a better pinball object
+     * anyway -- it says "this will throw the ball back" rather than
+     * "this is looking at you".
+     *
+     * On a hit the aperture dilates by a pixel and the ribs flash.
      */
     /*
-     * A SKULL, NOT A SMILEY -- and the fix is not darker features, it
-     * is an INVERTED VALUE STRUCTURE plus two shapes.
+     * BUILT FROM GROK'S FURNITURE SHEET, which settled an argument two
+     * attempts had lost. The disc is not a cap with features on it --
+     * IT IS MADE OF RIBS. Fourteen bone wedges fanning from the rim
+     * onto a lit collar and a single dark almond aperture, with one
+     * wet pixel at the edge for "live".
      *
-     * A bright cap with dark features is a PAINTED FACE. That is what
-     * was on the board and that is what it was reported as. A pale
-     * bone dome sunk inside a dark iron collar is a SKULL IN A SOCKET,
-     * and the difference costs nothing.
-     *
-     * Then two shapes do the rest:
-     *
-     *   SOCKETS THAT TILT INWARD. A smiley's eyes are round and
-     *   level. A skull's are angular and lean toward the nose. This
-     *   is the single strongest signal at eighteen pixels and it is
-     *   one pixel of offset.
-     *
-     *   A NASAL APERTURE. The old design had none, and it is the
-     *   second strongest signal there is -- a 2px inverted triangle
-     *   between and below the sockets.
-     *
-     * AND NO MOUTH. The cranium ends and the bottom of the disc is
-     * the collar's shadow, so the jaw reads as being below the cap and
-     * out of sight. A solid horizontal bar is a SMILE at every size;
-     * the jaw motif lives in the apron and the grates instead.
+     * There is nothing bilateral anywhere in it, which is the whole
+     * point: two dark spots above a line is a FACE at eighteen pixels
+     * however carefully it is drawn, and that is why the first version
+     * was a smiley and the second an angry emoji. A radial iris gives
+     * the face detector nothing to pair.
      */
     var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
-
-    /* the cranium: a dome inside the collar, two steps brighter than
-       anything else on the cap */
-    ctx.fillStyle = P.of('BONE', hot ? 4 : 3);
-    ctx.beginPath(); ctx.arc(bx, by - 1, Math.max(2, br * 0.62), 0, Math.PI * 2); ctx.fill();
-    /* the lamp side of the dome */
-    ctx.fillStyle = P.of('BONE', 4);
-    ctx.beginPath();
-    ctx.arc(bx, by - 1, Math.max(2, br * 0.62), Math.PI * 1.05, Math.PI * 1.55); ctx.lineWidth = 1;
-    ctx.strokeStyle = P.of('BONE', 4); ctx.stroke();
-    /* the collar's shadow across the bottom: this is what puts the jaw
-       out of sight without drawing one */
-    ctx.fillStyle = P.of('IRON', 1);
-    ctx.beginPath(); ctx.arc(bx, by, br, 0.22, Math.PI - 0.22); ctx.lineTo(bx + br, by + br); ctx.fill();
-
-    var ew = Math.max(2, Math.round(br * 0.30));          /* socket width */
-    var eh = Math.max(2, Math.round(br * 0.36));          /* socket height */
-    var gap = Math.max(1, Math.round(br * 0.16));
-    var ey = Math.round(by - br * 0.42);
-    ctx.fillStyle = P.of(hot ? 'EMBER' : 'VOID', hot ? 3 : 0);
-    /* each socket is a trapezoid: wider at the top, leaning inward at
-       the bottom. The lean IS the difference from a smiley. */
-    for (var e = 0; e < 2; e++) {
-      var sgn = e ? 1 : -1;
-      var ox = bx + sgn * gap;
+    var RIBS = 14;
+    ctx.fillStyle = P.of(hot ? 'ROSE' : 'SHELL', hot ? 2 : 1);
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    for (var k = 0; k < RIBS; k++) {
+      var th = (k / RIBS) * Math.PI * 2 + 0.11;
+      /* alternate the two bone steps so the fan has a grain rather
+         than reading as a solid star */
+      ctx.strokeStyle = P.of(hot ? 'MARROW' : 'ROSE', hot ? 4 : (k & 1 ? 3 : 2));
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(ox - (e ? 0 : ew), ey);
-      ctx.lineTo(ox + (e ? ew : 0), ey);
-      ctx.lineTo(ox + (e ? ew - 1 : 0) - (e ? 0 : 0), ey + eh);
-      ctx.lineTo(ox - (e ? 0 : ew - 1), ey + eh);
-      ctx.closePath(); ctx.fill();
+      ctx.moveTo(bx + Math.cos(th) * br * 0.96, by + Math.sin(th) * br * 0.96);
+      ctx.lineTo(bx + Math.cos(th) * br * 0.40, by + Math.sin(th) * br * 0.40);
+      ctx.stroke();
     }
-    /* the brow catching light at each socket's upper OUTER corner */
-    ctx.fillStyle = P.of('BONE', 4);
-    ctx.fillRect(bx - gap - ew, ey - 1, 1, 1);
-    ctx.fillRect(bx + gap + ew - 1, ey - 1, 1, 1);
-    /* the nasal aperture */
-    ctx.fillStyle = P.of(hot ? 'EMBER' : 'VOID', hot ? 3 : 0);
-    var nh = Math.max(2, Math.round(br * 0.26));
-    for (var ny = 0; ny < nh; ny++) {
-      var nw = Math.max(1, Math.round((1 - ny / nh) * br * 0.22));
-      ctx.fillRect(bx - nw, ey + eh + 1 + ny, nw * 2, 1);
-    }
+    /* the lit collar the ribs close onto */
+    ctx.strokeStyle = P.of(hot ? 'MARROW' : 'ROSE', hot ? 4 : 3); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(bx, by, Math.max(2, br * 0.38), 0, Math.PI * 2); ctx.stroke();
+    /* the aperture, dilating by a pixel on a hit */
+    var ar = Math.max(2, Math.round(br * (hot ? 0.34 : 0.26)));
+    ctx.fillStyle = P.of('SHELL', 0);
+    ctx.beginPath();
+    ctx.ellipse(bx, by, Math.max(1, Math.round(ar * 0.58)), ar, 0, 0, Math.PI * 2);
+    ctx.fill();
+    /* one wet pixel at the rim: this object's entire chroma budget */
+    ctx.fillStyle = P.of('ICHOR', hot ? 4 : 3);
+    ctx.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
   }
 
   /*
@@ -716,9 +816,9 @@ View.prototype.drawFeatures = function () {
      * whole collar with VOID and came out as a black blob the size of
      * the centre slab.
      */
-    ctx.fillStyle = Pi.of('IRON', 0);            /* the far lip, in shadow */
+    ctx.fillStyle = Pi.of('SHELL', 0);           /* the far lip, in shadow */
     ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'IRON', 4); ctx.lineWidth = 2;
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 4); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
     ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
     ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
@@ -754,7 +854,7 @@ View.prototype.drawFlipper = function (f) {
   }
   if (!verts) return;
   var Pi = global.PBPal;
-  var ramp = f.held ? 'TEAL' : 'BONE';
+  var ramp = f.held ? 'ICHOR' : 'BAT';
   var self = this;
 
   /* The bat is drawn three times: once as its own hard shadow, once
@@ -796,8 +896,8 @@ View.prototype.drawFlipper = function (f) {
   }
 
   if (Pi) {
-    bat(2, 3, Pi.of('VOID', 0), null);
-    bat(0, 0, Pi.of(ramp, 2), Pi.of('VOID', 1));
+    bat(2, 3, Pi.of('SHELL', 0), null);
+    bat(0, 0, Pi.of(ramp, 2), Pi.of('SHELL', 0));
     /* the lamp side: the same silhouette one pixel up, two steps brighter */
     ctx.save();
     ctx.beginPath();

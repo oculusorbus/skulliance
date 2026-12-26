@@ -35,6 +35,7 @@ var PAGE = [
 '<style>html,body{margin:0;background:#05080c}canvas{display:block}</style>',
 '<canvas id=c width=384 height=576></canvas>',
 '<script src="pinball-palette.js"><\/script>',
+'<script src="pinball-plate.js"><\/script>',
 '<script src="pinball-tiles.js"><\/script>',
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>',

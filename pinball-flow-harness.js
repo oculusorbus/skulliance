@@ -46,10 +46,32 @@ function botGame(seconds, flip) {
     if (g.ready || g.ballInLane()) g.plungerHeld = (g.plunger < 0.85);
     else g.plungerHeld = false;
 
+    /*
+     * THE BOT HAD NEVER FLIPPED, WHICH IS WHY NOT PLAYING SCORED THE
+     * SAME AS PLAYING.
+     *
+     * Two conditions, both inherited from the single-deck table and
+     * both inverted by the stack:
+     *
+     *   `p.x < T.LANE_X` -- it only pressed a flipper while the ball
+     *   was INSIDE the shooter lane, where there are no flippers.
+     *   The test it wanted is the opposite one.
+     *
+     *   `p.y < FLIP_Y` against ABSOLUTE y, so the Crypt and the Vault
+     *   had no flippers as far as the bot was concerned.
+     *
+     * The report built on that said the ball never touched a bumper,
+     * a drop target, a standup or a scoop in four minutes, while the
+     * shot harness was reaching all of them from every bat position.
+     * Two instruments disagreeing is the signal; the one that cannot
+     * fail is the one that is wrong.
+     */
     if (flip) {
       for (var i = 0; i < g.balls.length; i++) {
         var b = g.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
-        if (p.y < FLIP_Y && v.y < 0 && p.x < T.LANE_X) {
+        var bd = Math.max(0, Math.min(T.DECKS - 1, Math.floor(p.y / T.PITCH)));
+        var by = p.y - bd * T.PITCH;
+        if (by < FLIP_Y && v.y < 0 && p.x > T.LANE_X) {
           if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
         }
       }
@@ -61,10 +83,31 @@ function botGame(seconds, flip) {
     var b0 = g.balls[0];
     if (b0) {
       var q = b0.getPosition(), w = b0.getLinearVelocity();
-      var z = q.x > T.LANE_X ? 'lane'
-            : q.y < 2.0  ? 'flippers'
-            : q.y < 4.0  ? 'lower'
-            : q.y < 7.6  ? 'mid' : 'upper';
+      /*
+       * THE ZONES ARE PER DECK, AND THE LANE IS THE LANE.
+       *
+       * This was written for a single-deck table and never updated,
+       * and both halves of it had gone wrong in a way that made the
+       * whole report lie:
+       *
+       *   `q.x > T.LANE_X` called everything right of x 0.63 "the
+       *   lane" -- which is 90% of a 6.00-wide playfield. The report
+       *   duly said the ball spent 94% of its life in the shooter
+       *   lane and never once touched a bumper, a drop target, a
+       *   standup or a scoop, while the shot harness was hitting all
+       *   of them from every bat position. The lane is x BELOW
+       *   LANE_X, and only below the playfield's top.
+       *
+       *   `q.y` is ABSOLUTE world y on a stacked table, so every ball
+       *   above the Pit was filed as "upper" whatever it was doing.
+       *   The height that matters is height above its own deck.
+       */
+      var dk = Math.max(0, Math.min(T.DECKS - 1, Math.floor(q.y / T.PITCH)));
+      var ly = q.y - dk * T.PITCH;
+      var z = (q.x < T.LANE_X && ly < T.PLAY) ? 'lane'
+            : ly < 2.0  ? 'flippers'
+            : ly < 4.0  ? 'lower'
+            : ly < 7.6  ? 'mid' : 'upper';
       zones[z] = (zones[z] || 0) + 1;
 
       /* THE APPROACH. From the moment a ball drops below y=4 heading

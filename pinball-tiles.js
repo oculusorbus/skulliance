@@ -234,90 +234,210 @@ var KIND = {
    * luminance is 36 of 255. Steps 0-1 is what that means in numbers.
    */
 
-  /* THE PIT -- buckled iron floor under slag. Horizontal seams only:
-     one rolled plate edge per tile, no vertical division anywhere, so
-     the eye reads long plate rather than courses of brick. */
+  /*
+   * THE PIT -- a vertebral run under wet black hide. Seams on X only
+   * (that is, one horizontal trough per tile and NO vertical division
+   * anywhere), so the eye reads a spine running across the floor.
+   */
   pit: function (x, y, s, seed) {
-    var v = 0.12 + fbm(x, y, s, seed, 3) * 0.20;
-    if (y === 0) v = 0.02;                       /* the seam itself */
-    else if (y === 1) v += 0.22;                 /* its lip, catching light */
+    /* lattice stretched 4x in y: the grain brushes horizontally */
+    var f = fbm(x, y, s, seed, 3, 1, 4);
+    /*
+     * THE FIELD CENTRES ON STEP 2, NOT ON STEP 1, and this is the
+     * number the render harness decides.
+     *
+     * The art direction asked for a field mean of 11, and taken
+     * literally that put the whole floor on PIT step 1 (#240000,
+     * luminance 11) -- so the frame's MEDIAN came out at 11 against a
+     * measured Devil's Crush reference of 36. That is not dark, it is
+     * unlit: half the screen at or below luminance 11 means the floor
+     * has stopped being a surface and become an absence.
+     *
+     * Centring on step 2 puts the median at 37 and keeps the ladder,
+     * because the ladder lives in the PALETTE and not here: the three
+     * floors' step 2 is 37, 104 and 72, so the Pit is still the
+     * darkest deck by a factor of three with the dither doing the
+     * rest.
+     */
+    /* Two octaves at different stretches, so the grain lies down along
+       x without the second one simply reinforcing the first. The level
+       is set against the render harness's tone budget, not by eye:
+       0.34 puts the frame's median at 39 against a measured Devil's
+       Crush reference of 36. */
+    /* Less noise, more tube. The grain is evidence of a surface; the
+       tube is the surface. At a third of the value sitting in noise
+       the ribs read as texture over brick rather than as anatomy. */
+    var v = 0.30 + f * 0.13 + fbm(x, y, s, seed + 17, 2, 2, 1) * 0.07 - 0.04;
 
-    /* SLAG. Three blobs per tile, placed on the torus so a blob that
-       runs off an edge comes back on the other one -- a blob clipped
-       at the boundary is a seam you can see from across the room. */
-    for (var i = 0; i < 3; i++) {
+    /*
+     * THE RIBS ARE BACK, AND THE DIFFERENCE BETWEEN A RIB AND A BRICK
+     * COURSE IS THE CROSS-SECTION, NOT THE SPACING.
+     *
+     * Three attempts banded -- brick courses, a ruled spine, a broken
+     * spine -- and I concluded that any once-per-tile horizontal
+     * feature reads as masonry. Grok's reskin of this exact board says
+     * otherwise, and it is right: its floor is nothing BUT horizontal
+     * ribs and it reads as a ribcage at a glance. Three things make
+     * that work, and all three were missing:
+     *
+     *   A ROUND PROFILE, NOT AN EDGE. A brick course is a hard dark
+     *   mortar line with flat faces either side. A rib is a cosine --
+     *   it has no line in it anywhere, so there is no edge for the eye
+     *   to rule off against. This is the whole difference.
+     *
+     *   LOW CONTRAST. The rib moves about one palette step, not three.
+     *   Masonry announces its joints; a body does not.
+     *
+     *   NO VERTICAL BREAK, EVER, at any amplitude. The moment the
+     *   horizontal line is interrupted the eye starts looking for the
+     *   interruptions and finds the grid through them -- which is what
+     *   the "broken spine" version did to itself.
+     *
+     * Three ribs per tile, so the period is about eleven pixels rather
+     * than thirty-two, which is the proportion in the reference.
+     */
+    /*
+     * TUBES, NOT WAVES. A pure cosine at low amplitude is a ripple;
+     * what the reference actually draws is a stack of rounded tubes,
+     * and a tube has three parts the ripple has none of:
+     *
+     *   a LIT CROWN, one pixel, at the top edge of each tube
+     *   a FALLOFF down its body, bright to dark
+     *   a DARK SEAM where the next tube begins
+     *
+     * The seam is a hard edge and that is allowed here, where it was
+     * not allowed for masonry, because it is one edge per TUBE rather
+     * than one per tile -- four per tile at an eight-pixel pitch,
+     * which the eye reads as anatomy rather than as courses.
+     *
+     * FOUR, NOT THREE, and that is the tile harness's call rather
+     * than mine. At three the period is 10.667 pixels, so the tube
+     * edge at the tile's own boundary lands exactly on a pixel row
+     * while the two interior edges fall between rows and soften --
+     * the wrap was 2.4x harder than anything inside the tile, which
+     * is a seam you can see across the board. An integer period makes
+     * every edge identical, including the one at the join.
+     */
+    /*
+     * AND THE TUBE EDGES WOBBLE A PIXEL ACROSS THE WIDTH.
+     *
+     * A dead-straight edge spanning every column puts the entire
+     * discontinuity into one row-pair, which is a hard line the seam
+     * harness is right to object to -- and which looks like a pipe,
+     * not a rib. One pixel of noise-driven offset per column spreads
+     * it over three rows and costs nothing. The offset is a function
+     * of x alone and x wraps, so the tile still tiles.
+     */
+    var per = s / 2;
+    var wob = Math.floor(fbm(x, 0, s, seed + 9, 2, 1, 1) * 2.9);
+    var ry = (y + wob) % per;
+    v += (1 - ry / per) * 0.30 - 0.13;
+    if (ry < 1) v += 0.14;                        /* the lit crown */
+    else if (ry > per - 1.3) v -= 0.14;           /* the seam beneath */
+    /* WET. A sparse checker of the step above on the crests, which is
+       how the era drew a wet surface -- not a blend, a dither. */
+    if (f > 0.70 && ((x + y) & 1) === 0) v += 0.10;
+
+    /* SLAG, three blobs placed on the torus so one that runs off an
+       edge comes back on the other. A blob clipped at the boundary is
+       a seam visible from across the room. */
+    /* TWO blobs, not three. At a 16px period three of them repeat
+       into a visible dot lattice -- which is the brick bug wearing a
+       different hat, and the eye finds it just as fast. */
+    for (var i = 0; i < 2; i++) {
       var bx = hash(i, 7, seed) * s, by = hash(i, 11, seed) * s;
       var r = 2 + hash(i, 13, seed) * 1.4;
       var dx = Math.abs(x - bx); if (dx > s / 2) dx = s - dx;
       var dy = Math.abs(y - by); if (dy > s / 2) dy = s - dy;
       var d = Math.sqrt(dx * dx + dy * dy);
-      if (d < r) v += 0.26 * (1 - d / r);
+      if (d < r) v += 0.22 * (1 - d / r);
       else if (d < r + 1.2 && x > bx && y > by) v -= 0.10;   /* its shadow */
     }
-
-    /* CRACKS, on about one tile in six. A 1px dark line running down
-       from the seam with its flanking pixels raised -- a crack is read
-       from its LIP, not from the dark line. */
-    if (hash(3, 3, seed) < 0.34) {
-      var cx = Math.floor(hash(5, 5, seed) * s);
-      var len = 5 + Math.floor(hash(6, 6, seed) * 5);
-      if (y > 1 && y < 1 + len) {
-        var wob = Math.floor(hash(y, 9, seed) * 2.2) - 1;
-        if (x === ((cx + wob) % s + s) % s) v = 0.02;
-        else if (Math.abs(x - cx - wob) === 1) v += 0.16;
-      }
-    }
     return v;
   },
 
-  /* THE CRYPT -- cut-stone ossuary slab with bone inlay. The Pit's
-     seam rotated ninety degrees: same construction, different floor,
-     which is what links three decks into one machine. */
+  /*
+   * THE OSSUARY -- long bones packed vertically on end. The Pit's
+   * construction turned ninety degrees, which is what links three
+   * floors into one machine, with seams on Y only.
+   */
   ossuary: function (x, y, s, seed) {
-    var v = 0.14 + fbm(x, y, s, seed, 3) * 0.22;
-    if (x === 0) v = 0.03;                       /* the slab joint */
-    else if (x === 1) v += 0.20;                 /* the next slab's lit edge */
+    /*
+     * ASH FIRST, BONE SECOND. The spec put this floor's field at a
+     * mean of 61 against the Pit's 11, and taken at face value that
+     * landed 77% of its pixels on step 2 -- #6c6c48 -- so the whole
+     * deck came out a pale olive-green, which is one of the four
+     * colours the owner named as wrong.
+     *
+     * Measured against the other two floors rather than against a
+     * number in isolation: the field sits on step 1, the neutral
+     * #484848, with step 2 as the warm breaker and step 3 reserved
+     * for the knuckle crowns. Ash with bone in it, not bone with ash
+     * in it. Ladder: Pit 47, Vault 36, Ossuary 72 -- the Ossuary is
+     * still plainly the light deck, and it is no longer the loud one.
+     */
+    var v = 0.17 + fbm(x, y, s, seed, 3, 3, 1) * 0.14;   /* grain runs down */
 
-    /* THE BONE CHEVRON -- two strokes meeting at a point, which is
-       what stacked long-bones look like at this size. A drawn SKULL
-       at 1/32 of a tile is mush; a chevron still reads. */
-    var ax = 3 + Math.floor(hash(1, 2, seed) * (s - 10));
-    var ay = 4 + Math.floor(hash(2, 1, seed) * (s - 10));
-    var ux = x - ax, uy = y - ay;
-    if (uy >= 0 && uy < 4 && Math.abs(ux) === uy) v += 0.42;
-    else if (uy === -1 && Math.abs(ux) <= 1) v += 0.52;        /* the apex */
-    else if (uy >= 1 && uy < 5 && Math.abs(ux) === uy - 1) v -= 0.12;  /* shadow */
-
-    /* WEEP -- a stain running down from the inlay on some tiles. */
-    if (hash(8, 8, seed) < 0.30 && Math.abs(ux) <= 1 && uy >= 4 && uy < 10) v -= 0.09;
-    return v;
-  },
-
-  /* THE VAULT -- milled brass deck plate. NO seams at all; the rivet
-     is the only rhythm, and it sits at the tile CORNER so it is shared
-     across the boundary. That is the whole trick: a rivet grid reads
-     as engineering, a mortar grid reads as masonry, at identical
-     periodicity. */
-  vault: function (x, y, s, seed) {
-    var v = 0.16 + fbm(x, y, s, seed, 3, 1, 4) * 0.18;   /* brushed along x */
-
-    /* distance to the nearest corner, on the torus */
-    var dx = Math.min(x, s - x), dy = Math.min(y, s - y);
-    var d = Math.sqrt(dx * dx + dy * dy);
-    if (d < 1.6) v += 0.34;                       /* the rivet body */
-    if (dx <= 1 && dy <= 1 && x < s / 2 && y < s / 2) v += 0.12;  /* its crown */
-    if (d > 1.6 && d < 2.8 && x > s / 2 === false && y > s / 2 === false) v -= 0.10;
+    var w = s / 4;                                /* four shafts per tile */
+    var col = Math.floor(x / w);
+    var jit = Math.floor(hash(col, 2, seed) * 2.2) - 1;  /* no ruled grid */
+    var across = x - col * w - jit;
 
     /*
-     * SCORE MARKS -- a machined quarter-arc struck about the rivet.
-     * One quadrant in four, not two, and faint: at radius 6 on a 16px
-     * tile the arc is half the tile wide, so at the strength the spec
-     * suggested the board came out as polka dots and the rivet stopped
-     * being the thing the eye found. The rivet is the rhythm; the arc
-     * is evidence that the plate was machined.
+     * THE EPIPHYSIS is what kills the Y rhythm. Each shaft swells at
+     * a height of its own, chosen by hash and deliberately NOT
+     * aligned with its neighbours, so the eye cannot find a
+     * horizontal line even though the shafts terminate.
      */
-    var ring = Math.abs(d - 5.5);
-    if (ring < 0.5 && hash(x < s / 2 ? 0 : 1, y < s / 2 ? 0 : 1, seed) < 0.27) v += 0.07;
+    var kn = Math.floor(hash(col, 5, seed) * (s - 4));
+    var fat = (y >= kn && y < kn + 3) ? 1 : 0;
+
+    if (across <= 0) v -= 0.22;                   /* the gap beside it */
+    else if (across === 1) v += 0.26;             /* its lit edge */
+    else {
+      /* a ROUND cross-section: this is what makes it bone and not
+         planking, and it costs one cosine */
+      v += 0.10 * Math.cos((across / w - 0.5) * Math.PI) + 0.04;
+      if (fat) v += 0.08;
+    }
+    if (fat && across === 1) v += 0.16;           /* the knuckle crown */
+
+    /* a stain weeping down from a knuckle */
+    if (hash(col, 8, seed) < 0.30 && y > kn + 3 && y < kn + 9 && across === 2) v -= 0.10;
+    return v;
+  },
+
+  /*
+   * THE VAULT -- milled alloy skin over the biomechanics. NO seam on
+   * either axis. The boss is the only rhythm and it sits at the tile
+   * CORNER, shared by all four neighbours, which is the whole trick:
+   * a boss grid reads as engineering at exactly the periodicity a
+   * mortar grid reads as masonry.
+   */
+  vault: function (x, y, s, seed) {
+    var v = 0.30 + fbm(x, y, s, seed, 3, 1, 4) * 0.16;  /* brushed, near flat */
+
+    var dx = Math.min(x, s - x), dy = Math.min(y, s - y);
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 2.2) v += 0.24;                       /* the raised boss */
+    /*
+     * AND AN ALMOND VENT INSIDE IT, going into black. It carries NO
+     * highlight, which is the point: a bright spot inside a dark
+     * opening is a pupil, and a pair of pupils is a face. There is
+     * one vent per boss and it is radially placed, so there is
+     * nothing for the face detector to pair it with.
+     */
+    if (dx <= 1 && dy <= 2 && d < 2.6) v = 0.01;
+    /* the glint: the 72-to-144 hole in the ramp means this can only
+       land as a hard specular, never as a soft shoulder */
+    if (d > 1.6 && d < 2.4 && x < s / 2 && y < s / 2) v += 0.30;
+
+    /* CONDUITS -- cable runs under the skin, BROKEN along their
+       length so they never form a seam. */
+    var lane = (y === Math.round(s / 3)) ? 1 : (y === Math.round(2 * s / 3)) ? 2 : 0;
+    if (lane && hash(Math.floor(x / 4), lane, seed) > 0.35) v -= 0.16;
+    else if (lane === 0 && (y === Math.round(s / 3) + 1 || y === Math.round(2 * s / 3) + 1)
+             && hash(Math.floor(x / 4), y < s / 2 ? 1 : 2, seed) > 0.35) v += 0.12;
     return v;
   },
 

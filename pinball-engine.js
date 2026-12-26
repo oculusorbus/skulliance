@@ -387,7 +387,7 @@ Table.prototype.build = function () {
     this.dy = d * T.PITCH;
     this.deckTag = d ? '#' + d : '';
     this.buildChassis(d);
-    this.buildUpper(d);
+    this.buildUpper(d, d === T.DECKS - 1);
   }
   this.dy = 0;
   this.deckTag = '';
@@ -622,7 +622,7 @@ Table.prototype.post = function (x, y, r) {
  * THE UPPER DECK -- the dome, the Spire, and the content
  * -------------------------------------------------------------------- *
  */
-Table.prototype.buildUpper = function (deck) {
+Table.prototype.buildUpper = function (deck, top) {
   var W = T.W, CX = W / 2, HP = T.PLAY, top = (deck === T.DECKS - 1);
 
   /*
@@ -655,8 +655,36 @@ Table.prototype.buildUpper = function (deck) {
    *
    * Split at the apex so the Spire can pass through it.
    */
-  this.chain(ellipse(CX, 5.80, CX, 1.70, Math.PI, 1.6476, 17), MAT.wall, 'dome');
-  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.4940, 0, 17), MAT.wall, 'dome');
+  /*
+   * AND A HOLE IN THE LEFT FLANK FOR THE FALL CHUTE, on every deck
+   * that has one above it.
+   *
+   * This dome is both the roof and the outer wall, which is the one
+   * place the 2D model and a real cabinet genuinely disagree. On a
+   * real table a ball dropped from the floor above simply lands ON
+   * the playfield; here, anything coming down from above meets the
+   * roof and has nowhere to go but along it. The chute was duly
+   * dumping balls on top of the dome, where they rolled to the
+   * shooter lane or sat in the notch beside the chute wall.
+   *
+   * So the dome is cut at x 1.05 and 1.62 -- solved from the angles,
+   * not rounded, after the apex gap came out at 1.56 wide for exactly
+   * that mistake -- and the gap is bridged by a ONE-WAY that passes a
+   * ball falling down the chute and stops everything else.
+   *
+   * The discriminator is not speed, it is DIRECTION OF TRAVEL. A ball
+   * out of the chute is dropping near-vertically; a ball riding the
+   * orbit lane at that point is doing 20 u/s almost horizontally.
+   * Those two never look alike, so the rule needs no tuning.
+   */
+  this.chain(ellipse(CX, 5.80, CX, 1.70, Math.PI, 2.2746, 9), MAT.wall, 'dome');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 2.2746, 2.0470, 4),
+             MAT.wall, top ? 'dome' : 'fall-sill');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 2.0470, 1.6476, 7), MAT.wall, 'dome');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.4940, 1.0946, 7), MAT.wall, 'dome');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 1.0946, 0.8632, 4),
+             MAT.wall, top ? 'dome' : 'fall-sill');
+  this.chain(ellipse(CX, 5.80, CX, 1.70, 0.8632, 0, 9), MAT.wall, 'dome');
   /* The apex gap is x 2.62 to 3.38 -- 0.76 wide. The first attempt
      used round angles and produced a 1.56 gap, which is most of the
      rail: every orbit fell through it and the lane may as well not
@@ -751,6 +779,7 @@ Table.prototype.buildUpper = function (deck) {
  * about 10, so it arrives with pace rather than dribbling in.
  */
 Table.prototype.fallVane = function () {
+  var CXV = T.W / 2;
   /*
    * ONE-WAY, because the fall and the climb share the shaft.
    *
@@ -776,11 +805,74 @@ Table.prototype.fallVane = function () {
    * dead, and the harness found 1,118 of them. A deflector has to end
    * outside whatever it is deflecting into.
    */
-  var pts = this.off([Vec2(3.40, -0.10), Vec2(1.60, -0.80)]);
-  b.createFixture(pl.Chain(pts, false), {
-    friction: MAT.metal.friction, restitution: MAT.metal.restitution
-  }).setUserData({ tag: 'lane-sill' });
-  this.statics.push({ pts: pts, tag: 'vane' });
+  /*
+   * A VANE AND A CHUTE ON EACH SIDE, because a deck does not drain
+   * only down the middle.
+   *
+   * One centre vane caught the centre drain and nothing else. A ball
+   * leaving through an OUTLANE fell past its end, landed on the
+   * outside of the deck below's dome -- which is a roof, and a roof
+   * at fourteen degrees holds a ball forever -- and slid into the
+   * corner where the dome meets the cabinet. 190 of 226 trapped
+   * starts were sitting on that roof.
+   *
+   * The honest fix is the one a real stacked table uses: EVERY ball
+   * that leaves a deck goes down a chute. The vane is now a shallow
+   * V from the centre, with a steeper catch running in from each
+   * cabinet wall, so the whole width of the gap drains to one of two
+   * chutes. Running one vane the full width instead would have had
+   * to cross 4.40 units inside a 2.20 gap -- about fourteen degrees,
+   * which is the slope that caused this in the first place. Two
+   * chutes keep every surface above twenty.
+   *
+   * It is better play, too: a fall now lands at the head of the left
+   * orbit or the right one depending on which way you lost the ball,
+   * instead of always the same place.
+   */
+  function oneWay(self, p) {
+    var w = self.world.createBody();
+    w.createFixture(pl.Chain(p, false), {
+      friction: MAT.metal.friction, restitution: MAT.metal.restitution
+    }).setUserData({ tag: 'lane-sill' });
+    self.statics.push({ pts: p, tag: 'vane' });
+  }
+  function solid(self, p) {
+    var w = self.world.createBody();
+    w.createFixture(pl.Chain(p, false), {
+      friction: MAT.metal.friction, restitution: MAT.metal.restitution
+    }).setUserData({ tag: 'wall' });
+    self.statics.push({ pts: p, tag: 'chute' });
+  }
+
+  var W = T.W;
+  /* the centre V, and the two wall catches */
+  oneWay(this, this.off([Vec2(CXV, -0.08), Vec2(1.60, -0.80)]));
+  oneWay(this, this.off([Vec2(CXV, -0.08), Vec2(W - 1.60, -0.80)]));
+  oneWay(this, this.off([Vec2(0.00, -0.26), Vec2(1.02, -0.80)]));
+  oneWay(this, this.off([Vec2(W, -0.26), Vec2(W - 1.02, -0.80)]));
+
+  /*
+   * THE CHUTES, and each wall ends EXACTLY on its own edge of the
+   * hole in the dome below -- the two points solved from the same
+   * ellipse angles the hole is cut at, so the chute and the hole
+   * cannot drift apart.
+   *
+   * That makes each chute a SEALED TUBE: a vane at the top, two
+   * walls, and a hole at the bottom. A ball that enters one can only
+   * leave through the hole, which is what makes the outside of the
+   * dome unreachable rather than merely unlikely.
+   *
+   * An earlier version ran each wall on past the dome as a tangent,
+   * to avoid the V where a vertical wall lands on a curved roof. It
+   * traded the V for a LEDGE -- 0.30 of near-flat dome outside the
+   * tube, which a ball could bounce onto and sit on forever, and the
+   * harness duly found 192 starts doing exactly that. A tube that is
+   * open at the side is not a tube.
+   */
+  solid(this, this.off([Vec2(1.05, -0.86), Vec2(1.05, -2.61)]));
+  solid(this, this.off([Vec2(1.62, -0.90), Vec2(1.62, -2.39)]));
+  solid(this, this.off([Vec2(W - 1.05, -0.86), Vec2(W - 1.05, -2.61)]));
+  solid(this, this.off([Vec2(W - 1.62, -0.90), Vec2(W - 1.62, -2.39)]));
 };
 
 /*
@@ -1010,25 +1102,32 @@ Table.prototype.content = function (deck, top) {
   }
 
   /*
-   * THE SKULL GATE -- the wall that has to come down before the hole
-   * exists. Three targets on the Crypt and the Vault; the Pit's is
-   * permanently down, because the Pit wants you to leave.
+   * THE SKULL GATE IS GONE, AND THIS IS THE FOURTH TIME THIS COLUMN
+   * HAS TAUGHT ME THE SAME THING.
    *
-   * 3.70, BELOW the mouth saucer, not 4.74 above it. Above it the
-   * gate was inside the column the saucer FIRES UP, which is the
-   * exact mistake written down three paragraphs into spire(): the
-   * climb crosses three horizontal surfaces and every one of them has
-   * to be passable. A raised gate up there would have swallowed the
-   * kick and looked like the shot not working.
+   * The apex cap blocked the climb. The solid fall vanes blocked the
+   * climb and ate 1,118 balls. The top deck's centre bumpers were
+   * built inside the column walls. And then I wrote the rule down --
+   * "anything solid that the column passes through will block the
+   * climb, and it will not look like it is blocking the climb" --
+   * moved the gate from above the saucer to below it, and put a
+   * three-target wall straight back across the same column.
    *
-   * Below the saucer it does the job it is named for: it stands
-   * between the flipper and the mouth, so the mouth is a shot you
-   * OPEN rather than one that is simply there. The saucer's capture
-   * region reaches down to y 3.81 at the centreline, so 3.70 is
-   * clear of it -- a ball meets the gate before the sensor, which is
-   * what makes the gate mean anything.
+   * It did exactly what the rule says. A climb arriving from the deck
+   * below enters at x 3.00 doing 27 u/s and hits the gate at local y
+   * 3.70. Traced: up to 13.10, reversed to -8.4, back down the shaft,
+   * out the bottom of the Pit, drain. Reported as "the middle black
+   * hole immediately spits the ball right down the middle", which is
+   * what it looks like from the player's chair and tells you nothing
+   * about where the wall is.
+   *
+   * SO THE RULE IS NOW ABSOLUTE: the climb column -- x 2.77 to 3.23,
+   * every deck, floor to dome -- carries the mouth saucer, the dome
+   * gate and the fall vane, and NOTHING ELSE, ever. A shot can be
+   * gated by a RULE (an unlit saucer kicks back without awarding);
+   * it cannot be gated by a WALL. The Reaper's shoulders either side
+   * are the targets that flank it.
    */
-  if (deck > 0) this.bankLine('gate' + D, 2.77, 3.70, 3.23, 3.70, 3, 0.05);
 
   /*
    * THE VAULT DOOR, placed on a computed shot line: the right
@@ -1230,7 +1329,21 @@ Table.prototype.spire = function (deck, top) {
        Traced -- a ball fired into the left lane rode the dome and
        dropped straight into it. Below the rail it is reachable only
        from the Spire's column, which is the point. */
-    this.scoop('spire' + D, 3.00, 6.80, 0.18, Vec2(0, 30.0));
+    /*
+     * 15, NOT 30. The 30 was set when the shaft scrubbed twenty units
+     * of speed off every climb -- it was compensation for a bug, and
+     * once the column was cleared it became an overshoot: measured,
+     * it carried the ball from the Pit's apex past the Crypt entirely
+     * and into the Vault, two decks on one shot, without the player
+     * touching it.
+     *
+     * 15 is solved rather than guessed. From the eject at y 7.315 it
+     * reaches the Crypt's floor at 9.70 doing 13.0 u/s, which is
+     * above the 11.4 that deck's arch needs, and peaks at 17.4 --
+     * the top of the Crypt's play, so the climb ends in the orbit up
+     * there and comes down to a flipper.
+     */
+    this.scoop('spire' + D, 3.00, 6.80, 0.18, Vec2(0, 15.0));
     /* Up to 8.90 only -- above that is the deck above's fall vane, and
        two things cannot share one column. The VUK fires straight up
        the middle, so the last 0.80 needs no guiding. */
@@ -1639,7 +1752,7 @@ Pinball.prototype.bindContacts = function () {
      * travelling downward hits a static edge and is turned back.
      */
     var sillTag = (ua && ua.tag) || (ub && ub.tag);
-    if (sillTag === 'lane-sill' || sillTag === 'spire-gate') {
+    if (sillTag === 'lane-sill' || sillTag === 'spire-gate' || sillTag === 'fall-sill') {
       var ba = contact.getFixtureA().getBody();
       var bb2 = contact.getFixtureB().getBody();
       var da2 = ba.getUserData(), db2 = bb2.getUserData();
@@ -1657,6 +1770,17 @@ Pinball.prototype.bindContacts = function () {
          * other. The fix was a different shape, not a better test.
          */
         if (self.spireKick > 0) contact.setEnabled(false);
+        return;
+      }
+
+      if (sillTag === 'fall-sill') {
+        /* The mirror of a plain sill: this one passes a ball DROPPING
+           down the fall chute and stops everything else, so the orbit
+           lane still has a roof. Direction of travel, not speed -- a
+           chute ball falls near-vertically and an orbiting ball at
+           this point is nearly horizontal. */
+        var fv = ball2.getLinearVelocity();
+        if (fv.y < 0 && Math.abs(fv.x) < 2.5) contact.setEnabled(false);
         return;
       }
 
@@ -1919,6 +2043,13 @@ Pinball.prototype.applyPending = function () {
          scoop(). Measured at contact, not here: the queue is drained
          after the sub-step and the number has already changed. */
       if (sc.up > 0 && !(e.vy > sc.up)) continue;
+      /*
+       * AND THE MOUTH ONLY TAKES A BALL THAT HAS BEEN PLAYED ON ITS
+       * OWN FLOOR -- see trackDecks(). You climb a deck by playing
+       * it, not by being fired through it.
+       */
+      var scb = baseId(sc.id);
+      if ((scb === 'mouth' || scb === 'spire') && b._played !== deckOf(sc.y)) continue;
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
       b.setPosition(Vec2(sc.x, sc.y));
@@ -2064,6 +2195,20 @@ Pinball.prototype.trackDecks = function () {
     var b = this.balls[i];
     var y = b.getPosition().y;
     var d = deckOf(y);
+    /*
+     * HAS THIS BALL BEEN PLAYED ON THIS FLOOR? The mouth saucer asks,
+     * and without the answer the climb is an express elevator.
+     *
+     * A saucer cannot tell a flipper shot from a climb by speed: both
+     * cross it at about 27 u/s, because both are the same shot one
+     * deck apart. So it asks a different question. A ball that has
+     * DESCENDED into this deck's flipper zone has been played here; a
+     * ball rocketing through the column on its way up has not. Before
+     * this, one shot from the Pit was caught by the Crypt's mouth,
+     * relaunched, caught by the Vault's, and the player watched three
+     * floors go by without touching anything.
+     */
+    if (y - d * T.PITCH < 2.0 && b.getLinearVelocity().y < 0) b._played = d;
     if (b._deck === undefined) { b._deck = d; continue; }
     if (d === b._deck) continue;
     /* Only once it is properly on the new floor. A ball bouncing off
@@ -2080,7 +2225,11 @@ Pinball.prototype.trackOrbits = function () {
   var ux = T.W / 2;
   for (var i = 0; i < this.balls.length; i++) {
     var b = this.balls[i], p = b.getPosition();
-    if (p.y < 7.2) { b._orbSide = 0; continue; }
+    /* Deck-local, not absolute. At `p.y < 7.2` only the Pit had an
+       orbit as far as this was concerned, and the flow report duly
+       said the orbit was never once ridden in a four-minute game. */
+    var ly = p.y - deckOf(p.y) * T.PITCH;
+    if (ly < 7.2) { b._orbSide = 0; continue; }
     var side = (p.x < ux - 0.9) ? -1 : (p.x > ux + 0.9) ? 1 : 0;
     if (!side) continue;
     if (b._orbSide && b._orbSide !== side) this.events.push({ type: 'orbit' });

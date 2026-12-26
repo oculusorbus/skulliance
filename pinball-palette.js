@@ -24,56 +24,144 @@
 'use strict';
 
 var PAL = {
-  /* The ground, shared by all three decks. */
-  VOID:  ['#000000', '#000024', '#002424', '#242448', '#484848'],
+  /* The ground: off-board, the shaft gaps, the dark between decks. */
+  VOID:    ['#000000', '#240000', '#242424', '#484848', '#6c6c6c'],
 
   /*
-   * One surface ramp per deck: same construction, three hues at 0, 180
-   * and 240 degrees. The same board, three floors.
+   * ONE SURFACE RAMP PER DECK, AND NOT ONE HUE AMONG THEM.
    *
-   * On a stacked table, which floor you are on is the most important
-   * thing on the screen, and the player is watching the ball -- so it
-   * has to work in peripheral vision, which reads large-area hue and
-   * luminance and not much else. The dominant-colour distances are
-   * Pit-Crypt 125, Pit-Vault 102, Crypt-Vault 72, and the field
-   * luminances differ too (58 / 86 / 44), so the cue survives on a
-   * phone in sunlight and for a colour-blind player.
+   * The old palette told the three floors apart by hue -- 0, 180 and
+   * 240 degrees -- which is the obvious way and the wrong one here.
+   * Giger has no hue to spend. So the cue is rebuilt on three axes
+   * that all survive peripheral vision, which is where it has to
+   * work: the player is watching the ball, not the floor.
+   *
+   *   LUMINANCE. Field means over steps 0-2 are 11, 25 and 61 --
+   *   each floor about 2.3x the one below it. This is the primary
+   *   cue and it holds for a colour-blind player and in sunlight.
+   *
+   *   TEMPERATURE. The Pit is warm by two channel steps, the Ossuary
+   *   by one, and the Vault is DEAD NEUTRAL -- zero channel spread.
+   *   Neutral sitting between two warms reads cold without a single
+   *   blue pixel being spent on it.
+   *
+   *   LOCAL CONTRAST. The Vault has a deliberate two-step hole
+   *   between 72 and 144: nothing can land in between, so every
+   *   highlight up there is a hard glint. The Vault is the deck that
+   *   SPARKLES, and that is legible out of the corner of the eye at
+   *   any size.
    */
-  PIT:   ['#240000', '#480024', '#6c2424', '#904848', '#b46c6c'],
-  CRYPT: ['#002424', '#244848', '#246c6c', '#489090', '#6cb4b4'],
-  VAULT: ['#000024', '#000048', '#24246c', '#484890', '#6c6cb4'],
 
-  /* Materials. Also the per-deck rail metal, which is the strongest
-     secondary cue for which floor you are on: brown, white, gold. */
-  BONE:  ['#242424', '#484848', '#909090', '#b4b4b4', '#fcfcfc'],
-  IRON:  ['#240000', '#482424', '#6c4824', '#906c48', '#d8b490'],
-  BRASS: ['#240000', '#482400', '#906c00', '#d8b400', '#fcfc90'],
+  /*
+   * THE PIT -- wet black hide. NEUTRAL, with the warmth at the top of
+   * the ramp only.
+   *
+   * Two goes at this were maroon, because three of the five steps had
+   * red in them and the field sits on the middle of a ramp. Sampled
+   * against the reference, that surface is a desaturated grey-brown
+   * around (58,51,46) -- a neutral charcoal that is merely WARMED,
+   * not a red. On a 36-grid the way to say that is a neutral ramp
+   * whose top steps carry the warmth, so the warm pixels are the lit
+   * ones and the field itself stays grey.
+   */
+  PIT:     ['#000000', '#242424', '#484848', '#6c4848', '#906c6c'],
+  /* THE OSSUARY -- packed bone and ash. Lightest field, warm ochre. */
+  OSSUARY: ['#242424', '#484848', '#6c6c48', '#90906c', '#b4b490'],
+  /* THE VAULT -- milled alloy skin. Neutral, dark, hard specular gap. */
+  VAULT:   ['#000000', '#242424', '#484848', '#909090', '#d8d8d8'],
 
-  /* The bright budget. These are the ONLY ramps allowed above
-     luminance 140 over any meaningful area. */
-  TEAL:  ['#002424', '#006c48', '#00b46c', '#00d890', '#6cfcd8'],
-  EMBER: ['#240000', '#6c2400', '#b46c00', '#fcb424', '#fcfc90'],
-  BLOOD: ['#240000', '#6c0000', '#d80000', '#fc6c00', '#fcd8d8']
+  /* Materials, and the per-deck rail -- the second peripheral cue:
+     flesh-brown in the Pit, pale bone in the Ossuary, black carapace
+     with a cold rim in the Vault. */
+  BONE:    ['#242424', '#484824', '#90906c', '#b4b490', '#d8d8d8'],
+  CHITIN:  ['#000000', '#242424', '#484848', '#6c6c90', '#b4b4d8'],
+  /* The Pit's metal. Step 0 and 1 are near-black on purpose: a rail
+     is a DARK object with a lit edge, not a tan noodle -- the rails
+     read as branches when the body was bright, and in the reference
+     the only light on them is one pixel along the top. */
+  /* Step 1 is #242400, NOT #242424: the neutral is VOID's own, and
+     VOID is the ground. An object body painted in a ground colour is
+     the ground -- the render harness says so by refusing to see it,
+     which is exactly the check earning its keep. One channel of warmth
+     is the whole difference and it costs nothing on screen. */
+  SINEW:   ['#000000', '#242400', '#482424', '#906c6c', '#b49090'],
+
+  /* THE CHROMA BUDGET. These three hold every saturated pixel on the
+     table and together they are allowed under 3% of it. */
+  ICHOR:   ['#000000', '#002424', '#004848', '#00b490', '#6cfcd8'],
+  EMBER:   ['#240000', '#480000', '#6c4800', '#b49024', '#fcd8b4'],
+  BLOOD:   ['#240000', '#480000', '#900000', '#d82424', '#fc9090']
 };
 
 /*
- * RESERVATIONS. These are rules, not suggestions, and they are what
- * stop the board drifting into a Christmas tree one commit at a time.
+ * THE OLD NAMES, SO NOTHING BREAKS SILENTLY ON A TYPO.
  *
- *   #fcfcfc   the ball, and hit flashes. Nothing else on the table.
- *   BLOOD     damage, danger, the drain warning. Never decorative.
- *   TEAL 3-4  "this is live and you can shoot it". Never a surface.
- *   BRAND     the HUD and the Skulliance mark. Never the playfield.
- *   deck ramp surfaces only -- an object drawn in its own deck's ramp
- *             becomes wallpaper.
+ * CRYPT, IRON, BRASS and TEAL are gone as ramps. A missing ramp falls
+ * back to VOID in of(), which paints a feature black and looks like
+ * the feature not being drawn at all -- the single most expensive
+ * class of bug on this project. These alias to their replacements so
+ * the failure is impossible rather than merely unlikely.
  */
+PAL.CRYPT = PAL.OSSUARY;
+PAL.IRON  = PAL.CHITIN;
+PAL.BRASS = PAL.BONE;
+PAL.TEAL  = PAL.ICHOR;
+
+/*
+ * RESERVATIONS. Rules, not suggestions, and what stops the board
+ * drifting into a Christmas tree one commit at a time.
+ *
+ *   #fcfcfc    is in NO ramp. It is the ball and the hit flash and
+ *              nothing else, which is why BONE tops out at #d8d8d8.
+ *   CHITIN 3-4 the only blue on the table, and only ever as a 1px rim
+ *              light on a black edge. Never an area. Alien-hull cold,
+ *              not a blue board.
+ *   ICHOR 3-4  and EMBER 3-4 mean LIT. Never a surface, never decor.
+ *   BLOOD      damage and the drain warning. Never decorative.
+ *   BRAND      the HUD and the Skulliance mark. Never the playfield.
+ *   deck ramp  that deck's floor and nothing else. An object in its
+ *              own floor's ramp is wallpaper.
+ *
+ * WHAT HAPPENED TO THE BRAND TEAL: it lost its surface ramp and
+ * became a signal. ICHOR 0-2 is a cyan-black that sits as wet shadow
+ * under anything live without reading as colour at all; only 3 and 4
+ * carry chroma, budgeted to the live shot path, the kickers and the
+ * flash -- about one per cent of pixels. On a near-monochrome board
+ * one teal pixel is louder than a whole teal deck was.
+ */
+/*
+ * THE PLATE'S OWN RAMPS, sampled from the reskin rather than chosen.
+ *
+ * Everything drawn OVER the board has to belong to the board, and the
+ * board is now a painting. These five come straight out of it, 3x3
+ * averaged at the object positions, so a flipper is the grey the
+ * flipper in the picture is and a rail highlight is its highlight.
+ *
+ * They are off the multiple-of-36 grid on purpose and by permission:
+ * "if it requires a higher bit rate, so be it". The ten ramps above
+ * are still the grid, and still what the generated decks use.
+ */
+var PLATE = {
+  /* the cowl and every dark machined body: 21 -> 63 */
+  SHELL: ['#070707', '#161514', '#282524', '#463d37', '#6a5b53'],
+  /* the flippers and slings: a touch warmer, a touch lighter */
+  BAT:   ['#0d0c0c', '#181818', '#262523', '#4a403a', '#7d6b63'],
+  /* bone: drop targets, standup faces, anything that reads as bone */
+  MARROW:['#1a1715', '#302d2b', '#5c4e3e', '#8a7760', '#b9a386'],
+  /* the rails, for the few that still have to be drawn */
+  DUCT:  ['#0a0908', '#1d1917', '#3a302c', '#584843', '#8a7268'],
+  /* the bumper rosette, which in the reskin is the one red thing */
+  ROSE:  ['#120707', '#3a1512', '#6e2420', '#a8403a', '#d98a72']
+};
+for (var pk in PLATE) PAL[pk] = PLATE[pk];
+
 var BRAND = '#00c8a0';          /* off-grid on purpose */
 
 /* Which ramps a deck wears. */
 var DECK = [
-  { surface: 'PIT',   rail: 'IRON',  accent: 'BLOOD' },
-  { surface: 'CRYPT', rail: 'BONE',  accent: 'EMBER' },
-  { surface: 'VAULT', rail: 'BRASS', accent: 'BRASS' }
+  { surface: 'PIT',     rail: 'SINEW',  accent: 'BLOOD' },
+  { surface: 'OSSUARY', rail: 'BONE',   accent: 'EMBER' },
+  { surface: 'VAULT',   rail: 'CHITIN', accent: 'ICHOR' }
 ];
 
 function rgb(hex) {
