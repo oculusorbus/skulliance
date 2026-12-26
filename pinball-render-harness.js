@@ -58,6 +58,7 @@ var PAGE = [
 '<canvas id=c width=420 height=700></canvas>',
 '<script>window.__err=[];window.onerror=function(m){window.__err.push(String(m));};<\/script>',
 '<script src="pinball-palette.js"><\/script>',
+'<script src="pinball-tiles.js"><\/script>',
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>',
 '<script src="pinball-entities.js"><\/script>',
@@ -87,15 +88,34 @@ var PAGE = [
  */
 '  var bc = v.bctx, W = v.nw, H = v.nh;',
 '  var img = bc.getImageData(0,0,W,H).data;',
-'  var g0 = (function(){ var i=((H-6)*W + 6)*4; return [img[i],img[i+1],img[i+2]]; })();',
+/*
+ * "AN OBJECT IS HERE" MEANS "THIS PIXEL IS NOT THE FLOOR".
+ *
+ * The first version compared against one corner pixel, which worked
+ * while the board was a flat fill and became meaningless the moment it
+ * was tiled: masonry differs from a corner too, so every probe read
+ * 100% including the control. The right test uses the thing the
+ * palette already guarantees -- SURFACES are drawn in the deck's own
+ * ramp and OBJECTS never are, because an object drawn in its deck's
+ * ramp is wallpaper. So a pixel that is not one of the five surface
+ * colours is, by construction, something standing on the floor.
+ */
+'  var surf = PBPal.PAL[PBPal.deck(v.deck||0).surface].map(PBPal.rgb)',
+'            .concat(PBPal.PAL.VOID.map(PBPal.rgb));',
+'  function isFloor(r,g2,b2){',
+'    for(var k=0;k<surf.length;k++){',
+'      var c=surf[k];',
+'      if(Math.abs(c[0]-r)+Math.abs(c[1]-g2)+Math.abs(c[2]-b2) < 12) return true;',
+'    }',
+'    return false;',
+'  }',
 '  function lit(wx,wy,r){',
 '    var x=Math.round(v.px(wx)), y=Math.round(v.py(wy)), n=0, tot=0;',
 '    for(var dx=-r;dx<=r;dx++) for(var dy=-r;dy<=r;dy++){',
 '      var px=x+dx, py=y+dy;',
 '      if(px<0||py<0||px>=W||py>=H) continue;',
 '      var i=(py*W+px)*4; tot++;',
-'      var dd=Math.abs(img[i]-g0[0])+Math.abs(img[i+1]-g0[1])+Math.abs(img[i+2]-g0[2]);',
-'      if(dd>40) n++;',
+'      if(!isFloor(img[i],img[i+1],img[i+2])) n++;',
 '    }',
 '    return tot? n/tot : 0;',
 '  }',
@@ -110,6 +130,35 @@ var PAGE = [
 '  out.probe.vaultBank = lit(1.50, 4.56, 6);',
 '  out.probe.bumper = lit(1.79, 4.50, 7);',
 '  out.probe.emptyMid = lit(3.00, 2.70, 4);',
+/*
+ * THE TONE BUDGET, measured against the reference frame rather than
+ * judged by eye.
+ *
+ * A pixel-by-pixel analysis of a native Devil's Crush screen found a
+ * median luminance of 36 out of 255 -- half the screen is black or
+ * nearly so -- and under 4% of pixels both saturated and bright. Those
+ * two numbers are most of why the era reads as the era, and both drift
+ * one commit at a time: a board creeps brighter until nothing on it
+ * reads, and the ball stops being the brightest thing on the table,
+ * which is the one job the palette has.
+ *
+ * So they are checked rather than remembered.
+ */
+'  (function(){',
+'    var lum=[], bright=0, tot=0;',
+'    for(var i=0;i<img.length;i+=4){',
+'      var r=img[i], gg=img[i+1], bb=img[i+2];',
+'      var L=0.299*r+0.587*gg+0.114*bb;',
+'      var mx=Math.max(r,gg,bb), mn=Math.min(r,gg,bb);',
+'      var sat = mx ? (mx-mn)/mx : 0;',
+'      lum.push(L); tot++;',
+'      if(L>140 && sat>0.6) bright++;',
+'    }',
+'    lum.sort(function(a,b){return a-b;});',
+'    out.tone = { p50:+lum[Math.floor(tot*0.5)].toFixed(0),',
+'                 p90:+lum[Math.floor(tot*0.9)].toFixed(0),',
+'                 brightPct:+(100*bright/tot).toFixed(2) };',
+'  })();',
 '  out.ready = g.ready; out.balls = g.balls.length;',
 '}catch(e){ out.err.push("THREW: "+(e&&e.message)); }',
 'document.title=JSON.stringify(out);',
@@ -160,6 +209,15 @@ check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bump
    background and every result above is meaningless. */
 check(r.probe.emptyMid < 0.12, 'CONTROL: open playfield reads as empty',
       'lit ' + (r.probe.emptyMid * 100 | 0) + '%');
+
+var t = r.tone || {};
+console.log('\nTONE, against the reference frame');
+check(t.p50 >= 14 && t.p50 <= 58, 'median luminance is dark but not flat',
+      t.p50 + '   (reference 36, usable 14-58)');
+check(t.brightPct <= 6, 'bright saturated pixels stay a budget',
+      t.brightPct + '%   (reference 3.8, ceiling 6)');
+check(t.p90 >= 40, 'the board has highlights at all',
+      'p90 ' + t.p90);
 
 console.log('\n' + (fails ? 'FAIL -- ' + fails + ' check(s): something between the world and the screen is broken'
                           : 'PASS -- the table draws'));

@@ -123,6 +123,7 @@ include 'header.php';
 
 <script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-palette.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-tiles.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-engine.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-entities.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>

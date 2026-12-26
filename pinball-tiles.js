@@ -189,10 +189,24 @@ var KIND = {
     var off = (row & 1) ? s / 2 : 0;
     var bx = (x + off) % bw, by = y % bh;
     var mortar = (bx < 1 || by < 1);
-    var v = 0.30 + fbm(x, y, s, seed, 3) * 0.55;
-    v += (1 - by / bh) * 0.18 - 0.09;             /* one light, from above */
-    v += (hash(Math.floor((x + off) / bw), row, seed) - 0.5) * 0.14;
-    return mortar ? v * 0.42 : v;
+    /*
+     * THE FIELD LIVES IN THE BOTTOM HALF OF ITS RAMP, and that is a
+     * measurement rather than a mood.
+     *
+     * The reference frame's median luminance is 36 out of 255 -- half
+     * the screen is black or nearly so -- and under 4% of it is both
+     * bright and saturated. A board drawn across the full ramp is not
+     * a darker version of that, it is a different thing: everything
+     * competes, nothing reads, and the ball stops being the brightest
+     * object on the table, which is the one job the palette has.
+     *
+     * So the masonry spans roughly steps 0 to 2 of 4, and steps 3 and
+     * 4 are reserved for things that are LIT.
+     */
+    var v = 0.26 + fbm(x, y, s, seed, 3) * 0.40;
+    v += (1 - by / bh) * 0.10 - 0.05;             /* one light, from above */
+    v += (hash(Math.floor((x + off) / bw), row, seed) - 0.5) * 0.10;
+    return mortar ? v * 0.40 : v;
   },
 
   /* RUBBLE -- broken stone, for variation cells and for the Pit,
@@ -201,8 +215,8 @@ var KIND = {
     var a = fbm(x, y, s, seed, 4);
     var b = fbm(x, y, s, seed + 31, 3, 2, 2);
     var edge = 1 - Math.abs(2 * a - 1);           /* ridged: cell walls */
-    var v = 0.34 + b * 0.44;
-    if (edge > 0.82) v *= 0.46;
+    var v = 0.10 + b * 0.28;
+    if (edge > 0.82) v *= 0.42;
     /* band(), not a sawtooth. (y % (s/2)) wraps arithmetically but
        jumps hard at every boundary, which draws a visible line across
        the tile twice over -- including at the seam. */

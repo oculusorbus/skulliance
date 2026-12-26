@@ -267,14 +267,53 @@ View.prototype.field = function (d) {
       var wy = base + (topY - base) - (r * TILE + oy) / PPU;
       var inPlay = (wy >= base - 0.2 && wy <= base + T.PLAY + 0.2);
       var h = hash2(c, r + Math.round(base * 10));
-      var kind, ramp;
+      var kind = 'deck', ramp = d.surface, seed = 7;
       if (!inPlay) { kind = 'shaft'; ramp = 'VOID'; }
-      else if (h > 0.90) { kind = 'rubble'; ramp = d.surface; }
-      else if (h > 0.70) { kind = 'deck'; ramp = d.surface; }
-      else { kind = 'deck'; ramp = d.surface; }
-      var seed = (h > 0.70 && h <= 0.90) ? 23 : 7;
+      else if (h > 0.92) { kind = 'rubble'; seed = 11; }
+      else if (h > 0.72) { seed = 23; }
       ctx.drawImage(pat(kind, ramp, seed), c * TILE, r * TILE + oy);
+
+      /*
+       * A DECAL ON ABOUT ONE CELL IN TEN, and it is by far the biggest
+       * thing that stops a tiled field reading as tiles. The eye
+       * latches onto the decal distribution and gives up looking for
+       * the grid underneath. Hashed, so the board is identical every
+       * run and can be screenshotted and diffed.
+       */
+      if (inPlay) {
+        var hd = hash2(c + 7919, r - 104729);
+        if (hd > 0.90) this.decal(c * TILE, r * TILE + oy, hd, d);
+      }
     }
+  }
+};
+
+/*
+ * Three decals, drawn rather than generated, because at sixteen pixels
+ * a crack and a skull mark are a handful of lines and nothing about
+ * them benefits from noise.
+ */
+View.prototype.decal = function (px, py, h, d) {
+  var ctx = this.ctx, P = global.PBPal;
+  var dark = P.of(d.surface, 0), lite = P.of(d.surface, 3);
+  var k = Math.floor(h * 1000) % 3;
+  ctx.fillStyle = dark;
+  if (k === 0) {                                   /* a crack */
+    ctx.fillRect(px + 3, py + 2, 1, 5);
+    ctx.fillRect(px + 4, py + 7, 1, 4);
+    ctx.fillRect(px + 5, py + 11, 1, 3);
+    ctx.fillRect(px + 2, py + 9, 1, 2);
+  } else if (k === 1) {                            /* a chipped block */
+    ctx.fillRect(px + 9, py + 4, 4, 3);
+    ctx.fillRect(px + 10, py + 7, 2, 2);
+    ctx.fillStyle = lite;
+    ctx.fillRect(px + 9, py + 3, 4, 1);
+  } else {                                         /* a small skull mark */
+    ctx.fillRect(px + 5, py + 5, 6, 5);
+    ctx.fillRect(px + 6, py + 10, 4, 2);
+    ctx.fillStyle = lite;
+    ctx.fillRect(px + 6, py + 6, 2, 2);
+    ctx.fillRect(px + 9, py + 6, 2, 2);
   }
 };
 
@@ -373,27 +412,29 @@ View.prototype.drawTable = function () {
                 st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'IRON';
     this.drawRail(st.pts, ramp);
   }
-  /* Posts: rubber-sleeved, and on the Pit one of them is the centre
-     post that decides half the dead-centre drains. */
-  if (t.posts) for (i = 0; i < t.posts.length; i++) {
+  /* Posts: a rubber sleeve on an iron pin, mounted through the board. */
+  var P2 = global.PBPal;
+  if (t.posts && P2) for (i = 0; i < t.posts.length; i++) {
     var po = t.posts[i];
-    ctx.beginPath();
-    ctx.arc(this.px(po.x), this.py(po.y), po.r * this.s, 0, Math.PI * 2);
-    ctx.fillStyle = C.tealDim; ctx.fill();
-    ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(1, this.s * 0.03); ctx.stroke();
+    this.disc(po.x, po.y, po.r, 'TEAL', false);
   }
 
-  /* Slingshots: rubber, so they get the live colour. */
-  for (i = 0; i < t.sling.length; i++) {
-    var p = t.sling[i].pts;
+  /* Slingshots: rubber, so they take the live ramp, and they flash a
+     whole palette step rather than an alpha wash. */
+  if (P2) for (i = 0; i < t.sling.length; i++) {
+    var p = t.sling[i].pts, k;
+    var litS = (this.g.slingFlash && this.g.slingFlash[i] > 0);
+    ctx.fillStyle = P2.of('VOID', 0);
     ctx.beginPath();
-    ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
-    for (var k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
+    ctx.moveTo(Math.round(this.px(p[0].x)) + 2, Math.round(this.py(p[0].y)) + 3);
+    for (k = 1; k < p.length; k++) ctx.lineTo(Math.round(this.px(p[k].x)) + 2, Math.round(this.py(p[k].y)) + 3);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(Math.round(this.px(p[0].x)), Math.round(this.py(p[0].y)));
+    for (k = 1; k < p.length; k++) ctx.lineTo(Math.round(this.px(p[k].x)), Math.round(this.py(p[k].y)));
     ctx.closePath();
-    ctx.fillStyle = (this.g.slingFlash && this.g.slingFlash[i] > 0) ? C.bone : C.tealDim;
-    ctx.fill();
-    ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(1.5, this.s * 0.05);
-    ctx.stroke();
+    ctx.fillStyle = P2.of('TEAL', litS ? 4 : 2); ctx.fill();
+    ctx.strokeStyle = P2.of('TEAL', litS ? 4 : 1); ctx.lineWidth = 1; ctx.stroke();
   }
 };
 
@@ -401,6 +442,52 @@ View.prototype.drawTable = function () {
  * THE FEATURES. Drawn from the same records the physics was built
  * from, so a target that looks hittable is hittable.
  */
+/*
+ * A MOUNT AND A HARD SHADOW, on every object.
+ *
+ * These two cues are the whole difference between a machine and a
+ * sticker album, and the failure mode when either is missing is
+ * exactly "decals on wallpaper".
+ *
+ * The MOUNT is drawn into the BOARD, not onto the object: a squashed
+ * ellipse in the deck's darkest step, wider than the object and half
+ * as tall, so it reads as a hole in the playfield that the thing comes
+ * out of. It is the cue people leave out.
+ *
+ * The SHADOW is the object's own silhouette, flat black, at a constant
+ * (+2,+3) offset. No blur, no alpha. The CONSTANCY is the point -- the
+ * same offset on every object is what makes the eye infer one light
+ * above and to the left, and a soft shadow is the fastest way to stop
+ * looking like sprite work.
+ */
+View.prototype.mount = function (x, y, r) {
+  var ctx = this.ctx, P = global.PBPal;
+  if (!P) return;
+  ctx.fillStyle = P.of(P.deck(this.deck || 0).surface, 0);
+  ctx.beginPath();
+  ctx.ellipse(Math.round(this.px(x)), Math.round(this.py(y)) + 2,
+              Math.round(r * PPU * 1.3), Math.round(r * PPU * 0.5), 0, 0, Math.PI * 2);
+  ctx.fill();
+};
+
+View.prototype.disc = function (x, y, r, ramp, lit) {
+  var ctx = this.ctx, P = global.PBPal;
+  if (!P) return;
+  var cx = Math.round(this.px(x)), cy = Math.round(this.py(y)), rr = Math.round(r * PPU);
+  this.mount(x, y, r);
+  ctx.fillStyle = P.of('VOID', 0);                    /* the hard shadow */
+  ctx.beginPath(); ctx.arc(cx + 2, cy + 3, rr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.of(ramp, lit ? 3 : 1);
+  ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill();
+  /* A rim that is dark on the shadow side and bright on the lit side,
+     so the silhouette separates from the board whatever is behind it. */
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = P.of(ramp, 0);
+  ctx.beginPath(); ctx.arc(cx, cy, rr - 0.5, -0.6, Math.PI * 1.1); ctx.stroke();
+  ctx.strokeStyle = P.of(ramp, lit ? 4 : 3);
+  ctx.beginPath(); ctx.arc(cx, cy, rr - 0.5, Math.PI * 1.1, Math.PI * 2 - 0.6); ctx.stroke();
+};
+
 View.prototype.drawFeatures = function () {
   var ctx = this.ctx, t = this.g.table, i, S = this.s;
 
@@ -457,22 +544,24 @@ View.prototype.drawFeatures = function () {
     ctx.lineWidth = Math.max(1, S * 0.028); ctx.stroke();
   }
 
-  /* Pop bumpers: a ring that flashes white on the kick. */
-  if (t.bumpers) for (i = 0; i < t.bumpers.length; i++) {
+  /*
+   * Pop bumpers, in the deck's accent ramp, with the skull cut out of
+   * the cap in the ramp's darkest step rather than in a separate
+   * colour. The flash is a whole palette step, not an alpha wash --
+   * rgba over a tiled board is a different colour over every tile,
+   * which is exactly what a five-colour palette exists to prevent.
+   */
+  var P = global.PBPal;
+  if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
     var bm = t.bumpers[i], hot = bm.lit > 0;
-    var bx = this.px(bm.x), by = this.py(bm.y), br = bm.r * S;
-    ctx.beginPath(); ctx.arc(bx, by, br * 1.42, 0, Math.PI * 2);
-    ctx.fillStyle = hot ? 'rgba(255,255,255,.22)' : 'rgba(0,200,160,.07)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
-    ctx.fillStyle = hot ? C.bone : '#16303f'; ctx.fill();
-    ctx.strokeStyle = hot ? '#fff' : C.teal;
-    ctx.lineWidth = Math.max(1.5, S * 0.05); ctx.stroke();
-    /* The skull: two sockets and a jaw, at this size that is all it
-       needs to read as one. */
-    ctx.fillStyle = hot ? '#0a141d' : '#07121a';
-    ctx.beginPath(); ctx.arc(bx - br * 0.33, by - br * 0.18, br * 0.23, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(bx + br * 0.33, by - br * 0.18, br * 0.23, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(bx - br * 0.26, by + br * 0.30, br * 0.52, br * 0.22);
+    var ramp = hot ? 'EMBER' : P.deck(this.deck || 0).accent;
+    this.disc(bm.x, bm.y, bm.r, ramp, hot);
+    var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
+    ctx.fillStyle = P.of('VOID', 0);
+    ctx.beginPath(); ctx.arc(bx - br * 0.33, by - br * 0.16, Math.max(1, br * 0.22), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + br * 0.33, by - br * 0.16, Math.max(1, br * 0.22), 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(Math.round(bx - br * 0.26), Math.round(by + br * 0.28),
+                 Math.max(2, Math.round(br * 0.52)), Math.max(1, Math.round(br * 0.22)));
   }
 
   /* The Crypt scoop: a mouth that lights when it will do something. */
@@ -544,26 +633,58 @@ View.prototype.drawFlipper = function (f) {
   ctx.restore();
 };
 
+/*
+ * THE BALL -- the one object the player tracks continuously, so it
+ * gets the scarcest thing on the board: it is the ONLY thing allowed
+ * to be pure white.
+ *
+ * Three rules, all of which matter more than they sound:
+ *
+ *   NO DITHER. A screen-space Bayer pattern on a nine-pixel sprite
+ *   that moves shimmers, and the shimmer reads as the physics being
+ *   wrong rather than as the drawing being wrong.
+ *
+ *   THE HIGHLIGHT DOES NOT ROTATE. A rotating highlight on nine pixels
+ *   is not rotation, it is noise.
+ *
+ *   A HARD CONTACT SHADOW at the same offset every other object uses,
+ *   because the shadow is what puts the ball ON the playfield rather
+ *   than floating over it.
+ */
 View.prototype.drawBall = function (b) {
-  var ctx = this.ctx;
+  var ctx = this.ctx, P = global.PBPal;
   var p = b.getPosition();
-  var x = this.px(p.x), y = this.py(p.y), r = T.BALL_R * this.s;
-  /* A steel ball is a mirror: a bright highlight up-left, a dark rim,
-     and a shadow offset down the table. Three cheap strokes and it
-     stops looking like a white circle. */
-  ctx.beginPath();
-  ctx.arc(x + r * 0.22, y + r * 0.3, r, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.fill();
+  var x = Math.round(this.px(p.x)), y = Math.round(this.py(p.y));
+  var r = Math.round(T.BALL_R * PPU);
+  if (!P) { ctx.fillStyle = '#dfe6ec'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); return; }
 
-  var gx = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-  gx.addColorStop(0, '#ffffff');
-  gx.addColorStop(0.45, C.ball);
-  gx.addColorStop(1, '#5d6e7b');
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = gx; ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(1, r * 0.12);
-  ctx.stroke();
+  /* A trail, only while it is genuinely moving -- it is how the eye
+     keeps hold of the ball in a busy frame, and both games in this
+     lineage shipped one for exactly that reason. */
+  var v = b.getLinearVelocity(), sp = Math.hypot(v.x, v.y);
+  if (sp > 6) {
+    var n = Math.min(3, Math.floor(sp / 9));
+    for (var i = n; i >= 1; i--) {
+      ctx.fillStyle = P.of('BONE', i === 1 ? 2 : 1);
+      ctx.beginPath();
+      ctx.arc(Math.round(x - v.x * i * 0.009 * PPU), Math.round(y + v.y * i * 0.009 * PPU),
+              Math.max(1, r - i), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = P.of('VOID', 0);
+  ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = P.of('BONE', 2);                 /* terminator side */
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.of('BONE', 3);                 /* body */
+  ctx.beginPath(); ctx.arc(x - 1, y - 1, Math.max(1, r - 1), 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.of('BONE', 4);                 /* the one white on the table */
+  ctx.fillRect(x - r + 1, y - r + 1, 2, 2);
+  ctx.strokeStyle = P.of('BONE', 0);               /* rim, shadow side only */
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x, y, r - 0.5, -0.5, Math.PI * 0.9); ctx.stroke();
 };
 
 View.prototype.draw = function () {
