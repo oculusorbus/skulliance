@@ -344,6 +344,19 @@ Table.prototype.build = function () {
  */
 Table.prototype.layout = function (P, AY) {
   var cx = P / 2;
+  /*
+   * THE UPPER THIRD USES THE ARCH'S CENTRE, NOT THE PLAYFIELD'S.
+   *
+   * Below the springline the playfield is 0..P and its middle is P/2.
+   * Above it the table is full cabinet width and the dome is centred
+   * on W/2, which is 0.26 further right. Everything up here was laid
+   * out on the lower centre, so the whole Boneyard and all three Skull
+   * Lanes sat a quarter of a unit off-axis inside their own dome --
+   * which is why lane-s had 0.04 of clearance against the wall while
+   * lane-l had 0.34, and why the left and right orbits never behaved
+   * like mirrors of each other. Up here, ux is the centre.
+   */
+  var ux = T.W / 2;
 
   /*
    * THE BONEYARD sits IN the arch path, not under it.
@@ -355,28 +368,50 @@ Table.prototype.layout = function (P, AY) {
    * radius of about 2.44 from (cx, AY) -- so an orbit now has to
    * negotiate them, which is the entire reason pops exist.
    */
-  this.bumper(cx - 0.92, AY + 1.46, 0.31);
-  this.bumper(cx + 0.92, AY + 1.46, 0.31);
-  this.bumper(cx,        AY + 2.16, 0.31);
+  this.bumper(ux - 0.92, AY + 1.46, 0.31);
+  this.bumper(ux + 0.92, AY + 1.46, 0.31);
+  this.bumper(ux,        AY + 2.16, 0.31);
 
-  /* THE SKULL LANES -- rollovers across the top of the arch. */
-  this.rollover('lane-s', cx - 1.35, AY + 1.95);
-  this.rollover('lane-k', cx,        AY + 2.80);
-  this.rollover('lane-l', cx + 1.35, AY + 1.95);
+  /*
+   * THE SKULL LANES. lane-k was at AY + 2.80, which is 2.81 from the
+   * arch centre -- and the furthest a ball CENTRE can ever be from
+   * that point is the arch radius less the ball radius, 2.435. It was
+   * sitting 0.07 outside the wall. Not hard to hit: impossible, in a
+   * way nothing on screen showed. It is now at 2.36 out.
+   */
+  this.rollover('lane-s', ux - 1.35, AY + 1.95);
+  this.rollover('lane-k', ux,        AY + 2.36);
+  this.rollover('lane-l', ux + 1.35, AY + 1.95);
 
   /* THE VAULT -- a four-bank of drops on the left, angled to the
      left flipper so the shot is a real aim rather than a spray. */
+  /*
+   * THE VAULT AND THE RIBS BOTH SIT 0.22 FURTHER IN THAN THEY DID, FOR
+   * THE SAME REASON THE JAWS DID.
+   *
+   * This is now the third time the same bug has been found in a
+   * different place, so it is worth stating as a rule: ANY mid-table
+   * feature has to clear the orbit rail beside it by more than a ball,
+   * and "more than a ball" means a real margin, not a hair. The vault
+   * cleared the rail by 0.26 and the ribs by 0.22, against a 0.27
+   * ball. Both were traps waiting for a ball to arrive at the right
+   * angle; the ribs were caught by the harness at (4.04, 6.74) and the
+   * vault only escaped because no grid point happened to land in it.
+   *
+   * Widening the orbit lanes to a usable width moved the rails inward,
+   * which is what exposed both. Everything here now clears by 0.48.
+   */
   this.dropBank('vault', [
-    Vec2(0.70, 5.30), Vec2(0.70, 5.52), Vec2(1.14, 5.52), Vec2(1.14, 5.30)
+    Vec2(0.92, 5.30), Vec2(0.92, 5.52), Vec2(1.36, 5.52), Vec2(1.36, 5.30)
   ], 4, 0.0, 0.40);
 
   /* THE RIBS -- three standups up the right. */
-  this.standup('rib1', [Vec2(P - 1.08, 5.22), Vec2(P - 0.66, 5.34),
-                        Vec2(P - 0.62, 5.12), Vec2(P - 1.04, 5.00)]);
-  this.standup('rib2', [Vec2(P - 1.08, 5.86), Vec2(P - 0.66, 5.98),
-                        Vec2(P - 0.62, 5.76), Vec2(P - 1.04, 5.64)]);
-  this.standup('rib3', [Vec2(P - 1.08, 6.50), Vec2(P - 0.66, 6.62),
-                        Vec2(P - 0.62, 6.40), Vec2(P - 1.04, 6.28)]);
+  this.standup('rib1', [Vec2(P - 1.30, 5.22), Vec2(P - 0.88, 5.34),
+                        Vec2(P - 0.84, 5.12), Vec2(P - 1.26, 5.00)]);
+  this.standup('rib2', [Vec2(P - 1.30, 5.86), Vec2(P - 0.88, 5.98),
+                        Vec2(P - 0.84, 5.76), Vec2(P - 1.26, 5.64)]);
+  this.standup('rib3', [Vec2(P - 1.30, 6.50), Vec2(P - 0.88, 6.62),
+                        Vec2(P - 0.84, 6.40), Vec2(P - 1.26, 6.28)]);
 
   /* THE JAWS -- low standups either side, reachable off a scrappy save. */
   /*
@@ -424,9 +459,24 @@ Table.prototype.layout = function (P, AY) {
    * curve inward at the bottom and hand the ball to the INLANE, which
    * is what makes an orbit worth shooting: it comes back to you.
    */
-  this.chain([Vec2(0.30, 6.95), Vec2(0.30, 4.10), Vec2(0.52, 3.20),
+  /*
+   * THE ORBIT LANE IS 0.44 WIDE, AND THAT NUMBER WAS THE WHOLE
+   * PROBLEM WITH THE TOP HALF OF THIS TABLE.
+   *
+   * These rails sat at x 0.30. The shell is at x 0. So the lane was
+   * 0.30 across and the ball is 0.27: the ball's CENTRE had a window
+   * three millimetres wide to thread, which in practice means the
+   * orbit was not a lane, it was a wall with a rumour of a gap in it.
+   *
+   * Everything upstairs depended on it. The scoop, the spinner and two
+   * of the three pop bumpers measured zero hits across whole games,
+   * and the obvious reading was that those features were badly placed.
+   * They were not. The ball had no road to them. A Williams orbit lane
+   * runs about 1.4 to 1.6 ball diameters; this is now 1.63.
+   */
+  this.chain([Vec2(0.44, 6.95), Vec2(0.44, 4.10), Vec2(0.60, 3.20),
               Vec2(1.06, 2.74)], MAT.metal, 'orbit');
-  this.chain([Vec2(P - 0.30, 6.95), Vec2(P - 0.30, 4.10), Vec2(P - 0.52, 3.20),
+  this.chain([Vec2(P - 0.44, 6.95), Vec2(P - 0.44, 4.10), Vec2(P - 0.60, 3.20),
               Vec2(P - 1.06, 2.74)], MAT.metal, 'orbit');
 };
 
@@ -930,6 +980,28 @@ Pinball.prototype.step = function (dt) {
  * not a workaround, it is the missing mechanism. The lip above the lane
  * mouth makes it rare; this makes it harmless.
  */
+/*
+ * AN ORBIT IS A CROSSING, NOT A SENSOR.
+ *
+ * A completed orbit means the ball went up one side, round the arch
+ * and down the other, and the cheapest honest test for that is to
+ * watch which half of the table it is in while it is up there. No
+ * extra geometry, and it cannot be fooled by a ball rattling in the
+ * nest, because the nest sits astride the centre and a rattle does not
+ * reach both margins.
+ */
+Pinball.prototype.trackOrbits = function () {
+  var ux = T.W / 2;
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], p = b.getPosition();
+    if (p.y < 7.2) { b._orbSide = 0; continue; }
+    var side = (p.x < ux - 0.9) ? -1 : (p.x > ux + 0.9) ? 1 : 0;
+    if (!side) continue;
+    if (b._orbSide && b._orbSide !== side) this.events.push({ type: 'orbit' });
+    b._orbSide = side;
+  }
+};
+
 Pinball.prototype.ballInLane = function () {
   for (var i = 0; i < this.balls.length; i++) {
     var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
@@ -979,6 +1051,25 @@ Pinball.prototype.cull = function () {
  *   at reduced value rather than locked away, so one bad ball never
  *   ends a player's interest in the game that is still running.
  */
+/*
+ * EVERY BASE VALUE IN ONE PLACE, AND THEY ARE ALL THE 1x LAYER.
+ *
+ * The final number a player sees is base x CARBON, and jackpots are
+ * additionally x DIAMOND. That is the whole arithmetic, and the reason
+ * it is worth stating is that it decides what the game IS: with a
+ * multiplier that climbs all game, the gap between a bad player and a
+ * good one is a hundredfold rather than threefold, and the climb is
+ * the thing people come back for. Flat base values and a big score are
+ * a scoreboard; a small base and a multiplier you steer is a game.
+ */
+var PTS = {
+  sling: 1000, bumper: 2500, rollover: 5000, laneSet: 25000,
+  standup: 7500, letterNew: 20000, letterDupe: 2500, skullDone: 100000,
+  drop: 10000, bankDown: 75000, spinTick: 1500, spinRip: 25000,
+  orbit: 30000, cryptPlain: 40000, lock: 125000, jackpot: 150000,
+  skillSoft: 50000, skillFull: 125000, modeStep: 50000, modeDone: 250000
+};
+
 var SKULL = ['S', 'K', 'U', 'L', 'L2'];
 var STANDUP_LETTER = { rib1: 'S', rib2: 'K', rib3: 'U', jawL: 'L', jawR: 'L2' };
 
@@ -998,6 +1089,11 @@ Pinball.prototype.newGame = function () {
   this.raidLevel = 0;           /* multiballs started this game */
   this.combo = 0;
   this.comboAt = 0;
+  this.chain = 0;
+  this.chainAt = 0;
+  this.chainPot = 0;
+  this.chainWindow = 3.0;
+  this.bumperHits = 0;
   this.clock = 0;
   this.mode = null;
   this.modeEnds = 0;
@@ -1010,8 +1106,22 @@ Pinball.prototype.newGame = function () {
 };
 
 Pinball.prototype.startBall = function () {
-  this.letters = {};
-  this.carbonMult = 1;
+  /*
+   * NEITHER CARBON NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
+   * SINGLE MOST IMPORTANT LINE IN THE SCORING.
+   *
+   * They used to. Against a ball that lives well under a minute, a
+   * per-ball reset means the multiplier can never leave the floor: it
+   * measured 1x across an entire 300-second game, every game, so every
+   * object on the table paid the same as every other object. That is
+   * not a balance problem, it is three unrelated short episodes with a
+   * shared scoreboard. A number that compounds across the whole game
+   * is what gives it an arc, and what makes the last ball tense.
+   *
+   * The drain halves it instead -- see onDrain. Halving costs about a
+   * ball's worth of grind, scales with how much there was to lose, and
+   * can never leave the number meaningless.
+   */
   this.combo = 0;
   this.skillArmed = true;
   this.skillUntil = 0;
@@ -1033,8 +1143,81 @@ Pinball.prototype.resetBank = function (id) {
   bank.down = 0;
 };
 
+/*
+ * ONE WAY IN. Every point on this table goes through here, and here is
+ * where the chain is fed -- NOT at the shot sites.
+ *
+ * That is deliberate and it is the fix for a real bug: majorShot() was
+ * written to be called from each shot that mattered, and was then
+ * called from nowhere at all, so the entire combo system, the carbon
+ * bump at combo 3 and the only non-standup route to a SKULL letter
+ * were all unreachable for the life of the file. Driving it from add()
+ * means a new object cannot be forgotten -- if it scores, it chains.
+ *
+ * The old (this.mode ? 2 : 1) term is gone. It was a fourth, invisible
+ * multiplier fighting the three real ones; what a mode is worth now
+ * lives in PTS.modeStep and PTS.modeDone where it can be seen.
+ */
 Pinball.prototype.add = function (n) {
-  this.score += Math.round(n * this.carbonMult * (this.mode ? 2 : 1));
+  var pts = Math.round(n * this.carbonMult);
+  this.score += pts;
+  this.chainHit(n);
+  return pts;
+};
+
+/* CARBON is the number the player steers, so every change to it says
+   so out loud. Capped at 99 because an uncapped multiplier stops
+   meaning anything long before it stops growing. */
+Pinball.prototype.carbon = function (n, why) {
+  if (this.carbonMult >= 99) return;
+  this.carbonMult = Math.min(99, this.carbonMult + n);
+  this.talk((why || 'CARBON') + ' - ' + this.carbonMult + 'x', 2.2);
+};
+
+/*
+ * THE CHAIN. Hits inside a rolling window build a POT rather than
+ * paying out as they land, and the pot pays when the window lapses.
+ * The seventh hit in a chain contributes seven times its base, so the
+ * score barely moves while a chain is running and then jumps -- which
+ * is what makes the meter worth watching instead of the score.
+ *
+ * A drain loses the pot, unpaid. Without that there is no risk in the
+ * mechanic at all and no reason to ever cash out early.
+ */
+Pinball.prototype.chainHit = function (base) {
+  var now = this.clock;
+  if (this.chain > 0 && now - this.chainAt < this.chainWindow) this.chain++;
+  else { this.chain = 1; this.chainPot = 0; this.chainWindow = 3.0; }
+  this.chainAt = now;
+  this.chainPot += base * this.chain;
+  if (this.chain === 2) this.talk('BREACH x2', 1.4);
+  else if (this.chain === 4) { this.talk('REALM RAZED x4', 1.8); this.carbon(2, 'CHAIN'); }
+  else if (this.chain === 6) { this.talk('LOOTED x6', 1.8); this.carbon(3, 'CHAIN'); }
+  else if (this.chain === 8) { this.talk('TRANSCENDENT x8', 2.2); this.carbon(5, 'CHAIN'); }
+  else if (this.chain > 8) this.talk('TRANSCENDENT x' + this.chain, 1.6);
+};
+
+/* The big shots buy time on the meter. This is why an orbit is the
+   backbone shot rather than just another thing worth points. */
+Pinball.prototype.chainExtend = function () {
+  if (this.chain > 0) this.chainWindow = 5.0;
+};
+
+Pinball.prototype.chainPay = function (early) {
+  if (this.chain <= 0) return 0;
+  /* Paid straight onto the score, never back through add(), or the
+     payout would feed the chain it is closing. */
+  var paid = Math.round(this.chainPot * this.carbonMult * (early ? 1.5 : 1));
+  this.score += paid;
+  this.talk((early ? 'DEED x' : 'CHAIN x') + this.chain + '  ' + paid.toLocaleString(), 2.6);
+  this.chain = 0; this.chainPot = 0;
+  return paid;
+};
+
+Pinball.prototype.chainLose = function () {
+  if (this.chain <= 0) return;
+  this.talk('CHAIN LOST  ' + Math.round(this.chainPot * this.carbonMult).toLocaleString(), 2.4);
+  this.chain = 0; this.chainPot = 0;
 };
 
 Pinball.prototype.talk = function (t, secs) {
@@ -1047,15 +1230,14 @@ Pinball.prototype.talk = function (t, secs) {
  * The window is generous on purpose: a punishing combo timer is a
  * mechanic only the designer ever uses.
  */
+/*
+ * majorShot() used to be the combo system and was called from nowhere.
+ * The chain in add() replaced it, so this is now just the big-shot
+ * entry point: score it, and buy the meter some time.
+ */
 Pinball.prototype.majorShot = function (name, base) {
-  var now = this.clock;
-  if (now - this.comboAt < 3.0) this.combo++; else this.combo = 1;
-  this.comboAt = now;
-  this.add(base * this.combo);
-  if (this.combo === 2) this.talk('BREACH x2');
-  else if (this.combo === 3) { this.talk('LOOTED x3'); this.carbonMult++; }
-  else if (this.combo === 4) { this.talk('REALM RAZED x4'); this.letterAward(); }
-  else if (this.combo >= 5) this.talk('TRANSCENDENT x' + this.combo);
+  this.add(base);
+  this.chainExtend();
 };
 
 Pinball.prototype.letterAward = function () {
@@ -1140,6 +1322,8 @@ Pinball.prototype.tick = function (dt) {
 
   this.step(dt);
   this.autoLaunch();
+  this.trackOrbits();
+  if (this.chain > 0 && this.clock - this.chainAt > this.chainWindow) this.chainPay(false);
 
   var i;
   for (i = 0; i < this.slingFlash.length; i++) if (this.slingFlash[i] > 0) this.slingFlash[i] -= dt;
@@ -1169,49 +1353,69 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'sling':
-      this.add(110); this.slingFlash[e.idx] = 0.09; this.shake = Math.max(this.shake, 1.6);
+      this.add(PTS.sling); this.slingFlash[e.idx] = 0.09;
+      this.shake = Math.max(this.shake, 1.6);
       break;
 
     case 'bumper':
-      this.add(320);
+      this.add(PTS.bumper);
       this.bumperHits = (this.bumperHits || 0) + 1;
       this.shake = Math.max(this.shake, 2);
       if (this.skillArmed && this.skillKind === 'full' && this.clock < this.skillUntil) {
         this.skillArmed = false;
-        this.add(9000); this.talk('SKILL SHOT - BONEYARD', 2.6);
+        this.add(PTS.skillFull); this.talk('SKILL SHOT - BONEYARD', 2.6);
       }
-      if (this.bumperHits % 25 === 0) { this.carbonMult++; this.talk('BONEYARD - CARBON ' + this.carbonMult + 'x', 2.6); }
+      /* Every ten, not every twenty-five. The nest is a holding pen
+         and the ball is meant to be rewarded for being up there. */
+      if (this.bumperHits % 10 === 0) this.carbon(1, 'BONEYARD');
       break;
 
     case 'spinner':
-      this.add(60 * e.ticks);
-      if (e.ticks > 14) { this.carbonMult++; this.talk('GRIND - CARBON ' + this.carbonMult + 'x', 2.4); }
+      this.add(PTS.spinTick * e.ticks);
+      this.chainExtend();
+      if (e.ticks >= 10) { this.add(PTS.spinRip); this.carbon(2, 'GRIND'); }
       break;
 
     case 'rollover':
       if (this.skillArmed && this.skillKind === 'soft' && this.clock < this.skillUntil) {
         this.skillArmed = false;
-        this.add(4000); this.talk('SKILL SHOT - SKULL LANE', 2.4);
+        this.add(PTS.skillSoft); this.talk('SKILL SHOT - SKULL LANE', 2.4);
       }
-      this.add(600);
+      this.add(PTS.rollover);
+      this.lanes = this.lanes || {};
+      this.lanes[e.id] = true;
+      if (this.lanes['lane-s'] && this.lanes['lane-k'] && this.lanes['lane-l']) {
+        this.lanes = {};
+        this.add(PTS.laneSet); this.carbon(2, 'SKULL LANES');
+      }
       break;
 
     case 'standup':
-      this.add(400);
       var L = STANDUP_LETTER[e.id];
-      if (L) this.collect(L);
+      /* A letter you already have is worth a fraction, not nothing --
+         a shot that pays nothing teaches the player to stop taking it. */
+      if (L && !this.letters[L]) { this.add(PTS.letterNew); this.collect(L); }
+      else if (L)                { this.add(PTS.letterDupe); }
+      else                       { this.add(PTS.standup); }
       break;
 
     case 'drop':
-      this.add(700);
+      this.add(PTS.drop);
       this.talk('VAULT ' + (4 - e.left) + '/4');
       break;
 
     case 'bankdown':
-      this.add(6000);
+      this.add(PTS.bankDown);
+      this.carbon(3, 'VAULT');
       this.vaultOpen = true;
       this.talk('VAULT OPEN - SHOOT THE CRYPT', 3.2);
       this.shake = Math.max(this.shake, 6);
+      break;
+
+    case 'orbit':
+      this.add(PTS.orbit);
+      this.chainExtend();
+      this.carbon(1, 'ORBIT');
       break;
 
     case 'scoop':
@@ -1302,11 +1506,15 @@ Pinball.prototype.onDrain = function () {
     return;
   }
   if (this.ballSave > 0) {
+    this.multiball = false; this.superLit = false;   /* a save must still end the raid */
+    this.chainPay(false);                            /* the ball was never really lost */
     this.talk('BALL SAVED', 2);
     this.plunger = 0; this.serve();
     return;
   }
   this.multiball = false; this.superLit = false;
+  this.chainLose();
+  this.carbonMult = Math.max(1, Math.floor(this.carbonMult / 2));
   if (this.mode) this.endMode(false);
   this.ballNo++;
   if (this.ballNo > this.ballsPerGame) { this.over = true; this.talk('GAME OVER', 99); return; }
