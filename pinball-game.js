@@ -490,7 +490,7 @@ View.prototype.drawTable = function () {
   }
   /* Posts: a rubber sleeve on an iron pin, mounted through the board. */
   var P2 = global.PBPal;
-  if (t.posts && P2) for (i = 0; i < t.posts.length; i++) {
+  if (t.posts && P2 && !this.plated) for (i = 0; i < t.posts.length; i++) {
     var po = t.posts[i];
     this.disc(po.x, po.y, po.r, 'ICHOR', false);
   }
@@ -500,6 +500,20 @@ View.prototype.drawTable = function () {
   if (P2) for (i = 0; i < t.sling.length; i++) {
     var p = t.sling[i].pts, k;
     var litS = (this.g.slingFlash && this.g.slingFlash[i] > 0);
+    /*
+     * THE PLATE IS THE OBJECT AT REST. This is the whole rule for a
+     * plated deck and it took being shown a zoomed screenshot to see
+     * it: every flat grey shape the owner could pick out was one I
+     * was painting over a modelled version of the same thing. A flat
+     * fill next to a painting always loses, and the answer is not to
+     * shade the fill better -- it is not to draw it.
+     *
+     * So nothing is drawn in its rest state. What gets drawn is what
+     * the painting cannot say: a sling FIRING, a target KNOCKED
+     * DOWN, a scoop LIT, a shoulder whose letter is collected, the
+     * flippers and the ball, which move.
+     */
+    if (this.plated && !litS) continue;
     ctx.fillStyle = P2.of('VOID', 0);
     ctx.beginPath();
     ctx.moveTo(Math.round(this.px(p[0].x)) + 2, Math.round(this.py(p[0].y)) + 3);
@@ -635,6 +649,9 @@ View.prototype.drawFeatures = function () {
     var bank = t.banks[id];
     for (i = 0; i < bank.targets.length; i++) {
       var tg = bank.targets[i], p = tg.pts;
+      /* A standing target is in the plate already; what the plate
+         cannot show is one that has been knocked down. */
+      if (this.plated && !tg.down) continue;
       ctx.beginPath();
       ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
       for (var k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
@@ -670,6 +687,22 @@ View.prototype.drawFeatures = function () {
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     var su = t.standups[i], q = su.pts;
     var litLetter = this.g.letters && this.g.letters[({rib1:'S',rib2:'K',rib3:'U',jawL:'L',jawR:'L2'})[su.id]];
+    /*
+     * ON A PLATED DECK AN UNLIT STANDUP IS NOT DRAWN AT ALL.
+     *
+     * The plate already paints this -- the cowl either side of the
+     * mouth is in the picture, modelled, with its own shading. Two
+     * flat polygons laid over it were the only elements on the board
+     * the owner could still pick out as flat, and the reason is that
+     * they were the only things competing with a painting instead of
+     * sitting in it.
+     *
+     * A painting cannot show STATE, which is the whole reason
+     * anything is drawn over it. So the shoulder appears exactly
+     * when it has something to say: its SKULL letter is collected.
+     * The rest of the time the plate is the art, as it should be.
+     */
+    if (this.plated && !litLetter) continue;
     ctx.beginPath();
     ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
     for (var j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
@@ -728,6 +761,9 @@ View.prototype.drawFeatures = function () {
   var P = global.PBPal;
   if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
     var bm = t.bumpers[i], hot = bm.lit > 0;
+    /* The plate paints the rosette; what it cannot paint is the
+       moment one fires. Same rule as every other object. */
+    if (this.plated && !hot) continue;
     var ramp = hot ? 'EMBER' : P.deck(this.deck || 0).accent;
     this.disc(bm.x, bm.y, bm.r, ramp, hot);
     /*
@@ -805,6 +841,10 @@ View.prototype.drawFeatures = function () {
   if (t.scoops && Pi) for (i = 0; i < t.scoops.length; i++) {
     var sc = t.scoops[i];
     var live = this.g.vaultOpen || this.g.lockLit || this.g.multiball || this.g.mode;
+    /* The plate paints every hole on this board with its own near
+       lip and far lip. Drawing a collar over one only flattens it;
+       what it cannot paint is the hole being LIT. */
+    if (this.plated && !live) continue;
     var cx = Math.round(this.px(sc.x)), cy = Math.round(this.py(sc.y));
     var cr = Math.max(3, Math.round(sc.r * PPU * 1.35));
     /*

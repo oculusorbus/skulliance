@@ -161,13 +161,47 @@ var PAGE = [
    passed anyway, because on a generated floor the texture itself
    reads as "not the five ramp colours". The plate took that false
    positive away, which is how the stale probe surfaced at all. */
-'  var sl = g.decks[0].table ? null : null;',
+/*
+ * ON A PLATED DECK EVERY PROBE TESTS THE OBJECT'S ACTIVE STATE.
+ *
+ * The board paints every object at rest, and the renderer therefore
+ * does not draw one until it has something to say. So "is it on
+ * screen" has to become "does it SHOW when it fires" -- which is the
+ * better question anyway: a sling the player cannot see react, a
+ * target that does not visibly drop and a scoop that does not light
+ * are the actual failures, and the old probes could not have caught
+ * any of them.
+ *
+ * The state is forced here, then one more frame is drawn.
+ */
+'  g.slingFlash = [1, 1];',
+'  for (var bid in g.table.banks) {',
+'    var bk = g.table.banks[bid];',
+'    if (bk.targets && bk.targets[0]) { bk.targets[0].down = true; }',
+'  }',
+'  g.letters = { S: true, K: true, U: true, L: true, L2: true };',
+'  for (var bi = 0; bi < g.table.bumpers.length; bi++) g.table.bumpers[bi].lit = 1;',
+'  g.lockLit = true;',
+'  v.draw();',
+'  img = bc.getImageData(0,0,W,H).data;',
 '  var sp = (g.table && g.table.sling && g.table.sling[0]) ? g.table.sling[0].pts : null;',
 '  out.probe.sling = sp ? lit((sp[0].x+sp[1].x+sp[2].x)/3,',
 '                             (sp[0].y+sp[1].y+sp[2].y)/3, 5) : -1;',
 '  out.probe.reaper = lit(2.64, 4.50, 6);',
-'  out.probe.vaultBank = lit(1.50, 4.56, 6);',
-'  out.probe.bumper = lit(1.79, 4.50, 7);',
+/* The bank's FIRST target, computed from its own vertices, and the
+   one forced down above -- (1.50, 4.56) was the middle of a
+   four-target bank that has since moved, which is a probe measuring
+   the gap between two targets. */
+'  var tg0 = null;',
+'  for (var bk2 in g.table.banks) { tg0 = g.table.banks[bk2].targets[0]; break; }',
+'  out.probe.vaultBank = tg0 ? lit((tg0.pts[0].x+tg0.pts[2].x)/2,',
+'                                  (tg0.pts[0].y+tg0.pts[2].y)/2, 4) : -1;',
+/* The flanking pops were removed from the table (no radius clears
+   a 1.09 corridor), so this probed bare playfield and passed anyway
+   on a generated floor, whose texture reads as "not the five ramp
+   colours". It takes a real bumper's own position now. */
+'  var bm0 = g.table.bumpers && g.table.bumpers[0];',
+'  out.probe.bumper = bm0 ? lit(bm0.x, bm0.y, 7) : -1;',
 '  out.probe.emptyMid = lit(3.00, 2.70, 4);',
 /*
  * THE TONE BUDGET, measured against the reference frame rather than
