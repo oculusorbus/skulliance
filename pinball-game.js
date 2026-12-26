@@ -301,7 +301,16 @@ View.prototype.clear = function () {
       plated = true;
     }
   }
-  this.plated = plated;
+  /*
+   * A MATERIAL DECK IS PLATED BUT NOT PAINTED.
+   *
+   * `plated` means "the art already shows this object, do not draw
+   * it". That is true of a painted board and false of a surface: on
+   * a material deck the art is wallpaper and every rail, target and
+   * post has to be drawn, exactly as before plates existed.
+   */
+  this.plated = plated && !(global.PBPlate && global.PBPlate.material &&
+                            global.PBPlate.material(this.deck || 0));
   if (!plated) this.field(d);
 };
 

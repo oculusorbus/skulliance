@@ -121,6 +121,22 @@ def inpaint(im, box):
 # ignored: posterise to a small number of steps per channel, and let a
 # Bayer matrix carry the values in between, which is precisely what
 # the hardware did and what pinball-tiles.js already does.
+# Decks whose art is a MATERIAL rather than a painted board.
+#
+# Asking the generator to preserve a layout is the part it cannot do
+# reliably -- every regeneration drifts, and on level three it drifted
+# until the playfield was gone altogether and what came back was four
+# sockets on a glossy panel. Asking it for a SURFACE is the part it
+# does well every time.
+#
+# So a material deck gets the art as a background and the engine draws
+# every rail and every object on top, exactly as it did before plates
+# existed. The look is still the artist's; only the geometry stops
+# being its responsibility. It is also the safe fallback for any
+# future deck whose layout changes, because a material cannot go out
+# of register with anything.
+MATERIAL = {2: True}
+
 STYLE = {
     # EMPTY, AND THE MEASUREMENT IS WHY. Level two came back looking
     # like a PlayStation render next to level one, and my first
@@ -192,7 +208,8 @@ for n, path in enumerate(sys.argv[1:]):
     pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
                            for i in range(0, NCOL, 8))
     data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
-    decks.append("  { pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }" % (pal, data))
+    decks.append("  { material: %s,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
+                 % ('true' if MATERIAL.get(n) else 'false', pal, data))
 
 HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
 body = """(function (global) {
@@ -275,6 +292,9 @@ global.PBPlate = {
   W: W, H: H, BITS: BITS, DECKS: DECKS, VOID_LUM: VOID_LUM,
   has: function (d) { return !!DECKS[d || 0]; },
   pal: function (d) { var x = DECKS[d || 0]; return x ? x.pal : []; },
+  /* true when this deck's art is a surface rather than a painted
+     board, so the renderer must draw the geometry over it */
+  material: function (d) { var x = DECKS[d || 0]; return !!(x && x.material); },
   plate: plate, holed: holed
 };
 
