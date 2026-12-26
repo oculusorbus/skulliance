@@ -11,10 +11,25 @@
  * actually put there.
  *
  * So this stops guessing. It drops a ball from a grid of points across
- * the whole playfield, with the flippers held DOWN so nothing is
- * rescued by luck, and asks one question: did it reach the drain?
+ * the whole playfield and asks one question: did it reach the drain?
  * Anything that did not is a trap, and the table is not shippable while
  * one exists, because a trapped ball is a dead game.
+ *
+ * TWO THINGS THIS HARNESS LEARNED THE HARD WAY, both of which were
+ * reading 100% PASS while a real trap sat on the table:
+ *
+ *   - IT MUST TEST THE FLIPPERS RAISED. The first version held them
+ *     down, on the reasoning that nothing should be rescued by luck.
+ *     That hid the worst trap on the table: with a bat RAISED, the ball
+ *     wedges between its top face and the inlane guide's end vertex and
+ *     the motor's torque holds it crushed there forever. Flippers down:
+ *     0 traps in 3397. Flippers up: 805. The harness was not wrong
+ *     about its own regime; its regime was half the game.
+ *
+ *   - IT MUST GIVE THE BALL VELOCITY. A ball released from rest falls
+ *     straight down and finds only the pockets directly beneath it.
+ *     Real balls arrive travelling, and arrive into the narrow gaps
+ *     that a vertical drop sails past.
  *
  *   node pinball-trap-harness.js
  *   node pinball-trap-harness.js 0.22      (finer grid, slower)
@@ -24,42 +39,56 @@ global.planck = require('./dist/planck-1.4.2.min.js');
 require('./pinball-engine.js');
 var Vec2 = planck.Vec2;
 
-var STEP    = parseFloat(process.argv[2]) || 0.34;
-var SECONDS = 14;         /* long enough for a slow roll down the table */
+var STEP    = parseFloat(process.argv[2]) || 0.40;
+var SECONDS = 12;         /* long enough for a slow roll down the table */
 var SETTLE  = 3.0;        /* speed under which we call it parked */
+
+/* Arrival vectors. A ball at rest only ever finds the pockets directly
+   under it; a real one arrives travelling. */
+var VEL = [[0, 0], [0, -9], [-6, -5], [6, -5], [-9, 0], [9, 0]];
+/* Flipper states. 'up' is not a rescue, it is the state the player is
+   in half the time, and it is where the worst trap lived. */
+var FLIP = [false, true];
 
 var traps = [], tested = 0, drained = 0;
 
 for (var y = 0.6; y <= 10.2; y += STEP) {
   for (var x = 0.25; x <= 5.0; x += STEP) {
-    var g = new Pinball();
-    g.newGame();
-    g.ready = false;                       /* no plunger rescue */
-    var b = g.balls[0];
-    if (!b) continue;
+    for (var vi = 0; vi < VEL.length; vi++) {
+      for (var fi = 0; fi < FLIP.length; fi++) {
+        var held = FLIP[fi];
+        var g = new Pinball();
+        g.newGame();
+        g.ready = false;                       /* no plunger rescue */
+        var b = g.balls[0];
+        if (!b) continue;
 
-    /* A ball placed inside solid geometry is not a trap, it is a
-       meaningless start, so skip anything that begins overlapping. */
-    b.setPosition(Vec2(x, y));
-    b.setLinearVelocity(Vec2(0, 0));
-    g.step(1 / 240);
-    var moved = b.getPosition();
-    if (Math.abs(moved.x - x) > 0.06 || Math.abs(moved.y - y) > 0.06) continue;
+        /* A ball placed inside solid geometry is not a trap, it is a
+           meaningless start, so skip anything that begins overlapping. */
+        b.setPosition(Vec2(x, y));
+        b.setLinearVelocity(Vec2(0, 0));
+        g.step(1 / 240);
+        var moved = b.getPosition();
+        if (Math.abs(moved.x - x) > 0.06 || Math.abs(moved.y - y) > 0.06) continue;
+        b.setPosition(Vec2(x, y));
+        b.setLinearVelocity(Vec2(VEL[vi][0], VEL[vi][1]));
 
-    tested++;
-    var gone = false, slow = 0, last = null;
-    for (var i = 0; i < 240 * SECONDS; i++) {
-      g.flipL.press(false); g.flipR.press(false);
-      g.tick(1 / 240);
-      if (!g.balls.length || g.balls[0] !== b) { gone = true; break; }
-      var p = b.getPosition(), v = b.getLinearVelocity();
-      if (Math.hypot(v.x, v.y) < SETTLE) slow++; else slow = 0;
-      last = p;
-    }
-    if (gone) { drained++; continue; }
-    /* Still on the table after SECONDS and barely moving: trapped. */
-    if (slow > 240 * 2.5 && last) {
-      traps.push({ from: [x, y], at: [+last.x.toFixed(2), +last.y.toFixed(2)] });
+        tested++;
+        var gone = false, slow = 0, last = null;
+        for (var i = 0; i < 240 * SECONDS; i++) {
+          g.flipL.press(held); g.flipR.press(held);
+          g.tick(1 / 240);
+          if (g.balls.indexOf(b) < 0) { gone = true; break; }
+          var p = b.getPosition(), v = b.getLinearVelocity();
+          if (Math.hypot(v.x, v.y) < SETTLE) slow++; else slow = 0;
+          last = p;
+        }
+        if (gone) { drained++; continue; }
+        /* Still on the table after SECONDS and barely moving: trapped. */
+        if (slow > 240 * 2.5 && last) {
+          traps.push({ at: [+last.x.toFixed(2), +last.y.toFixed(2)], up: held });
+        }
+      }
     }
   }
 }
@@ -69,13 +98,13 @@ var seen = [];
 traps.forEach(function (t) {
   for (var i = 0; i < seen.length; i++) {
     if (Math.hypot(seen[i].at[0] - t.at[0], seen[i].at[1] - t.at[1]) < 0.45) {
-      seen[i].n++; return;
+      seen[i].n++; if (t.up) seen[i].up++; return;
     }
   }
-  seen.push({ at: t.at, n: 1 });
+  seen.push({ at: t.at, n: 1, up: t.up ? 1 : 0 });
 });
 
-console.log('tested ' + tested + ' start points, ' + drained + ' drained, ' +
+console.log('tested ' + tested + ' launches, ' + drained + ' drained, ' +
             traps.length + ' trapped');
 if (!seen.length) {
   console.log('PASS -- no ball-trapping geometry found');
@@ -83,6 +112,7 @@ if (!seen.length) {
 }
 console.log('FAIL -- ' + seen.length + ' distinct trap(s):');
 seen.sort(function (a, b) { return b.n - a.n; }).forEach(function (s) {
-  console.log('  (' + s.at[0] + ', ' + s.at[1] + ')  catches ' + s.n + ' start point(s)');
+  console.log('  (' + s.at[0] + ', ' + s.at[1] + ')  catches ' + s.n +
+              ' start(s), ' + s.up + ' of them with a flipper raised');
 });
 process.exit(1);

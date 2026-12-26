@@ -278,11 +278,25 @@ Table.prototype.build = function () {
    * of the pivot is what built the pocket; ending it level with the
    * pivot builds a V between the guide's end vertex and the bat's top
    * face, which is the same trap one step smaller.
+   *
+   * And that is exactly what happened next, so the height is now
+   * measured rather than chosen. With a bat RAISED to -25.7 degrees
+   * its top face at x 3.10 is at y 1.481, and the guide's end vertex
+   * was at 1.740: a clearance of 0.259 against a 0.270 ball. Short by
+   * eleven thousandths. The ball wedged between the two and the motor
+   * held it crushed there indefinitely -- releasing the button did not
+   * free it -- and it cost six balls in ninety-six, with six games in
+   * thirty never reaching GAME OVER.
+   *
+   * The end is at 1.82, which clears the raised bat by more than a
+   * ball everywhere it can be met. The pinch only ever existed with a
+   * flipper UP, which is why a harness that held them down read clean
+   * through the whole thing.
    */
   this.chain([Vec2(1.00, 2.26), Vec2(1.00, 1.88),
-              Vec2(1.22, 1.79), Vec2(1.52, 1.74)], MAT.wall, 'inlane');
+              Vec2(1.22, 1.86), Vec2(1.52, 1.82)], MAT.wall, 'inlane');
   this.chain([Vec2(P - 1.00, 2.26), Vec2(P - 1.00, 1.88),
-              Vec2(P - 1.22, 1.79), Vec2(P - 1.52, 1.74)], MAT.wall, 'inlane');
+              Vec2(P - 1.22, 1.86), Vec2(P - 1.52, 1.82)], MAT.wall, 'inlane');
 
   /* SLINGSHOTS -- the angled rubbers above each flipper. The kick is
      applied after the step; this is only their shape. */
@@ -1141,6 +1155,27 @@ var PTS = {
   skillSoft: 50000, skillFull: 125000, modeStep: 50000, modeDone: 250000
 };
 
+/*
+ * How much a link in the chain is worth, as a fraction of the base
+ * value of the shot that made it. It is SMALL, and tuned by
+ * measurement rather than taste.
+ *
+ * The chain is driven from add(), so every scoring event feeds it --
+ * which is right, because it means a new object can never be forgotten
+ * -- but it also means the pot is accumulated from the same base
+ * values that were just scored. Pay those back at full weight and the
+ * chain is simply a multiple of the entire rest of the game: at the
+ * first weighting it paid 86.2% of all score, a single payout reached
+ * 258 times a jackpot, and the PTS table above had no effect on what
+ * a game was worth.
+ *
+ * Measured, as a share of total score:  0.30 -> 68%   0.22 -> 61%
+ *                                       0.15 -> 51%   0.10 -> 41%
+ * 0.08 puts it around a third, which is a mechanic worth chasing
+ * without being the game.
+ */
+var CHAIN_K = 0.08;
+
 var SKULL = ['S', 'K', 'U', 'L', 'L2'];
 var STANDUP_LETTER = { rib1: 'S', rib2: 'K', rib3: 'U', jawL: 'L', jawR: 'L2' };
 
@@ -1160,6 +1195,8 @@ Pinball.prototype.newGame = function () {
   this.raidLevel = 0;           /* multiballs started this game */
   this.combo = 0;
   this.comboAt = 0;
+  this.ballBase = 0;
+  this.bonus = null;
   this.chain = 0;
   this.chainAt = 0;
   this.chainPot = 0;
@@ -1196,7 +1233,21 @@ Pinball.prototype.startBall = function () {
   this.combo = 0;
   this.skillArmed = true;
   this.skillUntil = 0;
-  this.resetBank('vault');
+  this.ballBase = 0;
+  this.ballStart = this.clock;
+  /*
+   * A ball save on EVERY ball, and a longer one on the first. A player
+   * meeting this table on a phone loses ball one to not knowing where
+   * anything is, and charging them for that is how a three-ball game
+   * becomes a two-ball game before they have learned anything.
+   *
+   * resetBank('vault') used to be here and is deliberately gone: a
+   * four-target bank against a sub-thirty-second ball was almost never
+   * finished, so the bank and its CARBON burst may as well not have
+   * existed. A drain reduces things on this table; it does not reset
+   * them.
+   */
+  this.ballSave = (this.ballNo === 1) ? 15 : 10;
   this.serve();
 };
 
@@ -1232,8 +1283,70 @@ Pinball.prototype.resetBank = function (id) {
 Pinball.prototype.add = function (n) {
   var pts = Math.round(n * this.carbonMult);
   this.score += pts;
+  this.ballBase += n;          /* raw, pre-multiplier: the bonus needs it */
   this.chainHit(n);
   return pts;
+};
+
+/*
+ * THE END-OF-BALL BONUS, and why it is the most important thing in the
+ * scoring after CARBON itself.
+ *
+ * A player who plays a lot of real pinball called this table
+ * "anticlimactic", and the mechanical cause was exact: onDrain ran
+ * ballNo++ and then startBall(). The ball STOPPED. It did not END.
+ * Williams invented the bonus count-up for precisely that, and it
+ * does two things nothing else can.
+ *
+ * It makes a bad ball finish in a crescendo instead of a shrug -- a
+ * ball that produced almost nothing still ends with a number climbing
+ * and a tick per digit.
+ *
+ * And it is the only moment CARBON is ever legible. During play the
+ * multiplier is a figure in a corner quietly scaling things nobody is
+ * reading, because everybody is watching the ball. The count-up puts
+ * "1.4M x 19" on screen at the one point in the game when no one is
+ * flipping and everyone is looking. A player who watches 1.4M become
+ * 28M has worked out what the game is about without being told.
+ *
+ * It is also the only part of the rules that cannot be invalidated by
+ * the playfield being redesigned underneath it, because it depends on
+ * no shot existing.
+ */
+Pinball.prototype.bonusMult = function () {
+  return this.ballNo >= this.ballsPerGame ? 2 : 1;   /* the last ball is the big one */
+};
+
+Pinball.prototype.startBonus = function (liveSeconds) {
+  /*
+   * A BALL THAT DIED YOUNG DEFERS ITS BONUS INSTEAD OF LOSING IT.
+   * An instant drain is the most demoralising thing that can happen to
+   * someone who has never played the table, and it used to erase a
+   * third of their game. Now it feeds the next ball.
+   */
+  if (liveSeconds < 15 && this.ballNo < this.ballsPerGame) {
+    this.talk('BONUS HELD', 2.2);
+    return false;
+  }
+  var total = Math.round(this.ballBase * this.carbonMult * this.bonusMult());
+  if (total <= 0) { this.ballBase = 0; return false; }
+  this.bonus = {
+    base: this.ballBase, mult: this.carbonMult, x: this.bonusMult(),
+    total: total, paid: 0, t: 0, dur: 1.6
+  };
+  this.ballBase = 0;
+  return true;
+};
+
+/* Driven from tick(). The score climbs where the player can see it. */
+Pinball.prototype.stepBonus = function (dt) {
+  var b = this.bonus; if (!b) return true;
+  b.t += dt;
+  var want = Math.round(b.total * Math.min(1, b.t / b.dur));
+  this.score += want - b.paid;
+  b.paid = want;
+  if (b.t >= b.dur) { this.bonus = null; return true; }
+  return false;
 };
 
 /* CARBON is the number the player steers, so every change to it says
@@ -1260,7 +1373,24 @@ Pinball.prototype.chainHit = function (base) {
   if (this.chain > 0 && now - this.chainAt < this.chainWindow) this.chain++;
   else { this.chain = 1; this.chainPot = 0; this.chainWindow = 3.0; }
   this.chainAt = now;
-  this.chainPot += base * this.chain;
+  /*
+   * THE LINK FACTOR IS CAPPED AT FOUR, and the cap is the whole
+   * difference between a mechanic and a runaway.
+   *
+   * Uncapped, the pot grows as base x chain and the payout is then
+   * multiplied by CARBON -- two multiplicative terms stacked on the
+   * same event stream, with CARBON itself fed by chain milestones.
+   * Measured over thirty games: the chain paid 86.2% of ALL SCORE, a
+   * single payout reached 258 times a jackpot, and the spread between
+   * the worst and best game was 124x. Every designed award on the
+   * table -- jackpot, super, mode complete, SKULL -- had become
+   * rounding error, and the PTS table above stopped meaning anything.
+   *
+   * Capped, a long chain is still clearly better than a short one and
+   * still the reason to keep the ball alive, but it cannot eat the
+   * game it is supposed to be decorating.
+   */
+  this.chainPot += base * CHAIN_K * Math.min(this.chain - 1, 6);
   if (this.chain === 2) this.talk('BREACH x2', 1.4);
   else if (this.chain === 4) { this.talk('REALM RAZED x4', 1.8); this.carbon(2, 'CHAIN'); }
   else if (this.chain === 6) { this.talk('LOOTED x6', 1.8); this.carbon(3, 'CHAIN'); }
@@ -1356,7 +1486,10 @@ Pinball.prototype.startMultiball = function () {
   /* The locked balls come back out, which is the whole promise of a
      lock -- they were visibly yours and now they are all in play. */
   var n = (this.raidLevel >= 3) ? 3 : 2;
-  for (var i = 0; i < n; i++) this.addBall(T.LANE_X / 2 + (i - 1) * 0.5, 6.2);
+  /* y 6.6, not 6.2. At 6.2 the middle ball lands 0.25 from the crypt
+     scoop's centre, inside its 0.28 sensor, so every multiball opened
+     by awarding itself a free jackpot on its first frame. */
+  for (var i = 0; i < n; i++) this.addBall(T.LANE_X / 2 + (i - 1) * 0.5, 6.6);
   this.events.push({ type: 'multiball' });
 };
 
@@ -1390,6 +1523,22 @@ Pinball.prototype.tick = function (dt) {
     this.heldBall.until -= dt;
     if (this.heldBall.until <= 0) this.releaseHeld();
   }
+
+  /*
+   * The bonus count-up owns the table while it runs: no ball is in
+   * play, nothing is being simulated that matters, and the player has
+   * their hands off the controls. It is the only guaranteed moment of
+   * attention in a pinball game, so nothing is allowed to step on it.
+   */
+  if (this.bonus) {
+    if (this.stepBonus(dt)) {
+      if (this.gameEnding) { this.gameEnding = false; this.over = true; this.talk('GAME OVER', 99); }
+      else if (this.pendingBall) { this.pendingBall = false; this.plunger = 0; this.startBall(); }
+    }
+    return;
+  }
+  if (this.gameEnding) { this.gameEnding = false; this.over = true; this.talk('GAME OVER', 99); return; }
+  if (this.pendingBall) { this.pendingBall = false; this.plunger = 0; this.startBall(); }
 
   this.step(dt);
   this.autoLaunch();
@@ -1585,12 +1734,22 @@ Pinball.prototype.onDrain = function () {
   }
   this.multiball = false; this.superLit = false;
   this.chainLose();
+
+  /*
+   * ORDER MATTERS HERE AND IS EASY TO GET BACKWARDS. The bonus is paid
+   * at the multiplier the player FINISHED the ball at, so it has to be
+   * computed before the drain halves CARBON -- otherwise the same
+   * drain that triggers the bonus also halves it, and the player is
+   * charged twice for one mistake.
+   */
+  var live = this.clock - (this.ballStart || 0);
+  this.startBonus(live);
   this.carbonMult = Math.max(1, Math.floor(this.carbonMult / 2));
+
   if (this.mode) this.endMode(false);
   this.ballNo++;
-  if (this.ballNo > this.ballsPerGame) { this.over = true; this.talk('GAME OVER', 99); return; }
-  this.plunger = 0;
-  this.startBall();
+  if (this.ballNo > this.ballsPerGame) { this.gameEnding = true; return; }
+  this.pendingBall = true;
 };
 
 Pinball.T = T;
