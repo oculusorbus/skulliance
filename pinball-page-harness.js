@@ -44,11 +44,35 @@ if (!srcs.length) { console.log('FAIL -- no script tags found in pinball.php'); 
 
 var body = "(function () {\n\tvar cv = document.getElementById('pb-canvas');" + init[1] + "\n})();";
 
+/* The real stats/say/over markup, lifted out of pinball.php. */
+var PHP = fs.readFileSync(path.join(ROOT, 'pinball.php'), 'utf8');
+var mk = PHP.match(/<div class="pb-stats">[\s\S]*?<div class="pb-goal"[^>]*><\/div>/);
+if (!mk) { console.log('FAIL -- could not find the stats block in pinball.php'); process.exit(1); }
+var PAGE_MARKUP = mk[0].replace(/<\?php[\s\S]*?\?>/g, '') +
+  '<div class="pb-plunge"><i id="pb-plunge"></i></div>' +
+  '<div id="pb-over" hidden><b id="pb-final">0</b>' +
+  '<h2 id="pb-over-t">GAME OVER</h2><button id="pb-again"></button></div>';
+
 var PAGE = [
 '<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#05080c}',
 '#pb-canvas{display:block;width:420px;height:630px}</style>',
-'<b id="pb-score">0</b><b id="pb-ball">1</b><b id="pb-mult">1x</b><b id="pb-deck">1</b>',
-'<div id="pb-say"></div><div class="pb-plunge"><i id="pb-plunge"></i></div>',
+/*
+ * THE MARKUP COMES OUT OF pinball.php, IT IS NOT INVENTED HERE.
+ *
+ * This harness used to hand-write the elements the init block needs,
+ * including `<b id="pb-deck">`, which the real page HAS NEVER HAD. So
+ * it was green on a page that threw on its first frame and every frame
+ * after -- and because the throw happened part way through the draw
+ * override, everything below it silently stopped: the plunger meter,
+ * the GAME OVER card, and every talk() line the engine has ever
+ * produced. The table was mute for its whole life and the one
+ * instrument that could have noticed was testing a different page.
+ *
+ * A harness that builds its own page cannot test the page. It lifts
+ * the real stats block now, by the same approach it already uses to
+ * lift the init script.
+ */
+PAGE_MARKUP,
 '<div id="pb-over" hidden><h2 id="pb-over-t"></h2><b id="pb-final">0</b><button id="pb-again">x</button></div>',
 '<canvas id="pb-canvas" width="420" height="630"></canvas>',
 /*

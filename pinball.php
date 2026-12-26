@@ -45,9 +45,27 @@ include 'header.php';
 				<div class="pb-stats">
 					<div><b id="pb-score">0</b><span>SCORE</span></div>
 					<div><b id="pb-ball">1</b><span>BALL</span></div>
-					<div><b id="pb-mult">1x</b><span>BONUS</span></div>
+					<?php /* THE DECK READOUT, and its absence was the worst bug in
+					         the game. The init block below has always looked up
+					         #pb-deck; it has never existed. So `$deck.textContent`
+					         threw on the FIRST FRAME and every frame after, the
+					         loop caught it and carried on, and everything later in
+					         the draw override never ran -- the plunger meter, the
+					         GAME OVER card, and EVERY ONE of the forty-odd talk()
+					         lines the engine produces. The table has been mute
+					         since it was written. */ ?>
+					<div><b id="pb-deck">1</b><span>DECK</span></div>
+					<?php /* CARBON, not BONUS. It is the CARBON multiplier and it
+					         was labelled as the thing it is multiplied INTO. */ ?>
+					<div><b id="pb-mult">1x</b><span>CARBON</span></div>
 				</div>
 				<div class="pb-say" id="pb-say">PULL THE PLUNGER</div>
+				<?php /* THE STANDING GOAL. The say line is the shout -- it fires
+				         AFTER an award and fades. This is the instruction, and it
+				         is what the table has never had: every piece of rule state
+				         is readable, and none of it was ever shown to the player
+				         before they had to act on it. */ ?>
+				<div class="pb-goal" id="pb-goal"></div>
 			</div>
 
 			<div class="pb-field">
@@ -108,6 +126,10 @@ include 'header.php';
 .pb-stats span { display:block; font-size:.54rem; letter-spacing:.2em; color:#6c8899; margin-top:3px; }
 .pb-say { margin-top:8px; text-align:center; font:bold .64rem/1.3 'Courier New',monospace;
   letter-spacing:.14em; color:#f5a623; min-height:1.3em; }
+/* Dimmer and smaller than the say line on purpose: a standing
+   instruction should not shout over an award. */
+.pb-goal { margin-top:3px; text-align:center; font:.56rem/1.3 'Courier New',monospace;
+  letter-spacing:.12em; color:#6c8899; min-height:1.3em; }
 
 .pb-field { position:relative; background:#05080c; border:1px solid #23394a; border-top:0; }
 .pb-field { display:flex; justify-content:center; align-items:stretch; }
@@ -260,12 +282,13 @@ include 'header.php';
 	var $say   = document.getElementById('pb-say');
 	var $mult  = document.getElementById('pb-mult');
 	var $deck  = document.getElementById('pb-deck');
+	var $goal  = document.getElementById('pb-goal');
 	var $pl    = document.getElementById('pb-plunge');
 	var $over  = document.getElementById('pb-over');
 	var $final = document.getElementById('pb-final');
 
 	/* The HUD is written from the game, never the other way round. */
-	var lastScore = -1, lastBall = -1, lastSay = '', lastMult = -1, lastDeck = -1;
+	var lastScore = -1, lastBall = -1, lastSay = '', lastMult = -1, lastDeck = -1, lastGoal = null;
 	game.onSay = function (t) { game.say = t; game.sayAt = performance.now(); };
 
 	var origDraw = view.draw.bind(view);
@@ -277,11 +300,19 @@ include 'header.php';
 		}
 		if (game.ballNo !== lastBall) { lastBall = game.ballNo; $ball.textContent = game.ballNo; }
 		if (game.carbonMult !== lastMult) { lastMult = game.carbonMult; $mult.textContent = game.carbonMult + 'x'; }
-		var dk = game.activeDeck ? game.activeDeck() + 1 : 1;
-		if (dk !== lastDeck) { lastDeck = dk; $deck.textContent = dk; }
+		/* The FLOOR the player is scoring at, not the camera's deck --
+		   they are the same most of the time and differ exactly when it
+		   matters, mid-climb and mid-fall. */
+		var fl = game.floor || 0;
+		if (fl !== lastDeck) {
+			lastDeck = fl;
+			$deck.textContent = (fl + 1) + '  x' + [1, 2, 3][fl];
+		}
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';
 		var say = game.say || (game.ready ? 'HOLD TO PULL THE PLUNGER' : '');
 		if (say !== lastSay) { lastSay = say; $say.textContent = say; }
+		var gl = game.goal ? game.goal() : '';
+		if (gl !== lastGoal) { lastGoal = gl; $goal.textContent = gl; }
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
 			$final.textContent = game.score.toLocaleString();

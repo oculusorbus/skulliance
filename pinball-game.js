@@ -527,6 +527,45 @@ View.prototype.drawTable = function () {
                 st.tag === 'lane-sill' || st.tag === 'spire-gate') ? deckRamp : 'SINEW';
     this.drawRail(st.pts, ramp);
   }
+  /*
+   * THE CLIMB GATE IS DRAWN, because the painting does not show it.
+   *
+   * The apex opening is where the ball leaves one floor for the next,
+   * and the art has no hole there at all -- sampled across the gate's
+   * own x range the plate is unbroken structure. So the ball passed
+   * through something that looked solid, reported as "the ball
+   * doesn't line up with the hole at the top when transitioning".
+   *
+   * It is a throat cut through the roof, dark, with a lit lip either
+   * side so it reads as an opening rather than a stain -- and it
+   * BURNS while the kicker is firing, which is the one moment the
+   * gate is actually open and the one thing no painting could show.
+   */
+  var Pg = global.PBPal;
+  if (Pg && this.g.table.statics) {
+    var open = (this.g.spireKick || 0) > 0;
+    var gy = 0;
+    for (i = 0; i < t.statics.length; i++) {
+      if (t.statics[i].tag === 'spire-gate' && t.statics[i].pts.length) {
+        var gp = t.statics[i].pts;
+        ctx.strokeStyle = Pg.of(open ? 'EMBER' : 'SHELL', open ? 4 : 0);
+        ctx.lineWidth = open ? 3 : 3;
+        ctx.beginPath();
+        ctx.moveTo(this.px(gp[0].x), this.py(gp[0].y));
+        for (var gk = 1; gk < gp.length; gk++) {
+          ctx.lineTo(this.px(gp[gk].x), this.py(gp[gk].y));
+        }
+        ctx.stroke();
+        /* the two lips, so the dark reads as a cut and not a smudge */
+        ctx.fillStyle = Pg.of(open ? 'EMBER' : 'MARROW', open ? 4 : 2);
+        ctx.fillRect(Math.round(this.px(gp[0].x)) - 1,
+                     Math.round(this.py(gp[0].y)) - 2, 2, 5);
+        ctx.fillRect(Math.round(this.px(gp[gp.length - 1].x)) - 1,
+                     Math.round(this.py(gp[gp.length - 1].y)) - 2, 2, 5);
+      }
+    }
+  }
+
   /* Posts: a rubber sleeve on an iron pin, mounted through the board. */
   var P2 = global.PBPal;
   if (t.posts && P2 && !this.plated) for (i = 0; i < t.posts.length; i++) {
@@ -740,7 +779,7 @@ View.prototype.drawFeatures = function () {
   /* Standups, lit when their SKULL letter is collected. */
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     var su = t.standups[i], q = su.pts;
-    var litLetter = this.g.letters && this.g.letters[({slabL:'S',slabR:'K',lidR:'U',coinL:'L',coinR:'L2'})[su.id]];
+    var litLetter = this.g.letters && this.g.letters[({reapL:'S',reapR:'K',lidR:'U',coinL:'L',coinR:'L2'})[su.id]];
     /*
      * ON A PLATED DECK AN UNLIT STANDUP IS NOT DRAWN AT ALL.
      *
@@ -756,7 +795,18 @@ View.prototype.drawFeatures = function () {
      * when it has something to say: its SKULL letter is collected.
      * The rest of the time the plate is the art, as it should be.
      */
-    if (this.plated && !litLetter) continue;
+    /*
+     * A COLLECTED LETTER FLASHES, IT DOES NOT STAY LIT.
+     *
+     * Drawn whenever the letter was held, the rim never went away --
+     * reported as "stuck outlines on impact", which is exactly what a
+     * permanent outline on a painted board looks like. Standing state
+     * belongs in the HUD, where the goal line now reads it; the
+     * playfield only ever shows what is happening RIGHT NOW.
+     */
+    var flash = (this.g.letterFlash && this.g.letterFlash[su.id] > 0);
+    if (this.plated && !flash) continue;
+    litLetter = flash;
 
     /*
      * A COLLECTED LETTER IS A LAMP, NOT A COAT OF PAINT.

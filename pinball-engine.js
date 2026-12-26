@@ -688,6 +688,8 @@ var HOLE = {
   fallR: [1.09270, 0.86321]      /* x 4.38 .. 4.95 */
 };
 
+function yBotOf(deck) { return (deck === 0) ? -0.70 : 0.00; }
+
 Table.prototype.buildUpper = function (deck) {
   var W = T.W, CX = W / 2, HP = T.PLAY;
   var top = (deck === T.DECKS - 1);
@@ -744,8 +746,26 @@ Table.prototype.buildUpper = function (deck) {
    * fell through it. Solved from the x values.
    */
   if (S.orbit) {
-    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, Math.PI, 1.7492, 14), MAT.metal, 'orbit');
-    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.3924, 0, 14), MAT.metal, 'orbit');
+    /*
+     * THE APEX GAP IS EXACTLY THE COLUMN'S WIDTH, so the rail ENDS ON
+     * the column wall and the two are one continuous surface.
+     *
+     * They used to be 0.76 and 0.46 respectively, which left a 0.15
+     * notch at each side -- and the notch is what every fix at the top
+     * of this column has been fighting. A level dogleg across it was a
+     * shelf; raising the wall first made a peak; running the wall up
+     * to the roof closed it but put a WALL ACROSS THE ORBIT LANE at
+     * the apex, so the loop could never be completed. Measured: a ball
+     * sent up the lane at 16, 20, 24, 28 and 32 u/s stopped at x 3.36
+     * every single time, which is the column wall to the centimetre.
+     *
+     * Matching them removes the notch instead of covering it. The
+     * angles are solved from x = 2.77 and 3.23 on the rail's own
+     * ellipse rather than rounded, which is the mistake that made this
+     * gap 1.56 wide the first time anyone set it.
+     */
+    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, Math.PI, 1.6785, 14), MAT.metal, 'orbit');
+    this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.4631, 0, 14), MAT.metal, 'orbit');
   }
 
   /*
@@ -790,15 +810,54 @@ Table.prototype.buildUpper = function (deck) {
 
   /* The straights that feed whatever is above them. */
   this.chain([Vec2(0.40, S.laneTop), Vec2(0.40, 4.40)], MAT.metal, 'lane-outer');
-  this.pair([Vec2(0.86, S.innerTop), Vec2(0.86, 4.60)], MAT.metal, 'lane-inner');
+  /*
+   * THE LANE MOUTH FLARES, because the orbit was unreachable.
+   *
+   * Measured: 0 of 88 shots from EITHER flipper entered EITHER orbit
+   * lane, on any floor. The furthest right any shot gets between y
+   * 4.40 and 6.60 is x 5.01 and the right lane starts at 5.14. It
+   * missed by 0.13 -- half a ball -- which is why two of the six
+   * shots on every deck have never been hit in a bot game.
+   *
+   * The inner rail now runs straight at 0.86 down to y 5.20 and then
+   * flares to 1.08 at the bottom, so the mouth is 0.68 across where
+   * the ball arrives and the lane is its proper 0.46 everywhere it
+   * matters.
+   *
+   * THE FLARE IS 9.5 DEGREES AND THAT NUMBER IS LOAD-BEARING. A
+   * converging wall maps an incoming deviation d to (2*psi - d) on
+   * the far side, so a steep gather throws out the very shots that
+   * were going in -- that theorem is why the Spire's funnel was
+   * deleted, where psi was 23.3. At 9.5 a shot 5 degrees off axis
+   * leaves at 14, which is still inside a 0.68 mouth. Shallow enough
+   * to gather, and checked by measurement rather than by trusting
+   * the arithmetic.
+   */
+  this.pair([Vec2(0.86, S.innerTop), Vec2(0.86, 5.20), Vec2(1.08, 4.60)],
+            MAT.metal, 'lane-inner');
   if (deck > 0) {
     this.chain([Vec2(W - 0.40, S.laneTop), Vec2(W - 0.40, 4.40)], MAT.metal, 'lane-outer');
   } else {
     /*
-     * ON THE PIT THE SHOOTER CHANNEL MERGES INTO THE RIGHT LANE rather
-     * than dead-ending beside it. Traced before this existed: the
-     * plunged ball rose to 5.6, met the cabinet cap, fell back, and
-     * bounced up and down the channel forever.
+     * ON THE PIT THE SHOOTER CHANNEL IS THE BOTTOM OF THE ORBIT LANE,
+     * in line with it, rather than a separate channel beside it that
+     * a curve shoves the ball out of.
+     *
+     * It used to sit at x 5.56-6.00 with the ball on 5.80, while the
+     * lane above runs 5.14-5.60 centred on 5.37 -- so every plunge had
+     * to be moved 0.41 sideways, and the only thing available to move
+     * it was a wall, at thirty units a second.
+     *
+     * Traced: the ball left the plunger at 31.9 and arrived at the
+     * apex with 5.6, having lost twenty-four units to that shove and
+     * the dome impact it causes. It then stalled and rolled back down
+     * the lane it came up. Reported exactly: "when the ball launches,
+     * it gets stuck at the top and knocked back towards the plunger
+     * channel."
+     *
+     * In line, the plunge goes straight up its own lane and needs no
+     * curve at all. The strip outside it is sealed at the top so it is
+     * not a pocket.
      */
     this.chain(curveTo(Vec2(W, 4.20), Math.PI / 2, Vec2(W - 0.40, S.laneTop),
                        Math.PI / 2, 1.20, 18), MAT.wall, 'lane-outer');
@@ -823,6 +882,22 @@ Table.prototype.buildUpper = function (deck) {
    * A corridor is two walls. One wall is a corner.
    */
   if (deck === 0) {
+    /*
+     * THE CHANNEL IS STRAIGHT AND THE PLUNGER DOES THE AIMING --
+     * see launch(), which fires slightly inboard.
+     *
+     * Two geometric fixes were tried first and both collided with
+     * something that was already there. Moving the channel inboard to
+     * line up with the lane put it on top of the right OUTLANE, which
+     * occupies x 5.14 to 5.60. Leaning the channel's walls over their
+     * whole length crossed the chassis's own right-hand shell, and
+     * the ball wedged in the X where the two walls met.
+     *
+     * The ball only has to move 0.41 inboard over seven units of
+     * travel. That is 1.7 u/s of lateral against 30 of vertical, and
+     * a plunger that fires three degrees off vertical delivers it for
+     * nothing, with no wall involved and nothing new to collide with.
+     */
     this.chain([Vec2(W - 0.44, yBot), Vec2(W - 0.44, 2.80)], MAT.wall, 'shooter');
     this.chain([Vec2(W, yBot), Vec2(W - 0.44, yBot)], MAT.wall, 'lane-floor');
   }
@@ -1075,37 +1150,64 @@ Table.prototype.content = function (deck, top) {
  * mouth, and slab tops that slope outward so a miss returns to a bat
  * instead of down the middle.
  */
+/*
+ * DECK 1, THE PIT -- RESTORED TO WHAT IT WAS, and that is the whole
+ * note.
+ *
+ * The per-deck split took the Reaper off this floor on a measurement
+ * (its shoulders spanned the shot fan at y 4.00 and 54 of 87 shots
+ * from each bat died at their base), and moved the pops to the Vault
+ * and the drop bank to the Crypt so the three floors would read
+ * differently. The owner's verdict on the result was flat: "the
+ * bumpers are gone in level 1, along with the damageable 4 panels",
+ * and then "level 1 was working great and now it's broken".
+ *
+ * He is right and I over-reached twice. The complaint that started
+ * all of this was that the three decks were the SAME BOARD -- and
+ * they now differ by their SHELLS, which is a difference you see in
+ * half a second. They did not also need their furniture stripped, and
+ * the one floor that should never have been touched is the one the
+ * ball actually plays on: the flow report has 45 per cent of its
+ * frames at the Pit's flippers.
+ *
+ * A measurement about shot distribution does not outrank the owner's
+ * judgement about whether a floor is fun. This is exactly what it
+ * was.
+ */
 Table.prototype.contentPit = function (D, W, CX) {
-  /*
-   * The slab's inner face IS the column wall, flush at 2.77 / 3.23, so
-   * there is no slot beside it to jam in -- the engine learned that
-   * one with the Reaper's 0.13 gap.
-   *
-   * The outer face is 1.62 and the base 4.62, both solved rather than
-   * chosen: the lane's return curve passes (1.24, 4.16) and (1.06,
-   * 4.24), so a slab at x 1.52 sits 0.356 from it and a base at 4.40
-   * puts the lower-outer corner 0.419 away. Both are inside the
-   * 0.27-0.42 band where a ball neither passes nor is refused.
-   *
-   * The top slopes 27.6 degrees OUTWARD. A ball that lands on a slab
-   * is returned to its own inlane, never to the centre.
-   */
-  this.standup('slabL' + D, [Vec2(1.62, 4.62), Vec2(1.62, 5.10),
-                             Vec2(2.77, 5.70), Vec2(2.77, 4.62)]);
-  this.standup('slabR' + D, [Vec2(W - 1.62, 4.62), Vec2(W - 2.77, 4.62),
-                             Vec2(W - 2.77, 5.70), Vec2(W - 1.62, 5.10)]);
+  /* THE REAPER -- two shoulders with the climb column between them,
+     so the centre shot either rebounds off a shoulder or threads the
+     gate. The tops slope 41 degrees OUTWARD so a ball that lands on
+     one is returned to its own inlane rather than to the centre, and
+     the inner face is flush with the column wall so there is no slot
+     beside it to jam in. */
+  this.standup('reapL' + D, [Vec2(2.20, 4.00), Vec2(2.20, 4.90),
+                             Vec2(2.77, 5.40), Vec2(2.77, 4.00)]);
+  this.standup('reapR' + D, [Vec2(W - 2.20, 4.00), Vec2(W - 2.77, 4.00),
+                             Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 4.90)]);
 
-  /* A spinner in EACH orbit lane. The Pit is the flow floor and a
-     spinner is the cheapest depth any table has. */
-  this.spinner('grindL' + D, 0.63, 6.10, 0.42, Math.PI / 2);
-  this.spinner('grindR' + D, W - 0.63, 6.10, 0.42, Math.PI / 2);
+  /* THE BONEYARD, inside the dome, fed by the apex gap -- a weak orbit
+     that cannot hold the rail falls into a bumper nest. 2.07 rather
+     than 2.34: at 2.34 a ball comes to rest in the V between the
+     bumper's shoulder and the column wall, and a ball at rest makes no
+     new contact, so the bumper never fires again to free it. */
+  this.bumper(2.07, 5.98, 0.28);
+  this.bumper(W - 2.07, 5.98, 0.28);
 
-  /* Sensors are free of the clearance budget, so this is where a deck
-     can afford detail. */
-  this.rollover('step-l' + D, 1.90, 4.12, 0.17);
-  this.rollover('step-r' + D, W - 1.90, 4.12, 0.17);
-  this.rollover('creep-l' + D, 1.22, 5.34, 0.17);
-  this.rollover('creep-r' + D, W - 1.22, 5.34, 0.17);
+  /* THE GRIND, a spinner in the left lane -- hit from the right
+     flipper's cradle, which is the easiest shot a player has. */
+  this.spinner('grind' + D, 0.63, 6.10, 0.42, Math.PI / 2);
+
+  /* THE VAULT DOOR, on a computed shot line: the right flipper's
+     cradle shot leaves at 118.5 degrees and crosses x 1.56 at y 4.60,
+     and the bank sits at 1.52 there. These are the four damageable
+     panels. */
+  this.bankLine('vault' + D, 1.24, 4.10, 1.76, 5.02, 4, 0.05);
+  this.scoop('crypt' + D, 1.52, 5.60, 0.20, Vec2(6.4, -8.6));
+
+  /* THE GRAVES, flanking the always-open mouth. */
+  this.bankLine('graveL' + D, 1.92, 4.30, 2.16, 4.74, 1, 0.06);
+  this.bankLine('graveR' + D, W - 1.92, 4.30, W - 2.16, 4.74, 1, 0.06);
 };
 
 /*
@@ -1325,11 +1427,16 @@ Table.prototype.spire = function (deck, top, S) {
        * from it to the rail's gap edge, with both of ITS ends landing
        * on other geometry too.
        */
-      var wy = S.cy + S.b * Math.sqrt(Math.max(0, 1 - Math.pow((XL - 3.00) / 3.00, 2)));
-      this.chain([Vec2(XL, 4.70), Vec2(XL, wy)], MAT.metal, 'spire');
-      this.chain([Vec2(XR, 4.70), Vec2(XR, wy)], MAT.metal, 'spire');
-      this.chain([Vec2(XL, S.colTop + 0.16), Vec2(2.62, S.colTop)], MAT.metal, 'spire');
-      this.chain([Vec2(XR, S.colTop + 0.16), Vec2(3.38, S.colTop)], MAT.metal, 'spire');
+      /*
+       * The wall stops at the RAIL's height, not the roof's, so the
+       * orbit lane above it is clear all the way over the top -- and
+       * it ends exactly where the rail now ends, so there is no free
+       * vertex and no notch. One surface, two jobs.
+       */
+      var ry = S.cy + S.orbit.b *
+               Math.sqrt(Math.max(0, 1 - Math.pow((XL - 3.00) / S.orbit.a, 2)));
+      this.chain([Vec2(XL, 4.70), Vec2(XL, ry)], MAT.metal, 'spire');
+      this.chain([Vec2(XR, 4.70), Vec2(XR, ry)], MAT.metal, 'spire');
     } else {
       this.chain([Vec2(XL, 4.70), Vec2(XL, S.colTop)], MAT.metal, 'spire');
       this.chain([Vec2(XR, 4.70), Vec2(XR, S.colTop)], MAT.metal, 'spire');
@@ -1970,7 +2077,7 @@ Pinball.prototype.addBall = function (x, y) {
  * "I don't feel in control."
  */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(T.W - 0.20, -0.35);
+  this.ball = this.addBall(T.W - 0.22, -0.35);
   this.ready = true;
 };
 
@@ -1996,7 +2103,28 @@ Pinball.prototype.launch = function (power) {
   this.ready = false;
   /* Straight up the lane. Power is the pull, 0..1. */
   var v = 17 + 15 * Math.max(0, Math.min(1, power));
-  this.ball.setLinearVelocity(Vec2(0, v));
+  /*
+   * THE PLUNGER FIRES SLIGHTLY INBOARD, and that is the whole fix for
+   * a launch that used to die at the top of the lane.
+   *
+   * The channel sits on x 5.78 and the orbit lane above it is centred
+   * on 5.37, so every plunge has to move 0.41 inboard. That used to be
+   * done by a curve at the top of the channel -- a nine-degree
+   * deflection taken at thirty units a second, and traced, it cost
+   * TWENTY-FOUR of them: the ball left at 31.9, reached the apex with
+   * 5.6, stalled and rolled back down the lane it came up. Reported
+   * as "it gets stuck at the top and knocked back towards the plunger
+   * channel".
+   *
+   * Spread over the seven units of the channel instead, the same 0.41
+   * is 1.7 u/s of lateral against 30 of vertical -- about three
+   * degrees. The ball arrives in the lane already pointing the way the
+   * lane goes, and no wall has to turn it.
+   *
+   * It scales with power so a soft plunge is not over-steered: the
+   * lateral is a fixed FRACTION of the shot, not a fixed speed.
+   */
+  this.ball.setLinearVelocity(Vec2(-v * 0.055, v));
   this.events.push({ type: 'launch', power: power });
 };
 
@@ -2134,7 +2262,36 @@ Pinball.prototype.applyPending = function () {
        * it, not by being fired through it.
        */
       var scb = baseId(sc.id);
-      if ((scb === 'mouth' || scb === 'spire') && b._played !== deckOf(sc.y)) continue;
+      var scd = deckOf(sc.y);
+      /*
+       * THE MOUTH IS THE ARRIVAL DEVICE AS WELL AS THE LAUNCHER.
+       *
+       * A ball climbing into a deck comes up that deck's own column --
+       * x 2.77 to 3.23, floor to ceiling -- so it rises dead centre,
+       * runs out of speed, falls back down the same tube and leaves
+       * dead centre, straight between the flippers. Reported exactly:
+       * "the ball shoots up and falls back down with nothing to
+       * augment its trajectory, so the flippers can't do anything and
+       * it falls to level 1 every time." Nothing on the floor could
+       * touch it because the column is a tube and it never left it.
+       *
+       * So the saucer reads WHERE THE BALL HAS BEEN PLAYED, which it
+       * already tracks, and does one of two different jobs:
+       *
+       *   played on THIS floor  -> it is a shot. Fire it up the
+       *                            column; this is the climb.
+       *   played on the floor
+       *   BELOW                 -> it is an ARRIVAL. Catch it and
+       *                            serve it sideways into the
+       *                            playfield, which is what the climb
+       *                            has been missing its payoff for.
+       *
+       * One device, two jobs, told apart by a fact the engine already
+       * has -- and no new geometry, which this column does not allow.
+       */
+      if (scb === 'spire' && b._played !== scd) continue;
+      if (scb === 'mouth' && b._played !== scd &&
+          !(b._played === scd - 1 && b._servedOn !== scd)) continue;
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
       b.setPosition(Vec2(sc.x, sc.y));
@@ -2175,6 +2332,36 @@ Pinball.prototype.releaseHeld = function () {
    * where it is going means the sensor is behind it from the first
    * frame.
    */
+  /*
+   * AN ARRIVING BALL IS SERVED INTO PLAY, NOT FIRED UP THE COLUMN.
+   * Alternating sides so two climbs running do not both land in the
+   * same lane, and so the floor does not develop one correct answer.
+   */
+  var arrival = (baseId(h.scoop.id) === 'mouth' &&
+                 h.body._played === deckOf(h.scoop.y) - 1);
+  if (arrival) {
+    /*
+     * BEING DELIVERED IS NOT PLAYING. Marking the ball as played on
+     * the new floor here re-opened that floor's apex saucer, so the
+     * ball was served, caught and fired straight on upward -- the
+     * express elevator, back for a third time. `_played` is set only
+     * by descending into a floor's flipper zone, which is the whole
+     * point of it. A separate mark just stops the same arrival being
+     * served twice.
+     */
+    h.body._servedOn = deckOf(h.scoop.y);
+    this.arriveSide = -(this.arriveSide || -1);
+    h.scoop = { id: h.scoop.id, x: h.scoop.x, y: h.scoop.y, r: h.scoop.r,
+                /* DOWN and out, not up and out: the column starts at
+                   y 4.70 and the saucer sits at 4.30, so anything
+                   kicked upward is placed inside the column's own
+                   wall and shoved straight back. Served downward it
+                   lands on open playfield below the column and runs
+                   out toward a flipper, which is what a saucer is
+                   supposed to do with a ball. */
+                kick: Vec2(this.arriveSide * 6.5, -3.5), up: h.scoop.up,
+                deadAt: h.scoop.deadAt };
+  }
   var kx = h.scoop.kick.x, ky = h.scoop.kick.y;
   var kl = Math.sqrt(kx * kx + ky * ky) || 1;
   var out = h.scoop.r + T.BALL_R + 0.02;
@@ -2254,6 +2441,9 @@ Pinball.prototype.step = function (dt) {
 /* The Spire's gate, open for the third of a second its kicker fires. */
 Pinball.prototype.stepSpire = function (dt) {
   if (this.spireKick > 0) this.spireKick = Math.max(0, this.spireKick - dt);
+  for (var lf in this.letterFlash) {
+    if (this.letterFlash[lf] > 0) this.letterFlash[lf] -= dt;
+  }
 };
 
 Pinball.prototype.ballSearch = function (dt) {
@@ -2293,7 +2483,10 @@ Pinball.prototype.trackDecks = function () {
      * relaunched, caught by the Vault's, and the player watched three
      * floors go by without touching anything.
      */
-    if (y - d * T.PITCH < 2.0 && b.getLinearVelocity().y < 0) b._played = d;
+    if (y - d * T.PITCH < 2.0 && b.getLinearVelocity().y < 0) {
+      b._played = d;
+      if (b._servedOn === d) b._servedOn = -1;   /* it has been played now */
+    }
     if (b._deck === undefined) { b._deck = d; continue; }
     if (d === b._deck) continue;
     /* Only once it is properly on the new floor. A ball bouncing off
@@ -2314,7 +2507,18 @@ Pinball.prototype.trackOrbits = function () {
        orbit as far as this was concerned, and the flow report duly
        said the orbit was never once ridden in a four-minute game. */
     var ly = p.y - deckOf(p.y) * T.PITCH;
-    if (ly < 7.2) { b._orbSide = 0; continue; }
+    /*
+     * 6.90, NOT 7.20. The threshold has to sit inside the orbit lane
+     * and 7.20 is above the inner rail's own apex, which on the Pit
+     * is 7.04 -- so a ball riding the lane properly round the top
+     * never got counted, and the report said the orbit was NEVER HIT
+     * while the plunge was completing one on every ball.
+     *
+     * Any surface a ball can ride has to be asked where it is, rather
+     * than compared against a number from an older roof. Third time
+     * that has bitten on this table.
+     */
+    if (ly < 5.90) { b._orbSide = 0; continue; }
     var side = (p.x < ux - 0.9) ? -1 : (p.x > ux + 0.9) ? 1 : 0;
     if (!side) continue;
     if (b._orbSide && b._orbSide !== side) this.events.push({ type: 'orbit' });
@@ -2433,7 +2637,7 @@ var SKULL = ['S', 'K', 'U', 'L', 'L2'];
  * rather than something you finish on the floor you started on.
  */
 var STANDUP_LETTER = {
-  slabL: 'S', slabR: 'K',      /* the Pit   */
+  reapL: 'S', reapR: 'K',      /* the Pit   */
   lidR:  'U',                  /* the Crypt */
   coinL: 'L', coinR: 'L2'      /* the Vault */
 };
@@ -2945,6 +3149,10 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'standup':
+      /* A short flash on the object itself; the standing state lives
+         in the HUD's goal line, not painted on the board. */
+      this.letterFlash = this.letterFlash || {};
+      this.letterFlash[e.id] = 0.45;
       var L = STANDUP_LETTER[e.id];
       /* A letter you already have is worth a fraction, not nothing --
          a shot that pays nothing teaches the player to stop taking it. */

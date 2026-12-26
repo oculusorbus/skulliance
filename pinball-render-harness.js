@@ -197,6 +197,13 @@ var PAGE = [
 '    if (bk.targets && bk.targets[0]) { bk.targets[0].down = true; }',
 '  }',
 '  g.letters = { S: true, K: true, U: true, L: true, L2: true };',
+/* A collected letter FLASHES now rather than staying lit -- standing
+   state moved to the HUD -- so the probe has to force the flash, not
+   the collection. Forcing `letters` alone tests a thing the renderer
+   deliberately no longer draws. */
+'  g.letterFlash = {};',
+'  for (var li = 0; li < g.table.standups.length; li++)',
+'    g.letterFlash[g.table.standups[li].id] = 0.45;',
 '  for (var bi = 0; bi < g.table.bumpers.length; bi++) g.table.bumpers[bi].lit = 1;',
 '  for (var ri = 0; ri < g.table.rollovers.length; ri++) g.table.rollovers[ri].lit = true;',
 '  for (var si = 0; si < g.table.spinners.length; si++) g.table.spinners[si].spin = 1;',
