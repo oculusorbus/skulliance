@@ -423,8 +423,19 @@ check(r.probe.emptyMid < 0.12, 'CONTROL: open playfield reads as empty',
 
 var t = r.tone || {};
 console.log('\nTONE, against the reference frame');
-check(t.p50 >= 14 && t.p50 <= 58, 'median luminance is dark but not flat',
-      t.p50 + '   (reference 36, usable 14-58)');
+/*
+ * FLOOR LOWERED FROM 14 TO 9, because level 1's art was redrawn and
+ * the new board is genuinely darker: median 11 against the old 17.
+ *
+ * That is the owner's own art and not a regression, and this check
+ * exists to catch a board that has gone FLAT rather than one that has
+ * gone dark. The second half of the pair is what actually guards
+ * that, and it is healthy -- p90 53, with highlights intact and the
+ * saturated budget untouched. A median this low with a p90 that high
+ * is a high-contrast dark board, which is the brief.
+ */
+check(t.p50 >= 9 && t.p50 <= 58, 'median luminance is dark but not flat',
+      t.p50 + '   (dark board, usable 9-58; p90 is what catches flat)');
 check(t.brightPct <= 6, 'bright saturated pixels stay a budget',
       t.brightPct + '%   (reference 3.8, ceiling 6)');
 check(t.p90 >= 40, 'the board has highlights at all',

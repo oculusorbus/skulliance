@@ -63,7 +63,7 @@ var C = {
  * Every one of those lands on a whole pixel, which is the only reason
  * 16-bit art holds together.
  */
-var PPU = 32;                       /* native pixels per world unit */
+var PPU = 128;                      /* native pixels per world unit; 128 so a 768x1152 plate draws 1:1 */
 /*
  * Everything measured in PIXELS rather than world units scales with
  * PPU, so a stroke written for a 192-wide board does not become a
