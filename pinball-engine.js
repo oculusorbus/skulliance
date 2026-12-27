@@ -568,8 +568,14 @@ Table.prototype.buildChassis = function (deck) {
    * about four inches -- and its outward normal is 24 degrees above
    * horizontal, where a real sling is about 25.
    */
-  this.sling.push({ pts: this.off([Vec2(1.46, 3.94), Vec2(1.88, 3.04), Vec2(1.40, 3.00)]), side: -1 });
-  this.sling.push({ pts: this.off([Vec2(T.W - 1.46, 3.94), Vec2(T.W - 1.88, 3.04), Vec2(T.W - 1.40, 3.00)]), side: 1 });
+  /* The top floor's pair carry SKULL's two L's -- see STANDUP_LETTER.
+     The letter rides on the object itself so the handler and the
+     renderer read one fact instead of each keeping a list. */
+  var topDeck = (deck === T.DECKS - 1);
+  this.sling.push({ pts: this.off([Vec2(1.46, 3.94), Vec2(1.88, 3.04), Vec2(1.40, 3.00)]),
+                    side: -1, letter: topDeck ? 'L' : null });
+  this.sling.push({ pts: this.off([Vec2(T.W - 1.46, 3.94), Vec2(T.W - 1.88, 3.04), Vec2(T.W - 1.40, 3.00)]),
+                    side: 1, letter: topDeck ? 'L2' : null });
 
   /*
    * And give them bodies. The rewrite that introduced buildChassis
@@ -3237,20 +3243,36 @@ var SKULL = ['S', 'K', 'U', 'L', 'L2'];
  * on level 1 either. Measured: hit every standup on the table twice
  * and the collection reads S K U - -.
  *
- * The Vault's side pair are `tagL` and `tagR` now -- the two metal
- * multipliers on the high route, which took over the job the coins
- * had. So the letters follow the role rather than the name, and the
- * floor's two letters stay the reward for taking the long way round.
+ * THEY ARE ON THE VAULT'S SLINGSHOTS, and the first answer was wrong.
  *
- * They are ROLLOVERS rather than standups, so the award is in the
- * rollover case as well. A letter belongs to the shot, not to the
- * kind of switch that reads it.
+ * I put them on `tagL` and `tagR`, the two metal multipliers in the
+ * orbit lanes, reasoning that those had taken over the job the coins
+ * had. Played: "the Ls on level 3 are near impossible to reach."
+ *
+ * He is right, and the reason is the floor rather than the shot. The
+ * Vault is the floor you fight to STAY on -- the nest throws the ball
+ * at the drain and the whole game up there is survival -- so asking
+ * for two committed orbit loops before the collection moves at all
+ * put SKULL behind the hardest thing on the table.
+ *
+ * The slingshots are the opposite. They are what the Vault hits you
+ * WITH while you are trying to stay alive, so the letters become the
+ * floor paying you for the time you survive on it rather than a
+ * second tax on top of it. The cost of entry is still the climb,
+ * which is a shot the player already knows how to make.
+ *
+ * A SLINGSHOT IS NOT A STANDUP, so the award is in the sling case as
+ * well. A letter belongs to the shot, not to the kind of switch that
+ * reads it -- the rollover case carries one for the same reason.
  */
 var STANDUP_LETTER = {
   reapL: 'S', reapR: 'K',      /* the Pit   */
-  lidR:  'U',                  /* the Crypt */
-  tagL:  'L', tagR:  'L2'      /* the Vault, on the high route */
+  lidR:  'U'                   /* the Crypt */
+                               /* L and L2 ride the Vault's slings */
 };
+/* The renderer draws each letter on its own target, and a second copy
+   of this map is a second thing to forget -- see baseId. */
+Pinball.STANDUP_LETTER = STANDUP_LETTER;
 
 Pinball.prototype.newGame = function () {
   this.score = 0;
@@ -4063,6 +4085,12 @@ Pinball.prototype.handle = function (e) {
     case 'sling':
       this.add(PTS.sling); this.slingFlash[e.idx] = 0.09;
       this.shake = Math.max(this.shake, 1.6);
+      /* The Vault's pair carry L and L2. A slingshot fires whether you
+         meant it to or not, which is exactly the point up there. */
+      var sl = this.table.sling[e.idx];
+      if (sl && sl.letter && !this.letters[sl.letter]) {
+        this.add(PTS.letterNew); this.collect(sl.letter);
+      }
       break;
 
     case 'bumper':
@@ -4120,9 +4148,9 @@ Pinball.prototype.handle = function (e) {
        */
       if (!e.played) break;
       this.add(PTS.rollover);
-      /* A rollover may also carry a SKULL letter -- the Vault's two
-         do. Same award as a standup's, because it is the same shot
-         being made; only the switch that reads it is different. */
+      /* A rollover may carry a SKULL letter. None does today -- the
+         Vault's two moved to its slingshots -- but the hook costs one
+         lookup and the alternative is remembering to put it back. */
       var RL = STANDUP_LETTER[e.id];
       if (RL && !this.letters[RL]) { this.add(PTS.letterNew); this.collect(RL); }
       else if (RL)                 { this.add(PTS.letterDupe); }
@@ -4508,7 +4536,31 @@ Pinball.prototype.goal = function () {
     if (this.letters[L]) { out += word.charAt(i); have++; } else { out += '-'; }
     if (i < 4) out += ' ';
   }
-  if (have < 5) return out + '   HIT THE REAPER';
+  /*
+   * AND THE HINT NAMES THE NEXT LETTER'S TARGET, not the Pit's.
+   *
+   * It said HIT THE REAPER at every stage of the collection, on every
+   * floor, including the two floors with no reaper on them -- so the
+   * line that is supposed to say where to shoot was wrong four times
+   * out of five. The letters are on three different floors and the
+   * board now wears them, so the line only has to say WHICH FLOOR the
+   * next one is on and what it is.
+   */
+  if (have < 5) {
+    var need = null;
+    for (i = 0; i < 5; i++) {
+      var LN = (i === 4) ? 'L2' : word.charAt(i);
+      if (!this.letters[LN]) { need = LN; break; }
+    }
+    var where = {
+      S:  'THE LEFT SHOULDER',
+      K:  'THE RIGHT SHOULDER',
+      U:  'THE LID, FLOOR TWO',
+      L:  'THE SLINGS, THE VAULT',
+      L2: 'THE SLINGS, THE VAULT'
+    }[need] || 'THE REAPER';
+    return out + '   ' + where;
+  }
 
   /* Everything local is done, so the goal is altitude. */
   var ceil = CARBON_CEIL[this.floor || 0] || 99;

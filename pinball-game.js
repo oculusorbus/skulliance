@@ -79,7 +79,17 @@ var LW = PPU / 32;
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
 var ART_OMITS = {
-  1: { scoop: true, drop: true },
+  /*
+   * AND ITS STANDUPS. "The panel for U isn't even visible." It was
+   * not: on a plated deck a standup is only drawn in the instant its
+   * letter flashes, because on the Pit the painting already shows the
+   * two shoulders. The Gallery's painting was never derived from its
+   * layout -- the comment three screens down says so -- so there is
+   * nothing underneath, and the one target that carries a letter on
+   * that floor was invisible except for a fifth of a second after you
+   * hit it. You cannot aim at that.
+   */
+  1: { scoop: true, drop: true, standup: true },
   /*
    * THE VAULT'S PAINTING CANNOT CONTAIN THE RING, because the ring
    * TURNS. Every other plated object is where the painting says it is;
@@ -1105,7 +1115,11 @@ View.prototype.drawFeatures = function () {
         continue;
       }
     }
-    var litLetter = this.g.letters && this.g.letters[({reapL:'S',reapR:'K',lidR:'U',coinL:'L',coinR:'L2'})[su.id]];
+    /* The engine's map, not a second copy of it -- this one still
+       said coinL and coinR, two targets that stopped existing when
+       the Vault was rebuilt. See baseId for the same lesson. */
+    var suLetter = Pinball.STANDUP_LETTER[Pinball.baseId(su.id)] || null;
+    var litLetter = suLetter && this.g.letters && this.g.letters[suLetter];
     /*
      * ON A PLATED DECK AN UNLIT STANDUP IS NOT DRAWN AT ALL.
      *
@@ -1131,8 +1145,8 @@ View.prototype.drawFeatures = function () {
      * playfield only ever shows what is happening RIGHT NOW.
      */
     var flash = (this.g.letterFlash && this.g.letterFlash[su.id] > 0);
-    if (this.plated && !flash) continue;
-    litLetter = flash;
+    if (this.plated && !flash && !this.omits.standup) continue;
+    if (!this.omits.standup) litLetter = flash;
 
     /*
      * A COLLECTED LETTER IS A LAMP, NOT A COAT OF PAINT.
@@ -1164,8 +1178,25 @@ View.prototype.drawFeatures = function () {
        * became a painting -- a lit object here is one the LIGHT has
        * found, so it brightens in the material it is made of.
        */
-      ctx.strokeStyle = Pi.of('MARROW', 3); ctx.lineWidth = (1) * LW; ctx.stroke();
-      ctx.strokeStyle = Pi.of('MARROW', 1); ctx.lineWidth = (1) * LW; ctx.stroke();
+      /*
+       * AND A STANDUP THE ART LEAVES OUT IS THE SAME RIM, NOT A SLAB.
+       *
+       * Drawn through the branch below it got the treatment every
+       * object on an UNPAINTED floor gets -- a dark body with a lit
+       * face taking the top third -- which is correct there and is a
+       * two-tone grey sticker laid on a painting here. "Why is the U
+       * slingshot 2 colors?" Because it was being drawn as though the
+       * Gallery had no painting at all.
+       *
+       * A painted floor only ever gets the rim. The difference between
+       * a target the art omits and one it paints is WHEN the rim is
+       * drawn -- always, or only in the instant it is hit -- and not
+       * what the rim is made of. With its letter sitting on it, an
+       * outline is all a target needs to read as one.
+       */
+      var hot = flash || litLetter;
+      ctx.strokeStyle = Pi.of('MARROW', hot ? 4 : 3); ctx.lineWidth = (1) * LW; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', hot ? 2 : 1); ctx.lineWidth = (1) * LW; ctx.stroke();
       continue;
     }
 
@@ -1650,6 +1681,74 @@ View.prototype.drawFlipper = function (f) {
  */
 var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0.023] };
 
+/*
+ * EVERY LETTER TARGET WEARS ITS LETTER.
+ *
+ * "If you label the elements with the letter, it will make more sense
+ * to the player." It is the one thing the board never said. SKULL is
+ * spread across three floors and five objects; the goal line tells you
+ * which letters you still owe but nothing on the playfield tells you
+ * WHICH OBJECT OWES THEM, so the collection reads as something that
+ * happens to you rather than something you shoot for.
+ *
+ * Drawn in its own pass, after every object and under the ball, so it
+ * lands whether or not the object below it was drawn -- on a plated
+ * floor the painting draws the shoulder and the engine draws nothing,
+ * and the letter has to appear all the same.
+ *
+ * Two values of one ramp: dim while it is owed, bright once it is
+ * collected. Not a second hue -- "the rim is bone, not teal" -- a lit
+ * object here is one the light has found, so it brightens in the
+ * material it is made of.
+ *
+ * L2 prints as L. There are two L's in SKULL and the second is only
+ * called L2 so the engine can tell them apart.
+ */
+View.prototype.drawLetters = function () {
+  var ctx = this.ctx, P = global.PBPal, t = this.g.table;
+  if (!t) return;
+  var held = this.g.letters || {};
+  var self = this;
+
+  function centre(pts) {
+    var x = 0, y = 0;
+    for (var i = 0; i < pts.length; i++) { x += pts[i].x; y += pts[i].y; }
+    return [x / pts.length, y / pts.length];
+  }
+  function glyph(wx, wy, key) {
+    var lit = !!held[key];
+    var x = Math.round(self.px(wx)), y = Math.round(self.py(wy));
+    var sz = Math.max(8, Math.round(0.26 * PPU));
+    ctx.save();
+    ctx.font = '700 ' + sz + 'px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2, 2.5 * LW);
+    ctx.strokeStyle = P ? P.of('VOID', 0) : '#000';
+    ctx.strokeText(key.charAt(0), x, y);
+    ctx.fillStyle = P ? P.of('MARROW', lit ? 4 : 2)
+                      : (lit ? '#b9a386' : '#5c4e3e');
+    ctx.fillText(key.charAt(0), x, y);
+    ctx.restore();
+  }
+
+  var i, c;
+  if (t.standups) for (i = 0; i < t.standups.length; i++) {
+    /* baseId, because a standup on any floor but the first is built
+       as 'lidR#1' -- the raw id drew no U on the Gallery at all. */
+    var key = Pinball.STANDUP_LETTER[Pinball.baseId(t.standups[i].id)];
+    if (!key) continue;
+    c = centre(t.standups[i].pts);
+    glyph(c[0], c[1], key);
+  }
+  if (t.sling) for (i = 0; i < t.sling.length; i++) {
+    if (!t.sling[i].letter) continue;
+    c = centre(t.sling[i].pts);
+    glyph(c[0], c[1], t.sling[i].letter);
+  }
+};
+
 View.prototype.drawBall = function (b) {
   var ctx = this.ctx, P = global.PBPal;
   var p = b.getPosition();
@@ -1752,6 +1851,7 @@ View.prototype.draw = function () {
     this.drawFlipper(this.g.decks[d].flipL);
     this.drawFlipper(this.g.decks[d].flipR);
   }
+  this.drawLetters();
   for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
   ctx.restore();
 
