@@ -74,6 +74,13 @@ var PPU = 128;                      /* native pixels per world unit; 128 so a 76
  */
 var LW = PPU / 32;
 
+/* Deck 2's painting carries its slings, posts, inserts and vanes but
+   no holes and no drop banks. Deck 1's carries everything; deck 3 is
+   a texture and carries nothing, which is what `material` already
+   says. Keyed by deck index. */
+var ART_OMITS = { 1: { scoop: true, drop: true } };
+var EMPTY_OMITS = {};
+
 function View(canvas, game) {
   this.cv = canvas;
   this.ctx = canvas.getContext('2d');
@@ -444,6 +451,21 @@ View.prototype.clear = function () {
    */
   this.plated = plated && !(global.PBPlate && global.PBPlate.material &&
                             global.PBPlate.material(this.deck || 0));
+  /*
+   * WHAT A DECK'S PAINTING LEAVES OUT, so the engine draws that and
+   * only that, even at rest.
+   *
+   * Level 2 needed this and both all-or-nothing answers were wrong.
+   * Treated as a bare surface, the engine drew its own slings, posts,
+   * lane inserts and vanes on top of the painted ones and everything
+   * doubled out of register. Treated as a finished board, the holes
+   * and the drop banks vanished, because those are the two things its
+   * painting does NOT contain -- "now it's barren again."
+   *
+   * A painting is not all-or-nothing and the flag should not be
+   * either. This says, per floor, which objects the art is missing.
+   */
+  this.omits = ART_OMITS[this.deck || 0] || EMPTY_OMITS;
   this.rails = !plated;
   if (!plated) this.field(d);
 };
@@ -925,6 +947,38 @@ View.prototype.drawFeatures = function () {
     else ctx.fillRect(sx - hl, sy - 1, hl * 2, 1);
   }
 
+  /*
+   * A PANEL NEVER DRAWS ACROSS A HOLE.
+   *
+   * The targets are rectangles and some of them overlap the saucer
+   * they flank, so a knocked-down panel drew its straight inner edge
+   * clean across the round mouth -- "they show the edge of the
+   * rectangle when it should be a rounded edge."
+   *
+   * Clipping is the whole fix and it costs nothing: the drawable
+   * region becomes the board MINUS every saucer on it, so the panel's
+   * edge follows the hole's curve by construction rather than by
+   * anyone computing an arc. The reverse winding plus the even-odd
+   * rule is what punches the circles out of the rectangle.
+   *
+   * It also means this cannot come back if a saucer moves or a new
+   * one is added -- there is no geometry here that knows where the
+   * holes are, it just asks them.
+   */
+  ctx.save();
+  if (t.scoops && t.scoops.length) {
+    ctx.beginPath();
+    ctx.rect(0, 0, this.nw, this.nh);
+    for (var hs = 0; hs < t.scoops.length; hs++) {
+      var hsc = t.scoops[hs];
+      var hcx = this.px(hsc.x), hcy = this.py(hsc.y);
+      var hcr = hsc.r * PPU * 1.45;         /* the painted mouth, not the sensor */
+      ctx.moveTo(hcx + hcr, hcy);
+      ctx.arc(hcx, hcy, hcr, 0, Math.PI * 2, true);
+    }
+    ctx.clip('evenodd');
+  }
+
   /* Drop targets: solid while up, a dark slot once dropped, so the
      bank's progress is readable from across the room. */
   if (t.banks) for (var id in t.banks) {
@@ -933,7 +987,7 @@ View.prototype.drawFeatures = function () {
       var tg = bank.targets[i], p = tg.pts;
       /* A standing target is in the plate already; what the plate
          cannot show is one that has been knocked down. */
-      if (this.plated && !tg.down) continue;
+      if (this.plated && !tg.down && !this.omits.drop) continue;
       ctx.beginPath();
       ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
       for (var k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
@@ -964,6 +1018,7 @@ View.prototype.drawFeatures = function () {
       }
     }
   }
+  ctx.restore();
 
   /* Standups, lit when their SKULL letter is collected. */
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
@@ -1198,13 +1253,38 @@ View.prototype.drawFeatures = function () {
      * answers this now, by the same priority the goal line uses, so
      * the lamp and the text cannot disagree.
      */
+    /*
+     * THE LAMP SITS IN THE PAINTED HOLE, NOT THE PHYSICS ONE.
+     *
+     * "Off center!" -- and measured, it was. Walking each saucer's own
+     * row of the plate at the threshold that isolates the hole (the
+     * width has to come out near 2r or the measure is reading
+     * surrounding darkness, which is how an earlier attempt got 140px
+     * for a 51px hole):
+     *
+     *     mouth   painted hole 105px, want  92   off (0.012, 0.035)
+     *     spire   painted hole  44px, want  46   off (0.009, 0.031)
+     *     crypt   painted hole  49px, want  51   off (0.036, 0.023)
+     *
+     * All three sit about 0.03 of a world unit from where the sensor
+     * is, which is four or five pixels at this resolution and plainly
+     * visible once a lamp is burning in them.
+     *
+     * The PHYSICS is not moved. A sensor's position is load bearing --
+     * the mouth is the arrival device and the spire is in the climb
+     * column, which has cost more hours than anything else on this
+     * table. A painting being a few pixels out is a drawing problem
+     * and gets a drawing fix.
+     */
+    var ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0.023] };
+    var aoff = (this.plated && ART[Pinball.baseId(sc.id)]) || [0, 0];
     var lid = this.g.litScoop ? this.g.litScoop() : null;
     var live = lid && Pinball.baseId(sc.id) === lid;
     /* The plate paints every hole on this board with its own near
        lip and far lip. Drawing a collar over one only flattens it;
        what it cannot paint is the hole being LIT. */
-    if (this.plated && !live) continue;
-    var cx = Math.round(this.px(sc.x)), cy = Math.round(this.py(sc.y));
+    if (this.plated && !live && !this.omits.scoop) continue;
+    var cx = Math.round(this.px(sc.x + aoff[0])), cy = Math.round(this.py(sc.y + aoff[1]));
     var cr = Math.max(3, Math.round(sc.r * PPU * 1.35));
     /*
      * A BLACK DISC IS NOT A HOLE, it is a sticker. What makes the eye
@@ -1233,7 +1313,10 @@ View.prototype.drawFeatures = function () {
      * plate, the only thing added is the thing a painting cannot say:
      * that the hole is LIT.
      */
-    if (this.plated) {
+    /* Only skip the collar where the PAINTING draws the hole. Where
+       it does not -- level 2 -- the full hole has to be built here or
+       a lit scoop is a gold dot sitting on bare board. */
+    if (this.plated && !this.omits.scoop) {
       var plr = Math.max(1, Math.round(cr * 0.38));
       ctx.fillStyle = Pi.of('EMBER', this.breath() > 0.5 ? 3 : 2);
       ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, plr - 2), 0, Math.PI * 2); ctx.fill();
