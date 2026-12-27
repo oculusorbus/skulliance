@@ -3224,10 +3224,32 @@ var SKULL = ['S', 'K', 'U', 'L', 'L2'];
  * carry, one per deck where possible, so SKULL is a reason to climb
  * rather than something you finish on the floor you started on.
  */
+/*
+ * SKULL IS COLLECTED ACROSS ALL THREE FLOORS, and for two of its five
+ * letters it was collected nowhere.
+ *
+ * `coinL` and `coinR` were the Vault's pair of side targets. They have
+ * not existed since that floor was rebuilt around the skull and the
+ * ring, so L and L2 had no source anywhere on the table -- and SKULL
+ * is what lights LOCK, three locks are what start a raid, so MULTIBALL
+ * HAS BEEN UNREACHABLE ON EVERY FLOOR for as long as that has been
+ * true. "I've never seen multiball work on level 2." It does not work
+ * on level 1 either. Measured: hit every standup on the table twice
+ * and the collection reads S K U - -.
+ *
+ * The Vault's side pair are `tagL` and `tagR` now -- the two metal
+ * multipliers on the high route, which took over the job the coins
+ * had. So the letters follow the role rather than the name, and the
+ * floor's two letters stay the reward for taking the long way round.
+ *
+ * They are ROLLOVERS rather than standups, so the award is in the
+ * rollover case as well. A letter belongs to the shot, not to the
+ * kind of switch that reads it.
+ */
 var STANDUP_LETTER = {
   reapL: 'S', reapR: 'K',      /* the Pit   */
   lidR:  'U',                  /* the Crypt */
-  coinL: 'L', coinR: 'L2'      /* the Vault */
+  tagL:  'L', tagR:  'L2'      /* the Vault, on the high route */
 };
 
 Pinball.prototype.newGame = function () {
@@ -4098,6 +4120,12 @@ Pinball.prototype.handle = function (e) {
        */
       if (!e.played) break;
       this.add(PTS.rollover);
+      /* A rollover may also carry a SKULL letter -- the Vault's two
+         do. Same award as a standup's, because it is the same shot
+         being made; only the switch that reads it is different. */
+      var RL = STANDUP_LETTER[e.id];
+      if (RL && !this.letters[RL]) { this.add(PTS.letterNew); this.collect(RL); }
+      else if (RL)                 { this.add(PTS.letterDupe); }
       this.lanes = this.lanes || {};
       this.lanes[e.id] = true;
       /*
@@ -4431,7 +4459,17 @@ Pinball.prototype.litScoop = function () {
    * find, not an instruction the board shouts over its own text.
    */
   if (this.mode)      return null;
-  if (this.lockLit)   return 'mouth';
+  /*
+   * AND LOCK LIT POINTS AT THE CRYPT, which is the hole that locks.
+   *
+   * It said 'mouth', and so did the goal line -- but the mouth's scoop
+   * event is skipped by handle() on purpose (it is the climb launcher,
+   * hit on every single climb) and onCrypt is what calls lockBall. So
+   * the lamp and the text both sent the player to a hole that cannot
+   * lock. It never showed because SKULL could not be completed, so
+   * LOCK LIT has never once lit in a real game.
+   */
+  if (this.lockLit)   return 'crypt';
   if (this.vaultOpen) return 'crypt';
   for (var i = 0; i < SKULL.length; i++) if (!this.letters[SKULL[i]]) return null;
   return 'spire';
@@ -4453,7 +4491,7 @@ Pinball.prototype.goal = function () {
       : '';
     return this.mode.name + ' - ' + this.mode.goal + of + '  (' + left + ')';
   }
-  if (this.lockLit)   return 'LOCK LIT - THE MOUTH';
+  if (this.lockLit)   return 'LOCK LIT - THE CRYPT';
   /* The top floor has one thing to say and it outranks the Vault. */
   if ((this.floor || 0) === 2) {
     var h = this.wardenHits || 0;
