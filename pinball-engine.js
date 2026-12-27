@@ -4657,13 +4657,19 @@ Pinball.prototype.goal = function () {
   }
   if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
 
-  /* SKULL is the collection, so show the holes rather than the count:
-     a player reads which letter is missing far faster than "3/5". */
-  var word = 'SKULL', have = 0, out = '';
+  /*
+   * THE COLLECTION IS NOT PRINTED HERE ANY MORE. It used to be, as
+   * "S K U - -", because the goal line was the only place any of it
+   * was readable. The glass carries a permanent bank of five lamps
+   * now, directly above this line, so printing it again put the same
+   * fact on the screen twice and left no room for the part the player
+   * cannot get anywhere else: WHERE THE NEXT ONE IS.
+   *
+   * So the lamps are the state and this line is the instruction.
+   */
+  var word = 'SKULL', have = 0;
   for (var i = 0; i < 5; i++) {
-    var L = (i === 4) ? 'L2' : word.charAt(i);
-    if (this.letters[L]) { out += word.charAt(i); have++; } else { out += '-'; }
-    if (i < 4) out += ' ';
+    if (this.letters[(i === 4) ? 'L2' : word.charAt(i)]) have++;
   }
   /*
    * AND THE HINT NAMES THE NEXT LETTER'S TARGET, not the Pit's.
@@ -4681,14 +4687,13 @@ Pinball.prototype.goal = function () {
       var LN = (i === 4) ? 'L2' : word.charAt(i);
       if (!this.letters[LN]) { need = LN; break; }
     }
-    var where = {
-      S:  'THE LEFT SHOULDER',
-      K:  'THE RIGHT SHOULDER',
-      U:  'THE LID, FLOOR TWO',
-      L:  'THE SLINGS, THE VAULT',
-      L2: 'THE SLINGS, THE VAULT'
-    }[need] || 'THE REAPER';
-    return out + '   ' + where;
+    return {
+      S:  'HIT THE LEFT SHOULDER',
+      K:  'HIT THE RIGHT SHOULDER',
+      U:  'HIT THE LID, FLOOR TWO',
+      L:  'HIT THE SLINGS, THE VAULT',
+      L2: 'HIT THE SLINGS, THE VAULT'
+    }[need] || 'HIT THE REAPER';
   }
 
   /* Everything local is done, so the goal is altitude. */

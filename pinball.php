@@ -71,6 +71,19 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					         was labelled as the thing it is multiplied INTO. */ ?>
 					<div><b id="pb-mult">1x</b><span>CARBON</span></div>
 				</div>
+				<?php /* THE COLLECTION, PERMANENTLY. "The status of skull should
+				         always be visible in the top display." It was not: it
+				         lived in the goal line, which is a single line with a
+				         priority order, so a running mode, a lit lock or a raid
+				         all pushed it off the glass -- and those are exactly the
+				         moments a player is furthest into a game and most wants
+				         to know what they still owe.
+
+				         It is the complement of the board, not a copy of it. The
+				         playfield now HIDES a letter once it is claimed, so the
+				         table shows what is left to hit and the glass shows what
+				         is held. Between them there is nothing to remember. */ ?>
+				<div class="pb-skull" id="pb-skull"></div>
 				<div class="pb-say" id="pb-say">PULL THE PLUNGER</div>
 				<?php /* THE STANDING GOAL. The say line is the shout -- it fires
 				         AFTER an award and fades. This is the instruction, and it
@@ -136,6 +149,14 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-stats b { display:block; font:bold 1.26rem/1 'Courier New',monospace; color:#e8eaed;
   letter-spacing:.04em; font-variant-numeric:tabular-nums; }
 .pb-stats span { display:block; font-size:.54rem; letter-spacing:.2em; color:#6c8899; margin-top:3px; }
+/* The collection reads as a bank of five lamps, which is what it is on
+   a real cabinet. A held letter is lit; an owed one is still THERE,
+   dim, because a gap would make the word unreadable and the word is
+   the point. */
+.pb-skull { margin-top:9px; display:flex; justify-content:center; gap:.42em; }
+.pb-skull b { font:bold .78rem/1 'Courier New',monospace; letter-spacing:.1em;
+  color:#2d4454; transition:color .12s linear; }
+.pb-skull b.on { color:#00c8a0; text-shadow:0 0 6px rgba(0,200,160,.45); }
 .pb-say { margin-top:8px; text-align:center; font:bold .64rem/1.3 'Courier New',monospace;
   letter-spacing:.14em; color:#f5a623; min-height:1.3em; }
 /* Dimmer and smaller than the say line on purpose: a standing
@@ -422,6 +443,17 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	var $score = document.getElementById('pb-score');
 	var $ball  = document.getElementById('pb-ball');
 	var $say   = document.getElementById('pb-say');
+	/* S K U L L -- the fifth is keyed L2 in the engine because there are
+	   two of them and it has to tell them apart. It prints as L. */
+	var SKULL_KEYS = ['S', 'K', 'U', 'L', 'L2'];
+	var $skullRow = document.getElementById('pb-skull');
+	var skullCells = SKULL_KEYS.map(function (k) {
+		var b = document.createElement('b');
+		b.textContent = k.charAt(0);
+		$skullRow.appendChild(b);
+		return b;
+	});
+	var lastSkull = '';
 	var $mult  = document.getElementById('pb-mult');
 	var $deck  = document.getElementById('pb-deck');
 	var $goal  = document.getElementById('pb-goal');
@@ -455,6 +487,16 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (say !== lastSay) { lastSay = say; $say.textContent = say; }
 		var gl = game.goal ? game.goal() : '';
 		if (gl !== lastGoal) { lastGoal = gl; $goal.textContent = gl; }
+		/* One string compared per frame, five class writes only when it
+		   actually changes -- the same shape as every other readout here. */
+		var held = game.letters || {}, sig = '';
+		for (var si = 0; si < SKULL_KEYS.length; si++) sig += held[SKULL_KEYS[si]] ? '1' : '0';
+		if (sig !== lastSkull) {
+			lastSkull = sig;
+			for (si = 0; si < skullCells.length; si++) {
+				skullCells[si].className = (sig.charAt(si) === '1') ? 'on' : '';
+			}
+		}
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
 			$final.textContent = game.score.toLocaleString();
