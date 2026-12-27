@@ -406,15 +406,29 @@ View.prototype.clear = function () {
     }
   }
   /*
-   * A MATERIAL DECK IS PLATED BUT NOT PAINTED.
+   * THREE STATES, NOT TWO, BECAUSE A PAINTING CAN SHOW THE BOARD
+   * WITHOUT SHOWING THE FURNITURE.
    *
    * `plated` means "the art already shows this object, do not draw
-   * it". That is true of a painted board and false of a surface: on
-   * a material deck the art is wallpaper and every rail, target and
-   * post has to be drawn, exactly as before plates existed.
+   * it". `rails` means "there is no art here at all, so the guides
+   * have to be drawn as well".
+   *
+   * The Gallery is the case that needed the third state. Its painting
+   * is a board -- it has its own rails, hooks and forms, drawn far
+   * better than this renderer can -- but it was never derived from
+   * the LAYOUT, so it shows no drop banks, slings or standups. Marked
+   * plated, those objects were invisible until hit. Marked material,
+   * the engine drew its own rails on top of the painted ones and the
+   * floor came back covered in pale scribble: "the rails piled on top
+   * of the art look awful." Both were right about half of it.
+   *
+   * So: a deck with ANY plate never has its guides drawn, because the
+   * plate is the board. A material deck additionally gets its
+   * furniture drawn, because the plate is not the layout.
    */
   this.plated = plated && !(global.PBPlate && global.PBPlate.material &&
                             global.PBPlate.material(this.deck || 0));
+  this.rails = !plated;
   if (!plated) this.field(d);
 };
 
@@ -617,7 +631,10 @@ View.prototype.drawTable = function () {
    * as the plate". Two plausible explanations for one zero, and the
    * wrong one cost three edits.
    */
-  if (!this.plated) for (i = 0; i < t.statics.length; i++) {
+  /* this.rails, not !this.plated: a plate IS the board, drawn or
+     painted, and a second set of guides over a painted one is the
+     scribble. See the three states above. */
+  if (this.rails) for (i = 0; i < t.statics.length; i++) {
     var st = t.statics[i];
     if (!st.pts || st.pts.length < 2) continue;
     /* Metal guides take the deck's own rail ramp -- brown on the Pit,
