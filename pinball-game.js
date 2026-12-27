@@ -1395,17 +1395,30 @@ View.prototype.drawFlipper = function (f) {
    * a missing flipper is the one thing this cannot ship.
    */
   var SP = global.PBSprite;
-  var spr = SP && SP.get(f.side < 0 ? 'batL' : 'batR');
+  var spr = SP && SP.get('batL');
   if (spr) {
-    var piv = SP.pivot(f.side < 0 ? 'batL' : 'batR');
+    var piv = SP.pivot('batL');
     var k = PPU / SP.perUnit();            /* source pixels -> buffer pixels */
+    /*
+     * ONE SPRITE, MIRRORED FOR THE RIGHT HAND.
+     *
+     * Cutting both bats out of the art gave two that did not match --
+     * the right lost its pivot ring to the flood fill and arrived a
+     * ragged taper. They ARE mirror images in the painting, so taking
+     * one and flipping it is both smaller and the only way the two can
+     * be guaranteed to agree.
+     *
+     * Flipping x also flips the sense of rotation, so the right bat is
+     * drawn as the LEFT bat at the mirrored angle -a. At rest that is
+     * -(+0.497) = the left's own rest angle, so the turn is zero and
+     * the sprite lands exactly as painted -- which is the check that
+     * says the mirror is right.
+     */
+    var mir = f.side < 0 ? 1 : -1;
     ctx.save();
     ctx.translate(this.px(p.x), this.py(p.y));
-    /* The painted bats are mirror images, so each was painted at its
-       OWN rest angle -- the right one at +REST. Using the left's for
-       both turned the right bat through 57 degrees and stood it on
-       end. */
-    ctx.rotate(-(a - (f.side < 0 ? SP.REST : -SP.REST)));
+    ctx.scale(mir, 1);
+    ctx.rotate(-(a * mir - SP.REST));
     ctx.scale(k, k);
     ctx.drawImage(spr, -piv[0], -piv[1]);
     ctx.restore();
