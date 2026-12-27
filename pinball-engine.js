@@ -1225,9 +1225,51 @@ Table.prototype.contentPit = function (D, W, CX) {
      one is returned to its own inlane rather than to the centre, and
      the inner face is flush with the column wall so there is no slot
      beside it to jam in. */
+  /*
+   * THE REAPERS STAND OFF THE MOUTH, because they were standing IN it.
+   *
+   * "These invisible hit boxes are cock blocking the entrance to the
+   * black hole. Now I know why it's so hard to get the ball to catch
+   * in the hole and go up to the next level."
+   *
+   * Measured against the painting at three heights across the mouth:
+   *
+   *     painted entrance     0.70 to 0.91 wide
+   *     collision entrance   0.46
+   *     the saucer itself    0.72
+   *
+   * So the player was aiming at a hole twice the width of the one the
+   * ball could actually pass, which is the worst kind of difficulty --
+   * it is invisible, so a missed shot reads as bad luck rather than
+   * bad aim. The engine's own note above the saucer sized it for a 14
+   * degree acceptance against the 7.8 of the lane it replaced; these
+   * two standups quietly gave the 7.8 back.
+   *
+   * Their inner edges move from 2.77 to 2.60, which is where the paint
+   * is, and the entrance becomes 0.80 -- wider than the saucer, so the
+   * SAUCER is the limit again and the shot is as generous as it looks.
+   *
+   * The step this leaves where the climb column's wall meets them at y
+   * 4.70 is 0.17, comfortably under a ball, so nothing can come to
+   * rest in it.
+   */
+  /*
+   * AND IT WIDENS ONLY WHERE THE MOUTH IS. Moving the whole inner edge
+   * out to 2.60 opened a pocket where its top corner used to meet the
+   * climb column's wall at 2.77 -- the trap harness caught two, at
+   * (2.65, 5.00) and (2.63, 5.54), half of them with a flipper raised.
+   * 0.17 is under a ball and I expected nothing to rest in it; a ball
+   * does not need to FIT in a gap to balance on the lip of one.
+   *
+   * So the edge keeps its old corner on the wall and steps out below,
+   * on a slope rather than a ledge, over the stretch that actually
+   * flanks the saucer.
+   */
   this.standup('reapL' + D, [Vec2(2.20, 4.00), Vec2(2.20, 4.90),
-                             Vec2(2.77, 5.40), Vec2(2.77, 4.00)]);
-  this.standup('reapR' + D, [Vec2(W - 2.20, 4.00), Vec2(W - 2.77, 4.00),
+                             Vec2(2.77, 5.40), Vec2(2.77, 4.85),
+                             Vec2(2.60, 4.55), Vec2(2.60, 4.00)]);
+  this.standup('reapR' + D, [Vec2(W - 2.20, 4.00), Vec2(W - 2.60, 4.00),
+                             Vec2(W - 2.60, 4.55), Vec2(W - 2.77, 4.85),
                              Vec2(W - 2.77, 5.40), Vec2(W - 2.20, 4.90)]);
 
   /* THE BONEYARD, inside the dome, fed by the apex gap -- a weak orbit
