@@ -31,6 +31,18 @@ if (isset($_SESSION['userData'])) {
 
 $page_title_override = 'Crypt Raider pinball';
 include 'header.php';
+
+/*
+ * THE LEVEL-JUMP KEYS ARE ADMIN ONLY.
+ *
+ * Being able to press 1, 2 or 3 and land on that floor is the
+ * difference between testing level 3 and playing two floors first
+ * every single time. It is also a cheat, so it is gated on the same
+ * predicate the rest of the platform uses -- user 1 -- rather than on
+ * a URL parameter anyone could guess.
+ */
+$pb_admin = (isset($_SESSION['userData']['user_id'])
+             && (int)$_SESSION['userData']['user_id'] === 1);
 ?>
 <div class="row">
 	<div class="main pb-wrap">
@@ -245,6 +257,7 @@ include 'header.php';
 <script src="pinball-engine.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-entities.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php if ($pb_admin): ?><script>window.PB_ADMIN = true;</script><?php endif; ?>
 <script src="pinball-sprites.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
@@ -283,6 +296,39 @@ include 'header.php';
 		};
 		['click', 'touchend', 'keydown'].forEach(function (e) {
 			document.addEventListener(e, kick, true);
+		});
+	}
+
+	/*
+	 * ADMIN: 1, 2 and 3 jump the ball to that floor.
+	 *
+	 * It moves the BALL rather than the camera, because a camera on a
+	 * floor the ball is not on tests nothing -- the whole point is to
+	 * play the floor. The ball keeps a little upward speed so it
+	 * arrives in play rather than materialising at rest on a rail.
+	 *
+	 * `floor` is set to match, since that is what the altitude
+	 * multiplier, the CARBON ceiling and the Warden all read.
+	 */
+	/* window.PB_ADMIN is set by a separate tag above, NOT by PHP
+	   inlined here: the page harness lifts this init block verbatim to
+	   run it, so an open-PHP tag inside it is a syntax error in the
+	   only test that proves the page still plays. (And writing that
+	   tag out in this very comment took the whole file down once --
+	   PHP does not care that it is inside a JavaScript comment.) */
+	if (window.PB_ADMIN) {
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
+			var d = parseInt(e.key, 10) - 1;
+			var T = Pinball.T;
+			if (!game.balls.length) return;
+			var b = game.balls[0];
+			b.setPosition(planck.Vec2(T.W / 2, d * T.PITCH + 2.40));
+			b.setLinearVelocity(planck.Vec2(0, 4));
+			b.setActive(true);
+			game.floor = d;
+			b._played = d;
+			game.talk('ADMIN - DECK ' + (d + 1), 1.6);
 		});
 	}
 

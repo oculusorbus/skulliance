@@ -1393,7 +1393,8 @@ Table.prototype.contentVault = function (D, W, CX) {
      which is the moment the level is for. */
   for (var ri = 0; ri < N; ri++) {
     var th = Math.PI / 2 + ri * Math.PI * 2 / N;
-    this.bumper(SKX + Math.cos(th) * RING, SKY + Math.sin(th) * RING, POP);
+    this.bumper(SKX + Math.cos(th) * RING, SKY + Math.sin(th) * RING, POP,
+                { cx: SKX, cy: SKY + this.dy, rad: RING, phase: th });
   }
 
   /*
@@ -1752,14 +1753,31 @@ Table.prototype.spire = function (deck, top, S) {
  * bug, different surface, twice.
  */
 
-Table.prototype.bumper = function (x, y, r) {
+Table.prototype.bumper = function (x, y, r, orbit) {
   y += this.dy;
-  var b = this.world.createBody({ position: Vec2(x, y) });
+  /*
+   * A BUMPER MAY ORBIT, and if it does it is KINEMATIC rather than
+   * static.
+   *
+   * A static body that is teleported each frame does not carry its
+   * motion into the solver: the ball learns about the move only by
+   * finding itself already overlapping, which reads as a shove from
+   * nowhere and at speed can pass the ball straight through. A
+   * kinematic body has a velocity the solver can see, so a pop that
+   * sweeps into a ball pushes it the way a moving object should.
+   *
+   * `orbit` is {cx, cy, rad, phase} in world units -- the centre it
+   * turns about, its radius on that circle and where it starts.
+   */
+  var b = this.world.createBody(orbit
+    ? { type: 'kinematic', position: Vec2(x, y) }
+    : { position: Vec2(x, y) });
   var f = b.createFixture(pl.Circle(r), {
     friction: 0.02, restitution: 0.42
   });
   this.bumpers = this.bumpers || [];
-  var rec = { x: x, y: y, r: r, idx: this.bumpers.length, lit: 0 };
+  var rec = { x: x, y: y, r: r, idx: this.bumpers.length, lit: 0,
+              body: b, orbit: orbit || null };
   f.setUserData({ tag: 'bumper', idx: rec.idx });
   this.bumpers.push(rec);
   return rec;
@@ -3374,6 +3392,35 @@ Pinball.prototype.onCore = function () {
  * as the Warden takes damage. A spray would be noise; one slow aimed
  * shot is a thing you can see coming and move away from.
  */
+/*
+ * THE RING TURNS. One revolution every eighteen seconds -- slow enough
+ * that a pop never travels more than its own radius between frames, so
+ * it cannot sweep past a ball, and slow enough to read as menace
+ * rather than machinery.
+ *
+ * The position is written from the angle every frame and the VELOCITY
+ * is written with it, because a kinematic body that is only moved is
+ * invisible to the solver until the overlap already exists. Given a
+ * velocity it behaves like what it is: something heavy coming round.
+ */
+Pinball.prototype.stepRing = function (dt) {
+  var t = this.table, i;
+  if (!t || !t.bumpers) return;
+  this.ringAngle = (this.ringAngle || 0) + dt * (Math.PI * 2 / 18);
+  for (i = 0; i < t.bumpers.length; i++) {
+    var bm = t.bumpers[i];
+    if (!bm.orbit || !bm.body) continue;
+    var o = bm.orbit, a = this.ringAngle + o.phase;
+    var nx = o.cx + Math.cos(a) * o.rad;
+    var ny = o.cy + Math.sin(a) * o.rad;
+    var w = Math.PI * 2 / 18;
+    bm.body.setPosition(Vec2(nx, ny));
+    bm.body.setLinearVelocity(Vec2(-Math.sin(a) * o.rad * w,
+                                    Math.cos(a) * o.rad * w));
+    bm.x = nx; bm.y = ny;          /* the renderer reads these */
+  }
+};
+
 Pinball.prototype.stepWarden = function (dt) {
   if (this.over || this.bonus || !this.balls.length) return;
   if ((this.floor || 0) !== 2 || this.wardenOpen) return;
@@ -3657,6 +3704,7 @@ Pinball.prototype.tick = function (dt) {
   if (global.PBAudio) PBA(function () { global.PBAudio.frame(selfG, dt); });
   this.autoLaunch();
   this.stepSpire(dt);
+  this.stepRing(dt);
   this.stepWarden(dt);
   this.ballSearch(dt);
   this.trackDecks();

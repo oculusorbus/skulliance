@@ -176,7 +176,11 @@ var BRAND = '#00c8a0';          /* off-grid on purpose */
 var DECK = [
   { surface: 'PIT',     rail: 'SINEW',  accent: 'BLOOD' },
   { surface: 'OSSUARY', rail: 'BONE',   accent: 'EMBER' },
-  { surface: 'VAULT',   rail: 'CHITIN', accent: 'ICHOR' }
+  /* MARROW and EMBER, not CHITIN and ICHOR. CHITIN step 4 is #b4b4d8
+     and ICHOR is the brand teal -- blue and green rails on a board
+     whose brief is warm charcoal, which only showed once level 3
+     started drawing its own guides. */
+  { surface: 'VAULT',   rail: 'MARROW', accent: 'EMBER' }
 ];
 
 function rgb(hex) {

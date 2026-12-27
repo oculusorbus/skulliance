@@ -466,7 +466,15 @@ View.prototype.clear = function () {
    * either. This says, per floor, which objects the art is missing.
    */
   this.omits = ART_OMITS[this.deck || 0] || EMPTY_OMITS;
-  this.rails = !plated;
+  /*
+   * AND A MATERIAL DECK DRAWS ITS RAILS. `rails` meant "there is no
+   * art here", which was right for a painted board and wrong for a
+   * texture: a material deck HAS a plate but that plate contains no
+   * guides at all, so skipping them left level 3 with no rails on
+   * screen -- "where are the rails".
+   */
+  this.rails = !plated || !!(global.PBPlate && global.PBPlate.material &&
+                             global.PBPlate.material(this.deck || 0));
   if (!plated) this.field(d);
 };
 
@@ -916,7 +924,17 @@ View.prototype.drawFeatures = function () {
      * real one is under the playfield -- so it is simply not there
      * until its lane is collected.
      */
-    if (this.plated && !ro.lit) continue;
+    /*
+     * AN UNLIT INSERT IS NEVER DRAWN, on any deck.
+     *
+     * This was gated on `plated`, so a material deck put the red
+     * bezels back across the top of the board -- the "old stuff" still
+     * showing on level 3. The reasoning above has nothing to do with
+     * whether the art is a painting or a texture: an insert's whole
+     * job is to be dark until it means something, because a real one
+     * is under the playfield.
+     */
+    if (!ro.lit) continue;
     var rx = Math.round(this.px(ro.x)), ry = Math.round(this.py(ro.y));
     ctx.strokeStyle = Pi.of('EMBER', 1); ctx.lineWidth = (1) * LW;
     ctx.beginPath(); ctx.ellipse(rx, ry, Math.round(ro.r * PPU * 0.8), Math.round(ro.r * PPU * 1.5), 0, 0, Math.PI * 2); ctx.stroke();
@@ -1023,6 +1041,29 @@ View.prototype.drawFeatures = function () {
   /* Standups, lit when their SKULL letter is collected. */
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     var su = t.standups[i], q = su.pts;
+    /*
+     * THE SKULL IS A SPRITE, cut out of the owner's own mockup --
+     * "where is the skull? can't you cut it out and render it?" A
+     * polygon filled from a ramp was a grey blob; the thing the whole
+     * floor is about has to look like what it is.
+     *
+     * Sized from its own collision box, so the picture and the thing
+     * the ball hits are the same object.
+     */
+    if (/^skull/.test(su.id)) {
+      var SKS = global.PBSprite, ksp = SKS && SKS.get('skull');
+      if (ksp) {
+        var qx0 = q[0].x, qx1 = q[0].x, qy0 = q[0].y, qy1 = q[0].y;
+        for (var qk = 1; qk < q.length; qk++) {
+          if (q[qk].x < qx0) qx0 = q[qk].x; if (q[qk].x > qx1) qx1 = q[qk].x;
+          if (q[qk].y < qy0) qy0 = q[qk].y; if (q[qk].y > qy1) qy1 = q[qk].y;
+        }
+        var kw = (qx1 - qx0) * PPU, kh = (qy1 - qy0) * PPU;
+        ctx.drawImage(ksp, Math.round(this.px(qx0)), Math.round(this.py(qy1)),
+                      Math.round(kw), Math.round(kh));
+        continue;
+      }
+    }
     var litLetter = this.g.letters && this.g.letters[({reapL:'S',reapR:'K',lidR:'U',coinL:'L',coinR:'L2'})[su.id]];
     /*
      * ON A PLATED DECK AN UNLIT STANDUP IS NOT DRAWN AT ALL.
