@@ -703,26 +703,19 @@ var SHELL = [
    * shells instead of three, and this deck's art stays valid.
    */
   /*
-   * AND IT GOES HIGHER THAN THE PIT, TO 7.95, WHICH IS THE CEILING.
+   * AND A str.replace() PUT THE VAULT'S NUMBERS IN HERE. Twice: when
+   * the Vault was first given this deck's shell they became identical
+   * strings, so the NEXT edit -- raise the Vault to 7.95 -- matched
+   * both and quietly raised the Pit with it. colTop went 7.02 to 7.47,
+   * which took the apex saucer with it, and the ball came to rest
+   * half a hole above the hole it is supposed to sit in.
    *
-   * "The flippers are too close to the spinning bumpers and it makes
-   * it harder to react when they blast the ball down." The answer is
-   * distance and there is only one direction it can come from, so this
-   * takes all of it.
-   *
-   * THE FLOOR CANNOT MOVE DOWN. Not "I would rather not" -- it cannot.
-   * A ball's deck is floor(y / PITCH), so anything hanging below this
-   * floor's own y0 is, to the camera, the drain rule and the HUD, on
-   * the deck below. Drop the apron half a unit and a ball resting on
-   * it reads as being on the Gallery. The bats are already at the
-   * bottom of the cabinet with the drain throat under them.
-   *
-   * So the ceiling is the camera. The window for this floor runs local
-   * -0.80 to 8.20; an arch at 7.95 leaves a quarter unit of headroom
-   * above the dome, which is as far as the room goes.
+   * It is the exact thing the note above says not to do, done by a
+   * tool rather than on purpose. Two decks that agree today are not
+   * the same deck, and an edit aimed at one of them has to say which.
    */
-  { cy: 6.25, b: 1.70, orbit: { a: 2.14, b: 1.24 },
-    laneTop: 7.09, innerTop: 6.25, cab: 6.25, colTop: 7.47, rail: true },
+  { cy: 5.80, b: 1.70, orbit: { a: 2.14, b: 1.24 },
+    laneTop: 6.65, innerTop: 5.80, cab: 5.80, colTop: 7.02, rail: true },
   /* 1 THE GALLERY: vertical shoulders to y 6.00 and a ceiling with a
      rise of only 1.05. No orbit rail at all. */
   { cy: 6.00, b: 1.05, orbit: null,
