@@ -277,6 +277,68 @@ include 'header.php';
 	game.newGame();
 	window.PB = game;            /* a handle for driving it in a test */
 
+	/*
+	 * THE SOUNDTRACK. Two tracks, one picked at random when the game
+	 * starts, then strict alternation for as long as you keep playing.
+	 *
+	 * ONE Audio ELEMENT, NOT TWO. Swapping .src on a single element is
+	 * what lets the alternation run forever without accumulating a
+	 * decoder per track, and it means there is exactly one thing for
+	 * the mute button to own.
+	 *
+	 * IT STARTS ON THE SAME GESTURE THAT UNLOCKS THE SOUND EFFECTS.
+	 * Mobile Safari will not play audio that no human asked for, and
+	 * the engine already has a hardened unlock for exactly this -- a
+	 * one-shot listener on click, touchend and keydown. Hooking the
+	 * music to its own listener would be a second chance to get that
+	 * wrong, so it rides the one that is already proven.
+	 *
+	 * It follows PBAudio.mute, because a player who silences the table
+	 * means the whole table.
+	 */
+	(function () {
+		var TRACKS = ['audio/tracks/Pinball%20of%20the%20Damned.mp3',
+		              'audio/tracks/Pinball%20of%20the%20Dead.mp3'];
+		var i = Math.random() < 0.5 ? 0 : 1;   /* the random pick, once */
+		var el = new Audio();
+		el.preload = 'auto';
+		/* Mixed loud, like every other track on the platform, and the
+		   table's own sound effects have to survive underneath it. */
+		el.volume = 0.42;
+		el.addEventListener('ended', function () {
+			i = 1 - i;                          /* and strict alternation after */
+			el.src = TRACKS[i];
+			el.play().catch(function () {});
+		});
+		function start() {
+			if (el.src) return;
+			if (window.PBAudio && PBAudio.muted()) return;   /* started muted: wait */
+			el.src = TRACKS[i];
+			el.play().catch(function () {});
+		}
+		/* The same three events the effects unlock listens for, so the
+		   music cannot end up needing a second gesture of its own. */
+		['click', 'touchend', 'keydown'].forEach(function (e) {
+			document.addEventListener(e, start, true);
+		});
+		if (window.PBAudio) {
+			var wasMuted = PBAudio.muted();
+			setInterval(function () {
+				var m = PBAudio.muted();
+				if (m === wasMuted) return;
+				wasMuted = m;
+				/* Pause and resume, never volume: a muted-then-unmuted
+				   track should pick up where it was, and a volume of
+				   zero that something else later restores is how a
+				   track comes back at full blast. */
+				if (m) { el.pause(); return; }
+				if (!el.src) el.src = TRACKS[i];
+				el.play().catch(function () {});
+			}, 400);
+		}
+		window.PBMusic = el;        /* a handle, same as window.PB */
+	})();
+
 	var $score = document.getElementById('pb-score');
 	var $ball  = document.getElementById('pb-ball');
 	var $say   = document.getElementById('pb-say');
