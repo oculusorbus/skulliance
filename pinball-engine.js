@@ -1498,12 +1498,25 @@ Table.prototype.contentVault = function (D, W, CX) {
   /* The skull: a cranium wider than its jaw, with no flat top -- a
      level edge anywhere is a shelf, and gravity here is straight
      down. */
+  /*
+   * TRACED FROM THE PAINTING'S OWN SILHOUETTE, sampled every six rows
+   * of the cut-out: a cranium 0.62 across at its widest, a waist at
+   * the cheekbones and a chin. Eight vertices because that is what a
+   * Planck polygon takes, and 0.96 tall because the sprite is -- the
+   * picture and the thing the ball hits are the same object, so they
+   * cannot be given two different shapes.
+   *
+   * 0.48 is the furthest any vertex sits from the centre, at the crown
+   * and at the chin. The ring's inner edge is at 0.96, so the channel
+   * between the skull and the pops is 0.48 all the way round: a ball
+   * can get in to hit it, which is the whole point of a ring rather
+   * than a wall.
+   */
   this.standup('skull' + D, [
-    Vec2(SKX - 0.34, SKY - 0.10), Vec2(SKX - 0.32, SKY + 0.22),
-    Vec2(SKX - 0.18, SKY + 0.41), Vec2(SKX,        SKY + 0.46),
-    Vec2(SKX + 0.18, SKY + 0.41), Vec2(SKX + 0.32, SKY + 0.22),
-    Vec2(SKX + 0.34, SKY - 0.10), Vec2(SKX + 0.22, SKY - 0.38),
-    Vec2(SKX,        SKY - 0.44), Vec2(SKX - 0.22, SKY - 0.38)
+    Vec2(SKX - 0.300, SKY - 0.060), Vec2(SKX - 0.280, SKY + 0.250),
+    Vec2(SKX,         SKY + 0.480), Vec2(SKX + 0.280, SKY + 0.250),
+    Vec2(SKX + 0.300, SKY - 0.060), Vec2(SKX + 0.150, SKY - 0.390),
+    Vec2(SKX,         SKY - 0.480), Vec2(SKX - 0.150, SKY - 0.390)
   ]);
 
   /* Eight pops on the ring, starting at the top so one sits directly
@@ -3506,25 +3519,46 @@ Pinball.prototype.stepBonus = function (dt) {
  * floor always paid, on a shot you had to earn instead of a hole you
  * fell into.
  */
+/*
+ * EIGHT HITS, AND THE FOURTH SETS ITS EYES ALIGHT.
+ *
+ * The carapace is gone with the drop banks that made it. Two banks had
+ * to be flattened before a single hit on the core counted, and this
+ * floor has no banks on it any more -- so wardenOpen could never
+ * become true, every hit printed ARMOURED, and the boss was literally
+ * unbeatable. A gate whose key does not exist is not difficulty.
+ *
+ * What replaces it is the owner's own description and it needs no
+ * gate: "the skull could take damage per hit and make the eyes light
+ * on fire or something until it explodes for a multiplier." The ring
+ * is what makes that work -- "bumpers create chaos with the ball
+ * trapped inside and bouncing off the skull, which is what we want to
+ * multiply damage" -- so the damage comes from the chaos the floor
+ * already produces rather than from a sequence to be memorised.
+ *
+ * Eight, in two visible halves. The art is two paintings and the
+ * second is the first with its eye sockets on fire, so the halfway
+ * point is a thing the player SEES rather than a counter they read.
+ */
+Pinball.prototype.SKULL_HP = 8;
+
 Pinball.prototype.onCore = function () {
-  if (!this.wardenOpen) {
-    /* Hitting armour is not nothing, but it is not progress either. */
-    this.add(PTS.standup);
-    this.shake = Math.max(this.shake, 3);
-    if (this.clock - (this.toldArmour || -9) > 4) {
-      this.toldArmour = this.clock;
-      this.talk('ARMOURED - DROP THE CARAPACE', 2.2);
-    }
-    return;
-  }
-  this.wardenOpen = false;
-  this.wardDown = {};
   this.wardenHits = (this.wardenHits || 0) + 1;
-  this.resetBank('wardL');
-  this.resetBank('wardR');
+  var hp = this.SKULL_HP;
+
+  /* Each hit pays the jackpot ladder, which is what the top floor has
+     always paid -- now on a shot you keep taking rather than on a hole
+     you fall into once. */
   this.onJack();
 
-  if (this.wardenHits >= 3) {
+  if (this.wardenHits === (hp >> 1)) {
+    this.carbon(4, 'IT BURNS');
+    this.talk('ITS EYES CATCH - KEEP HITTING IT', 2.6);
+    this.shake = 12;
+    return;
+  }
+
+  if (this.wardenHits >= hp) {
     /* THE KILL. The biggest single award on the table, and the only
        one that is worth three separate shots to set up. */
     var v = PTS.skullDone * 8 * (1 + (this.raidLevel || 0));
@@ -3538,8 +3572,7 @@ Pinball.prototype.onCore = function () {
     this.shake = 20;
     return;
   }
-  this.talk('CORE HIT ' + this.wardenHits + '/3 - IT RE-ARMS', 3.0);
-  this.shake = 14;
+  this.shake = Math.max(this.shake, 6);
 };
 
 /*
@@ -3586,12 +3619,16 @@ Pinball.prototype.stepRing = function (dt) {
 
 Pinball.prototype.stepWarden = function (dt) {
   if (this.over || this.bonus || !this.balls.length) return;
-  if ((this.floor || 0) !== 2 || this.wardenOpen) return;
-  var every = [2.6, 2.1, 1.7][Math.min(2, this.wardenHits || 0)];
+  if ((this.floor || 0) !== 2) return;
+  /* It fires faster the more it is hurt, from 2.6s down to 1.5s across
+     the eight, rather than switching between an armoured phase and an
+     open one -- there is no armoured phase any more. */
+  var k = (this.wardenHits || 0) / this.SKULL_HP;
+  var every = 2.6 - 1.1 * k;
   if (this.wardenRage) every *= 0.8;
   if (this.clock - (this.wardenShotAt || -9) < every) return;
   this.wardenShotAt = this.clock;
-  this.fireAimed(T.W / 2, 2 * T.PITCH + 5.95, 3.4 + 0.5 * (this.wardenHits || 0), 0.07);
+  this.fireAimed(T.W / 2, 2 * T.PITCH + 5.95, 3.4 + 1.4 * k, 0.07);
 };
 
 Pinball.prototype.onJack = function () {
@@ -4031,7 +4068,14 @@ Pinball.prototype.handle = function (e) {
          hits in a combo overlap into one continuous glow, which is
          what "they linger extra long" describes. */
       this.letterFlash[e.id] = 0.20;
-      if (e.id === 'core') { this.onCore(); break; }
+      /*
+       * AND THE SKULL IS THE CORE. It never was: the standup is built
+       * as 'skull' + the deck tag and this line looked for 'core', so
+       * every hit on the thing the floor is named after fell through
+       * to the letter table, matched nothing, and paid a plain
+       * standup. The boss could not be damaged at all.
+       */
+      if (e.id === 'core' || /^skull/.test(e.id)) { this.onCore(); break; }
       var L = STANDUP_LETTER[e.id];
       /* A letter you already have is worth a fraction, not nothing --
          a shot that pays nothing teaches the player to stop taking it. */
@@ -4348,8 +4392,9 @@ Pinball.prototype.goal = function () {
   if (this.lockLit)   return 'LOCK LIT - THE MOUTH';
   /* The top floor has one thing to say and it outranks the Vault. */
   if ((this.floor || 0) === 2) {
-    if (this.wardenOpen) return 'CORE EXPOSED - HIT IT  ' + (this.wardenHits || 0) + '/3';
-    return 'THE WARDEN - DROP THE CARAPACE  ' + (this.wardenHits || 0) + '/3';
+    var h = this.wardenHits || 0;
+    return (h >= (this.SKULL_HP >> 1) ? 'IT BURNS - BREAK IT  ' : 'THE WARDEN - HIT THE SKULL  ')
+           + h + '/' + this.SKULL_HP;
   }
   if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
 

@@ -78,22 +78,27 @@ var LW = PPU / 32;
    no holes and no drop banks. Deck 1's carries everything; deck 3 is
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
-var ART_OMITS = { 1: { scoop: true, drop: true } };
+var ART_OMITS = {
+  1: { scoop: true, drop: true },
+  /*
+   * THE VAULT'S PAINTING CANNOT CONTAIN THE RING, because the ring
+   * TURNS. Every other plated object is where the painting says it is;
+   * eight pops on an eighteen-second revolution are the one piece of
+   * furniture on this table that has no fixed place to be painted in.
+   * So the art leaves them out and the engine draws all eight, always,
+   * rather than only in the instant one fires.
+   */
+  2: { bumper: true }
+};
 
 /*
- * A FLOOR WITH NO ART AT ALL, ON PURPOSE AND TEMPORARILY.
- *
- * "Remove the background image and just make it black so we can see
- * what's going on." The Vault's texture was generated for the layout
- * that stood here before the skull and it fights every rail on the
- * floor; while the layout is still moving, the board is flat black and
- * the engine draws every rail, post and target on top of it.
- *
- * Skipping the plate leaves `plated` false, which is what makes the
- * guides draw -- so this is one entry to delete when the floor gets
- * its own painting, and nothing else changes.
+ * A FLOOR WITH NO ART AT ALL, ON PURPOSE. Empty again, and that is
+ * the point of keeping it: level 3 was flat black while its layout
+ * moved -- "remove the background image and just make it black so we
+ * can see what's going on" -- and a floor whose geometry is being
+ * reworked should be able to go back to that in one entry.
  */
-var BLANK = { 2: true };
+var BLANK = {};
 var EMPTY_OMITS = {};
 
 function View(canvas, game) {
@@ -1070,16 +1075,33 @@ View.prototype.drawFeatures = function () {
      * the ball hits are the same object.
      */
     if (/^skull/.test(su.id)) {
-      var SKS = global.PBSprite, ksp = SKS && SKS.get('skull');
+      /*
+       * TWO PAINTINGS, AND THE HALFWAY HIT PICKS THE SECOND. The
+       * damage state is a thing the player sees rather than a counter
+       * they read -- the eye sockets catch fire and the jaw comes open
+       * -- so the switch lives here and nowhere else.
+       */
+      var SKS = global.PBSprite;
+      var gg = this.g, hurt = (gg.wardenHits || 0) >= ((gg.SKULL_HP || 8) >> 1);
+      var ksp = SKS && (hurt ? (SKS.get('skullHurt') || SKS.get('skull'))
+                             : SKS.get('skull'));
       if (ksp) {
         var qx0 = q[0].x, qx1 = q[0].x, qy0 = q[0].y, qy1 = q[0].y;
         for (var qk = 1; qk < q.length; qk++) {
           if (q[qk].x < qx0) qx0 = q[qk].x; if (q[qk].x > qx1) qx1 = q[qk].x;
           if (q[qk].y < qy0) qy0 = q[qk].y; if (q[qk].y > qy1) qy1 = q[qk].y;
         }
-        var kw = (qx1 - qx0) * PPU, kh = (qy1 - qy0) * PPU;
-        ctx.drawImage(ksp, Math.round(this.px(qx0)), Math.round(this.py(qy1)),
-                      Math.round(kw), Math.round(kh));
+        /*
+         * SCALED BY HEIGHT AND CENTRED, not stretched to the collision
+         * box. The damaged painting is wider than the skull because
+         * the fire sprays past the temples, and fire is not something
+         * the ball should bounce off -- so the picture is allowed to
+         * overhang the shape sideways, and both states keep the one
+         * frame they were cut from.
+         */
+        var kh = (qy1 - qy0) * PPU, kw = kh * (ksp.width / ksp.height);
+        ctx.drawImage(ksp, Math.round(this.px((qx0 + qx1) / 2) - kw / 2),
+                      Math.round(this.py(qy1)), Math.round(kw), Math.round(kh));
         continue;
       }
     }
@@ -1207,7 +1229,7 @@ View.prototype.drawFeatures = function () {
     var bm = t.bumpers[i], hot = bm.lit > 0;
     /* The plate paints the rosette; what it cannot paint is the
        moment one fires. Same rule as every other object. */
-    if (this.plated && !hot) continue;
+    if (this.plated && !hot && !this.omits.bumper) continue;
     /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
        accent is ICHOR, so every bumper on that floor sat there teal.
        The accent ramp is for the moment it FIRES. */

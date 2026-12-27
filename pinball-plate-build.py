@@ -46,7 +46,7 @@ W, H, NCOL = 192, 288, 256
 #     384 x  576    288 KB
 #     576 x  864    648 KB
 #     768 x 1152   1152 KB
-SIZE = {0: (768, 1152)}
+SIZE = {0: (768, 1152), 2: (768, 1152)}
 
 # A deck whose art does not fill its own frame. Level 2's board stops 6
 # pixels short of the right edge and touches the left, so the whole
@@ -81,7 +81,54 @@ ERASE = {
         (56, 218, 90, 242, 'v'),
         (102, 218, 136, 242, 'v'),
     ],
+    # Level 3's painted bats, in its own 768x1152 frame. Third board,
+    # third set of painted flippers. The grain around them is a swirl
+    # rather than a rib, but they sit on near-black on every side, so
+    # interpolating across a row pulls black in from both and the void
+    # simply gets wider -- the easy case the note above describes.
+    2: [
+        # A CAPSULE, DIMMED, NOT A RECTANGLE INTERPOLATED ACROSS.
+        # Interpolating these pulled the apron rail sideways into a
+        # 140px streak and left a flat block with four visible corners:
+        # the grain here is a diagonal swirl, so there is no axis that
+        # is the grain. The bats also run within a few pixels of the
+        # apron rail at their inboard ends, so no rectangle can hold
+        # one without holding part of the other.
+        #
+        # Multiplying a feathered capsule down to the surround has
+        # neither problem. It has no edge to see, it cannot smear
+        # because it moves nothing, and where it does overlap the rail
+        # it only shades it.
+        ('cap', 215, 965, 330, 1010, 23, 11),
+        ('cap', 553, 965, 438, 1010, 23, 11),
+    ],
 }
+
+
+def dimcap(im, x0, y0, x1, y1, r, feather):
+    """Multiply a feathered capsule down to the surrounding tone.
+
+    For a painted object that has to go but sits on a grain no
+    interpolation can follow. Nothing is moved and nothing is
+    reconstructed; the thing is simply put back into shadow, which is
+    what the rest of that part of the board already is.
+    """
+    px = im.load()
+    dx, dy = x1 - x0, y1 - y0
+    L2 = float(dx * dx + dy * dy) or 1.0
+    lo = int(min(y0, y1) - r - feather), int(max(y0, y1) + r + feather)
+    cols = range(max(0, int(min(x0, x1) - r - feather)),
+                 min(im.width, int(max(x0, x1) + r + feather) + 1))
+    for y in range(max(0, lo[0]), min(im.height, lo[1] + 1)):
+        for x in cols:
+            t = ((x - x0) * dx + (y - y0) * dy) / L2
+            t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+            d = ((x - (x0 + dx * t)) ** 2 + (y - (y0 + dy * t)) ** 2) ** 0.5
+            if d >= r + feather:
+                continue
+            a = 1.0 if d <= r else (r + feather - d) / float(feather)
+            k = 1.0 - 0.90 * a
+            px[x, y] = tuple(int(v * k) for v in px[x, y])
 
 
 def inpaint(im, box):
@@ -179,7 +226,12 @@ def inpaint(im, box):
 #
 # Only deck 3 is a true material, where the art is an industrial
 # texture that shows no furniture at all.
-MATERIAL = {2: True}
+# AND NOTHING IS A MATERIAL ANY MORE. Level 3 got a painted board of
+# its own, traced from the engine's own render, so the lane walls, the
+# orbit rail with its flare, the slings and the posts are all in the
+# painting and in register with the geometry -- which is the condition
+# the Pit has always met and the reason it is plated.
+MATERIAL = {}
 
 STYLE = {
     # EMPTY, AND THE MEASUREMENT IS WHY. Level two came back looking
@@ -200,6 +252,69 @@ STYLE = {
     #
     # The fix for a smooth render is the prompt, not the pipeline.
 }
+
+# Decks whose art is tone-matched to another deck's, by index.
+#
+# "Treat it up to make it fit with the other levels." Level 3 came back
+# from the generator two and a half stops under level 1: median
+# luminance 2 against 11, and 73% of the board below the renderer's
+# void threshold against level 1's 54%.
+#
+# That second number is not a matter of taste. A plate pixel darker
+# than VOID_LUM is treated as a HOLE and the floor below is drawn
+# through it, which is what stops a big black mass reading as a hole
+# punched in cardboard. At 73% the whole board was a hole: level 2
+# showed through the entire playfield, scaled and dimmed, and level 3
+# was a ghost over the top of it.
+#
+# So the curve is MATCHED rather than guessed: the source's luminance
+# histogram is mapped onto the reference deck's, and the mapping is
+# applied to RGB as a GAIN so the hue survives it. Level 1 is the
+# reference because it is the board the owner has been playing.
+TONE = {2: 0}
+
+REF = {0: 'art-source/level1-832x1248.jpg'}
+
+
+def tone_match(im, ref_path):
+    """Map this image's luminance distribution onto the reference's."""
+    ref = Image.open(ref_path).convert('L').resize(im.size, Image.LANCZOS)
+    src = im.convert('L')
+
+    def cdf(g):
+        h = g.histogram()[:256]
+        n = float(sum(h))
+        out, run = [], 0
+        for v in h:
+            run += v
+            out.append(run / n)
+        return out
+
+    cs, cr = cdf(src), cdf(ref)
+    lut, j = [], 0
+    for i in range(256):
+        while j < 255 and cr[j] < cs[i]:
+            j += 1
+        lut.append(j)
+
+    sp, p = src.load(), im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            a = sp[x, y]
+            b = lut[a]
+            if a == b:
+                continue
+            # a GAIN, not a replacement: scaling all three channels by
+            # the same factor moves the tone and leaves the hue alone.
+            # Below a few counts there is no ratio to take, so the lift
+            # is added flat and the pixel is grey anyway.
+            c = p[x, y]
+            if a >= 4:
+                k = b / float(a)
+                p[x, y] = tuple(min(255, int(v * k + 0.5)) for v in c)
+            else:
+                p[x, y] = tuple(min(255, v + b - a) for v in c)
+
 
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
@@ -229,8 +344,13 @@ def one(path, deck=0):
     if deck in CROP:
         im = im.crop(CROP[deck])
     im = im.resize((w, h), Image.LANCZOS)
+    if deck in TONE:
+        tone_match(im, REF[TONE[deck]])
     for box in ERASE.get(deck, []):
-        inpaint(im, box)
+        if box[0] == 'cap':
+            dimcap(im, *box[1:])
+        else:
+            inpaint(im, box)
     st = STYLE.get(deck)
     if st and st.get('levels'):
         posterise(im, st['levels'])
@@ -302,10 +422,24 @@ function build(deck, make, holes) {
   if (!d) return null;
   var bin = global.atob ? global.atob(d.data) : null;
   if (!bin) return null;
-  var cv = make(W, H);
+  /*
+   * EACH DECK IS ITS OWN SIZE, and the height is called ph because the
+   * palette loop below declares `var h` for a hex colour. A height
+   * named h is silently reassigned to "#1a1a1a" before the pixel loop
+   * reads it, pw * ph becomes NaN, `p < NaN` is false, the loop never
+   * runs and the board renders pure black -- with nothing thrown, the
+   * canvas the right size, and build() returning in four milliseconds
+   * looking perfectly healthy. It cost an evening.
+   *
+   * It is repeated HERE because this template writes that file: the
+   * fix was made in the output and not in the thing that generates it,
+   * so the next full rebuild would have put the bug straight back.
+   */
+  var pw = d.w || W, ph = d.h || H;
+  var cv = make(pw, ph);
   var ctx = cv.getContext && cv.getContext('2d');
   if (!ctx) return null;
-  var img = ctx.createImageData(W, H), px = img.data, rgb = [], lum = [];
+  var img = ctx.createImageData(pw, ph), px = img.data, rgb = [], lum = [];
   for (var i = 0; i < d.pal.length; i++) {
     var h = d.pal[i];
     var c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16),
@@ -313,7 +447,7 @@ function build(deck, make, holes) {
     rgb.push(c);
     lum.push(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
   }
-  for (var p = 0, j = 0; p < W * H; p++, j += 4) {
+  for (var p = 0, j = 0; p < pw * ph; p++, j += 4) {
     var ix = bin.charCodeAt(p) & NMASK, c = rgb[ix];
     px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2];
     px[j + 3] = (holes && lum[ix] < VOID_LUM) ? 0 : 255;
