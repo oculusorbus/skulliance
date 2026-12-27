@@ -1696,10 +1696,19 @@ var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0
  * floor the painting draws the shoulder and the engine draws nothing,
  * and the letter has to appear all the same.
  *
- * Two values of one ramp: dim while it is owed, bright once it is
- * collected. Not a second hue -- "the rim is bone, not teal" -- a lit
- * object here is one the light has found, so it brightens in the
- * material it is made of.
+ * ONE VALUE, NOT TWO. It started as a pair -- dim while owed, bright
+ * once collected -- and the owner picked the dim one for both: "I
+ * actually like the subdued color of the K, can you make the S the
+ * same as well as all the other letters."
+ *
+ * He is applying a rule this board already has. Standing state belongs
+ * in the HUD, where the goal line reads it; the playfield only ever
+ * shows what is happening RIGHT NOW. That is why a collected letter
+ * flashes its target and does not stay lit, and a letter that brightens
+ * for the rest of the ball was the same mistake one size smaller.
+ *
+ * So the letter is a LABEL. It says which target this is, which is a
+ * fact about the board and not about the game in progress.
  *
  * L2 prints as L. There are two L's in SKULL and the second is only
  * called L2 so the engine can tell them apart.
@@ -1707,7 +1716,6 @@ var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0
 View.prototype.drawLetters = function () {
   var ctx = this.ctx, P = global.PBPal, t = this.g.table;
   if (!t) return;
-  var held = this.g.letters || {};
   var self = this;
 
   function centre(pts) {
@@ -1716,7 +1724,6 @@ View.prototype.drawLetters = function () {
     return [x / pts.length, y / pts.length];
   }
   function glyph(wx, wy, key) {
-    var lit = !!held[key];
     var x = Math.round(self.px(wx)), y = Math.round(self.py(wy));
     var sz = Math.max(8, Math.round(0.26 * PPU));
     ctx.save();
@@ -1727,8 +1734,7 @@ View.prototype.drawLetters = function () {
     ctx.lineWidth = Math.max(2, 2.5 * LW);
     ctx.strokeStyle = P ? P.of('VOID', 0) : '#000';
     ctx.strokeText(key.charAt(0), x, y);
-    ctx.fillStyle = P ? P.of('MARROW', lit ? 4 : 2)
-                      : (lit ? '#b9a386' : '#5c4e3e');
+    ctx.fillStyle = P ? P.of('MARROW', 2) : '#5c4e3e';
     ctx.fillText(key.charAt(0), x, y);
     ctx.restore();
   }

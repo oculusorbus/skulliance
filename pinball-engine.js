@@ -4507,8 +4507,21 @@ Pinball.prototype.goal = function () {
   if (this.over) return '';
   if (this.ready) return 'PULL BACK AND RELEASE';
   if (this.multiball) {
-    if (this.superLit) return 'SUPER JACKPOT - THE CRYPT';
-    return 'JACKPOT ' + this.jackpots + '/4 - THE CRYPT';
+    /*
+     * AND THE VAULT HAS NO CRYPT, so up there it names the skull.
+     *
+     * Carry a raid to the top floor and this line read JACKPOT n/4 -
+     * THE CRYPT on a floor with no Crypt and no mouth in it. The
+     * instruction was not merely wrong, it was unactionable: the one
+     * shot that floor has is the skull.
+     *
+     * Which is also already true of the SCORING -- onCore pays the
+     * jackpot ladder on every hit -- so this is the line catching up
+     * with what the table was doing, not a new rule.
+     */
+    var vault = (this.floor || 0) === 2;
+    if (this.superLit) return 'SUPER JACKPOT - ' + (vault ? 'THE SKULL' : 'THE CRYPT');
+    return 'JACKPOT ' + this.jackpots + '/4 - ' + (vault ? 'THE SKULL' : 'THE CRYPT');
   }
   if (this.mode) {
     var left = Math.max(0, Math.ceil(this.modeEnds - this.clock));
