@@ -3245,6 +3245,7 @@ Pinball.prototype.newGame = function () {
   this.skulls = 0;              /* completed SKULLs */
   this.locks = 0;               /* balls locked toward multiball */
   this.multiball = false;
+  this.pendingBalls = 0;
   this.jackpots = 0;            /* collected this multiball */
   this.jackpotPot = 0;          /* the super is the SUM of what you built */
   this.raidLevel = 0;           /* multiballs started this game */
@@ -3831,13 +3832,34 @@ Pinball.prototype.startMultiball = function () {
   this.ballSave = 6;
   this.talk('RAID MULTIBALL', 3.5);
   this.shake = 9;
-  /* The locked balls come back out, which is the whole promise of a
-     lock -- they were visibly yours and now they are all in play. */
-  var n = (this.raidLevel >= 3) ? 3 : 2;
-  /* y 6.6, not 6.2. At 6.2 the middle ball lands 0.25 from the crypt
-     scoop's centre, inside its 0.28 sensor, so every multiball opened
-     by awarding itself a free jackpot on its first frame. */
-  for (var i = 0; i < n; i++) this.addBall(T.LANE_X / 2 + (i - 1) * 0.5, 6.6);
+  /*
+   * THE LOCKED BALLS COME BACK OUT, AND THEY HAVE TO COME OUT WHERE
+   * THE TABLE IS. They did not.
+   *
+   * They were placed at `T.LANE_X / 2 + (i - 1) * 0.5`, which is half
+   * of the left lane's centreline and not a position on this table at
+   * all: x -0.185, 0.315 and 0.815 at y 6.60. The horizontal budget
+   * says 0.00-0.40 is cabinet border and 0.40-0.86 is the lane, so
+   * the first ball materialised OUTSIDE the cabinet wall and the
+   * second in the dead strip beside the lane, with nothing under
+   * either of them but the outlane.
+   *
+   * Measured end to end: three balls at the start, ONE two seconds
+   * later. Every multiball on this table has been a single-ball raid
+   * with the Crypt lamp burning over it since the day it shipped,
+   * which is what "it's not recognizing that the ball has gone into
+   * the black hole, and this usually occurs when the little hole in
+   * the top left has the yellow indicator light" is describing from
+   * the other side of the glass.
+   *
+   * So they are SERVED rather than placed: out of this floor's own
+   * mouth, on the kick an arrival already uses, alternating sides,
+   * one every 0.4s so two can never appear inside each other. A real
+   * machine feeds a multiball from the trough one ball at a time for
+   * the same reason.
+   */
+  this.pendingBalls = (this.raidLevel >= 3) ? 3 : 2;
+  this.pendingAt = this.clock - 9;
   this.events.push({ type: 'multiball' });
 };
 
@@ -3846,6 +3868,54 @@ Pinball.prototype.startMultiball = function () {
  * A careful multiball should pay better than a sloppy one, and a flat
  * super makes every multiball identical.
  */
+/*
+ * FEED ONE BALL INTO PLAY, from wherever this floor can serve one.
+ *
+ * The mouth saucer is the right device on any floor that has one: it
+ * is the arrival device already, the serve vector is tuned, and a
+ * ball coming out of the skull's mouth is what the floor looks like
+ * it should do. The top floor has no mouth -- there is nothing above
+ * it to climb to -- so there it drops into the open playfield between
+ * the slingshots, which is clear on every deck and is where a served
+ * ball ends up anyway.
+ *
+ * The ball is NOT marked as played. Being fed is not playing, by the
+ * same rule that stops an arrival riding the express elevator: it has
+ * to come down to the flippers before it may climb, which is one more
+ * reason to serve it toward them.
+ */
+Pinball.prototype.feedBall = function () {
+  var d = this.floor || 0, y0 = d * T.PITCH;
+  this.arriveSide = -(this.arriveSide || -1);
+  var sc = null;
+  for (var k = 0; k < this.table.scoops.length; k++) {
+    var s = this.table.scoops[k];
+    if (Pinball.baseId(s.id) === 'mouth' && deckOf(s.y) === d) sc = s;
+  }
+  var kick = Vec2(this.arriveSide * 6.5, -3.5);
+  var x, y;
+  if (sc) {
+    var kl = Math.sqrt(kick.x * kick.x + kick.y * kick.y);
+    var out = sc.r + T.BALL_R + 0.02;
+    x = sc.x + (kick.x / kl) * out;
+    y = sc.y + (kick.y / kl) * out;
+  } else {
+    x = T.W / 2 + this.arriveSide * 0.80;
+    y = y0 + 3.00;
+  }
+  var b = this.addBall(x, y);
+  b.setLinearVelocity(kick);
+  return b;
+};
+
+Pinball.prototype.stepFeed = function (dt) {
+  if (!this.pendingBalls) return;
+  if (this.clock - (this.pendingAt || -9) < 0.40) return;
+  this.pendingAt = this.clock;
+  this.pendingBalls--;
+  this.feedBall();
+};
+
 Pinball.prototype.jackpot = function () {
   var v = 8000 * (1 + this.jackpots * 0.5);
   this.jackpotPot += v;
@@ -3897,6 +3967,7 @@ Pinball.prototype.tick = function (dt) {
   if (global.PBAudio) PBA(function () { global.PBAudio.frame(selfG, dt); });
   this.autoLaunch();
   this.stepSpire(dt);
+  this.stepFeed(dt);
   this.stepRing(dt);
   this.stepWarden(dt);
   this.ballSearch(dt);
@@ -4461,19 +4532,19 @@ Pinball.prototype.onDrain = function () {
   if (this.balls.length > 0) {
     /* Multiball drains down to one ball and simply ends. */
     if (this.multiball && this.balls.length === 1) {
-      this.multiball = false; this.superLit = false;
+      this.multiball = false; this.superLit = false; this.pendingBalls = 0;
       this.talk('RAID OVER', 2.4);
     }
     return;
   }
   if (this.ballSave > 0) {
-    this.multiball = false; this.superLit = false;   /* a save must still end the raid */
+    this.multiball = false; this.superLit = false; this.pendingBalls = 0;   /* a save must still end the raid */
     this.chainPay(false);                            /* the ball was never really lost */
     this.talk('BALL SAVED', 2);
     this.plunger = 0; this.serve();
     return;
   }
-  this.multiball = false; this.superLit = false;
+  this.multiball = false; this.superLit = false; this.pendingBalls = 0;
   this.chainLose();
 
   /*
