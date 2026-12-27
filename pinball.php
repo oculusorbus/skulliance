@@ -245,6 +245,7 @@ include 'header.php';
 <script src="pinball-engine.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-entities.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-sprites.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
@@ -284,6 +285,12 @@ include 'header.php';
 			document.addEventListener(e, kick, true);
 		});
 	}
+
+	/* Warm the bat and ball sprites so the first frames are not the
+	   fallback. They decode from data URLs, which is fast but not
+	   instant, and drawFlipper falls through to the drawn version
+	   until they are ready. */
+	if (window.PBSprite) PBSprite.preload();
 
 	game.newGame();
 	window.PB = game;            /* a handle for driving it in a test */

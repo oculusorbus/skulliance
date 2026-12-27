@@ -63,6 +63,7 @@ var PAGE = [
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>',
 '<script src="pinball-entities.js"><\/script>',
+'<script src="pinball-sprites.js"><\/script>',
 '<script src="pinball-game.js"><\/script>',
 '<script>',
 'var out={err:window.__err,probe:{}};',

@@ -1368,6 +1368,49 @@ View.prototype.drawFeatures = function () {
 View.prototype.drawFlipper = function (f) {
   var ctx = this.ctx;
   var b = f.body, p = b.getPosition(), a = b.getAngle();
+
+  /*
+   * THE BAT IS CUT OUT OF THE PAINTING, not drawn to resemble it.
+   *
+   * Every attempt to draw a flipper that belonged on this board failed
+   * the same way -- "the paddle, ball, and overlays are flat graphics
+   * that stick out like sore thumbs" -- because a polygon filled from
+   * a five-step ramp cannot carry the grain, the pitting and the
+   * bevel that every painted object beside it has. The fix was the
+   * owner's: sample them from the art.
+   *
+   * So the sprite IS the painted bat, lifted at the pixel position the
+   * physics says it occupies, and rotated about its own hinge. It is
+   * made of the board's material by construction rather than by
+   * anyone matching colours to it, and it cannot drift out of style
+   * when the art is redrawn.
+   *
+   * ROTATION IS RELATIVE TO THE ANGLE IT WAS PAINTED AT. The art shows
+   * the bat at rest, so drawing at any angle is a turn of exactly
+   * (current - rest) about the pivot. The light baked into it turns
+   * with the bat, which is what happens to a real one.
+   *
+   * It falls through to the drawn version whenever the sprite is not
+   * there -- no Image, data URL still decoding, first frame -- because
+   * a missing flipper is the one thing this cannot ship.
+   */
+  var SP = global.PBSprite;
+  var spr = SP && SP.get(f.side < 0 ? 'batL' : 'batR');
+  if (spr) {
+    var piv = SP.pivot(f.side < 0 ? 'batL' : 'batR');
+    var k = PPU / SP.perUnit();            /* source pixels -> buffer pixels */
+    ctx.save();
+    ctx.translate(this.px(p.x), this.py(p.y));
+    /* The painted bats are mirror images, so each was painted at its
+       OWN rest angle -- the right one at +REST. Using the left's for
+       both turned the right bat through 57 degrees and stood it on
+       end. */
+    ctx.rotate(-(a - (f.side < 0 ? SP.REST : -SP.REST)));
+    ctx.scale(k, k);
+    ctx.drawImage(spr, -piv[0], -piv[1]);
+    ctx.restore();
+    return;
+  }
   var verts = null, cap = null;
   for (var fx = b.getFixtureList(); fx; fx = fx.getNext()) {
     var sh = fx.getShape();
@@ -1506,6 +1549,21 @@ View.prototype.drawBall = function (b) {
   var p = b.getPosition();
   var x = Math.round(this.px(p.x)), y = Math.round(this.py(p.y));
   var r = Math.round(T.BALL_R * PPU);
+
+  /* The ball is cut out of the painting too -- see drawFlipper. It
+     does not rotate: a rolling highlight on a sphere this size is
+     noise, which the drawn version already knew. */
+  var SPB = global.PBSprite, bspr = SPB && SPB.get('ball');
+  if (bspr) {
+    var bk = (r * 2) / bspr.width;
+    ctx.save();
+    ctx.fillStyle = P ? P.of('VOID', 0) : '#000';
+    ctx.beginPath(); ctx.arc(x + 2 * LW, y + 3 * LW, r, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(x, y); ctx.scale(bk, bk);
+    ctx.drawImage(bspr, -bspr.width / 2, -bspr.height / 2);
+    ctx.restore();
+    return;
+  }
   if (!P) { ctx.fillStyle = '#dfe6ec'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); return; }
 
   /* A trail, only while it is genuinely moving -- it is how the eye
