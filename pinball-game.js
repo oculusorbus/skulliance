@@ -1335,31 +1335,10 @@ View.prototype.drawFeatures = function () {
      * answers this now, by the same priority the goal line uses, so
      * the lamp and the text cannot disagree.
      */
-    /*
-     * THE LAMP SITS IN THE PAINTED HOLE, NOT THE PHYSICS ONE.
-     *
-     * "Off center!" -- and measured, it was. Walking each saucer's own
-     * row of the plate at the threshold that isolates the hole (the
-     * width has to come out near 2r or the measure is reading
-     * surrounding darkness, which is how an earlier attempt got 140px
-     * for a 51px hole):
-     *
-     *     mouth   painted hole 105px, want  92   off (0.012, 0.035)
-     *     spire   painted hole  44px, want  46   off (0.009, 0.031)
-     *     crypt   painted hole  49px, want  51   off (0.036, 0.023)
-     *
-     * All three sit about 0.03 of a world unit from where the sensor
-     * is, which is four or five pixels at this resolution and plainly
-     * visible once a lamp is burning in them.
-     *
-     * The PHYSICS is not moved. A sensor's position is load bearing --
-     * the mouth is the arrival device and the spire is in the climb
-     * column, which has cost more hours than anything else on this
-     * table. A painting being a few pixels out is a drawing problem
-     * and gets a drawing fix.
-     */
-    var ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0.023] };
-    var aoff = (this.plated && ART[Pinball.baseId(sc.id)]) || [0, 0];
+    /* THE LAMP SITS IN THE PAINTED HOLE, NOT THE PHYSICS ONE --
+       "off center!", and measured, it was. The offsets and how they
+       were taken are on SCOOP_ART, which the held ball reads too. */
+    var aoff = (this.plated && SCOOP_ART[Pinball.baseId(sc.id)]) || [0, 0];
     var lid = this.g.litScoop ? this.g.litScoop() : null;
     var live = lid && Pinball.baseId(sc.id) === lid;
     /* The plate paints every hole on this board with its own near
@@ -1639,9 +1618,57 @@ View.prototype.drawFlipper = function (f) {
  *   because the shadow is what puts the ball ON the playfield rather
  *   than floating over it.
  */
+/*
+ * WHERE EACH PAINTED HOLE SITS RELATIVE TO ITS SENSOR, in world units.
+ * Measured by walking each saucer's own row of the plate at the
+ * threshold that isolates the hole -- the width has to come out near
+ * 2r or the measure is reading surrounding darkness, which is how an
+ * earlier attempt got 140px for a 51px hole.
+ *
+ *     mouth   painted hole 105px, want  92   off (0.012, 0.035)
+ *     spire   painted hole  44px, want  46   off (0.009, 0.031)
+ *     crypt   painted hole  49px, want  51   off (0.036, 0.023)
+ *
+ * AND THEY ARE NOT MOVING WITHOUT A MEASUREMENT THAT REPEATS. Asked
+ * again, four ways -- the row-extent above, a circle fitted to the
+ * bright lip, a dark disc fitted at the hole's own radius, and the
+ * lip's own lowest point -- the spire came back at 0.031, 0.058,
+ * 0.063 and 0.034. The spread is the measurement, not the hole: the
+ * column shaft below each saucer and the gap between the column walls
+ * above it are as dark as the opening itself, so every method draws
+ * the boundary somewhere else and each is confident about it.
+ *
+ * Eight plate pixels is two native ones. It is not worth a number
+ * nobody can take twice, and the eye at full size is a better
+ * instrument here than any of the four.
+ *
+ * THE PHYSICS IS NOT MOVED. A sensor's position is load bearing -- the
+ * mouth is the arrival device and the spire is in the climb column,
+ * which has cost more hours than anything else on this table. A
+ * painting being a few pixels out is a drawing problem and gets a
+ * drawing fix.
+ */
+var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0.023] };
+
 View.prototype.drawBall = function (b) {
   var ctx = this.ctx, P = global.PBPal;
   var p = b.getPosition();
+  /*
+   * AND A HELD BALL GOES WHERE THE HOLE IS PAINTED, not where its
+   * sensor is. The lamp has been drawn at the painted hole since that
+   * offset was measured; the ball sat four plate pixels below it, and
+   * a held ball is parked for a visible beat with the player looking
+   * straight at it -- which is the whole reason the offset was
+   * measured in the first place. "Bit low."
+   *
+   * It is the same table and the same reasoning, applied to the other
+   * thing that has to agree with the painting.
+   */
+  var hb = this.g.heldBall;
+  if (hb && hb.body === b && hb.scoop) {
+    var ha = (this.plated && SCOOP_ART[Pinball.baseId(hb.scoop.id)]) || null;
+    if (ha) p = { x: p.x + ha[0], y: p.y + ha[1] };
+  }
   var x = Math.round(this.px(p.x)), y = Math.round(this.py(p.y));
   var r = Math.round(T.BALL_R * PPU);
 
