@@ -1696,19 +1696,21 @@ var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0
  * floor the painting draws the shoulder and the engine draws nothing,
  * and the letter has to appear all the same.
  *
- * ONE VALUE, NOT TWO. It started as a pair -- dim while owed, bright
- * once collected -- and the owner picked the dim one for both: "I
- * actually like the subdued color of the K, can you make the S the
- * same as well as all the other letters."
+ * A CLAIMED LETTER GOES AWAY. "I think the letters should disappear
+ * when claimed. That will help the player immediately know what
+ * letters to target."
  *
- * He is applying a rule this board already has. Standing state belongs
- * in the HUD, where the goal line reads it; the playfield only ever
- * shows what is happening RIGHT NOW. That is why a collected letter
- * flashes its target and does not stay lit, and a letter that brightens
- * for the rest of the ball was the same mistake one size smaller.
+ * It is the better answer and it is the third version of this. First
+ * it was two values of one ramp, dim while owed and bright once
+ * collected; then one value for both, because a letter that brightened
+ * for the rest of the ball was standing state painted on a playfield
+ * that only shows what is happening right now.
  *
- * So the letter is a LABEL. It says which target this is, which is a
- * fact about the board and not about the game in progress.
+ * Absence is not standing state, it is the ABSENCE of a target. What
+ * is left on the board is exactly what is left to hit, so the floor
+ * answers the question without the player reading anything -- and
+ * when the collection completes and resets, all five come back at
+ * once, which is the clearest possible way to say START AGAIN.
  *
  * L2 prints as L. There are two L's in SKULL and the second is only
  * called L2 so the engine can tell them apart.
@@ -1716,6 +1718,7 @@ var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0
 View.prototype.drawLetters = function () {
   var ctx = this.ctx, P = global.PBPal, t = this.g.table;
   if (!t) return;
+  var held = this.g.letters || {};
   var self = this;
 
   function centre(pts) {
@@ -1724,6 +1727,7 @@ View.prototype.drawLetters = function () {
     return [x / pts.length, y / pts.length];
   }
   function glyph(wx, wy, key) {
+    if (held[key]) return;              /* claimed: the target has nothing left to say */
     var x = Math.round(self.px(wx)), y = Math.round(self.py(wy));
     var sz = Math.max(8, Math.round(0.26 * PPU));
     ctx.save();
