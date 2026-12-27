@@ -1335,8 +1335,28 @@ View.prototype.drawFlipper = function (f) {
   }
 
   if (Pi) {
-    bat(2, 3, Pi.of('SHELL', 0), null);
-    bat(0, 0, Pi.of(ramp, f.held ? 4 : 3), Pi.of('SHELL', 0));
+    /*
+     * A DARK BODY WITH ONE LIT EDGE, which is the board's own
+     * language and the opposite of what this was doing.
+     *
+     * The bat was filled with the BRIGHTEST step of its ramp and
+     * outlined in near-black -- a pale slab with a hard border, which
+     * is exactly how it read once the board behind it had real
+     * relief: "the paddle, ball, and overlays are flat graphics that
+     * stick out like sore thumbs."
+     *
+     * Every rail in the painting is a dark mass with a single bright
+     * line where the light catches its top. The bat gets the same
+     * treatment -- mid-tone body, and the lit top edge below does the
+     * work of saying where it is. It still lifts a step when held, so
+     * the control stays readable, which is the one thing a flipper
+     * may never trade away.
+     *
+     * The drop shadow scales too; at 2 by 3 literal pixels it had
+     * vanished under a bat seventy pixels long.
+     */
+    bat(2 * LW, 3 * LW, Pi.of('SHELL', 0), null);
+    bat(0, 0, Pi.of(ramp, f.held ? 3 : 2), Pi.of('SHELL', 0));
 
     /*
      * THE LIT EDGE IS AN EDGE OF THE BAT, NOT A BOX ON THE SCREEN.
@@ -1363,7 +1383,7 @@ View.prototype.drawFlipper = function (f) {
     ctx.save();
     ctx.translate(this.px(p.x), this.py(p.y));
     ctx.rotate(-a);
-    ctx.strokeStyle = Pi.of(ramp, 4); ctx.lineWidth = (1) * LW;
+    ctx.strokeStyle = Pi.of(ramp, 4); ctx.lineWidth = (1.6) * LW;
     ctx.beginPath();
     ctx.moveTo(ha.x * this.s, -ha.y * this.s);
     ctx.lineTo(hb.x * this.s, -hb.y * this.s);
@@ -1420,18 +1440,31 @@ View.prototype.drawBall = function (b) {
     }
   }
 
-  ctx.fillStyle = P.of('VOID', 0);
-  ctx.beginPath(); ctx.arc(x + 2, y + 3, r, 0, Math.PI * 2); ctx.fill();
+  /*
+   * THE SHADING STEPS SCALE WITH THE BALL, which they did not.
+   *
+   * Every offset here was a literal pixel: a shadow 2 across, a body
+   * inset by 1, a 2x2 specular. At PPU 32 the ball is 4 pixels across
+   * and those are the whole sphere. At 128 it is 17 across and they
+   * are invisible -- so a ball that was carefully shaded came out as
+   * a flat disc with a speck on it, "flat graphics that stick out
+   * like sore thumbs" against a board that now has real relief.
+   *
+   * Four tones instead of three, because at this size there is room
+   * for one: rim, terminator, body, and the lit cap. Stepped, never
+   * blended -- a gradient is the one thing this palette cannot do.
+   */
+  ctx.fillStyle = P.of('VOID', 0);                 /* contact shadow */
+  ctx.beginPath(); ctx.arc(x + 2 * LW, y + 3 * LW, r, 0, Math.PI * 2); ctx.fill();
 
-  ctx.fillStyle = P.of('BONE', 2);                 /* terminator side */
+  ctx.fillStyle = P.of('BONE', 1);                 /* rim, all the way round */
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = P.of('BONE', 3);                 /* body */
-  ctx.beginPath(); ctx.arc(x - 1, y - 1, Math.max(1, r - 1), 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.of('BONE', 2);                 /* terminator side */
+  ctx.beginPath(); ctx.arc(x, y, Math.max(1, r - LW), 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.of('BONE', 3);                 /* body, lit from upper left */
+  ctx.beginPath(); ctx.arc(x - LW * 0.8, y - LW * 0.8, Math.max(1, r - LW * 1.9), 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = P.of('BONE', 4);                 /* the one white on the table */
-  ctx.fillRect(x - r + 1, y - r + 1, 2, 2);
-  ctx.strokeStyle = P.of('BONE', 0);               /* rim, shadow side only */
-  ctx.lineWidth = (1) * LW;
-  ctx.beginPath(); ctx.arc(x, y, r - 0.5, -0.5, Math.PI * 0.9); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x - r * 0.42, y - r * 0.42, Math.max(1, r * 0.26), 0, Math.PI * 2); ctx.fill();
 };
 
 View.prototype.draw = function () {
