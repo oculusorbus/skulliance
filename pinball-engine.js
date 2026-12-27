@@ -1333,8 +1333,18 @@ Table.prototype.contentVault = function (D, W, CX) {
    *   nothing in this game has ever called one of them. The Warden
    *   calls them.
    */
-  this.bankLine('wardL' + D, 1.95, 4.60, 2.92, 5.30, 3, 0.055);
-  this.bankLine('wardR' + D, W - 1.95, 4.60, W - 2.92, 5.30, 3, 0.055);
+  /*
+   * ONE BANK LAID DIAGONALLY, NOT TWO LAID AS A CHEVRON.
+   *
+   * The chevron was the moustache. Two mirrored banks meeting on the
+   * centreline is a bilateral shape by definition, and it sat under a
+   * pair of bumpers. A single staggered run crossing the whole board
+   * from lower left to upper right is asymmetric by construction, and
+   * it plays better besides: every plate presents a different angle to
+   * the flippers, so the bank is six distinct shots rather than one
+   * shot repeated six times.
+   */
+  this.bankLine('ward' + D, 1.62, 4.05, 3.78, 5.28, 6, 0.055);
 
   /*
    * THE CORE IS A BASH TARGET. THERE IS NO HOLE ON THIS FLOOR.
@@ -1362,15 +1372,36 @@ Table.prototype.contentVault = function (D, W, CX) {
    * on an object this wide is a shelf, and gravity here is straight
    * down.
    */
-  this.standup('core' + D, [Vec2(2.72, 5.62), Vec2(2.72, 6.12),
-                            Vec2(CX, 6.34),
-                            Vec2(3.28, 6.12), Vec2(3.28, 5.62)]);
+  /* TALL AND NARROW, not a round boss on the centreline: a vertical
+     segmented column reads as a spine, and a spine is not a nose. Its
+     top comes to a point because a flat top on an object this wide is
+     a shelf and gravity here is straight down. */
+  this.standup('core' + D, [Vec2(2.86, 5.40), Vec2(2.86, 6.42),
+                            Vec2(CX, 6.62),
+                            Vec2(3.14, 6.42), Vec2(3.14, 5.40)]);
 
-  /* TWO POPS, NOT SIX, flanking the core rather than filling the
-     floor -- the nest is what the Warden throws you into, not the
-     level itself. */
-  this.bumper(1.95, 6.45, 0.28);
-  this.bumper(W - 1.95, 6.45, 0.28);
+  /*
+   * ONE POP AND A CAPTIVE BALL, AT DIFFERENT HEIGHTS AND ON OPPOSITE
+   * SIDES. NOT A PAIR OF ANYTHING.
+   *
+   * "I'm sick of two bumpers as eyes. And pseudo face layouts." Three
+   * times now, and the cause is structural rather than careless: a
+   * pinball table is bilaterally symmetric by nature, so any round
+   * object placed at the mirror of another one lands as an eye and
+   * anything between or below them finishes the face. The default
+   * outcome of laying out a table IS a face, which is why intending
+   * not to draw one has never been enough. There is a gate in the flow
+   * harness now that refuses a mirrored pair outright.
+   *
+   * So this floor has an ODD count and uneven heights by construction.
+   * The captive ball is the piece that makes it work: it is the one
+   * primitive in the engine nothing has ever used, it is big and
+   * legible at this resolution, and smashing a locked steel ball into
+   * the thing you are fighting is the right shot for a boss. It also
+   * cannot be mistaken for an eye, because it is a ball in a slot.
+   */
+  this.bumper(2.30, 6.35, 0.28);
+  this.captive(W - 1.70, 5.70);
 
   /* The coins catch the far-flank lob bands that reach nothing on any
      other deck. FLUSH with the inner rail at 0.86 / 5.14, high side
@@ -1464,7 +1495,21 @@ Table.prototype.spire = function (deck, top, S) {
    * same rule the old apex mouth used -- so a ball dribbling back down
    * the column is not swallowed by the device that just launched it.
    */
-  this.scoop('mouth' + D, 3.00, 4.30, 0.36, Vec2(0, 17.0), 6.0);
+  /*
+   * AND NOT ON THE TOP DECK, because there is nothing above it to
+   * launch to. "The whole thing for the hole on level 1 and 2 is so
+   * it catches the ball and ejects it to the next level. There's not
+   * a next level for level 3. So why even have a hole?"
+   *
+   * This saucer is the foot of the climb column. The top floor has no
+   * column -- spire() stops building walls up there -- so all this was
+   * doing was swallowing a ball mid-playfield and spitting it back
+   * out. A ball arriving from below now simply flies up into the room
+   * and is played, which is what the schematic for that floor says it
+   * should do: ball enters via the lower centre, all paths lead to the
+   * core.
+   */
+  if (!top) this.scoop('mouth' + D, 3.00, 4.30, 0.36, Vec2(0, 17.0), 6.0);
 
   /*
    * THE COLUMN. Two straight walls, from just above the saucer to the

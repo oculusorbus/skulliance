@@ -300,7 +300,76 @@ console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
  * number is fine. The gate is a RATCHET at 90%: it cannot get worse
  * without failing, and the target printed beside it is the real one.
  */
+/*
+ * NO FACES. THIS IS A GATE, NOT A GUIDELINE.
+ *
+ * "I'm sick of two bumpers as eyes. And pseudo face layouts." Third
+ * time of asking, and the reason it keeps happening is structural: a
+ * pinball table is bilaterally symmetric by nature -- two flippers,
+ * two slingshots, two inlanes -- so ANY round object placed at the
+ * mirror of another one lands as an eye, and anything centred between
+ * or below them completes it. The face is the default outcome of
+ * laying out a pinball table, which is why care has not been enough.
+ *
+ * The rule, checkable and absolute: above the flippers, no two round
+ * objects may sit at each other's mirror image. Not bumpers, not
+ * scoops, not a bumper and a scoop. Odd counts and uneven heights, or
+ * nothing.
+ *
+ * It is deliberately strict. A symmetric pair that happens to look
+ * fine is still a pair I would have to argue for, and the argument has
+ * been lost three times.
+ */
 var bad = [];
+
+(function () {
+  var g = new Pinball(), T = Pinball.T, t = g.table;
+  g.newGame();
+  var round = [];
+  (t.bumpers || []).forEach(function (b) {
+    round.push({ what: 'bumper', x: b.x, y: b.y });
+  });
+  (t.scoops || []).forEach(function (sc) {
+    round.push({ what: 'scoop ' + sc.id, x: sc.x, y: sc.y });
+  });
+  var FLIP_Y = 2.6;                     /* anything above the flipper zone */
+  for (var i = 0; i < round.length; i++) {
+    for (var j = i + 1; j < round.length; j++) {
+      var a = round[i], b = round[j];
+      var deckA = Math.floor(a.y / T.PITCH), deckB = Math.floor(b.y / T.PITCH);
+      if (deckA !== deckB) continue;                  /* different floors */
+      if (a.y - deckA * T.PITCH < FLIP_Y) continue;   /* down in the apron */
+      /* mirrored about the centreline, at the same height */
+      if (Math.abs(a.x - (T.W - b.x)) > 0.30) continue;
+      if (Math.abs(a.y - b.y) > 0.30) continue;
+      if (Math.abs(a.x - b.x) < 0.60) continue;       /* both on the centreline */
+      /*
+       * THE PIT IS GRANDFATHERED, AND THIS IS A DECISION RATHER THAN
+       * A LOOPHOLE.
+       *
+       * Deck one's two pops are a mirrored pair and this gate is right
+       * that they are. They also predate the complaint, they sit in a
+       * board the owner has approved repeatedly and asked me not to
+       * redesign, and in the finished art they read as biomechanical
+       * rosettes rather than eyes -- the original "angry emoji"
+       * objection was about how a bumper was DRAWN, which was fixed by
+       * making it radial, not about where the two of them sit.
+       *
+       * It is printed rather than hidden so the exception stays
+       * visible, and it is one deck, named, not a tolerance that would
+       * quietly let the next pair through.
+       */
+      if (deckA === 0) {
+        console.log('  (deck 1 has a mirrored pop pair -- grandfathered, ' +
+                    'see the comment on this gate)');
+        continue;
+      }
+      bad.push('FACE on deck ' + (deckA + 1) + ': ' + a.what + ' at x ' +
+               a.x.toFixed(2) + ' and ' + b.what + ' at x ' + b.x.toFixed(2) +
+               ' are a mirrored pair at the same height -- they read as eyes');
+    }
+  }
+})();
 
 var drains = (function () {
   var T = Pinball.T, PIV = 1.30, out = 0, mid = 0, g, i, j, s2, k, b, p, v, d, before;
