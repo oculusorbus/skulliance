@@ -16,10 +16,41 @@ assets, and losing them again costs far more than the few hundred KB.
                           the crypt hole within 0.2 px at plate scale,
                           so the physics still lines up.
 
-To rebuild:
+    level3-832x1248.jpg   level 3, drawn over a render of the engine's
+                          own geometry, so the lane walls, the orbit
+                          rail with its flare, the slings and the posts
+                          are all in register. Tone-matched to level 1
+                          at build time (TONE in the build script) and
+                          its painted flipper bats dimmed out (ERASE).
+
+    level3-skull-1024.jpg
+    level3-skull-hurt-1024.jpg
+                          the Warden, clean and burning. Cut to sprites
+                          by hand, both from ONE frame -- x 184..838,
+                          y 41..960 of the 1024 square -- so the two
+                          states register. Cut to their own bounding
+                          boxes they do not: the damaged one is 56px
+                          wider where the fire sprays past the temples.
+
+    level2                LOST. There is no source for the Gallery.
+                          Do not run the full build without it.
+
+To rebuild ONE deck, which is what you almost always want:
+
+    python3 pinball-plate-splice.py 2 art-source/level3-832x1248.jpg
+
+The full build takes every deck's source at once and rewrites the whole
+file:
 
     python3 pinball-plate-build.py <level1> <level2> <level3>
 
-`SIZE` in that script sets the per-deck output resolution. It is
-192x288 for every deck today; a deck only deserves more when its source
-has more, because the payload is one byte per pixel and grows with area.
+**It will delete level 2.** That source is gone and the full build has
+no way to carry a deck it was not handed. The splice exists for exactly
+that reason -- it executes the build script's own configuration and
+functions, so SIZE, CROP, ERASE, TONE and the quantiser are the same
+objects a full rebuild would use and cannot drift from them.
+
+`SIZE` sets the per-deck output resolution. Levels 1 and 3 are
+768x1152 and level 2 is still 192x288, because a deck only deserves
+more when its source has more: the payload is one byte per pixel and
+grows with area, and those two decks are 1.1MB each of the 2.6MB file.
