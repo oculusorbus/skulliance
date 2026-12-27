@@ -79,6 +79,21 @@ var LW = PPU / 32;
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
 var ART_OMITS = { 1: { scoop: true, drop: true } };
+
+/*
+ * A FLOOR WITH NO ART AT ALL, ON PURPOSE AND TEMPORARILY.
+ *
+ * "Remove the background image and just make it black so we can see
+ * what's going on." The Vault's texture was generated for the layout
+ * that stood here before the skull and it fights every rail on the
+ * floor; while the layout is still moving, the board is flat black and
+ * the engine draws every rail, post and target on top of it.
+ *
+ * Skipping the plate leaves `plated` false, which is what makes the
+ * guides draw -- so this is one entry to delete when the floor gets
+ * its own painting, and nothing else changes.
+ */
+var BLANK = { 2: true };
 var EMPTY_OMITS = {};
 
 function View(canvas, game) {
@@ -360,7 +375,8 @@ View.prototype.clear = function () {
    * is what the gap between two floors actually is.
    */
   var plated = false;
-  if (global.PBPlate && global.PBPlate.has && global.PBPlate.has(this.deck || 0)) {
+  if (!BLANK[this.deck || 0] &&
+      global.PBPlate && global.PBPlate.has && global.PBPlate.has(this.deck || 0)) {
     var mk = function (w, h) {
       var c = global.document.createElement('canvas');
       c.width = w; c.height = h; return c;
@@ -475,7 +491,10 @@ View.prototype.clear = function () {
    */
   this.rails = !plated || !!(global.PBPlate && global.PBPlate.material &&
                              global.PBPlate.material(this.deck || 0));
-  if (!plated) this.field(d);
+  if (BLANK[this.deck || 0]) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, this.nw, this.nh);
+  } else if (!plated) this.field(d);
 };
 
 /*

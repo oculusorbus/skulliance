@@ -693,9 +693,24 @@ var SHELL = [
      rise of only 1.05. No orbit rail at all. */
   { cy: 6.00, b: 1.05, orbit: null,
     laneTop: 5.60, innerTop: 5.60, cab: 6.00, colTop: 7.047, rail: false },
-  /* 2 THE RELIQUARY: low and capped. */
-  { cy: 5.20, b: 1.70, orbit: null,
-    laneTop: 6.049, innerTop: 5.30, cab: 5.20, colTop: 6.90, rail: false }
+  /*
+   * 2 THE VAULT: LEVEL ONE'S ARCH AND LEVEL ONE'S ORBIT RAIL.
+   *
+   * "Also, you didn't follow my rail design" -- and the design he drew
+   * is this one: a lane up each side, over the top, and a notch at the
+   * apex to drop through into the nest. The engine has had that part
+   * since the Pit; the Vault simply had `orbit: null` and a hand-drawn
+   * pair of curves pretending to be it, which ended 0.13 under the
+   * dome and sealed the route they were meant to open.
+   *
+   * The low cap this replaces is also where the cramping came from --
+   * "it feels cramped". The arch stopped at 6.90 while the camera
+   * window runs to 8.20, so 0.60 of headroom sat unused above the dome
+   * while the ring crowded down onto the flippers. Raising the shell
+   * to the Pit's 7.50 spends it.
+   */
+  { cy: 5.80, b: 1.70, orbit: { a: 2.14, b: 1.24 },
+    laneTop: 6.65, innerTop: 5.80, cab: 5.80, colTop: 7.02, rail: true }
 ];
 
 /* The holes, as ellipse parameters. Identical on every deck because
@@ -843,14 +858,12 @@ Table.prototype.buildUpper = function (deck) {
   }
 
   /*
-   * THE RELIQUARY'S CHEVRONS -- short angled stubs instead of one long
-   * curve, 41.4 degrees a side so nothing can come to rest on one.
+   * THE RELIQUARY'S CHEVRONS ARE GONE. They were furniture for the
+   * layout that stood here before the skull, and they now sit 0.19
+   * from a ring pop -- under a ball, so they seal the top corners of
+   * the ring into pockets nothing can enter. "Why is there a bumper
+   * in an unreachable area."
    */
-  if (deck === 2) {
-    this.chain([Vec2(1.26, 5.90), Vec2(1.60, 6.20), Vec2(1.94, 5.90)], MAT.metal, 'orbit');
-    this.chain([Vec2(W - 1.94, 5.90), Vec2(W - 1.60, 6.20), Vec2(W - 1.26, 5.90)],
-               MAT.metal, 'orbit');
-  }
 
   /* The straights that feed whatever is above them. */
   this.chain([Vec2(0.40, S.laneTop), Vec2(0.40, 4.40)], MAT.metal, 'lane-outer');
@@ -947,7 +960,19 @@ Table.prototype.buildUpper = function (deck) {
   }
 
   this.spire(deck, top, S);
-  if (deck > 0) this.fallVane(deck);
+  /*
+   * NO FALL VANES ON THE TOP FLOOR. "We don't need all this
+   * scaffolding garbage, just let the ball fall down in the middle and
+   * it will catch in the top hole on level 2."
+   *
+   * The vanes guide a falling ball toward the gap, which matters on a
+   * floor the ball falls THROUGH on its way somewhere. Level 3 is
+   * where it falls FROM, and the apron below already funnels anything
+   * that misses the flippers into the gap -- that is what deckFloor's
+   * two sloping runs are for. The chutes were doing a job already
+   * done, in the busiest part of the board.
+   */
+  if (deck > 0 && deck < T.DECKS - 1) this.fallVane(deck);
   this.content(deck, top);
 };
 
@@ -1374,7 +1399,21 @@ Table.prototype.contentVault = function (D, W, CX) {
    * ball can shove it through geometry. The layout has to prove itself
    * before that risk is taken.
    */
-  var SKX = CX, SKY = 4.72;              /* the skull's own centre */
+  /*
+   * THE NEST SITS INSIDE THE ORBIT RAIL, AND THAT IS WHAT DECIDES ITS
+   * HEIGHT. The rail is an ellipse a 2.14 by b 1.24 about (3.00,
+   * 5.80), so its crown is at 7.04; the ring's outer edge is 1.40 from
+   * its own centre. At the old 4.72 the two were 0.92 apart at the top
+   * and the ring hung down over the flippers; at 5.30 the gap lands on
+   * 0.34, which is inside the 0.27-0.42 band where a ball neither
+   * passes nor is held and the outcome is a dice roll.
+   *
+   * 5.15 clears it the open way: 0.49 over the crown and 0.56 at the
+   * shoulders, a real channel between the ring and the rail that a
+   * ball can run right round. And the bottom of the ring rises from
+   * 3.32 to 3.75, which is the room the floor was asking for.
+   */
+  var SKX = CX, SKY = 5.15;              /* the skull's own centre */
   var RING = 1.18, POP = 0.22, N = 8;
 
   /* The skull: a cranium wider than its jaw, with no flat top -- a
@@ -1398,27 +1437,36 @@ Table.prototype.contentVault = function (D, W, CX) {
   }
 
   /*
-   * THE TWO ROUTES, one rail each, with the cabinet wall outside them
-   * doing the job of the third. The inner pair stop short of the
-   * centreline so there is a mouth at the top for a ball that has
-   * carried its speed all the way round.
+   * AND THE ROUTE ROUND IT IS NOT DRAWN HERE AT ALL.
+   *
+   * Two things stood here and both were wrong. An inner rail, drawn
+   * before the ring's geometry was settled, passed -0.01 from a pop --
+   * it did not narrow the route, it INTERSECTED the ring. And an outer
+   * pair that ran from (0.80, 3.05) up to (2.46, 6.74), where the dome
+   * is 6.87: a 0.13 gap, half a ball, so the lane they made was a dead
+   * end. "Aren't they blocking the upper route completely?" They were.
+   *
+   * The real rail is the one the Pit already has -- buildUpper draws
+   * it from S.orbit -- and the Vault now declares one. It springs off
+   * the lane's inner wall at (0.86, 5.80), runs over the top and down
+   * the far side, and it is BROKEN AT THE APEX from x 2.77 to 3.23.
+   * That notch is the whole shot: a ball with speed carries across it
+   * and completes the loop, a ball without drops through it onto the
+   * nest. Same rail, two outcomes, decided by how hard it was hit.
    */
-  this.chain(curveTo(Vec2(0.80, 3.05), 1.40, Vec2(2.46, 6.74), 0.22, 1.55, 24),
-             MAT.metal, 'orbit');
-  this.chain(curveTo(Vec2(W - 0.80, 3.05), 1.74, Vec2(W - 2.46, 6.74), 2.92, 1.55, 24),
-             MAT.metal, 'orbit');
-  this.chain(curveTo(Vec2(1.40, 3.20), 1.38, Vec2(2.62, 6.18), 0.26, 1.15, 20),
-             MAT.metal, 'orbit');
-  this.chain(curveTo(Vec2(W - 1.40, 3.20), 1.76, Vec2(W - 2.62, 6.18), 2.88, 1.15, 20),
-             MAT.metal, 'orbit');
 
-  /* The metal multipliers on the high route: struck on the way round,
-     so the long way pays as you travel it rather than only at the
-     end. */
-  this.standup('tagL' + D, [Vec2(0.86, 5.10), Vec2(0.86, 5.72),
-                            Vec2(1.22, 5.46), Vec2(1.22, 5.10)]);
-  this.standup('tagR' + D, [Vec2(W - 0.86, 5.10), Vec2(W - 1.22, 5.10),
-                            Vec2(W - 1.22, 5.46), Vec2(W - 0.86, 5.72)]);
+  /*
+   * THE MULTIPLIERS ARE ROLLOVERS NOW, NOT STANDUPS.
+   *
+   * They were a pair of wedges at x 0.86 to 1.22 -- which is INBOARD
+   * of the lane's inner wall, so with a real lane here the wall
+   * shields them and a ball on the high route can never touch one.
+   * Sunk into the lane floor instead, they are tripped by every ball
+   * that takes the long way round, which is what they are for: "the
+   * high route also trips the little metal multipliers."
+   */
+  this.rollover('tagL' + D, 0.63, 5.60, 0.16);
+  this.rollover('tagR' + D, W - 0.63, 5.60, 0.16);
 
   this.rollover('top-a' + D, 2.30, 7.27, 0.16);
   this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
@@ -2440,8 +2488,19 @@ Pinball.prototype.applyPending = function () {
       if (now - (this.nestAt || 0) > 1.2) this.nestRun = 0;
       this.nestRun = (this.nestRun || 0) + 1;
       this.nestAt = now;
-      var kick = 15.5;
-      if (this.nestRun > 18) kick = 15.5 - (this.nestRun - 18) * 1.1;
+      /*
+       * 19.5, UP FROM 15.5. "The bumpers don't seem to force the ball
+       * that hard." They did not: the slingshots throw at 17 across
+       * and 19 up, so the pops -- the loudest-looking object on the
+       * table -- were kicking softer than a wall the player never aims
+       * at. A pop should be the hardest thing on the board.
+       *
+       * The decay keeps the same shape so the nest still tires at the
+       * same hit count: 1.38 a hit from 19.5 reaches zero on the same
+       * stroke 1.1 a hit from 15.5 did.
+       */
+      var kick = 19.5;
+      if (this.nestRun > 18) kick = 19.5 - (this.nestRun - 18) * 1.38;
       /*
        * Past about thirty hits the coil simply stops firing and the
        * bumper becomes a passive post, so the ball keeps only what
@@ -2455,9 +2514,30 @@ Pinball.prototype.applyPending = function () {
        */
       var bm = this.table.bumpers[e.idx];
       if (kick > 0 && bm) {
+        /*
+         * AND THE KICK LEANS UP-TABLE. "Especially upward."
+         *
+         * A pure radial throw is what a solenoid ring does and it is
+         * why a pop is unpredictable without being random -- where you
+         * hit it decides where it goes. But half of a ring of eight is
+         * hit from below, and a radial throw off the underside of a
+         * pop is a throw straight back down at the flippers, which is
+         * how a nest of eight ends up feeling like a funnel.
+         *
+         * Biasing the DIRECTION rather than adding a second impulse
+         * keeps the speed fixed and keeps the where-you-hit-it rule:
+         * the unit vector is tilted toward up-table before it is
+         * scaled, so a glancing hit under a pop leaves nearly flat
+         * instead of nearly down, and a hit on top still goes up.
+         * Only a dead-centre hit on the very bottom still comes back
+         * down, which is the one case that should.
+         */
         var d = Vec2.sub(b.getPosition(), Vec2(bm.x, bm.y));
         var L = d.length() || 1;
         d.mul(1 / L);
+        d.y += 0.55;
+        var L2 = d.length() || 1;
+        d.mul(1 / L2);
         b.setLinearVelocity(Vec2(d.x * kick, d.y * kick));
       }
       if (bm) bm.lit = 0.11;
