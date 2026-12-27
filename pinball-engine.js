@@ -1417,6 +1417,73 @@ Table.prototype.contentVault = function (D, W, CX) {
   this.standup('ringR' + D, [Vec2(W - 1.14, 3.60), Vec2(W - 1.18, 3.36),
                              Vec2(W - 1.56, 3.48), Vec2(W - 1.52, 3.72)]);
 
+  /*
+   * THE LAIR. CHANNELS AND COMPARTMENTS, NOT OBJECTS ON A FIELD.
+   *
+   * The sharpest note this table has had: "Level 1 has appeal because
+   * of its long running rail channels, compartments with bumpers and
+   * bounce panel placement. You actually feel like there's a strategy
+   * to getting the ball around. Like a little maze. Level 3 is a wide
+   * open field with randomly placed objects."
+   *
+   * Measured, and it was exactly right. Rail per deck:
+   *
+   *     deck 1   35 rails   55.2 units   23 runs over 1.2
+   *     deck 2   43 rails   68.3 units   20 runs over 1.2
+   *     deck 3   29 rails   45.0 units   13 runs over 1.2
+   *
+   * The finale had the LEAST structure in the game, and nearly all of
+   * what it had was chassis -- the lanes, apron and dome every deck
+   * gets for free. Its only content rails were two orbit arcs and a
+   * single vane. Objects were just dropped on the bare floor.
+   *
+   * THE RAILS ARE THE DESIGN AND THE OBJECTS LIVE IN THE ROOMS THEY
+   * MAKE. So this floor is built as three compartments fed by two long
+   * channels, with the boss sealed in the middle one:
+   *
+   *   THE LEFT GALLERY -- the long run. It climbs the whole left side
+   *   and turns in over the top, and it is the fast way around the
+   *   Warden: in the lair it is also cover, since nothing crossing it
+   *   is in the open.
+   *
+   *   THE RIGHT HOOK -- deliberately NOT a mirror of it. Shorter,
+   *   tighter, and it dead-ends at the captive ball, so the right side
+   *   is a committed shot where the left side is a route.
+   *
+   *   THE HEART -- a channel straight up the centreline into the core,
+   *   walled both sides and SEALED at the bottom by the carapace. The
+   *   drop bank is not an object sitting in front of the core, it is
+   *   the wall of the room the core is in, which is what makes
+   *   breaking it mean something.
+   *
+   * Every channel is 0.50 or wider, clear of the 0.27-0.42 band where
+   * a ball wedges, and no rail is laid horizontally because gravity
+   * here is straight down and a level rail is a shelf.
+   */
+  /* THE LEFT GALLERY: up the side, over, and in. */
+  this.chain(curveTo(Vec2(0.72, 3.25), 1.44, Vec2(2.24, 6.38), 0.10, 1.45, 22),
+             MAT.metal, 'orbit');
+  this.chain(curveTo(Vec2(1.30, 3.42), 1.40, Vec2(2.30, 5.84), 0.05, 1.10, 20),
+             MAT.metal, 'orbit');
+
+  /* THE RIGHT HOOK: shorter, tighter, and it commits. */
+  this.chain(curveTo(Vec2(5.28, 3.52), 1.72, Vec2(4.22, 5.26), 2.70, 0.95, 18),
+             MAT.metal, 'orbit');
+  this.chain(curveTo(Vec2(4.74, 3.66), 1.66, Vec2(4.30, 4.84), 2.60, 0.72, 16),
+             MAT.metal, 'orbit');
+
+  /*
+   * THE HEART'S WALLS. Slightly splayed rather than parallel, so the
+   * mouth is wider than the room: a channel that narrows as the ball
+   * rises slows it into the core instead of rattling it back out, and
+   * the splay keeps both ends off the vertical where a chain end would
+   * read as a ledge.
+   */
+  this.chain([Vec2(2.54, 3.30), Vec2(2.66, 4.40), Vec2(2.72, 5.26)],
+             MAT.metal, 'orbit');
+  this.chain([Vec2(3.46, 3.30), Vec2(3.34, 4.40), Vec2(3.28, 5.26)],
+             MAT.metal, 'orbit');
+
   this.rollover('top-a' + D, 2.30, 7.27, 0.16);
   this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
 
@@ -1509,7 +1576,35 @@ Table.prototype.spire = function (deck, top, S) {
    * should do: ball enters via the lower centre, all paths lead to the
    * core.
    */
-  if (!top) this.scoop('mouth' + D, 3.00, 4.30, 0.36, Vec2(0, 17.0), 6.0);
+  /*
+   * 4.5, NOT 6.0 -- the threshold was tuned against a faster table.
+   *
+   * "Did you make level 1 harder? The black hole isn't catching the
+   * ball for me anymore." I had not touched this saucer, and measured
+   * across six commits its acceptance fan is identical: 52 to 80
+   * degrees, 54% of flipper shots, at every one of them.
+   *
+   * What changed is the SHOT. Sealing the flipper-heel pocket in the
+   * lower playfield turned a ball that fell past the bat into a ball
+   * delivered along the inlane onto it -- which is what made aiming
+   * possible, and is why 84% of balls reaching a flipper became 12%.
+   * But a slower ball on the bat is a slower ball off it:
+   *
+   *     leaving the flipper, before   10.6 u/s
+   *     leaving the flipper, now       8.3 u/s     -22%
+   *
+   * This saucer only captures a ball still RISING faster than its
+   * threshold, 2.7 units above the bat. At 10.6 a good shot cleared
+   * 6.0 up there. At 8.3 it arrives under it and the hole watches the
+   * ball go past -- exactly as described.
+   *
+   * So the threshold scales with the table it is on: 6.0 x 8.3/10.6
+   * is 4.7, and 4.5 leaves a little margin. It still does the job it
+   * was written for, which is refusing a ball DRIBBLING BACK DOWN the
+   * column -- that test is on the sign of vy and no magnitude will
+   * sneak past it.
+   */
+  if (!top) this.scoop('mouth' + D, 3.00, 4.30, 0.36, Vec2(0, 17.0), 4.5);
 
   /*
    * THE COLUMN. Two straight walls, from just above the saucer to the
@@ -1948,6 +2043,26 @@ Flipper.prototype.press = function (on) {
    * 40, not 32. Measured across 24 games: median ball life 21.4s to
    * 27.6s with every game still finishing, where lengthening the bat
    * only helped by sealing the drain -- which is the wrong direction.
+   */
+  /*
+   * 40, AND I TRIED RAISING IT AND THE DATA SAID NO.
+   *
+   * The new inlane feed costs 22% of every shot's exit speed -- a
+   * slower ball on the bat is a slower ball off it -- so giving the
+   * bat more motor to put it back looked obvious. Swept 40 to 52
+   * against exit speed, centre-saucer hits and ball life:
+   *
+   *     40   exit 8.0   4.5 saucer hits/game   ball life 44.7s
+   *     44   exit 8.1   4.0                    23.5s
+   *     46   exit 8.7   5.4                    20.8s
+   *     48   exit 8.9   6.0                    29.1s
+   *     52   exit 9.5   3.1                    25.3s
+   *
+   * Saucer hits do not track power at all, and every increase costs
+   * ball life. A faster ball is a ball that reaches the drain sooner,
+   * and this table's problem has never been that shots are weak -- it
+   * is that the ball used to be gone before you could aim one. Left
+   * where it was.
    */
   this.joint.setMotorSpeed(on ? dir * 40 : -dir * 13);
 };
