@@ -3318,7 +3318,78 @@ Pinball.prototype.newGame = function () {
   this.sayUntil = 0;
   this.shake = 0;
   this.ballSave = 0;
+
+  /*
+   * AND EVERYTHING ELSE A GAME ACCUMULATES, because this list was a
+   * list and lists go stale.
+   *
+   * "Vault open state is remaining even after the game is over and a
+   * new one starts." It was, and it was not alone: audited, TWENTY
+   * FIVE fields were written during play and reset by neither newGame
+   * nor startBall. Four of them decide what the board is offering --
+   * vaultOpen, lockLit, superLit and the lane set -- so a new game
+   * could begin with the Vault open, the lock already lit, the super
+   * jackpot standing and a lane set half collected, all earned by
+   * whoever played last.
+   *
+   * The rest are timers and one-shot latches. They are harmless on
+   * their own and they are the reason this went unnoticed: nothing
+   * crashes, the board is just quietly further along than it should
+   * be.
+   */
+  this.vaultOpen = false;       /* the reported one */
+  this.lockLit = false;
+  this.superLit = false;
+  this.lanes = {};
+  this.letterFlash = {};
+  this.modeProg = 0;
+  this.modeFaded = false;
+  this.gameEnding = false;
+  this.heldBall = null;
+  this.arriveSide = -1;
+  this.ringAngle = 0;
+  this.nestRun = 0;
+  this.nestAt = -9;
+  this.standupAt = {};
+  this.pendingAt = -9;
+  this.pendingBall = null;
+  this.pending = [];
+  this.ripAt = -9;
+  this.toldCeil = false;
+  this.toldArmour = -9;
+  this.skillKind = null;
+  this.plunger = 0;
+  this.plungerHeld = false;
+  this.plungerPower = 0;
+
+  /*
+   * A NEW GAME ALSO STARTS ON A CLEAN TABLE. The game's own flags were
+   * only half of it: the table keeps the drop targets that were
+   * knocked down, the standups that were lit and the saucer timers
+   * that were counting, and newGame never touched any of it.
+   */
+  this.resetTable();
+
   this.startBall();
+};
+
+/* Put every object back the way the table was built. Not a rebuild --
+   the bodies and the geometry are fine; it is the STATE on them that
+   belongs to the game that just ended. */
+Pinball.prototype.resetTable = function () {
+  var t = this.table, k, i;
+  if (!t) return;
+  for (i = this.balls.length - 1; i >= 0; i--) this.world.destroyBody(this.balls[i]);
+  this.balls.length = 0;
+  this.ball = null;
+  if (t.banks) for (k in t.banks) {
+    if (t.banks.hasOwnProperty(k)) this.resetOneBank(k);
+  }
+  if (t.standups) for (i = 0; i < t.standups.length; i++) {
+    t.standups[i].lit = false; t.standups[i].flash = 0;
+  }
+  if (t.bumpers) for (i = 0; i < t.bumpers.length; i++) t.bumpers[i].lit = 0;
+  if (t.scoops) for (i = 0; i < t.scoops.length; i++) t.scoops[i].deadAt = -9;
 };
 
 Pinball.prototype.startBall = function () {
