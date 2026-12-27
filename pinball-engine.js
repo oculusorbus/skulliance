@@ -4532,7 +4532,14 @@ Pinball.prototype.goal = function () {
       : '';
     return this.mode.name + ' - ' + this.mode.goal + of + '  (' + left + ')';
   }
-  if (this.lockLit)   return 'LOCK LIT - THE CRYPT';
+  /* And on the Vault it says how to GET to the Crypt, because there
+     is not one up there -- same reason the raid line names the skull
+     on that floor. Dropping a floor is free, which is the fact the
+     player needs and the one the old line hid. */
+  if (this.lockLit) {
+    return (this.floor || 0) === 2 ? 'LOCK LIT - DROP TO THE CRYPT'
+                                   : 'LOCK LIT - THE CRYPT';
+  }
   /* The top floor has one thing to say and it outranks the Vault. */
   if ((this.floor || 0) === 2) {
     var h = this.wardenHits || 0;
