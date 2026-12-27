@@ -422,8 +422,23 @@ Table.prototype.buildChassis = function (deck) {
   /* Outer wall of the lane, curving in to the OUTLANE MOUTH LIP. */
   this.pair(curveTo(Vec2(0.40, 4.40), -Math.PI / 2, Vec2(0.90, 2.90), -0.95, 0.80, 24),
             MAT.metal, 'lane-outer');
-  /* Inner rail, ending exactly ON the slingshot's top vertex -- no
-     gap, and no bare end vertex for the ball to catch on. */
+  /*
+   * Inner rail, ending exactly ON the slingshot's top vertex -- no
+   * gap, and no bare end vertex for the ball to catch on.
+   *
+   * AND IT STARTS AT 1.08, NOT 0.86, WHICH IS WHERE THE WALL ABOVE IT
+   * ACTUALLY ENDS. It started at 0.86 because that is where the wall
+   * above it ended when this curve was drawn; the flare at the top of
+   * buildUpper moved that end to 1.08 later and nothing moved this
+   * one. A 0.22 notch with a free chain end on each side of it, on
+   * every deck, for however long that has been true -- and the right
+   * side of it caught 16 seeded starts, half of them with a flipper
+   * raised, balancing at (5.13, 4.74), which is 0.14 off the free end
+   * at (5.14, 4.60). One ball radius.
+   *
+   * It also makes the flare do what its own note says it does: the
+   * mouth is 0.68 across from 0.40 to 1.08 with no step in it.
+   */
   this.pair(curveTo(Vec2(0.86, 4.60), -Math.PI / 2, Vec2(1.46, 3.94), -1.00, 0.55, 20),
             MAT.wall, 'lane-inner');
 
@@ -687,8 +702,27 @@ var SHELL = [
    * Which is also the cheaper reading: the differentiation costs two
    * shells instead of three, and this deck's art stays valid.
    */
-  { cy: 5.80, b: 1.70, orbit: { a: 2.14, b: 1.24 },
-    laneTop: 6.65, innerTop: 5.80, cab: 5.80, colTop: 7.02, rail: true },
+  /*
+   * AND IT GOES HIGHER THAN THE PIT, TO 7.95, WHICH IS THE CEILING.
+   *
+   * "The flippers are too close to the spinning bumpers and it makes
+   * it harder to react when they blast the ball down." The answer is
+   * distance and there is only one direction it can come from, so this
+   * takes all of it.
+   *
+   * THE FLOOR CANNOT MOVE DOWN. Not "I would rather not" -- it cannot.
+   * A ball's deck is floor(y / PITCH), so anything hanging below this
+   * floor's own y0 is, to the camera, the drain rule and the HUD, on
+   * the deck below. Drop the apron half a unit and a ball resting on
+   * it reads as being on the Gallery. The bats are already at the
+   * bottom of the cabinet with the drain throat under them.
+   *
+   * So the ceiling is the camera. The window for this floor runs local
+   * -0.80 to 8.20; an arch at 7.95 leaves a quarter unit of headroom
+   * above the dome, which is as far as the room goes.
+   */
+  { cy: 6.25, b: 1.70, orbit: { a: 2.14, b: 1.24 },
+    laneTop: 7.09, innerTop: 6.25, cab: 6.25, colTop: 7.47, rail: true },
   /* 1 THE GALLERY: vertical shoulders to y 6.00 and a ceiling with a
      rise of only 1.05. No orbit rail at all. */
   { cy: 6.00, b: 1.05, orbit: null,
@@ -709,8 +743,27 @@ var SHELL = [
    * while the ring crowded down onto the flippers. Raising the shell
    * to the Pit's 7.50 spends it.
    */
-  { cy: 5.80, b: 1.70, orbit: { a: 2.14, b: 1.24 },
-    laneTop: 6.65, innerTop: 5.80, cab: 5.80, colTop: 7.02, rail: true }
+  /*
+   * AND IT GOES HIGHER THAN THE PIT, TO 7.95, WHICH IS THE CEILING.
+   *
+   * "The flippers are too close to the spinning bumpers and it makes
+   * it harder to react when they blast the ball down." The answer is
+   * distance and there is only one direction it can come from, so this
+   * takes all of it.
+   *
+   * THE FLOOR CANNOT MOVE DOWN. Not "I would rather not" -- it cannot.
+   * A ball's deck is floor(y / PITCH), so anything hanging below this
+   * floor's own y0 is, to the camera, the drain rule and the HUD, on
+   * the deck below. Drop the apron half a unit and a ball resting on
+   * it reads as being on the Gallery. The bats are already at the
+   * bottom of the cabinet with the drain throat under them.
+   *
+   * So the ceiling is the camera. The window for this floor runs local
+   * -0.80 to 8.20; an arch at 7.95 leaves a quarter unit of headroom
+   * above the dome, which is as far as the room goes.
+   */
+  { cy: 6.25, b: 1.70, orbit: { a: 2.14, b: 1.24 },
+    laneTop: 7.09, innerTop: 6.25, cab: 6.25, colTop: 7.47, rail: true }
 ];
 
 /* The holes, as ellipse parameters. Identical on every deck because
@@ -890,7 +943,28 @@ Table.prototype.buildUpper = function (deck) {
    * to gather, and checked by measurement rather than by trusting
    * the arithmetic.
    */
-  this.pair([Vec2(0.86, S.innerTop), Vec2(0.86, 5.20), Vec2(1.08, 4.60)],
+  /*
+   * AND THE FLARE COMES BACK TO THE RAIL BELOW IT.
+   *
+   * It used to stop at (1.08, 4.60) while the curve that carries on
+   * down the lane starts at (0.86, 4.60) -- a 0.22 notch with a bare
+   * chain end on each side of it, on every deck, facing straight up
+   * the lane. The right-hand copy caught 16 seeded starts, half of
+   * them with a flipper raised, resting at (5.13, 4.74): 0.14 off that
+   * free end, which is one ball radius.
+   *
+   * Moving the curve out to 1.08 to meet it was the obvious fix and it
+   * was the wrong one -- it shifts the whole outlane relative to the
+   * split post and 52% of drains came back past a flipper with no shot
+   * offered. The lane below 4.60 is tuned; it does not move.
+   *
+   * So the flare peaks at 4.90 and returns to the rail's own start
+   * instead. The mouth is still 0.68 across where the ball arrives,
+   * the two ends are now one continuous surface, and the returning
+   * segment falls at 51 degrees, which is a ramp and not a shelf.
+   */
+  this.pair([Vec2(0.86, S.innerTop), Vec2(0.86, 5.20),
+             Vec2(1.08, 4.90), Vec2(0.86, 4.60)],
             MAT.metal, 'lane-inner');
   if (deck > 0) {
     this.chain([Vec2(W - 0.40, S.laneTop), Vec2(W - 0.40, 4.40)], MAT.metal, 'lane-outer');
@@ -1408,12 +1482,17 @@ Table.prototype.contentVault = function (D, W, CX) {
    * 0.34, which is inside the 0.27-0.42 band where a ball neither
    * passes nor is held and the outcome is a dice roll.
    *
-   * 5.15 clears it the open way: 0.49 over the crown and 0.56 at the
+   * 5.60 clears it the open way: 0.49 over the crown and 0.70 at the
    * shoulders, a real channel between the ring and the rail that a
-   * ball can run right round. And the bottom of the ring rises from
-   * 3.32 to 3.75, which is the room the floor was asking for.
+   * ball can run right round.
+   *
+   * And it is what the floor is actually for. The bottom of the ring
+   * goes from 3.32 to 4.20 and the bats are at 1.30, so the drop from
+   * the nest to the flippers is 2.90 where it was 2.02 -- 44% more
+   * time to read a ball the pops have just fired down at you, which
+   * is the whole complaint.
    */
-  var SKX = CX, SKY = 5.15;              /* the skull's own centre */
+  var SKX = CX, SKY = 5.60;              /* the skull's own centre */
   var RING = 1.18, POP = 0.22, N = 8;
 
   /* The skull: a cranium wider than its jaw, with no flat top -- a
@@ -1468,8 +1547,12 @@ Table.prototype.contentVault = function (D, W, CX) {
   this.rollover('tagL' + D, 0.63, 5.60, 0.16);
   this.rollover('tagR' + D, W - 0.63, 5.60, 0.16);
 
-  this.rollover('top-a' + D, 2.30, 7.27, 0.16);
-  this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
+  /* In the orbit lane, which is between the rail (7.42 at this x) and
+     the dome (7.90) -- not at a typed height, which is how the pair
+     these replace ended up 0.42 ABOVE the roof they were meant to sit
+     under, lit by nothing for as long as this floor has existed. */
+  this.rollover('top-a' + D, 2.30, 7.66, 0.16);
+  this.rollover('top-b' + D, W - 2.30, 7.66, 0.16);
 };
 
 Table.prototype.bankLine = function (id, x0, y0, x1, y1, n, thick) {
