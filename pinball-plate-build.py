@@ -158,7 +158,16 @@ def inpaint(im, box):
 # one at a time: "they're like crumbly and assembling and generating on
 # the fly... so much of what you're interacting with you can't even see
 # on this level."
-MATERIAL = {1: True, 2: True}
+# Deck 2 came back off this list. Its art is a painted BOARD -- the
+# slings, posts, lane inserts and drop banks are all in the painting --
+# so telling the engine the art was a mere surface made it draw its own
+# copy of every one of them, slightly out of register with the painted
+# ones: "the triangles don't match the placement on the background, the
+# little circles just below on the top rail also don't match".
+#
+# Only deck 3 is a true material, where the art is an industrial
+# texture that shows no furniture at all.
+MATERIAL = {2: True}
 
 STYLE = {
     # EMPTY, AND THE MEASUREMENT IS WHY. Level two came back looking
