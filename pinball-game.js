@@ -64,6 +64,15 @@ var C = {
  * 16-bit art holds together.
  */
 var PPU = 32;                       /* native pixels per world unit */
+/*
+ * Everything measured in PIXELS rather than world units scales with
+ * PPU, so a stroke written for a 192-wide board does not become a
+ * hairline if the buffer ever grows. It is 1 today; it exists because
+ * raising PPU is the only way the board can ever carry more detail
+ * than 192x288, and every stroke width had to be found and scaled
+ * once already.
+ */
+var LW = PPU / 32;
 
 function View(canvas, game) {
   this.cv = canvas;
@@ -582,7 +591,7 @@ View.prototype.drawRail = function (pts, ramp) {
 
   /* Pass one: the shadow, offset by whole pixels. */
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
-  ctx.strokeStyle = shadow; ctx.lineWidth = 3;
+  ctx.strokeStyle = shadow; ctx.lineWidth = (3) * LW;
   ctx.beginPath();
   for (i = 0; i < pts.length; i++) {
     var sx = Math.round(this.px(pts[i].x)) + 2, sy = Math.round(this.py(pts[i].y)) + 3;
@@ -591,7 +600,7 @@ View.prototype.drawRail = function (pts, ramp) {
   ctx.stroke();
 
   /* Pass two: the core. */
-  ctx.strokeStyle = mid; ctx.lineWidth = 3;
+  ctx.strokeStyle = mid; ctx.lineWidth = (3) * LW;
   ctx.beginPath();
   for (i = 0; i < pts.length; i++) {
     var cx = Math.round(this.px(pts[i].x)), cy = Math.round(this.py(pts[i].y));
@@ -600,7 +609,7 @@ View.prototype.drawRail = function (pts, ramp) {
   ctx.stroke();
 
   /* Pass three: a one-pixel rim, on whichever side faces the light. */
-  ctx.lineWidth = 1;
+  ctx.lineWidth = (1) * LW;
   for (i = 0; i + 1 < pts.length; i++) {
     a = pts[i]; b = pts[i + 1];
     var dx = b.x - a.x, dy = b.y - a.y;
@@ -724,7 +733,7 @@ View.prototype.drawTable = function () {
            the kick lasts a third of a second and one dim pixel across
            the opening is plenty to say it just happened. */
         ctx.strokeStyle = Pg.of(open ? 'EMBER' : 'SHELL', open ? 3 : 0);
-        ctx.lineWidth = open ? 1 : 3;
+        ctx.lineWidth = (open ? 1 : 3) * LW;
         ctx.beginPath();
         ctx.moveTo(this.px(gp[0].x), this.py(gp[0].y));
         for (var gk = 1; gk < gp.length; gk++) {
@@ -810,7 +819,7 @@ View.prototype.drawTable = function () {
     /* A sling IS an impact, so it may have the top of its ramp -- but
        for 0.09s, and one pixel wide like everything else. */
     ctx.strokeStyle = litS ? P2.of('ICHOR', 3) : P2.of('MARROW', 2);
-    ctx.lineWidth = 1; ctx.stroke();
+    ctx.lineWidth = (1) * LW; ctx.stroke();
   }
 };
 
@@ -857,7 +866,7 @@ View.prototype.disc = function (x, y, r, ramp, lit) {
   ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill();
   /* A rim that is dark on the shadow side and bright on the lit side,
      so the silhouette separates from the board whatever is behind it. */
-  ctx.lineWidth = 1;
+  ctx.lineWidth = (1) * LW;
   ctx.strokeStyle = P.of(ramp, 0);
   ctx.beginPath(); ctx.arc(cx, cy, rr - 0.5, -0.6, Math.PI * 1.1); ctx.stroke();
   ctx.strokeStyle = P.of(ramp, lit ? 4 : 3);
@@ -887,7 +896,7 @@ View.prototype.drawFeatures = function () {
      */
     if (this.plated && !ro.lit) continue;
     var rx = Math.round(this.px(ro.x)), ry = Math.round(this.py(ro.y));
-    ctx.strokeStyle = Pi.of('EMBER', 1); ctx.lineWidth = 1;
+    ctx.strokeStyle = Pi.of('EMBER', 1); ctx.lineWidth = (1) * LW;
     ctx.beginPath(); ctx.ellipse(rx, ry, Math.round(ro.r * PPU * 0.8), Math.round(ro.r * PPU * 1.5), 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = Pi.of('EMBER', 3);
     ctx.fillRect(rx - 1, ry - 2, 2, 4);
@@ -940,7 +949,7 @@ View.prototype.drawFeatures = function () {
         ctx.fillStyle = Pi ? Pi.of('MARROW', 2) : '#c8d2d8'; ctx.fill();
         ctx.strokeStyle = Pi ? Pi.of('SHELL', 0) : '#243038';
       }
-      ctx.lineWidth = 1; ctx.stroke();
+      ctx.lineWidth = (1) * LW; ctx.stroke();
       if (!tg.down && Pi) {
         ctx.fillStyle = Pi.of('MARROW', 3);
         var tlo = p[0], thi = p[0];
@@ -1018,8 +1027,8 @@ View.prototype.drawFeatures = function () {
        * became a painting -- a lit object here is one the LIGHT has
        * found, so it brightens in the material it is made of.
        */
-      ctx.strokeStyle = Pi.of('MARROW', 3); ctx.lineWidth = 1; ctx.stroke();
-      ctx.strokeStyle = Pi.of('MARROW', 1); ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', 3); ctx.lineWidth = (1) * LW; ctx.stroke();
+      ctx.strokeStyle = Pi.of('MARROW', 1); ctx.lineWidth = (1) * LW; ctx.stroke();
       continue;
     }
 
@@ -1068,7 +1077,7 @@ View.prototype.drawFeatures = function () {
     for (j = 1; j < q.length; j++) ctx.lineTo(this.px(q[j].x), this.py(q[j].y));
     ctx.closePath();
     ctx.strokeStyle = Pi ? Pi.of('SHELL', 0) : '#000';
-    ctx.lineWidth = 1; ctx.stroke();
+    ctx.lineWidth = (1) * LW; ctx.stroke();
   }
 
   /*
@@ -1138,14 +1147,14 @@ View.prototype.drawFeatures = function () {
          bone when struck; the colour change is the HIT, not the
          object. */
       ctx.strokeStyle = P.of('MARROW', hot ? 4 : (k & 1 ? 3 : 2));
-      ctx.lineWidth = 1;
+      ctx.lineWidth = (1) * LW;
       ctx.beginPath();
       ctx.moveTo(bx + Math.cos(th) * br * 0.96, by + Math.sin(th) * br * 0.96);
       ctx.lineTo(bx + Math.cos(th) * br * 0.40, by + Math.sin(th) * br * 0.40);
       ctx.stroke();
     }
     /* the lit collar the ribs close onto */
-    ctx.strokeStyle = P.of('MARROW', hot ? 4 : 3); ctx.lineWidth = 1;
+    ctx.strokeStyle = P.of('MARROW', hot ? 4 : 3); ctx.lineWidth = (1) * LW;
     ctx.beginPath(); ctx.arc(bx, by, Math.max(2, br * 0.38), 0, Math.PI * 2); ctx.stroke();
     /* the aperture, dilating by a pixel on a hit */
     var ar = Math.max(2, Math.round(br * (hot ? 0.34 : 0.26)));
@@ -1235,7 +1244,7 @@ View.prototype.drawFeatures = function () {
     ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
     /* the near lip: one pixel, and a step down from the top of the
        ramp -- see View.prototype.breath */
-    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 3); ctx.lineWidth = 1;
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 3); ctx.lineWidth = (1) * LW;
     ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
     ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
     ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
@@ -1309,7 +1318,7 @@ View.prototype.drawFlipper = function (f) {
       ctx.fill();
     }
     if (edge) {
-      ctx.strokeStyle = edge; ctx.lineWidth = 1;
+      ctx.strokeStyle = edge; ctx.lineWidth = (1) * LW;
       ctx.beginPath();
       for (var j = 0; j < verts.length; j++) {
         var ex = verts[j].x * self.s, ey = -verts[j].y * self.s;
@@ -1354,7 +1363,7 @@ View.prototype.drawFlipper = function (f) {
     ctx.save();
     ctx.translate(this.px(p.x), this.py(p.y));
     ctx.rotate(-a);
-    ctx.strokeStyle = Pi.of(ramp, 4); ctx.lineWidth = 1;
+    ctx.strokeStyle = Pi.of(ramp, 4); ctx.lineWidth = (1) * LW;
     ctx.beginPath();
     ctx.moveTo(ha.x * this.s, -ha.y * this.s);
     ctx.lineTo(hb.x * this.s, -hb.y * this.s);
@@ -1421,7 +1430,7 @@ View.prototype.drawBall = function (b) {
   ctx.fillStyle = P.of('BONE', 4);                 /* the one white on the table */
   ctx.fillRect(x - r + 1, y - r + 1, 2, 2);
   ctx.strokeStyle = P.of('BONE', 0);               /* rim, shadow side only */
-  ctx.lineWidth = 1;
+  ctx.lineWidth = (1) * LW;
   ctx.beginPath(); ctx.arc(x, y, r - 0.5, -0.5, Math.PI * 0.9); ctx.stroke();
 };
 

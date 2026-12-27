@@ -34,6 +34,20 @@ from PIL import Image
 
 W, H, NCOL = 192, 288, 256
 
+# A deck may carry its own resolution. The art for a floor is whatever
+# art exists for it, and those are not the same size: level 1 was
+# redrawn at 832x1248 while 2 and 3 are still the original 192x288.
+# Blowing the old ones up to match would cost 1.1MB of payload each for
+# no detail whatsoever, so each deck is stored at the size its source
+# can actually justify and the renderer scales it at draw time.
+#
+# One byte per pixel, base64'd, so the cost is linear in area:
+#     192 x  288     72 KB per deck
+#     384 x  576    288 KB
+#     576 x  864    648 KB
+#     768 x 1152   1152 KB
+SIZE = {0: (768, 1152)}
+
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
 #
@@ -189,7 +203,8 @@ def posterise(im, levels):
 
 
 def one(path, deck=0):
-    im = Image.open(path).convert('RGB').resize((W, H), Image.LANCZOS)
+    w, h = SIZE.get(deck, (W, H))
+    im = Image.open(path).convert('RGB').resize((w, h), Image.LANCZOS)
     for box in ERASE.get(deck, []):
         inpaint(im, box)
     st = STYLE.get(deck)
@@ -208,17 +223,17 @@ def one(path, deck=0):
     cols = ['#%02x%02x%02x' % tuple(raw[o*3:o*3+3]) for o in order]
     idx = [remap[i] for i in idx]
     med = round(sorted(lum(order[i]) for i in idx)[len(idx)//2])
-    return cols, base64.b64encode(bytes(idx)).decode('ascii'), med
+    return cols, base64.b64encode(bytes(idx)).decode('ascii'), med, w, h
 
 decks = []
 for n, path in enumerate(sys.argv[1:]):
-    cols, packed, med = one(path, n)
+    cols, packed, med, dw, dh = one(path, n)
     print('deck %d  %-40s median luminance %d' % (n, path.split('/')[-1], med))
     pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
                            for i in range(0, NCOL, 8))
     data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
-    decks.append("  { material: %s,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
-                 % ('true' if MATERIAL.get(n) else 'false', pal, data))
+    decks.append("  { material: %s, w: %d, h: %d,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
+                 % ('true' if MATERIAL.get(n) else 'false', dw, dh, pal, data))
 
 HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
 body = """(function (global) {
