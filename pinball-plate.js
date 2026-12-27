@@ -820,7 +820,7 @@ var DECKS = [
       'yb+gV2FPN0USAQ8dT3ttbX9thJGMmZGgoKvFrKCgpoyGnsW6rKCKioR/ZXphJh0PPXanq3tyudbGpZpeL5XIzZWt348gPlZiX18+',
       'M3GHSRYhAAAEAgQHISGRz8G/tbW1'
     ].join('') },
-  { material: false,
+  { material: true,
     pal: [
       '#000000', '#000001', '#010000', '#000101', '#010100', '#010101', '#010102', '#020101',
       '#010201', '#020201', '#020202', '#020203', '#030202', '#020302', '#030302', '#030303',

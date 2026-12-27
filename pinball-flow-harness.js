@@ -101,9 +101,28 @@ function botGame(seconds, flip, pull) {
            off through the whole approach, which is a different and
            much worse player, and it collapsed the run to one
            approach and no drains. */
-        if (inZone && !b._inZone) { b._inZone = true; b._miss = (++approachNo % 6 === 0); }
-        else if (!inZone && by > FLIP_Y + 0.6) b._inZone = false;
-        if (inZone && !b._miss) {
+        if (inZone && !b._inZone) {
+          b._inZone = true; b._miss = (++approachNo % 6 === 0); b._flipAt = s;
+        } else if (!inZone && by > FLIP_Y + 0.6) b._inZone = false;
+        /*
+         * A FLIP IS A STROKE, NOT A HOLD.
+         *
+         * This used to press for every frame the ball was in the zone,
+         * which is a player who grabs the flipper and never lets go.
+         * It passed for as long as a ball that was not hit went
+         * straight past the bat and drained. Once the lower playfield
+         * stopped letting balls behind the flipper, the same bot
+         * cradled one against a raised bat and held it there for the
+         * whole run -- 240 seconds, no drains, ball life reported as
+         * 0.0s, and the geometry looked like a trap. It was not one; a
+         * real flip releases and the ball falls in under three
+         * seconds, measured both ways.
+         *
+         * 10 frames on, 40 off at 240Hz: about 42ms of stroke and a
+         * flip you could actually take again, which is what a hand
+         * does.
+         */
+        if (inZone && !b._miss && ((s - b._flipAt) % 50) < 10) {
           if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
         }
       }
@@ -301,7 +320,9 @@ var drains = (function () {
         d = Math.max(0, Math.min(T.DECKS - 1, Math.floor(p.y / T.PITCH)));
         if (p.y - d * T.PITCH < 1.75 && v.y < 0 && p.x > T.LANE_X) {
           k = (k * 1103515245 + 12345 + gi) >>> 0;
-          if ((k >>> 16) % 6 !== 0) { if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true); }
+          if ((k >>> 16) % 6 !== 0 && (s2 % 50) < 10) {
+            if (p.x < T.W / 2) g.flipL.press(true); else g.flipR.press(true);
+          }
         }
       }
       g.tick(1 / 240); g.flipL.press(false); g.flipR.press(false);

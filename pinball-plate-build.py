@@ -135,7 +135,16 @@ def inpaint(im, box):
 # being its responsibility. It is also the safe fallback for any
 # future deck whose layout changes, because a material cannot go out
 # of register with anything.
-MATERIAL = {2: True}
+# Deck 2 joined deck 3 here. Its painting is a beautiful Giger field but
+# it was never derived from the Gallery's LAYOUT -- unlike the Pit's,
+# which is a reskin of a screenshot of the real board -- so the drop
+# banks, the slings and the standup have no painted counterparts. On a
+# plated deck the engine only draws an object when its state CHANGES,
+# so those objects were invisible until you hit them and then appeared
+# one at a time: "they're like crumbly and assembling and generating on
+# the fly... so much of what you're interacting with you can't even see
+# on this level."
+MATERIAL = {1: True, 2: True}
 
 STYLE = {
     # EMPTY, AND THE MEASUREMENT IS WHY. Level two came back looking

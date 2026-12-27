@@ -2410,7 +2410,28 @@ Pinball.prototype.applyPending = function () {
        * One device, two jobs, told apart by a fact the engine already
        * has -- and no new geometry, which this column does not allow.
        */
-      if (scb === 'spire' && b._played !== scd) continue;
+      /*
+       * THE APEX SAUCER CATCHES AN UNPLAYED BALL TOO -- it just
+       * SERVES it instead of firing it upstairs.
+       *
+       * It used to refuse one outright, which is right about the
+       * climb and disastrous about everything else. A ball arriving
+       * on a floor gets slung back into the climb shaft, rides it to
+       * the top, finds the saucer dead, and falls the whole way back
+       * down a walled column that nothing can reach into -- landing
+       * dead centre with v.x = 0.3 after six units of fall. Traced
+       * end to end: "it usually goes straight up, and then you hope
+       * that it gets a little bit of an angle... most times it just
+       * falls back down and you miss it."
+       *
+       * Nothing could deflect it because the column is sacred and
+       * correctly empty. The fix is not an object in the shaft, it is
+       * for the shaft to stop being a dead end: reaching the top now
+       * buys a serve into the room rather than a free ride to the
+       * centre drain. The climb rule is untouched -- an unplayed ball
+       * still cannot go UP, which is the whole point of _played.
+       */
+      if (scb === 'spire') b._spireServe = (b._played !== scd);
       if (scb === 'mouth' && b._played !== scd &&
           !(b._played === scd - 1 && b._servedOn !== scd)) continue;
       b.setLinearVelocity(Vec2(0, 0));
@@ -2442,7 +2463,9 @@ Pinball.prototype.releaseHeld = function () {
    * this column's signature failure, for the third time.
    */
   h.scoop.deadAt = this.clock;
-  if (baseId(h.scoop.id) === 'spire') this.spireKick = 0.35;
+  var spireServe = (baseId(h.scoop.id) === 'spire' && h.body._spireServe);
+  /* Only a real climb opens the gate above. A serve is not a climb. */
+  if (baseId(h.scoop.id) === 'spire' && !spireServe) this.spireKick = 0.35;
   h.body.setActive(true);
   /*
    * EJECT ON THE SIDE THE KICK POINTS, not always below.
@@ -2458,6 +2481,20 @@ Pinball.prototype.releaseHeld = function () {
    * Alternating sides so two climbs running do not both land in the
    * same lane, and so the floor does not develop one correct answer.
    */
+  if (spireServe) {
+    /*
+     * Served DOWN and to one side, alternating, exactly as an arrival
+     * at the mouth is -- same reasoning, same vector. Down, because
+     * the saucer sits inside the column and anything kicked upward is
+     * placed against the column's own wall; to one side, because the
+     * entire complaint is that the ball comes back down the middle.
+     */
+    h.body._spireServe = false;
+    this.arriveSide = -(this.arriveSide || -1);
+    h.scoop = { id: h.scoop.id, x: h.scoop.x, y: h.scoop.y, r: h.scoop.r,
+                kick: Vec2(this.arriveSide * 6.5, -3.5), up: h.scoop.up,
+                deadAt: h.scoop.deadAt };
+  }
   var arrival = (baseId(h.scoop.id) === 'mouth' &&
                  h.body._played === deckOf(h.scoop.y) - 1);
   if (arrival) {
@@ -2663,6 +2700,18 @@ Pinball.prototype.trackDecks = function () {
     if (y - d * T.PITCH < 2.0 && !inChannel && b.getLinearVelocity().y < 0) {
       b._played = d;
       if (b._servedOn === d) b._servedOn = -1;   /* it has been played now */
+      /*
+       * AND _spireServedOn IS NOT RESET HERE, deliberately.
+       *
+       * It looked like it should be: play the floor, earn the serve
+       * back for the next climb. But playing the floor is exactly what
+       * the cycle does -- serve, fall to the flippers, get counted as
+       * played, climb, serve again -- and the ball stopped draining
+       * entirely. 240 seconds, still on ball one, twice.
+       *
+       * One serve per ball per floor, full stop. It is a way out of a
+       * dead end, not an income.
+       */
     }
     if (b._deck === undefined) { b._deck = d; continue; }
     if (d === b._deck) continue;
