@@ -48,6 +48,18 @@ W, H, NCOL = 192, 288, 256
 #     768 x 1152   1152 KB
 SIZE = {0: (768, 1152)}
 
+# A deck whose art does not fill its own frame. Level 2's board stops 6
+# pixels short of the right edge and touches the left, so the whole
+# board sat 3px left of centre -- "there's a gap to the right of level
+# 2, that is why the background is off center and why the holes in the
+# middle are off center". Measured by scanning the board's bright frame
+# rather than any non-background pixel, which is what hid it the first
+# time I looked: the dark surround DOES reach both edges.
+#
+# Box is (left, top, right, bottom) in the source image's own pixels,
+# cropped before the resize so the board fills the plate.
+CROP = {1: (0, 0, 186, 288)}
+
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
 #
@@ -213,7 +225,10 @@ def posterise(im, levels):
 
 def one(path, deck=0):
     w, h = SIZE.get(deck, (W, H))
-    im = Image.open(path).convert('RGB').resize((w, h), Image.LANCZOS)
+    im = Image.open(path).convert('RGB')
+    if deck in CROP:
+        im = im.crop(CROP[deck])
+    im = im.resize((w, h), Image.LANCZOS)
     for box in ERASE.get(deck, []):
         inpaint(im, box)
     st = STYLE.get(deck)
