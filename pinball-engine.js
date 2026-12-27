@@ -1305,21 +1305,72 @@ Table.prototype.contentCrypt = function (D, W, CX) {
  */
 Table.prototype.contentVault = function (D, W, CX) {
   /*
-   * The diamond spacings are solved, not arranged. (2.20, 6.10) to
-   * either centreline bumper is 0.471 clear; the first four
-   * arrangements tried were all 0.395, dead in the band. The lower
-   * pair sits at 2.18 rather than 2.20 to buy the gap to the coins.
+   * THE WARDEN. The top floor is a fight, not a nest.
+   *
+   * It was six bumpers in a diamond and a saucer above them, and the
+   * verdict was fair: "there's just nothing interesting going on, it's
+   * a wall of bumpers and a hole that immediately boots you out of the
+   * level... it doesn't have that epic feel." A diamond of pops is a
+   * thing that happens TO you. The last floor of three should be
+   * something you beat.
+   *
+   * So there is a thing living in it, and it has armour, a core, and
+   * a temper.
+   *
+   *   THE CARAPACE is six drop targets in an INVERTED V peaking on the
+   *   centreline. Peaking, not dipping: a V that dips is a funnel with
+   *   a trap at the bottom and this engine has the scars. An inverted
+   *   one sheds the ball back to whichever side it came from, which is
+   *   also what armour plate does.
+   *
+   *   THE CORE sits BEHIND the peak, so it is not a shot until the
+   *   plate in front of it is gone. Break the carapace, then shoot
+   *   through the hole you made -- which is the oldest boss in games
+   *   and still the best one.
+   *
+   *   IT SHOOTS BACK. The bullet layer has carried fireAimed, fireArc
+   *   and fireRadial since it was written, capped and harnessed, and
+   *   nothing in this game has ever called one of them. The Warden
+   *   calls them.
    */
-  this.bumper(CX, 5.45, 0.28);
-  this.bumper(CX, 6.75, 0.28);
-  this.bumper(2.20, 6.10, 0.28);
-  this.bumper(W - 2.20, 6.10, 0.28);
-  this.bumper(2.18, 4.78, 0.28);
-  this.bumper(W - 2.18, 4.78, 0.28);
+  this.bankLine('wardL' + D, 1.95, 4.60, 2.92, 5.30, 3, 0.055);
+  this.bankLine('wardR' + D, W - 1.95, 4.60, W - 2.92, 5.30, 3, 0.055);
 
-  /* Above the nest, so only a ball already loose in the bumpers finds
-     it. */
-  this.scoop('jack' + D, CX, 7.10, 0.18, Vec2(-6.0, -9.0));
+  /*
+   * THE CORE IS A BASH TARGET. THERE IS NO HOLE ON THIS FLOOR.
+   *
+   * "I don't even know why there needs to be a hole on the 3rd level.
+   * The whole thing for the hole on level 1 and 2 is so it catches the
+   * ball and ejects it to the next level. There's not a next level for
+   * level 3. So why even have a hole?"
+   *
+   * Correct, and it is the better design question. The jack saucer was
+   * a shaft head with nothing above it: a hole that went nowhere, and
+   * the only thing it did with the ball was eject it at Vec2(-6.0,
+   * -9.0) -- down and left at eleven units a second, past the left
+   * flipper before it can be raised. "Usually you hit the black hole
+   * and then it immediately boots you out with nothing you can do to
+   * stop it."
+   *
+   * A boss core should be something you HIT, repeatedly, watching it
+   * take damage -- not something that swallows the ball and decides
+   * where you go next. So it is a tall plate standing behind the
+   * carapace, and nothing on this floor captures the ball at all
+   * except the arrival saucer that put it here.
+   *
+   * Its top comes to a POINT rather than a flat edge: a horizontal top
+   * on an object this wide is a shelf, and gravity here is straight
+   * down.
+   */
+  this.standup('core' + D, [Vec2(2.72, 5.62), Vec2(2.72, 6.12),
+                            Vec2(CX, 6.34),
+                            Vec2(3.28, 6.12), Vec2(3.28, 5.62)]);
+
+  /* TWO POPS, NOT SIX, flanking the core rather than filling the
+     floor -- the nest is what the Warden throws you into, not the
+     level itself. */
+  this.bumper(1.95, 6.45, 0.28);
+  this.bumper(W - 1.95, 6.45, 0.28);
 
   /* The coins catch the far-flank lob bands that reach nothing on any
      other deck. FLUSH with the inner rail at 0.86 / 5.14, high side
@@ -2932,6 +2983,13 @@ Pinball.prototype.newGame = function () {
   this.mode = null;
   this.modeEnds = 0;
   this.modesDone = {};
+  /* THE WARDEN, reset per game: armour state, damage taken, and how
+     many times it has been killed (it comes back angrier). */
+  this.wardenOpen = false;
+  this.wardDown = {};
+  this.wardenHits = 0;
+  this.wardenRage = 0;
+  this.wardenShotAt = -9;
   this.say = '';
   this.sayUntil = 0;
   this.shake = 0;
@@ -3166,6 +3224,74 @@ Pinball.prototype.stepBonus = function (dt) {
  * so only a ball already loose up there can find it -- the top
  * floor's big award is paid for by surviving the top floor.
  */
+/*
+ * THE WARDEN TAKES A HIT.
+ *
+ * Three phases, and each one re-armours. The award is the Vault's own
+ * jackpot ladder -- onJack already holds the super, the multiball
+ * jackpot and the plain one -- so beating a phase pays what the top
+ * floor always paid, on a shot you had to earn instead of a hole you
+ * fell into.
+ */
+Pinball.prototype.onCore = function () {
+  if (!this.wardenOpen) {
+    /* Hitting armour is not nothing, but it is not progress either. */
+    this.add(PTS.standup);
+    this.shake = Math.max(this.shake, 3);
+    if (this.clock - (this.toldArmour || -9) > 4) {
+      this.toldArmour = this.clock;
+      this.talk('ARMOURED - DROP THE CARAPACE', 2.2);
+    }
+    return;
+  }
+  this.wardenOpen = false;
+  this.wardDown = {};
+  this.wardenHits = (this.wardenHits || 0) + 1;
+  this.resetBank('wardL');
+  this.resetBank('wardR');
+  this.onJack();
+
+  if (this.wardenHits >= 3) {
+    /* THE KILL. The biggest single award on the table, and the only
+       one that is worth three separate shots to set up. */
+    var v = PTS.skullDone * 8 * (1 + (this.raidLevel || 0));
+    this.add(v);
+    this.lootAdd(120000);
+    this.carbon(12, 'WARDEN DOWN');
+    this.ballSave = Math.max(this.ballSave, 10);
+    this.wardenHits = 0;
+    this.wardenRage = (this.wardenRage || 0) + 1;
+    this.talk('THE WARDEN FALLS', 4.5);
+    this.shake = 20;
+    return;
+  }
+  this.talk('CORE HIT ' + this.wardenHits + '/3 - IT RE-ARMS', 3.0);
+  this.shake = 14;
+};
+
+/*
+ * AND IT SHOOTS BACK, which is what the bullet layer was built for
+ * and what nothing has ever used it for.
+ *
+ * Only while ARMOURED: once the carapace is down the Warden is busy
+ * being hurt, and the player gets a clean window to take the core.
+ * That alternation is the whole fight -- survive, breach, strike.
+ *
+ * It fires AIMED, which the layer warns is the unfair one, so it is
+ * slow and it is rare: a single bullet, and the interval only tightens
+ * as the Warden takes damage. A spray would be noise; one slow aimed
+ * shot is a thing you can see coming and move away from.
+ */
+Pinball.prototype.stepWarden = function (dt) {
+  if (this.over || this.bonus || !this.balls.length) return;
+  if ((this.floor || 0) !== 2 || this.wardenOpen) return;
+  var every = [2.6, 2.1, 1.7][Math.min(2, this.wardenHits || 0)];
+  if (this.wardenRage) every *= 0.8;
+  if (this.clock - (this.wardenShotAt || -9) < every) return;
+  this.wardenShotAt = this.clock;
+  this.fireAimed(T.W / 2, 2 * T.PITCH + 5.95, 3.4 + 0.5 * (this.wardenHits || 0), 0.07);
+};
+
 Pinball.prototype.onJack = function () {
   if (this.superLit) {
     this.superLit = false;
@@ -3439,6 +3565,7 @@ Pinball.prototype.tick = function (dt) {
   if (global.PBAudio) PBA(function () { global.PBAudio.frame(selfG, dt); });
   this.autoLaunch();
   this.stepSpire(dt);
+  this.stepWarden(dt);
   this.ballSearch(dt);
   this.trackDecks();
   this.trackOrbits();
@@ -3472,6 +3599,12 @@ Pinball.baseId = baseId;
 
 Pinball.prototype.handle = function (e) {
   if (e.id) e.id = baseId(e.id);
+  /* AND e.bank, for the same reason e.id is normalised: a bank is a
+     bank whatever floor it is on. It was not, so the Warden's armour
+     arrived as 'wardL#2', every rule that looked for 'wardL' missed,
+     and the carapace could never be broken -- 56 drop-target hits
+     across eight balls and not one breach. */
+  if (e.bank) e.bank = baseId(e.bank);
   /*
    * MODE PROGRESS, counted here rather than in each case, so a shot
    * added to the table later cannot be left out of the mode that
@@ -3595,6 +3728,7 @@ Pinball.prototype.handle = function (e) {
          hits in a combo overlap into one continuous glow, which is
          what "they linger extra long" describes. */
       this.letterFlash[e.id] = 0.20;
+      if (e.id === 'core') { this.onCore(); break; }
       var L = STANDUP_LETTER[e.id];
       /* A letter you already have is worth a fraction, not nothing --
          a shot that pays nothing teaches the player to stop taking it. */
@@ -3609,6 +3743,23 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'bankdown':
+      /* The Warden's armour is two banks, and breaking one of them is
+         not breaking the armour. */
+      if (e.bank === 'wardL' || e.bank === 'wardR') {
+        this.add(PTS.bankDown);
+        this.wardDown = this.wardDown || {};
+        this.wardDown[e.bank] = true;
+        this.shake = Math.max(this.shake, 7);
+        if (this.wardDown.wardL && this.wardDown.wardR) {
+          this.wardenOpen = true;
+          this.carbon(4, 'CARAPACE');
+          this.talk('CARAPACE BREACHED - HIT THE CORE', 3.4);
+          this.shake = 12;
+        } else {
+          this.talk('ARMOUR ' + (e.bank === 'wardL' ? 'LEFT' : 'RIGHT') + ' DOWN', 2.2);
+        }
+        break;
+      }
       this.add(PTS.bankDown);
       this.carbon(3, 'VAULT');
       this.vaultOpen = true;
@@ -3892,6 +4043,11 @@ Pinball.prototype.goal = function () {
     return this.mode.name + ' - ' + this.mode.goal + of + '  (' + left + ')';
   }
   if (this.lockLit)   return 'LOCK LIT - THE MOUTH';
+  /* The top floor has one thing to say and it outranks the Vault. */
+  if ((this.floor || 0) === 2) {
+    if (this.wardenOpen) return 'CORE EXPOSED - HIT IT  ' + (this.wardenHits || 0) + '/3';
+    return 'THE WARDEN - DROP THE CARAPACE  ' + (this.wardenHits || 0) + '/3';
+  }
   if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
 
   /* SKULL is the collection, so show the holes rather than the count:
