@@ -323,11 +323,27 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			var T = Pinball.T;
 			if (!game.balls.length) return;
 			var b = game.balls[0];
-			b.setPosition(planck.Vec2(T.W / 2, d * T.PITCH + 2.40));
-			b.setLinearVelocity(planck.Vec2(0, 4));
+			/*
+			 * IT MIRRORS A REAL CLIMB, measured rather than guessed.
+			 * A ball arriving on a floor by the kicker enters the
+			 * column at local y 0.59, dead centre, doing 12.3 upward
+			 * -- so that is what this does. The first version dropped
+			 * it in at 4 and it simply fell back: "doesn't have
+			 * enough ball velocity to mirror jumping between levels."
+			 */
+			b.setPosition(planck.Vec2(T.W / 2, d * T.PITCH + 0.59));
+			b.setLinearVelocity(planck.Vec2(0, 12.3));
 			b.setActive(true);
 			game.floor = d;
-			b._played = d;
+			/*
+			 * AND IT ARRIVES UNPLAYED, which is what makes the mouth
+			 * saucer catch and serve it the way it would after a real
+			 * climb. Marking it played on the new floor skipped that
+			 * entirely and tested a state the game never reaches.
+			 */
+			b._played = d - 1;
+			b._servedOn = -1;
+			b._spireServedOn = -1;
 			game.talk('ADMIN - DECK ' + (d + 1), 1.6);
 		});
 	}
