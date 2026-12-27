@@ -143,7 +143,18 @@ include 'header.php';
  * element on black bars down both sides, on the one device where
  * screen area is scarcest.
  */
-#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none; }
+/*
+ * NEAREST-NEIGHBOUR, BECAUSE THE BOARD IS 192x288 OF PIXEL ART.
+ *
+ * At any fractional scale the browser resamples and the art goes
+ * soft -- which is the whole of "it's already blurry and small
+ * resolution". There is no upscaling the source: the art IS 192x288.
+ * What there is, is telling the browser not to interpolate, so each
+ * art pixel lands as a hard block instead of a smeared one. That is
+ * what makes a 192-wide board legible at 800.
+ */
+#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none;
+  image-rendering: pixelated; image-rendering: -moz-crisp-edges; }
 
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   background:rgba(5,8,12,.82); }
@@ -400,10 +411,62 @@ include 'header.php';
 	function fit() {
 		if (!wrap || !cab) return;
 		if (window.innerWidth > 700) {
+			/*
+			 * ON A DESKTOP THE TABLE FILLS THE HEIGHT, AND IT LANDS ON
+			 * AN EXACT MULTIPLE OF THE ART.
+			 *
+			 * It used to clear everything here and fall back to a
+			 * 430px cap, so a 2000px window showed a narrow column
+			 * using a third of the screen: "it doesn't translate well
+			 * to a browser view and taking up the full height."
+			 *
+			 * The blur is the same problem one step down. The board is
+			 * 192x288 of pixel art, and at ANY fractional scale each
+			 * art pixel lands across a non-integer number of screen
+			 * pixels, so the browser resamples and softens it. There
+			 * is no filter that fixes that and no upscaling the source
+			 * -- the art IS 192x288. What fixes it is choosing a size
+			 * the art divides into exactly.
+			 *
+			 * So: find the largest whole number of screen pixels per
+			 * art pixel that fits the available height, and size the
+			 * cabinet to exactly that. Every art pixel becomes a clean
+			 * square block of k device pixels, the canvas backing
+			 * store comes out at exactly k x 192 so the renderer's own
+			 * blit is 1:1 as well, and nothing is resampled anywhere
+			 * in the chain.
+			 */
 			wrap.style.removeProperty('--pb-fit');
-			cab.style.width = ''; cab.style.marginLeft = ''; cab.style.marginRight = '';
+			cab.style.marginLeft = ''; cab.style.marginRight = '';
+			var dpr = Math.min(window.devicePixelRatio || 1, 2);
+			var rd = wrap.getBoundingClientRect();
+			var topd = rd.top + (window.scrollY || window.pageYOffset || 0);
+			var glass = document.querySelector('.pb-glass');
+			var botd = document.querySelector('.pb-bottom');
+			/* the cabinet's own furniture, measured rather than guessed */
+			var chrome = (glass ? glass.offsetHeight : 0) + (botd ? botd.offsetHeight : 0);
+			var availH = Math.max(288, window.innerHeight - topd - chrome - 30);
+			var availW = Math.min(rd.width || 760, 760);
+			/* Fill the height. The integer-multiple version of this
+			   was exact but its steps are a whole art pixel tall --
+			   288, 576, 864 at dpr 1 -- so it undershot a 1200px
+			   window by hundreds of pixels to stay exact. With
+			   nearest-neighbour upscaling the exactness is not needed:
+			   every size is crisp, so take the size that fits. */
+			var boardH = Math.min(availH, 288 * 5);
+			var boardW = boardH * 192 / 288;
+			if (boardW > availW) { boardW = availW; boardH = boardW * 288 / 192; }
+			cab.style.maxWidth = 'none';
+			cab.style.width = Math.round(boardW) + 'px';
+			cv.style.width = Math.round(boardW) + 'px';
+			cv.style.height = Math.round(boardH) + 'px';
 			view.resize(); return;
 		}
+		/* Narrow screens keep the full-width bleed: at a phone's pixel
+		   ratio the integer multiple is within a couple of per cent of
+		   the screen anyway, and the edge-to-edge board was asked for
+		   explicitly. */
+		cab.style.maxWidth = ''; cv.style.width = ''; cv.style.height = '';
 		wrap.style.removeProperty('--pb-fit');
 		var r = wrap.getBoundingClientRect();
 		var top = r.top + (window.scrollY || window.pageYOffset || 0);

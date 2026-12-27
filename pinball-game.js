@@ -158,7 +158,14 @@ View.prototype.resize = function () {
    * proportion to what it shows.
    */
   var want = Math.max(1, Math.round(box.width * dpr));
-  this.blit = Math.max(1, Math.min(8, Math.ceil(want / NW)));
+  /*
+   * FLOOR, NOT CEIL, now that the element scales with image-rendering
+   * pixelated. Nearest-neighbour is crisp when it ENLARGES and ugly
+   * when it shrinks, so the backing store has to sit at or below the
+   * element and let CSS do the last step upward. Ceil put it above,
+   * which made that last step a downscale.
+   */
+  this.blit = Math.max(1, Math.min(8, Math.floor(want / NW)));
   var cw = NW * this.blit, ch = NH * this.blit;
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   this.bx = 0;
