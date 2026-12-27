@@ -3856,10 +3856,29 @@ Pinball.prototype.collect = function (letter) {
 /* ------------------------------------------------------------------ *
  * MULTIBALL
  * ------------------------------------------------------------------ */
+/*
+ * ONE SKULL QUALIFIES THE LOCK. IT DOES NOT BUY ONE LOCK.
+ *
+ * It cleared lockLit on every lock, so each of the three balls needed
+ * its own complete collection -- three SKULLs, which is fifteen
+ * targets across three floors and six climbs, inside a three-ball
+ * game. "You have to collect skull 3 times over to trigger multiball?!"
+ *
+ * Nobody chose that number. It is what falls out of clearing the lamp
+ * per lock, and it has never been played by anyone because two of
+ * SKULL's five letters had no source on the table until today -- so
+ * the cost of a raid has never once been paid or felt.
+ *
+ * The lamp stays lit until the raid starts. That is the shape every
+ * machine uses and the one the player already half-expects: QUALIFY
+ * the lock once, then make the lock SHOT three times. The shot is
+ * still a committed one -- a 0.20 saucer in the top left corner --
+ * so three of them is a real ask, and the collection is still worth
+ * repeating for its own award, which pays more each time.
+ */
 Pinball.prototype.lockBall = function () {
   this.locks++;
-  this.lockLit = false;
-  if (this.locks >= 3) { this.startMultiball(); return; }
+  if (this.locks >= 3) { this.lockLit = false; this.startMultiball(); return; }
   this.talk('BALL ' + this.locks + ' LOCKED  ' + this.locks + '/3', 2.5);
   /* PTS.lock, not 5000. A lock is the shot that sets up multiball and
      it was paying less than two slings -- the last of four declared
