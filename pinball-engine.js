@@ -3775,7 +3775,24 @@ var MODES = [
 Pinball.prototype.litScoop = function () {
   if (this.over || this.ready) return null;
   if (this.multiball) return 'crypt';
-  if (this.mode)      return 'crypt';
+  /*
+   * A RUNNING MODE LIGHTS NOTHING HERE, and that is the whole point
+   * of the goal line.
+   *
+   * This used to return 'crypt' for any mode, because the Crypt is
+   * every mode's shortcut. So during ARMORY BURN the line under the
+   * score read "BURN THE REAPER 4/8" while the board lit the Crypt --
+   * the text sending the player one way and the lamp the other, which
+   * is exactly the disagreement this function exists to prevent.
+   * Asked about directly: "the upper left hole is still highlighting
+   * after launching the ball, is that intentional?"
+   *
+   * None of the five modes has a scoop for an objective, so during a
+   * mode no scoop is the shot. The Crypt is still a shortcut worth a
+   * third of the mode's need -- a shortcut is a thing a player may
+   * find, not an instruction the board shouts over its own text.
+   */
+  if (this.mode)      return null;
   if (this.lockLit)   return 'mouth';
   if (this.vaultOpen) return 'crypt';
   for (var i = 0; i < SKULL.length; i++) if (!this.letters[SKULL[i]]) return null;

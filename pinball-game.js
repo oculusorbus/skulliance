@@ -1149,32 +1149,36 @@ View.prototype.drawFeatures = function () {
      * the centre slab.
      */
     /*
-     * ON A PLATED DECK, LIGHTING A HOLE ADDS A LAMP. IT DOES NOT
-     * REBUILD THE HOLE.
+     * ON A PLATED DECK, LIGHTING A HOLE IS A LAMP AND NOTHING ELSE.
      *
-     * The collar below is for a deck that has no painting of its own.
-     * Where there IS one, the hole is already drawn, with better lips
-     * than these two arcs -- so painting a SHELL disc and a VOID
-     * throat over it to carry one ember replaced a modelled hole with
-     * a flat ring, every frame the shot stayed lit, which is most of a
-     * ball. That is most of why this object read as a bright blob
-     * stuck to the board.
+     * The collar below is for a deck with no painting of its own. The
+     * first pass at this stopped drawing the SHELL disc and the VOID
+     * throat over the painted hole but KEPT the lip arc, and the lip
+     * arc was the same mistake one size smaller: "the highlight on the
+     * panels around the hole doesn't match the shape, the edge bleeds
+     * over the hole."
+     *
+     * It cannot match. The arc is a circle of radius sc.r * 1.35 about
+     * the scoop's physics centre; the painted hole is whatever shape
+     * the painting gave it, at whatever size, and the two were never
+     * going to agree. The painting already draws that hole's near and
+     * far lip better than one stroked arc can. So where there is a
+     * plate, the only thing added is the thing a painting cannot say:
+     * that the hole is LIT.
      */
-    if (!this.plated) {
-      ctx.fillStyle = Pi.of('SHELL', 0);         /* the far lip, in shadow */
-      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
-    }
-    /* The near lip. One pixel, not two, and a step down from the top
-       of the ramp -- see View.prototype.breath. */
-    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 3); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
     if (this.plated) {
-      /* straight to the lamp: the painting is still underneath it */
       var plr = Math.max(1, Math.round(cr * 0.38));
       ctx.fillStyle = Pi.of('EMBER', this.breath() > 0.5 ? 3 : 2);
       ctx.beginPath(); ctx.arc(cx, cy + 1, Math.max(1, plr - 2), 0, Math.PI * 2); ctx.fill();
       continue;
     }
+    /* No plate here, so this deck's holes ARE these arcs. */
+    ctx.fillStyle = Pi.of('SHELL', 0);           /* the far lip, in shadow */
+    ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+    /* the near lip: one pixel, and a step down from the top of the
+       ramp -- see View.prototype.breath */
+    ctx.strokeStyle = Pi.of(live ? 'EMBER' : 'DUCT', 3); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0.18, Math.PI - 0.18); ctx.stroke();
     ctx.fillStyle = Pi.of('VOID', 0);            /* the throat */
     ctx.beginPath(); ctx.arc(cx, cy - 1, Math.max(2, cr - 3), 0, Math.PI * 2); ctx.fill();
     if (live) {
