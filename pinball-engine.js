@@ -4622,13 +4622,32 @@ Pinball.prototype.goal = function () {
       : '';
     return this.mode.name + ' - ' + this.mode.goal + of + '  (' + left + ')';
   }
-  /* And on the Vault it says how to GET to the Crypt, because there
-     is not one up there -- same reason the raid line names the skull
-     on that floor. Dropping a floor is free, which is the fact the
-     player needs and the one the old line hid. */
+  /*
+   * THE LOCK LINE COUNTS, because the lamp no longer goes out.
+   *
+   * Making one SKULL qualify all three locks fixed the cost and broke
+   * the feedback in the same stroke: the lamp stays lit between locks,
+   * so this line read LOCK LIT - THE CRYPT before the first lock and
+   * after it, identically, and the only thing that said otherwise was
+   * a two-and-a-half second call-out. "I collected skull, finally hit
+   * a lock, then it said lock lit the crypt... why didn't hitting the
+   * lock on level 2 trigger multiball?"
+   *
+   * It had. The board just never admitted it. A goal with no number on
+   * it is an instruction; a goal with one is a target -- that is this
+   * file's own rule, written for the mode line, and the lock needed it
+   * the moment the lamp started persisting.
+   *
+   * And on the Vault it says how to GET to the Crypt, because there is
+   * not one up there -- same reason the raid line names the skull on
+   * that floor. Dropping a floor is free, which is the fact the player
+   * needs and the one the old line hid.
+   */
   if (this.lockLit) {
-    return (this.floor || 0) === 2 ? 'LOCK LIT - DROP TO THE CRYPT'
-                                   : 'LOCK LIT - THE CRYPT';
+    var where = (this.floor || 0) === 2 ? 'DROP TO THE CRYPT' : 'THE CRYPT';
+    var ln = this.locks || 0;
+    return (ln ? 'LOCKED ' + ln + '/3 - ' + where + ' AGAIN'
+                : 'LOCK LIT - ' + where);
   }
   /* The top floor has one thing to say and it outranks the Vault. */
   if ((this.floor || 0) === 2) {
