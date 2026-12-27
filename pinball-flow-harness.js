@@ -333,6 +333,48 @@ var bad = [];
     round.push({ what: 'scoop ' + sc.id, x: sc.x, y: sc.y });
   });
   var FLIP_Y = 2.6;                     /* anything above the flipper zone */
+
+  /*
+   * A RING IS NOT A FACE, and the distinction is the whole point.
+   *
+   * Eight pops evenly spaced around a target trip this gate by the
+   * letter -- opposite members of a ring ARE mirrored at the same
+   * height -- while being the exact shape that FIXED the original
+   * bumper-face complaint. The note above that fix says it outright:
+   * "rotational symmetry and one centre feature... there is no pair
+   * for the face detector to find."
+   *
+   * Bilateral symmetry is what makes a face. Radial symmetry is what
+   * makes a wheel. So a round object that belongs to a group of five
+   * or more sharing a common centre at a common radius is part of a
+   * ring, and a ring is exempt -- which cannot be used to smuggle a
+   * pair through, because two objects can never form one.
+   */
+  var inRing = {};
+  (function () {
+    for (var d = 0; d < T.DECKS; d++) {
+      var on = [];
+      for (var i = 0; i < round.length; i++) {
+        if (Math.floor(round[i].y / T.PITCH) === d) on.push(round[i]);
+      }
+      if (on.length < 5) continue;
+      var cx = 0, cy = 0, i2;
+      for (i2 = 0; i2 < on.length; i2++) { cx += on[i2].x; cy += on[i2].y; }
+      cx /= on.length; cy /= on.length;
+      var rad = on.map(function (o) { return Math.hypot(o.x - cx, o.y - cy); });
+      /* how many share a radius, to within a ball */
+      for (i2 = 0; i2 < on.length; i2++) {
+        var n = 0;
+        for (var j2 = 0; j2 < on.length; j2++) {
+          if (Math.abs(rad[i2] - rad[j2]) < 0.27) n++;
+        }
+        if (n >= 5) inRing[on[i2].what + '@' + on[i2].x.toFixed(3) + ',' + on[i2].y.toFixed(3)] = true;
+      }
+    }
+  })();
+  function ringed(o) {
+    return !!inRing[o.what + '@' + o.x.toFixed(3) + ',' + o.y.toFixed(3)];
+  }
   for (var i = 0; i < round.length; i++) {
     for (var j = i + 1; j < round.length; j++) {
       var a = round[i], b = round[j];
@@ -343,6 +385,7 @@ var bad = [];
       if (Math.abs(a.x - (T.W - b.x)) > 0.30) continue;
       if (Math.abs(a.y - b.y) > 0.30) continue;
       if (Math.abs(a.x - b.x) < 0.60) continue;       /* both on the centreline */
+      if (ringed(a) && ringed(b)) continue;           /* a wheel, not a face */
       /*
        * THE PIT IS GRANDFATHERED, AND THIS IS A DECISION RATHER THAN
        * A LOOPHOLE.

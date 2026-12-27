@@ -1347,190 +1347,80 @@ Table.prototype.contentCrypt = function (D, W, CX) {
  */
 Table.prototype.contentVault = function (D, W, CX) {
   /*
-   * THE WARDEN. The top floor is a fight, not a nest.
+   * THE SKULL AND ITS RING. The owner's design, and it beats the one
+   * it replaces on three counts worth writing down.
    *
-   * It was six bumpers in a diamond and a saucer above them, and the
-   * verdict was fair: "there's just nothing interesting going on, it's
-   * a wall of bumpers and a hole that immediately boots you out of the
-   * level... it doesn't have that epic feel." A diamond of pops is a
-   * thing that happens TO you. The last floor of three should be
-   * something you beat.
+   *   A RING OF POPS AROUND A TARGET is the only MOVING furniture in
+   *   the game, and it makes a familiar part behave in a way nothing
+   *   else here does -- which is the answer to a short parts list.
    *
-   * So there is a thing living in it, and it has armour, a core, and
-   * a temper.
+   *   A SKULL TAKING DAMAGE READS WITHOUT A HUD. The thing it replaces
+   *   was an abstract "core"; a face that cracks and catches fire says
+   *   what is happening on its own.
    *
-   *   THE CARAPACE is six drop targets in an INVERTED V peaking on the
-   *   centreline. Peaking, not dipping: a V that dips is a funnel with
-   *   a trap at the bottom and this engine has the scars. An inverted
-   *   one sheds the ball back to whichever side it came from, which is
-   *   also what armour plate does.
+   *   TWO CONCENTRIC RAILS PER SIDE are the long channels that make
+   *   level 1 worth playing -- a safe way round and a committed one --
+   *   and they feed the gap at the top, so the reward for taking the
+   *   long route is dropping in on the skull from above.
    *
-   *   THE CORE sits BEHIND the peak, so it is not a shot until the
-   *   plate in front of it is gone. Break the carapace, then shoot
-   *   through the hole you made -- which is the oldest boss in games
-   *   and still the best one.
+   * THE RING IS SOLVED, NOT ARRANGED. Eight pops at radius 1.18 with
+   * r 0.22 leave 0.463 between neighbours, clear of the 0.27-0.42 band
+   * where a ball wedges, and 0.61 between the ring and the skull --
+   * wide enough that the ball can actually get in to hit it, which is
+   * the whole point of a ring rather than a wall.
    *
-   *   IT SHOOTS BACK. The bullet layer has carried fireAimed, fireArc
-   *   and fireRadial since it was written, capped and harnessed, and
-   *   nothing in this game has ever called one of them. The Warden
-   *   calls them.
+   * It is built STATIC first. Spinning it means moving colliders,
+   * which this engine has never had, and a collider that moves into a
+   * ball can shove it through geometry. The layout has to prove itself
+   * before that risk is taken.
    */
-  /*
-   * ONE BANK LAID DIAGONALLY, NOT TWO LAID AS A CHEVRON.
-   *
-   * The chevron was the moustache. Two mirrored banks meeting on the
-   * centreline is a bilateral shape by definition, and it sat under a
-   * pair of bumpers. A single staggered run crossing the whole board
-   * from lower left to upper right is asymmetric by construction, and
-   * it plays better besides: every plate presents a different angle to
-   * the flippers, so the bank is six distinct shots rather than one
-   * shot repeated six times.
-   */
-  this.bankLine('ward' + D, 1.62, 4.05, 3.78, 5.28, 6, 0.055);
+  var SKX = CX, SKY = 4.72;              /* the skull's own centre */
+  var RING = 1.18, POP = 0.22, N = 8;
 
-  /*
-   * THE CORE IS A BASH TARGET. THERE IS NO HOLE ON THIS FLOOR.
-   *
-   * "I don't even know why there needs to be a hole on the 3rd level.
-   * The whole thing for the hole on level 1 and 2 is so it catches the
-   * ball and ejects it to the next level. There's not a next level for
-   * level 3. So why even have a hole?"
-   *
-   * Correct, and it is the better design question. The jack saucer was
-   * a shaft head with nothing above it: a hole that went nowhere, and
-   * the only thing it did with the ball was eject it at Vec2(-6.0,
-   * -9.0) -- down and left at eleven units a second, past the left
-   * flipper before it can be raised. "Usually you hit the black hole
-   * and then it immediately boots you out with nothing you can do to
-   * stop it."
-   *
-   * A boss core should be something you HIT, repeatedly, watching it
-   * take damage -- not something that swallows the ball and decides
-   * where you go next. So it is a tall plate standing behind the
-   * carapace, and nothing on this floor captures the ball at all
-   * except the arrival saucer that put it here.
-   *
-   * Its top comes to a POINT rather than a flat edge: a horizontal top
-   * on an object this wide is a shelf, and gravity here is straight
-   * down.
-   */
-  /* TALL AND NARROW, not a round boss on the centreline: a vertical
-     segmented column reads as a spine, and a spine is not a nose. Its
-     top comes to a point because a flat top on an object this wide is
-     a shelf and gravity here is straight down. */
-  this.standup('core' + D, [Vec2(2.86, 5.40), Vec2(2.86, 6.42),
-                            Vec2(CX, 6.62),
-                            Vec2(3.14, 6.42), Vec2(3.14, 5.40)]);
+  /* The skull: a cranium wider than its jaw, with no flat top -- a
+     level edge anywhere is a shelf, and gravity here is straight
+     down. */
+  this.standup('skull' + D, [
+    Vec2(SKX - 0.34, SKY - 0.10), Vec2(SKX - 0.32, SKY + 0.22),
+    Vec2(SKX - 0.18, SKY + 0.41), Vec2(SKX,        SKY + 0.46),
+    Vec2(SKX + 0.18, SKY + 0.41), Vec2(SKX + 0.32, SKY + 0.22),
+    Vec2(SKX + 0.34, SKY - 0.10), Vec2(SKX + 0.22, SKY - 0.38),
+    Vec2(SKX,        SKY - 0.44), Vec2(SKX - 0.22, SKY - 0.38)
+  ]);
+
+  /* Eight pops on the ring, starting at the top so one sits directly
+     under the drop-in gap -- a ball through the gap lands on a pop,
+     which is the moment the level is for. */
+  for (var ri = 0; ri < N; ri++) {
+    var th = Math.PI / 2 + ri * Math.PI * 2 / N;
+    this.bumper(SKX + Math.cos(th) * RING, SKY + Math.sin(th) * RING, POP);
+  }
 
   /*
-   * ONE POP AND A CAPTIVE BALL, AT DIFFERENT HEIGHTS AND ON OPPOSITE
-   * SIDES. NOT A PAIR OF ANYTHING.
-   *
-   * "I'm sick of two bumpers as eyes. And pseudo face layouts." Three
-   * times now, and the cause is structural rather than careless: a
-   * pinball table is bilaterally symmetric by nature, so any round
-   * object placed at the mirror of another one lands as an eye and
-   * anything between or below them finishes the face. The default
-   * outcome of laying out a table IS a face, which is why intending
-   * not to draw one has never been enough. There is a gate in the flow
-   * harness now that refuses a mirrored pair outright.
-   *
-   * So this floor has an ODD count and uneven heights by construction.
-   * The captive ball is the piece that makes it work: it is the one
-   * primitive in the engine nothing has ever used, it is big and
-   * legible at this resolution, and smashing a locked steel ball into
-   * the thing you are fighting is the right shot for a boss. It also
-   * cannot be mistaken for an eye, because it is a ball in a slot.
+   * THE TWO ROUTES, one rail each, with the cabinet wall outside them
+   * doing the job of the third. The inner pair stop short of the
+   * centreline so there is a mouth at the top for a ball that has
+   * carried its speed all the way round.
    */
-  this.bumper(2.30, 6.35, 0.28);
-  this.captive(W - 1.70, 5.70);
-
-  /* The coins catch the far-flank lob bands that reach nothing on any
-     other deck. FLUSH with the inner rail at 0.86 / 5.14, high side
-     against it: at x 0.96 they were 0.260 from the rail and the trap
-     harness parked balls on top of them. */
-  this.standup('coinL' + D, [Vec2(0.86, 4.84), Vec2(0.86, 5.62),
-                             Vec2(1.30, 5.12), Vec2(1.30, 4.84)]);
-  this.standup('coinR' + D, [Vec2(W - 0.86, 4.84), Vec2(W - 1.30, 4.84),
-                             Vec2(W - 1.30, 5.12), Vec2(W - 0.86, 5.62)]);
-
-  this.standup('ringL' + D, [Vec2(1.14, 3.60), Vec2(1.52, 3.72),
-                             Vec2(1.56, 3.48), Vec2(1.18, 3.36)]);
-  this.standup('ringR' + D, [Vec2(W - 1.14, 3.60), Vec2(W - 1.18, 3.36),
-                             Vec2(W - 1.56, 3.48), Vec2(W - 1.52, 3.72)]);
-
-  /*
-   * THE LAIR. CHANNELS AND COMPARTMENTS, NOT OBJECTS ON A FIELD.
-   *
-   * The sharpest note this table has had: "Level 1 has appeal because
-   * of its long running rail channels, compartments with bumpers and
-   * bounce panel placement. You actually feel like there's a strategy
-   * to getting the ball around. Like a little maze. Level 3 is a wide
-   * open field with randomly placed objects."
-   *
-   * Measured, and it was exactly right. Rail per deck:
-   *
-   *     deck 1   35 rails   55.2 units   23 runs over 1.2
-   *     deck 2   43 rails   68.3 units   20 runs over 1.2
-   *     deck 3   29 rails   45.0 units   13 runs over 1.2
-   *
-   * The finale had the LEAST structure in the game, and nearly all of
-   * what it had was chassis -- the lanes, apron and dome every deck
-   * gets for free. Its only content rails were two orbit arcs and a
-   * single vane. Objects were just dropped on the bare floor.
-   *
-   * THE RAILS ARE THE DESIGN AND THE OBJECTS LIVE IN THE ROOMS THEY
-   * MAKE. So this floor is built as three compartments fed by two long
-   * channels, with the boss sealed in the middle one:
-   *
-   *   THE LEFT GALLERY -- the long run. It climbs the whole left side
-   *   and turns in over the top, and it is the fast way around the
-   *   Warden: in the lair it is also cover, since nothing crossing it
-   *   is in the open.
-   *
-   *   THE RIGHT HOOK -- deliberately NOT a mirror of it. Shorter,
-   *   tighter, and it dead-ends at the captive ball, so the right side
-   *   is a committed shot where the left side is a route.
-   *
-   *   THE HEART -- a channel straight up the centreline into the core,
-   *   walled both sides and SEALED at the bottom by the carapace. The
-   *   drop bank is not an object sitting in front of the core, it is
-   *   the wall of the room the core is in, which is what makes
-   *   breaking it mean something.
-   *
-   * Every channel is 0.50 or wider, clear of the 0.27-0.42 band where
-   * a ball wedges, and no rail is laid horizontally because gravity
-   * here is straight down and a level rail is a shelf.
-   */
-  /* THE LEFT GALLERY: up the side, over, and in. */
-  this.chain(curveTo(Vec2(0.72, 3.25), 1.44, Vec2(2.24, 6.38), 0.10, 1.45, 22),
+  this.chain(curveTo(Vec2(0.80, 3.05), 1.40, Vec2(2.46, 6.74), 0.22, 1.55, 24),
              MAT.metal, 'orbit');
-  this.chain(curveTo(Vec2(1.30, 3.42), 1.40, Vec2(2.30, 5.84), 0.05, 1.10, 20),
+  this.chain(curveTo(Vec2(W - 0.80, 3.05), 1.74, Vec2(W - 2.46, 6.74), 2.92, 1.55, 24),
+             MAT.metal, 'orbit');
+  this.chain(curveTo(Vec2(1.40, 3.20), 1.38, Vec2(2.62, 6.18), 0.26, 1.15, 20),
+             MAT.metal, 'orbit');
+  this.chain(curveTo(Vec2(W - 1.40, 3.20), 1.76, Vec2(W - 2.62, 6.18), 2.88, 1.15, 20),
              MAT.metal, 'orbit');
 
-  /* THE RIGHT HOOK: shorter, tighter, and it commits. */
-  this.chain(curveTo(Vec2(5.28, 3.52), 1.72, Vec2(4.22, 5.26), 2.70, 0.95, 18),
-             MAT.metal, 'orbit');
-  this.chain(curveTo(Vec2(4.74, 3.66), 1.66, Vec2(4.30, 4.84), 2.60, 0.72, 16),
-             MAT.metal, 'orbit');
-
-  /*
-   * THE HEART'S WALLS. Slightly splayed rather than parallel, so the
-   * mouth is wider than the room: a channel that narrows as the ball
-   * rises slows it into the core instead of rattling it back out, and
-   * the splay keeps both ends off the vertical where a chain end would
-   * read as a ledge.
-   */
-  this.chain([Vec2(2.54, 3.30), Vec2(2.66, 4.40), Vec2(2.72, 5.26)],
-             MAT.metal, 'orbit');
-  this.chain([Vec2(3.46, 3.30), Vec2(3.34, 4.40), Vec2(3.28, 5.26)],
-             MAT.metal, 'orbit');
+  /* The metal multipliers on the high route: struck on the way round,
+     so the long way pays as you travel it rather than only at the
+     end. */
+  this.standup('tagL' + D, [Vec2(0.86, 5.10), Vec2(0.86, 5.72),
+                            Vec2(1.22, 5.46), Vec2(1.22, 5.10)]);
+  this.standup('tagR' + D, [Vec2(W - 0.86, 5.10), Vec2(W - 1.22, 5.10),
+                            Vec2(W - 1.22, 5.46), Vec2(W - 0.86, 5.72)]);
 
   this.rollover('top-a' + D, 2.30, 7.27, 0.16);
   this.rollover('top-b' + D, W - 2.30, 7.27, 0.16);
-
-  /* NO DROP BANKS UP HERE. Consumable progression is the Crypt's job;
-     a Vault bank would be a third copy of the same device. */
 };
 
 Table.prototype.bankLine = function (id, x0, y0, x1, y1, n, thick) {
