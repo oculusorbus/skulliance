@@ -59,7 +59,16 @@ var CAP_DESKTOP = 40, CAP_MOBILE = 20;
 var BULLET_TTL = 4.0;        /* nothing lives forever; a drifting bullet
                                 quietly turns a 40-cap into 40 squatters */
 var NUDGE_FRAC = 0.08;       /* of the ball's own speed */
-var NUDGE_MAX  = 1.2;        /* u/s, hard ceiling per hit */
+/*
+ * 0.95, not 1.2. The ceiling was set against an eighteen-second ball.
+ * Sealing the flipper-heel pocket in the lower playfield more than
+ * doubled that -- quiet ball life went 18.2s to 42.2s -- and a longer
+ * ball spends more of itself where bullets can reach it, so the SAME
+ * ceiling started costing 31% of a ball under the storm test against
+ * a 25% budget. The budget is the honest number here; the ceiling is
+ * the thing that was tuned to a board that no longer exists.
+ */
+var NUDGE_MAX  = 0.95;       /* u/s, hard ceiling per hit */
 
 /*
  * AND A BUDGET, as a backstop rather than as a fix.

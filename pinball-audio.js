@@ -1407,14 +1407,30 @@ PBAudio.frame = function (game, dt) {
   if (g.plunger > 0) plungerPull(g.plunger);
   else if (plungeOsc && !g.plungerHeld) plungerStop();
 
-  /* ---- the chain fuse ------------------------------------------ */
+  /*
+   * ---- the chain fuse ------------------------------------------
+   *
+   * THE TICKING IS GONE, AND THE RESOLVE STAYS.
+   *
+   * fuseStart built a 3Hz pulse train accelerating to 14Hz, pitched
+   * off DECK_ROOT so it rose a step per floor. On paper that is
+   * Gorgar's heartbeat. In the hand it was "a ticking audio sound
+   * that plays constantly through the level, and when you go to
+   * another level it gets a little higher pitched -- really annoying
+   * when you're trying to play."
+   *
+   * The reason it never stopped is in the rules, not the mixer: every
+   * scoring event feeds the chain, and the window is 2.6 to 4.2
+   * seconds. On a table where something is nearly always being hit,
+   * "while a chain is running" is the same as "always", so the
+   * urgency it was meant to carry had nothing to contrast against.
+   * A sound that is always playing cannot mean anything is happening.
+   *
+   * fusePay stays. Cashing a chain is an EVENT and still resolves on
+   * the octave; what has gone is the bed underneath it.
+   */
   var chain = g.chain || 0;
-  if (chain > 0 && chain !== lastChain) {
-    /* Restart the fuse on every link: the window was just reset, so the
-       old schedule is describing a deadline that no longer exists. */
-    var left = (g.chainWindow || 3.0) - (g.clock - g.chainAt);
-    fuseStart(g.chainPot || 0, chain, Math.max(0.6, left));
-  } else if (chain === 0 && lastChain > 0) {
+  if (chain === 0 && lastChain > 0) {
     /* Paid or lost. The engine pays when the window lapses and loses on
        a drain, and those must not sound alike -- an absent resolve is
        what losing something sounds like. */

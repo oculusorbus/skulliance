@@ -809,7 +809,7 @@ Table.prototype.buildUpper = function (deck) {
      * when the hole is a hole.
      */
     this.chain(ellipse(CX, cy, S.orbit.a, S.orbit.b, 1.6785, 1.4631, 4),
-               MAT.metal, 'spire-gate');
+               MAT.metal, 'spire-rail');
   }
 
   /*
@@ -1525,7 +1525,30 @@ Table.prototype.spire = function (deck, top, S) {
        the inner rail it would sit IN the orbit lane and swallow
        orbiting balls -- traced once, a ball fired into the left lane
        rode the roof and dropped straight into it. */
-    this.scoop('spire' + D, 3.00, S.colTop - 0.38, 0.18, Vec2(0, 15.0));
+    /*
+     * 0.19 BELOW THE COLUMN TOP, NOT 0.38 -- because that is where the
+     * painting put the hole.
+     *
+     * This is the saucer that holds the ball before the kicker throws
+     * it to the next floor, so the held ball is parked here for a
+     * visible beat and the player looks straight at it. At 0.38 it sat
+     * 0.19 BELOW the centre of the painted opening, which on a phone
+     * is about forty screen pixels: "the ball needs to sit right over
+     * the middle of the black hole. Not below not above, not left not
+     * right, dead center."
+     *
+     * Measured on both painted decks, two ways. The dark centroid
+     * inside the column puts the hole at world y 6.833 and 6.882; the
+     * per-row extent puts both at 6.856. colTop - 0.19 gives 6.830 on
+     * the Pit and 6.857 on the Gallery, so one constant lands inside
+     * the measurement on both.
+     *
+     * x stays 3.00. The art's own estimates disagree by deck -- 3.03
+     * against 3.07, one to two native pixels -- which is the
+     * painting's slop, not a position. The column's symmetry is load
+     * bearing and a painting does not get to move it.
+     */
+    this.scoop('spire' + D, 3.00, S.colTop - 0.19, 0.18, Vec2(0, 15.0));
     /* Up to 8.90 only -- above that is the deck above's fall vane, and
        two things cannot share one column. The VUK fires straight up
        the middle, so the last 0.80 needs no guiding. */
@@ -1996,6 +2019,10 @@ Pinball.prototype.bindContacts = function () {
       return;
     }
 
+    /* 'spire-rail' is the rail's half of the same shaft and obeys the
+       identical rule; it carries its own tag only so the renderer does
+       not draw the opening twice. See the gate draw in pinball-game.js. */
+    if (sillTag === 'spire-rail') sillTag = 'spire-gate';
     if (sillTag === 'lane-sill' || sillTag === 'spire-gate' || sillTag === 'fall-sill') {
       var ba = contact.getFixtureA().getBody();
       var bb2 = contact.getFixtureB().getBody();

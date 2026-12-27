@@ -659,14 +659,48 @@ View.prototype.drawTable = function () {
    * gate is actually open and the one thing no painting could show.
    */
   var Pg = global.PBPal;
-  if (Pg && this.g.table.statics) {
-    var open = (this.g.spireKick || 0) > 0;
+  var open = (this.g.spireKick || 0) > 0;
+  /*
+   * AND ON A PAINTED DECK IT IS DRAWN ONLY WHILE IT IS OPEN.
+   *
+   * Two things were wrong with the version above, and the second one
+   * was mine. "The ball doesn't line up with the top hole when
+   * jettisoning to the next level" -- zoomed in, the apex carried TWO
+   * flat dark bars with pale caps, one above the other, and the ball
+   * passing between them.
+   *
+   * The loop draws every static tagged 'spire-gate', and the orbit-lane
+   * fix added a SECOND one: the rail's half of the same shaft, tagged
+   * the same way so it would obey the same one-way rule. One hole, two
+   * bars. The rail arc carries its own tag now and pre-solve maps it
+   * back, so physics is unchanged and the opening is drawn once.
+   *
+   * The remaining bar was the older mistake wearing a new hat. A flat
+   * SHELL-0 stroke laid across a painting is exactly what the slingshot
+   * comment below this one warns about, and what the scoop collar and
+   * the scoop lip arc each turned out to be. The painting has real
+   * structure at the apex; three pixels of flat grey over it does not
+   * make a hole, it makes a bar.
+   *
+   * The first attempt at this kept a thin flare for the moment the
+   * kicker fires. That was still wrong -- "what is that yellow
+   * bracket? it's off putting" -- and it was wrong for the same reason
+   * as the bar: the painting already has a hole there, and the ball
+   * leaving through it IS the animation. Nothing needs to be drawn
+   * over the art at all. The gate is drawn only on a deck with no
+   * plate, where those arcs are the only hole there is.
+   */
+  if (Pg && this.g.table.statics && !this.plated) {
     var gy = 0;
     for (i = 0; i < t.statics.length; i++) {
       if (t.statics[i].tag === 'spire-gate' && t.statics[i].pts.length) {
         var gp = t.statics[i].pts;
-        ctx.strokeStyle = Pg.of(open ? 'EMBER' : 'SHELL', open ? 4 : 0);
-        ctx.lineWidth = open ? 3 : 3;
+        /* A FLARE, NOT A SLAB. EMBER 4 at three pixels was the same
+           "too bright" this board has already been pulled up on twice;
+           the kick lasts a third of a second and one dim pixel across
+           the opening is plenty to say it just happened. */
+        ctx.strokeStyle = Pg.of(open ? 'EMBER' : 'SHELL', open ? 3 : 0);
+        ctx.lineWidth = open ? 1 : 3;
         ctx.beginPath();
         ctx.moveTo(this.px(gp[0].x), this.py(gp[0].y));
         for (var gk = 1; gk < gp.length; gk++) {
@@ -674,11 +708,11 @@ View.prototype.drawTable = function () {
         }
         ctx.stroke();
         /* the two lips, so the dark reads as a cut and not a smudge */
-        ctx.fillStyle = Pg.of(open ? 'EMBER' : 'MARROW', open ? 4 : 2);
-        ctx.fillRect(Math.round(this.px(gp[0].x)) - 1,
-                     Math.round(this.py(gp[0].y)) - 2, 2, 5);
-        ctx.fillRect(Math.round(this.px(gp[gp.length - 1].x)) - 1,
-                     Math.round(this.py(gp[gp.length - 1].y)) - 2, 2, 5);
+        ctx.fillStyle = Pg.of(open ? 'EMBER' : 'MARROW', open ? 3 : 2);
+        ctx.fillRect(Math.round(this.px(gp[0].x)),
+                     Math.round(this.py(gp[0].y)) - 1, 1, 3);
+        ctx.fillRect(Math.round(this.px(gp[gp.length - 1].x)),
+                     Math.round(this.py(gp[gp.length - 1].y)) - 1, 1, 3);
       }
     }
   }

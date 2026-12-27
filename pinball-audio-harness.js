@@ -439,28 +439,45 @@ for (let i = 1; i < sigs.length; i++) {
 /* ================================================================== *
  * 7. THE FUSE SCALES WITH THE POT
  * ================================================================== */
-console.log('the chain fuse scales with the pot');
-function fuseGain(pot, links) {
-  const before = log.params.length;
+/*
+ * A LIVE CHAIN MAKES NO SOUND OF ITS OWN.
+ *
+ * This used to assert the opposite: that the chain fuse's gain scaled
+ * with the pot, so a big chain sounded more urgent than a small one.
+ * The premise was that a fuse is occasional. It is not -- every
+ * scoring event feeds the chain and the window is 2.6 to 4.2 seconds,
+ * so on a table where something is nearly always being hit, "while a
+ * chain is running" means "always", and the player heard a 3Hz tick
+ * rising a step per floor for the whole game. Reported as "really
+ * annoying when you're trying to play".
+ *
+ * So the check is inverted, and it is the stronger one: holding a
+ * chain alive across many frames must schedule NO sustained voice at
+ * all. The payout still sounds -- that is an event, and events are
+ * what this layer is for.
+ */
+console.log('a live chain is silent; only the payout sounds');
+function chainVoices(pot, links, frames) {
+  /* Count SOURCES started, not params scheduled: frame() legitimately
+     writes a few params every tick for the rolling bed and the busses,
+     and a bed that is already running is not a new voice. The fuse was
+     an oscillator, and an oscillator is what must not appear. */
+  const before = log.started;
   tick(8);
-  A.frame({ balls: [], chain: links, chainPot: pot, chainWindow: 3.0,
-            chainAt: 0, clock: 0, carbonMult: 1, ballSave: 0 }, 0.016);
-  let g = 0;
-  for (let i = before; i < log.params.length; i++) {
-    const p = log.params[i];
-    if (p.name === 'gain' && p.kind === 'exp') g = Math.max(g, p.value);
+  for (let f = 0; f < frames; f++) {
+    A.frame({ balls: [], chain: links, chainPot: pot, chainWindow: 3.0,
+              chainAt: 0, clock: f * 0.016, carbonMult: 1, ballSave: 0 }, 0.016);
   }
-  
-  return g;
+  return log.started - before;
 }
-const gSmall = fuseGain(4000, 2);
-const gBig = fuseGain(360000, 8);
-ok(gSmall < 0.10,
-   'a 4,000 pot fuses at gain ' + gSmall.toFixed(3) + '. It has to be nearly inaudible, or ' +
-   'the player stops listening to the fuse inside three balls');
-ok(gBig > gSmall * 2.5,
-   'a big pot is only ' + (gBig / gSmall).toFixed(1) + 'x the gain of a small one. The ' +
-   'prominence is the information');
+const vSmall = chainVoices(4000, 2, 60);
+const vBig = chainVoices(360000, 8, 60);
+ok(vSmall === 0,
+   'a small chain held for a second scheduled ' + vSmall + ' voices. A chain that is ' +
+   'always running must not make a sound that is always playing');
+ok(vBig === 0,
+   'a big chain held for a second scheduled ' + vBig + ' voices. Scaling the tick with ' +
+   'the pot was the old fix and it still ticked');
 
 /* ================================================================== *
  * 7b. PANNING IS ACTUALLY HAPPENING, AND NOTHING IS FULLY IN ONE EAR
