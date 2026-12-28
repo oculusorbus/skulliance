@@ -79,6 +79,9 @@ var LW = PPU / 32;
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
 var ART_OMITS = {
+  /* The Pit paints all three of its rings; what two of them lack is
+     the hole inside. See `throat`. */
+  0: { throat: ['crypt', 'spire'] },
   /*
    * AND ITS STANDUPS. "The panel for U isn't even visible." It was
    * not: on a plated deck a standup is only drawn in the instant its
@@ -459,7 +462,8 @@ View.prototype.clear = function () {
         ctx.drawImage(below, (this.nw - ow) / 2, (this.nh - oh) / 2, ow, oh);
         ctx.fillStyle = 'rgba(0,0,0,0.62)';
         ctx.fillRect(0, 0, this.nw, this.nh);
-        ctx.drawImage(cv, 0, 0, this.nw, this.nh);
+        var ft2 = this.plateFit(d0);
+        ctx.drawImage(cv, ft2[0], ft2[1], ft2[2], ft2[3]);
       } else {
         /* The deck being left fills the rest of the window. Which one
            it is follows from the sign: the camera trails the ball, so
@@ -475,7 +479,9 @@ View.prototype.clear = function () {
             }
           }
         }
-        ctx.drawImage(global.PBPlate.plate(d0, mk) || cv, 0, off, this.nw, this.nh);
+        var ft = this.plateFit(d0);
+        ctx.drawImage(global.PBPlate.plate(d0, mk) || cv,
+                      ft[0], off + ft[1], ft[2], ft[3]);
       }
       plated = true;
     }
@@ -1399,10 +1405,15 @@ View.prototype.drawFeatures = function () {
                    this.omits.scoop.indexOf(sbase) >= 0);
     if (this.plated) {
       var cxp = this.px(sc.x + aoff[0]), cyp = this.py(sc.y + aoff[1]);
-      if (omitted) {
-        var hsp = global.PBSprite && global.PBSprite.get('hole');
+      var thr = this.omits.throat &&
+                this.omits.throat.indexOf && this.omits.throat.indexOf(sbase) >= 0;
+      if (omitted || thr) {
+        /* `hole` brings its own lip, for a saucer the art does not
+           draw at all. `throat` is the inside only, for one whose
+           ring IS painted and whose depth is not. */
+        var hsp = global.PBSprite && global.PBSprite.get(thr ? 'throat' : 'hole');
         if (hsp) {
-          var hd = Math.round(sc.r * PPU * 2.9);
+          var hd = Math.round(sc.r * PPU * (thr ? 1.95 : 2.9));
           ctx.drawImage(hsp, Math.round(cxp - hd / 2), Math.round(cyp - hd / 2), hd, hd);
         }
       }
@@ -1714,7 +1725,7 @@ View.prototype.drawFlipper = function (f) {
  * painting being a few pixels out is a drawing problem and gets a
  * drawing fix.
  */
-var SCOOP_ART = { mouth: [0.012, 0.035], spire: [0.009, 0.031], crypt: [0.036, 0.023] };
+var SCOOP_ART = { mouth: [-0.078, 0.141], spire: [-0.016, 0.141], crypt: [0.031, 0.141] };
 
 /*
  * EVERY LETTER TARGET WEARS ITS LETTER.
@@ -1959,6 +1970,61 @@ View.prototype.drawBumpers = function (t, P) {
  * "can you fix the hue of the U sling." The fix is not a better
  * constant. It is not to use a constant.
  */
+/*
+ * WHERE THIS FLOOR'S PAINTING GOES, MEASURED RATHER THAN ASSUMED.
+ *
+ * "Everything is shifted and off... a pass at placement of the
+ * invisible elements will make it feel more coherent again."
+ *
+ * The invisible elements are not what moved. Every one of them is
+ * tuned -- the flipper separation, the lane widths, the climb column,
+ * the saucer positions -- and a generated painting has no obligation
+ * to land on any of them. The Pit's does not: fitted by least squares
+ * against seven painted landmarks it can be identified by eye and by
+ * measurement (three saucer rings, two pop wheels, two lane beads),
+ * the art is 2.7% small across and 4.2% small down, with an offset.
+ *
+ *     art_x = 0.97263 * x + 8.32      residuals under 2px on six of
+ *     art_y = 0.95766 * y - 7.93      the seven, 7px on the mouth
+ *
+ * So the PLATE is placed to fit the geometry, not the other way
+ * round, and the numbers come out of a measurement anyone can repeat.
+ * [sx, sy, dx, dy] inverts that fit into a destination rectangle.
+ */
+var PLATE_FIT = {
+  /* seven landmarks, residuals under 2px on six of them */
+  0: [0.97263, 0.95766, 8.32, -7.93],
+  /*
+   * THE GALLERY IS FITTED THROUGH ITS TWO SAUCER RINGS ONLY, and that
+   * is a deliberate limit rather than laziness. The seven-point fit
+   * that works on the Pit needs seven things the eye can identify in
+   * the painting AND the engine can name; this floor has two -- the
+   * mouth port and the spire port -- and everything else a ring-fit
+   * locks onto up there is some other circle. Measured, those two
+   * disagreed in SIGN vertically (-12 at the mouth, +10 at the spire),
+   * which is a scale error and not an offset: "the hole up top is a
+   * little higher than where the ball is actually stopping."
+   *
+   *     art_y = 0.9327 * y + 21.6, through (172, 182) and (499, 487)
+   *
+   * x is left alone: both rings land within 6px of their sensors
+   * across, which is inside the painting's own slop.
+   */
+  1: [1.0, 0.9327, -3.0, 21.6]
+  /*
+   * AND THE VAULT IS NOT FITTED AT ALL. It paints no saucer -- there
+   * are none on that floor -- and its lane rollovers are not drawn as
+   * rings, so there is nothing up there to measure a fit against. An
+   * identity is the honest answer until there is.
+   */
+};
+
+View.prototype.plateFit = function (d) {
+  var f = PLATE_FIT[d || 0];
+  if (!f) return [0, 0, this.nw, this.nh];
+  return [-f[2] / f[0], -f[3] / f[1], this.nw / f[0], this.nh / f[1]];
+};
+
 View.prototype.plateTone = function (q, fallback) {
   var P = global.PBPlate;
   var pal = (P && P.pal) ? P.pal(this.deck || 0) : null;
@@ -2026,14 +2092,17 @@ View.prototype.liftPanel = function (key, pts) {
     if (pts[i].y < y0) y0 = pts[i].y; if (pts[i].y > y1) y1 = pts[i].y;
   }
   /* the plate is stored at its own size; map buffer pixels onto it */
-  var sx = plate.width / this.nw, sy = plate.height / this.nh;
+  /* through the same fit the blit uses, or a lifted panel comes off
+     the wrong part of the board */
+  var ff = this.plateFit(this.deck || 0);
+  var sx = plate.width / ff[2], sy = plate.height / ff[3];
   var bx = Math.round(this.px(x0)), by = Math.round(this.py(y1));
   var bw = Math.max(2, Math.round((x1 - x0) * PPU));
   var bh = Math.max(2, Math.round((y1 - y0) * PPU));
   var cv = mk(bw, bh), c2 = cv.getContext && cv.getContext('2d');
   if (!c2) return null;
   c2.imageSmoothingEnabled = false;
-  c2.drawImage(plate, bx * sx, by * sy, bw * sx, bh * sy, 0, 0, bw, bh);
+  c2.drawImage(plate, (bx - ff[0]) * sx, (by - ff[1]) * sy, bw * sx, bh * sy, 0, 0, bw, bh);
   /* a step brighter, so it reads as lifted into the light rather than
      as a patch of floor pasted onto the floor */
   c2.globalCompositeOperation = 'lighter';
@@ -2050,11 +2119,11 @@ View.prototype.hitGlow = function (wx, wy, wr, ramp, k) {
   var g = ctx.createRadialGradient(x, y, 0, x, y, r);
   var hot = P.of(ramp, 4), mid = P.of(ramp, 3);
   g.addColorStop(0, hot);
-  g.addColorStop(0.45, mid);
+  g.addColorStop(0.30, mid);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = Math.min(1, k) * 0.55;
+  ctx.globalAlpha = Math.min(1, k) * 0.26;
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
