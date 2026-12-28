@@ -3985,6 +3985,70 @@ Pinball.prototype.resetTable = function () {
   if (t.scoops) for (i = 0; i < t.scoops.length; i++) t.scoops[i].deadAt = -9;
 };
 
+/*
+ * A RUN THAT SURVIVES THE PHONE BEING LOCKED.
+ *
+ * iOS discards a backgrounded web view whenever it wants the memory,
+ * and the PWA comes back by RELOADING -- which ran newGame() and threw
+ * the run away. A player lost a thirty billion game to a phone call.
+ * Pausing does not help: the page is not paused, it is gone.
+ *
+ * ONLY THE COUNTERS ARE KEPT, never the physics. A Planck world is not
+ * something to serialise, and it is not what was lost: the score, the
+ * SKULLs, the Wardens and the balls remaining are. So the ball that was
+ * in play is forfeit and everything the run had earned comes back.
+ *
+ * THE BALL IN PLAY IS FORFEIT ON PURPOSE, and it is the only thing
+ * stopping this being an exploit. Give the ball back and backgrounding
+ * the app becomes a free retry on any ball going badly -- infinite
+ * balls, for the price of a swipe. Taking it is also the honest reading:
+ * a ball in flight has no saved position, so there is nothing to return.
+ */
+Pinball.prototype.snapshot = function () {
+	/* Nothing worth keeping about an untouched table: a fresh game at
+	   ball one with no score restores to exactly itself, and writing it
+	   would mean a stale "resume" offer after every idle visit. */
+	if (this.over) return null;
+	if (!(this.score > 0 || (this.ballNo || 1) > 1)) return null;
+	return {
+		v: 1, at: Date.now(),
+		score: Math.round(this.score), ball: (this.ballNo || 1) + 1,
+		skulls: this.skulls || 0, raids: this.raidLevel || 0,
+		wardens: this.wardenRage || 0, best: this.bestFloor || 0,
+		clock: Math.round(this.clock || 0), mult: this.playMult || 1,
+		locks: this.locks || 0, lit: !!this.lockLit
+	};
+};
+
+/*
+ * Put a snapshot back on a fresh game. Returns 'play' when there are
+ * balls left, or 'over' when the interruption took the last one -- in
+ * which case the caller banks it, because the run really did end and
+ * the player should keep what it was worth.
+ */
+Pinball.prototype.restoreRun = function (s) {
+	if (!s || s.v !== 1) return '';
+	this.newGame();
+	this.score      = +s.score   || 0;
+	this.skulls     = +s.skulls  || 0;
+	this.raidLevel  = +s.raids   || 0;
+	this.wardenRage = +s.wardens || 0;
+	this.bestFloor  = +s.best    || 0;
+	this.clock      = +s.clock   || 0;
+	this.playMult   = Math.max(1, +s.mult || 1);
+	this.locks      = +s.locks   || 0;
+	this.lockLit    = !!s.lit;
+	var ball = Math.max(1, +s.ball || 1);
+	if (ball > this.ballsPerGame) {
+		this.ballNo = this.ballsPerGame;
+		this.over   = true;
+		return 'over';
+	}
+	this.ballNo = ball;
+	this.startBall();
+	return 'play';
+};
+
 Pinball.prototype.startBall = function () {
   /* The floor resets with the ball: a new ball always serves on the
      Pit, so it always starts earning at x1. The LESSON about what a

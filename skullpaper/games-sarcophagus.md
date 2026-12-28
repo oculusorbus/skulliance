@@ -52,6 +52,8 @@ Any mode can also be ended at the Crypt scoop. That is the mercy rule and not th
 
 **P pauses**, and it stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer - useful for catching something transient.
 
+**A run survives your phone locking.** Take a call mid-game and come back to find the app has reloaded, and your score, SKULLs, Wardens, raids and multiplier are all still there, on the next ball. The ball that was in play is gone - there is no saved position for a ball in flight, and giving it back would make backgrounding the app a free retry on any ball going badly. If the interruption took your last ball, the run simply ends and still counts.
+
 Hold the plunger to pull it further back. A soft plunge and a full one arrive in different places, and both are scored: a full pull is the **BONEYARD** skill shot, a soft one is **SKULL LANE**.
 
 **Mobile:** the left half of the screen is the left flipper and the right half is the right one, with the plunger bar below the table. The table renders full width rather than shrinking to fit around the page furniture, and the layout leaves the plunger clear of Safari's URL bar.

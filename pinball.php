@@ -401,6 +401,72 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	pinballBindInput(game, cv);
 
 	/*
+	 * KEEPING A RUN ACROSS THE PHONE BEING LOCKED.
+	 *
+	 * iOS throws away a backgrounded web view whenever it wants the
+	 * memory, and the PWA comes back by RELOADING. That ran newGame()
+	 * and the run was gone -- a thirty billion game lost to a phone
+	 * call. There is nothing to pause: the page is not suspended, it no
+	 * longer exists.
+	 *
+	 * So the counters are written on the way out and read on the way
+	 * back. Not the physics -- a Planck world is not something to
+	 * serialise, and it is not what was lost.
+	 *
+	 * pagehide AND visibilitychange, because neither is enough on its
+	 * own: iOS often never fires pagehide before killing a tab, and
+	 * desktop browsers do not always hide a window that is merely
+	 * covered. Both are cheap and writing twice costs nothing.
+	 */
+	var RESUME_KEY = 'pb-run-v1';
+	var RESUME_MAX = 6 * 60 * 60 * 1000;   /* six hours; after that it is a new day's game */
+
+	function keepRun() {
+		try {
+			var snap = game.snapshot && game.snapshot();
+			if (snap) localStorage.setItem(RESUME_KEY, JSON.stringify(snap));
+			else      localStorage.removeItem(RESUME_KEY);
+		} catch (e) { /* private window, blocked storage: the game still plays */ }
+	}
+	function dropRun() {
+		try { localStorage.removeItem(RESUME_KEY); } catch (e) {}
+	}
+	window.addEventListener('pagehide', keepRun);
+	document.addEventListener('visibilitychange', function () {
+		if (document.visibilityState === 'hidden') keepRun();
+	});
+
+	/* And on the way back in. */
+	(function () {
+		var raw = null;
+		try { raw = localStorage.getItem(RESUME_KEY); } catch (e) { return; }
+		if (!raw) return;
+		dropRun();                     /* one use only, whatever happens next */
+		var snap;
+		try { snap = JSON.parse(raw); } catch (e) { return; }
+		if (!snap || !snap.at || (Date.now() - snap.at) > RESUME_MAX) return;
+		if (!game.restoreRun) return;
+
+		var how = game.restoreRun(snap);
+		if (how === 'over') {
+			/*
+			 * THE INTERRUPTION TOOK THE LAST BALL, so the run really did
+			 * end and the player keeps what it was worth. The game-over
+			 * card comes up on its own from the HUD loop, which banks it.
+			 */
+			say('RUN RECOVERED - THAT WAS YOUR LAST BALL');
+		} else if (how === 'play') {
+			say('RUN RECOVERED - BALL ' + game.ballNo + ', THE BALL IN PLAY WAS LOST');
+		}
+	}());
+
+	function say(msg) {
+		/* The engine's own say line, so it reads where every other
+		   message in the game reads rather than as browser furniture. */
+		if (game.talk) game.talk(msg, 5);
+	}
+
+	/*
 	 * THE AUDIO, AND THE ONE THING ABOUT UNLOCKING IT THAT IS NOT
 	 * OBVIOUS.
 	 *
@@ -763,6 +829,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			$final.textContent = game.score.toLocaleString();
 			shareLink(game);
 			bank(game);
+			/* The run is finished and banked, so there is nothing left to
+			   recover. Leaving it would offer a resume into a game that
+			   has already been paid for. */
+			dropRun();
 		}
 	};
 
@@ -890,6 +960,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		$carbon.textContent = '';
 		$carbon.classList.remove('pb-best');
 		$carbon.classList.remove('pb-no');
+		dropRun();                      /* a new game is not a recovered one */
 		banked = false;                 /* a new game is a new submission */
 		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();
