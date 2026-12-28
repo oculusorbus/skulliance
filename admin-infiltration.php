@@ -171,6 +171,49 @@ admin_chrome('infiltration');
   .ai-acts button { width:100%; }
 }
 </style>
+<script>
+/*
+ * TWO FIXES FOR THE SAME FAULT, AND IT IS NOT A SUBTLE ONE.
+ *
+ * Adding a target asks X about the post before saving it, which is a
+ * network call this page waits on. The button sat unchanged for the whole
+ * of it, and the answer -- saved, or refused and why -- prints at the TOP
+ * of the page while the form is a long way DOWN it. So: press, see
+ * nothing, press again, scroll up, and read the Health count as your own
+ * two attempts queueing. Both attempts had in fact been refused and no
+ * target existed at all.
+ *
+ * 1. Every POST button here says what it is doing and cannot be pressed
+ *    twice. Bound to submit rather than click, so Enter in a field counts.
+ * 2. The flash is brought into view when the page comes back, because an
+ *    answer printed above the fold on a phone is an answer nobody reads.
+ */
+(function () {
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || f.method.toLowerCase() !== 'post') return;
+    if (f.dataset.sent === '1') { e.preventDefault(); return; }
+    f.dataset.sent = '1';
+    var b = f.querySelector('button[type="submit"], button:not([type])');
+    if (!b) return;
+    b.disabled = true;
+    /* Keep the width so the row does not jump as the label changes. */
+    b.style.minWidth = b.offsetWidth + 'px';
+    b.textContent = 'Working...';
+  }, true);
+
+  window.addEventListener('DOMContentLoaded', function () {
+    var m = document.querySelector('.adm-msg');
+    if (!m) return;
+    /* Only when it is actually off screen -- scrolling a message that is
+       already in front of somebody just moves the page under them. */
+    var r = m.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > (window.innerHeight || 0)) {
+      m.scrollIntoView({ block: 'center' });
+    }
+  });
+}());
+</script>
 <div class="row"><div class="adm">
   <h3>Infiltration</h3>
   <small>
