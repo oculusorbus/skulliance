@@ -377,16 +377,26 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * THE AUDIO, AND THE ONE THING ABOUT UNLOCKING IT THAT IS NOT
 	 * OBVIOUS.
 	 *
-	 * WebKit's gesture list for starting audio is explicit and short:
+	 * WebKit's documented gesture list for starting audio is short:
 	 * touchend, click, doubleclick, keydown. touchstart and pointerdown
-	 * are NOT on it. The flippers bind touchstart, which is right for
-	 * latency and useless for unlocking -- so a context unlocked from
-	 * the flipper handler stays suspended on an iPhone and the game
-	 * ships silent, with no error anywhere to say why.
+	 * are NOT on it, which is why unlocking from the flipper handler
+	 * alone shipped a silent game with no error anywhere to say why.
 	 *
-	 * Hence a SEPARATE unlock, on the three events that do count, bound
-	 * to the document and removed once it has fired.
+	 * BUT IT IS TRIED ON THE PRESS AS WELL. "The sound on mobile should
+	 * start the second the screen is touched, even if it's a touch
+	 * hold, instead of waiting for the ball to launch." A player who
+	 * puts a thumb down on a flipper and keeps it there produces NO
+	 * touchend for as long as they hold, so the table stayed silent
+	 * through the one moment it most needed to be making noise.
+	 *
+	 * Newer WebKit does often count a touchstart, and where it does not
+	 * the attempt costs a rejected promise and nothing else -- the
+	 * handler stays bound and the touchend behind it still works. So
+	 * the list is press AND release, and the earliest one that Safari
+	 * honours wins.
 	 */
+	var GESTURES = ['touchstart', 'pointerdown', 'mousedown',
+	                'touchend', 'click', 'keydown'];
 	/*
 	 * AND IT KEEPS TRYING UNTIL THE CONTEXT IS ACTUALLY RUNNING.
 	 *
@@ -412,18 +422,18 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		var kick = function () {
 			PBAudio.unlock();
 			if (!PBAudio.running || !PBAudio.running()) return;   /* try again next gesture */
-			['click', 'touchend', 'keydown'].forEach(function (e) {
+			GESTURES.forEach(function (e) {
 				document.removeEventListener(e, kick, true);
 			});
 		};
-		['click', 'touchend', 'keydown'].forEach(function (e) {
+		GESTURES.forEach(function (e) {
 			document.addEventListener(e, kick, true);
 		});
 		/* If the context is interrupted later -- a call, another app,
 		   the tab being backgrounded on iOS -- bind it again. */
 		setInterval(function () {
 			if (PBAudio.running && PBAudio.running()) return;
-			['click', 'touchend', 'keydown'].forEach(function (e) {
+			GESTURES.forEach(function (e) {
 				document.removeEventListener(e, kick, true);
 				document.addEventListener(e, kick, true);
 			});
@@ -623,7 +633,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		el.addEventListener('playing', function () {
 			if (musicOn) return;
 			musicOn = true;
-			['click', 'touchend', 'keydown'].forEach(function (e) {
+			GESTURES.forEach(function (e) {
 				document.removeEventListener(e, start, true);
 			});
 		});
@@ -635,7 +645,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * interrupted one. Starting the element first and the context
 		 * second gets both.
 		 */
-		['click', 'touchend', 'keydown'].forEach(function (e) {
+		GESTURES.forEach(function (e) {
 			document.addEventListener(e, start, true);
 		});
 		if (window.PBAudio) {
