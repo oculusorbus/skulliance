@@ -8,11 +8,20 @@
  * play that game, and the answer is not to change the game for the people
  * who love it.
  *
- * THE ONE INVARIANT THAT MATTERS is that it stays a PERMUTATION. Eight
- * categories across eight games, each exactly once, every day. Lose that
- * and some category pays from no game at all -- and "no game drops heads
- * today" is a worse bottleneck than the permanent one it replaced, because
- * at least the permanent one was predictable.
+ * THE ONE INVARIANT THAT MATTERS is COVERAGE: every category pays from at
+ * least one game, every day. Lose that and "no game drops heads today" is
+ * a worse bottleneck than the permanent one it replaced, because at least
+ * the permanent one was predictable.
+ *
+ * This used to be checked as a PERMUTATION, which was the same thing only
+ * while eight games faced eight categories. Sarcophagus made it nine, the
+ * ninth game wraps onto a category a second time, and the permutation check
+ * failed while naming a consequence that was not true -- it reported that
+ * some category paid from no game on a day when all eight were covered. A
+ * check that fails for the wrong reason teaches you to ignore it, so it now
+ * asserts the thing it was always protecting, plus the two properties that
+ * matter once a duplicate exists at all: the duplicate must move, and no
+ * game may be shut out of a category for good.
  *
  * AND IT MUST BE THE SAME FOR EVERYONE. Seeded by the date, so the spread
  * can be announced, cannot be rerolled by reloading, and two players
@@ -24,24 +33,52 @@ function ok($c, $w) { global $fails; if (!$c) { $fails++; echo "FAIL  $w\n"; } e
 
 require_once __DIR__ . '/dhcfighters-config.php';
 
-echo "-- 1. it is a permutation, every day --\n";
+echo "-- 1. every category is covered, every day --\n";
 $cats  = dhcf_rotating_categories();
 $games = dhcf_rotating_games();
-ok(count($games) === count($cats),
-   count($games) . ' rotating games against ' . count($cats) . ' categories -- while they '
- . 'match this is a straight permutation, and the checks below assume it');
-$bad = array();
+ok(count($games) >= count($cats),
+   count($games) . ' rotating games against ' . count($cats) . ' categories -- fewer games '
+ . 'than categories cannot cover them all, whatever the shuffle does');
+
+/* 400 days, which is more than a year, so a seasonal bug cannot hide. */
+$bad = array(); $pairs = array(); $reach = array();
 for ($i = 0; $i < 400; $i++) {
 	$day = date('Y-m-d', strtotime("2026-01-01 +$i day"));
 	$rot = dhcf_rotation($day);
 	$vals = array_values($rot);
-	sort($vals);
-	$want = $cats; sort($want);
-	if ($vals !== $want) { $bad[] = $day . ': ' . implode(',', $vals); if (count($bad) > 2) break; }
+	$miss = array_diff($cats, $vals);
+	if ($miss && count($bad) < 3) $bad[] = $day . ': nothing pays ' . implode(',', $miss);
+	/* Which games shared a category today, and which categories each game
+	   has ever been able to pay. */
+	$by = array();
+	foreach ($rot as $k => $v) { $by[$v][] = $k; $reach[$k][$v] = 1; }
+	foreach ($by as $v => $ks) {
+		if (count($ks) > 1) { sort($ks); $pairs[implode('+', $ks)] = ($pairs[implode('+', $ks)] ?? 0) + 1; }
+	}
 }
 ok(!$bad,
-   'A DAY WHERE THE SPREAD IS NOT A PERMUTATION: ' . implode(' | ', $bad) . ' -- some '
- . 'category pays from no game at all that day, which is the failure this replaces');
+   'A DAY WHERE A CATEGORY PAYS FROM NO GAME AT ALL: ' . implode(' | ', $bad)
+ . ' -- the bottleneck this whole rotation exists to remove');
+
+/*
+ * THE DUPLICATE MUST MOVE. Shuffling the categories against games held in
+ * fixed sorted order put the wrap on the same index pair every single day:
+ * the ninth game arrived and cryptconquest and skullswap paid the same
+ * category 400 days out of 400. Nothing was uncovered, so the coverage
+ * check above was silent, and one of the two was redundant forever.
+ */
+$worst = $pairs ? max($pairs) : 0;
+ok($worst <= 40,
+   'ONE PAIR OF GAMES SHARES A CATEGORY ' . $worst . ' DAYS OUT OF 400 ('
+ . ($pairs ? array_search($worst, $pairs) : 'none') . ') -- the wrap is pinned to a fixed '
+ . 'pair instead of moving, so one of those two games is permanently redundant');
+
+/* And the same thing read from the other side: no game may be shut out. */
+$thin = array();
+foreach ($reach as $k => $cs) { if (count($cs) < count($cats)) $thin[] = $k . ' (' . count($cs) . ')'; }
+ok(!$thin,
+   'A GAME NEVER PAYS EVERY CATEGORY across 400 days: ' . implode(', ', $thin)
+ . ' -- a player who only plays that game can never reach the categories it skips');
 
 echo "\n-- 2. the same for everyone, and stable --\n";
 ok(dhcf_rotation('2026-06-01') === dhcf_rotation('2026-06-01'),

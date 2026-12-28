@@ -71,10 +71,18 @@ function dhcf_rot_rng($seed) {
  * the daily caps and the digest already use, so "today" means one thing
  * across the platform.
  *
- * FEWER GAMES THAN CATEGORIES IS FINE and more is not: with eight of each
- * this is a straight permutation. If a ninth dedicated game ever arrives,
- * the extra games wrap around and two of them pay the same category that
- * day, which is strictly better than one of them paying nothing.
+ * FEWER GAMES THAN CATEGORIES IS FINE, and so is more. With eight of each
+ * this is a straight permutation. Past eight the extra games wrap around
+ * and two of them pay the same category that day, which is strictly better
+ * than one of them paying nothing.
+ *
+ * BOTH LISTS ARE SHUFFLED, which matters only once the wrap exists.
+ * Shuffling the categories alone against a list of games in fixed sorted
+ * order means the wrap lands on the same index pair every single day -- the
+ * ninth game joined and cryptconquest and skullswap were married for good,
+ * paying the same category today, tomorrow and every day after. Shuffling
+ * the games too moves the collision around, so the duplicate is a different
+ * pair each day and no game is permanently redundant.
  */
 function dhcf_rotation($day = null) {
 	$day  = $day !== null ? (string) $day : date('Y-m-d');
@@ -83,10 +91,16 @@ function dhcf_rotation($day = null) {
 	if (!$keys || !$cats) return array();
 
 	$rand = dhcf_rot_rng(crc32('dhcf-rotation:' . $day));
-	/* Fisher-Yates over a copy, so the canonical order above is untouched. */
+	/* Fisher-Yates over copies, so the canonical orders above are
+	   untouched. Categories first, then games, from the one stream --
+	   the day still decides everything and nothing else is consulted. */
 	for ($i = count($cats) - 1; $i > 0; $i--) {
 		$j = $rand() % ($i + 1);
 		$t = $cats[$i]; $cats[$i] = $cats[$j]; $cats[$j] = $t;
+	}
+	for ($i = count($keys) - 1; $i > 0; $i--) {
+		$j = $rand() % ($i + 1);
+		$t = $keys[$i]; $keys[$i] = $keys[$j]; $keys[$j] = $t;
 	}
 	$out = array();
 	foreach ($keys as $n => $key) $out[$key] = $cats[$n % count($cats)];
