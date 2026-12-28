@@ -2864,7 +2864,8 @@ Pinball.prototype.applyPending = function () {
           !(b._played === scd - 1 && b._servedOn !== scd)) continue;
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
-      b.setPosition(Vec2(sc.x, sc.y + holdNudge(sc.id)));
+      var hn = holdNudge(sc.id);
+      b.setPosition(Vec2(sc.x + (hn ? hn[0] : 0), sc.y + (hn ? hn[1] : 0)));
       b.setActive(false);
       /* A VUK holds just long enough to read as a capture. The long
          1.25 belongs to a scoop that is starting a mode and has
@@ -2906,9 +2907,17 @@ Pinball.prototype.applyPending = function () {
  * per-deck correction -- the Pit's spire is in register and must not
  * move. baseId() here would have moved all three.
  */
-var HOLD_NUDGE = { 'spire#1': 0.078 };   /* deck 1 is level 2 */
+var HOLD_NUDGE = {
+  /*            dx      dy     read off the painting at 1:1, in world
+                               units; +dy is UP the table            */
+  'mouth':    [-0.031, 0.289],   /* L1: the ball sat low in the port  */
+  'crypt':    [ 0.016, 0.016],   /* L1: all but in register already   */
+  'mouth#1':  [-0.031, 0.094],   /* L2: low-left of the rosette       */
+  'spire#1':  [ 0.000, 0.242]    /* L2: the socket is the dark arch   */
+};
 
-function holdNudge(id) { return HOLD_NUDGE[id] || 0; }
+function holdNudge(id) { return HOLD_NUDGE[id] || null; }
+
 
 /* Let a held ball go, kicked the way its scoop points. */
 Pinball.prototype.releaseHeld = function () {

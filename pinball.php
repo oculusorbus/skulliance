@@ -145,6 +145,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	</div>
 </div>
 
+<?php /* THE MACHINED PANEL for the backglass and the apron. Loaded
+         before the page's own rules so those still win where they
+         want to; see the file's header for why the art is inline. */ ?>
+<link rel="stylesheet" href="pinball-bars.css?v=<?= filemtime(__DIR__ . '/pinball-bars.css') ?>">
 <style>
 /*
  * THE CABINET IS ITS OWN STACKING CONTEXT, PINNED AT ZERO.
@@ -165,10 +169,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   position:relative; z-index:0; }
 .pb-cab { width:100%; max-width:430px; }
 
-.pb-glass { background:linear-gradient(#111f2b,#0a141d); border:1px solid #23394a;
-  border-radius:10px 10px 0 0; padding:9px 12px 10px; }
+/* The panel itself -- frame, ground and palette -- is pinball-bars.css.
+   What is left here is only the LAYOUT of what sits inside it. */
+.pb-glass { padding:2px 2px 4px; }
 .pb-title { font:bold .76rem/1 'Courier New',monospace; letter-spacing:.34em;
-  color:#00c8a0; text-align:center; margin-bottom:8px; }
+  text-align:center; margin-bottom:8px; }
 .pb-stats { display:flex; justify-content:space-between; gap:8px; }
 .pb-stats div { text-align:center; flex:1; }
 .pb-stats b { display:block; font:bold 1.26rem/1 'Courier New',monospace; color:#e8eaed;
@@ -228,14 +233,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   font:inherit; font-size:.82rem; cursor:pointer; }
 .pb-over-card button:hover { background:rgba(0,200,160,.12); }
 
-.pb-bottom { background:#0a141d; border:1px solid #23394a; border-top:0;
-  border-radius:0 0 10px 10px; padding:9px 12px 11px; }
-.pb-plunge { height:7px; background:#0d1e2e; border:1px solid #23394a; border-radius:4px; overflow:hidden; }
-.pb-plunge i { display:block; height:100%; width:0%; background:linear-gradient(90deg,#00c8a0,#f5a623); }
+.pb-bottom { padding:2px 2px 4px; }
+.pb-plunge { height:7px; border-radius:4px; overflow:hidden; }
 .pb-keys { display:flex; justify-content:space-between; gap:6px; margin-top:8px;
-  font-size:.58rem; color:#6c8899; letter-spacing:.06em; }
-.pb-keys kbd { background:#0d1e2e; border:1px solid #2d4a5c; border-radius:3px;
-  padding:1px 4px; margin-right:2px; color:#a9c2d0; font-size:.58rem; }
+  font-size:.58rem; letter-spacing:.06em; }
+.pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
 
 /*
@@ -286,7 +288,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
      on every device and needs no assumption about scrollbars. */
   .pb-cab { max-width:none; }
   /* a full-bleed cabinet has no side edges to draw */
-  .pb-glass, .pb-field, .pb-bottom { border-left:0; border-right:0; border-radius:0; }
+  /* The field is a flat box and gives up its sides; the two PANELS
+     keep theirs, because their sides are machined brackets rather
+     than a 1px rule -- dropping them would saw the frame in half. */
+  .pb-field { border-left:0; border-right:0; border-radius:0; }
   /*
    * THE BACKGLASS GIVES UP EVERY PIXEL IT CAN, because on a phone the
    * thing below the table is a browser chrome bar and the thing it

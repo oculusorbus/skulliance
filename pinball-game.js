@@ -79,9 +79,27 @@ var LW = PPU / 32;
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
 var ART_OMITS = {
-  /* The Pit paints all three of its rings; what two of them lack is
-     the hole inside. See `throat`. */
-  0: { throat: ['crypt', 'spire'] },
+  /*
+   * THE PIT OMITS NOTHING. It paints all three of its ports, ring AND
+   * well, and the wells are deep -- a vertical brightness profile
+   * through the spire drops from 96 at the collar to 4 at the bottom
+   * and climbs back, which is a photographed hole and not a dark
+   * patch.
+   *
+   * It used to claim `throat: ['crypt','spire']`, which laid the
+   * INTERIOR of level 1's mouth over the interior of its two lock
+   * ports. Measured, that sprite landed up and left of the painted
+   * collar: it overhung the lip on one side and left the lit collar
+   * showing as a bright crescent on the other. "[crop of a crescent]"
+   *
+   * There was never a registration to fix. A photograph of one hole
+   * laid over a painting of a different hole is wrong at every offset;
+   * the two have different collars, different lighting and different
+   * perspective, and only one of them is where the ball goes. The
+   * plate is the object at rest -- if the painting has the hole, the
+   * renderer's job there is to draw nothing.
+   */
+  0: {},
   /*
    * AND ITS STANDUPS. "The panel for U isn't even visible." It was
    * not: on a plated deck a standup is only drawn in the instant its
@@ -1844,6 +1862,25 @@ View.prototype.drawLetters = function () {
     ctx.restore();
   }
 
+  /*
+   * A LETTER SITS WHERE THE PANEL HAS ROOM, not at the centroid of
+   * its collider. "S and K need to move to areas where there is space
+   * for them in the metal panel, not wedged against the hole and
+   * bracket."
+   *
+   * The two shoulder targets either side of the Pit's mouth are tall
+   * angled plates, 180px of them, and their centroid lands at the
+   * BOTTOM where the plate narrows to meet the mouth's collar -- so
+   * the glyph was pinched between a bolt and a hole. The flat lit face
+   * of each plate is 64px higher and a little outboard, which is the
+   * only part of the shape a letter actually fits on.
+   *
+   * Offsets are in world units off the centroid, keyed by letter and
+   * applied on every deck, because the shoulders are the same shape on
+   * all three floors.
+   */
+  var LETTER_NUDGE = { S: [-0.141, 0.500], K: [0.141, 0.500] };
+
   var i, c;
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     /* baseId, because a standup on any floor but the first is built
@@ -1851,7 +1888,8 @@ View.prototype.drawLetters = function () {
     var key = Pinball.STANDUP_LETTER[Pinball.baseId(t.standups[i].id)];
     if (!key) continue;
     c = centre(t.standups[i].pts);
-    glyph(c[0], c[1], key);
+    var ln = LETTER_NUDGE[key];
+    glyph(c[0] + (ln ? ln[0] : 0), c[1] + (ln ? ln[1] : 0), key);
   }
   if (t.sling) for (i = 0; i < t.sling.length; i++) {
     if (!t.sling[i].letter) continue;
@@ -2026,65 +2064,33 @@ View.prototype.drawBumpers = function (t, P) {
  * constant. It is not to use a constant.
  */
 /*
- * WHERE THIS FLOOR'S PAINTING GOES, MEASURED RATHER THAN ASSUMED.
+ * NO DECK IS FITTED. The plates are drawn 1:1 and this is the third
+ * and final answer to a question that got two wrong ones first.
  *
- * "Everything is shifted and off... a pass at placement of the
- * invisible elements will make it feel more coherent again."
+ * The first was a seven-landmark least-squares fit on the Pit, which
+ * drew that board 2.8% wider and 4.4% taller than the window -- and
+ * since those two differ, the painting's own aspect ratio changed.
+ * "Level 1 is not dead center. Also, is level 1 narrowed horizontally
+ * too?" Yes, by 1.6%, and the owner saw it the same way he saw level
+ * 2's 7% a few hours earlier.
  *
- * The invisible elements are not what moved. Every one of them is
- * tuned -- the flipper separation, the lane widths, the climb column,
- * the saucer positions -- and a generated painting has no obligation
- * to land on any of them. The Pit's does not: fitted by least squares
- * against seven painted landmarks it can be identified by eye and by
- * measurement (three saucer rings, two pop wheels, two lane beads),
- * the art is 2.7% small across and 4.2% small down, with an offset.
+ * The second was a two-point fit on the Gallery, which did the same
+ * thing harder.
  *
- *     art_x = 0.97263 * x + 8.32      residuals under 2px on six of
- *     art_y = 0.95766 * y - 7.93      the seven, 7px on the mouth
+ * Both came off one ring-detection pass, and that pass has now been
+ * caught wrong three times -- it put level 2's upper port 10px BELOW
+ * its sensor when the painted socket is 33px ABOVE it. A measurement
+ * that unreliable has no business scaling a 768x1152 painting that
+ * was drawn for a 768x1152 window.
  *
- * So the PLATE is placed to fit the geometry, not the other way
- * round, and the numbers come out of a measurement anyone can repeat.
- * [sx, sy, dx, dy] inverts that fit into a destination rectangle.
+ * So the board is drawn at the size it was painted, and the things
+ * that are genuinely out of register are moved ONE AT A TIME, by the
+ * element rather than by the board: see HOLD_NUDGE in the engine. A
+ * ball that stops a third of an inch low is a ball that stops low; it
+ * is not evidence that the whole floor is the wrong size.
  */
-var PLATE_FIT = {
-  /* seven landmarks, residuals under 2px on six of them */
-  0: [0.97263, 0.95766, 8.32, -7.93]
-  /*
-   * AND NEITHER OF THE UPPER FLOORS IS FITTED, which is a reversal of
-   * what shipped an hour ago and worth the paragraph.
-   *
-   * The Gallery got a two-point fit through its only two measurable
-   * landmarks, the mouth and spire ports. They disagreed in SIGN
-   * vertically -- 12px up at one, 10px down at the other -- and a
-   * least-squares line through two disagreeing points is not a
-   * correction, it is a STRETCH: 0.9327 on y with x left alone, which
-   * draws the plate 7% taller than the window. "Level 2's art feels
-   * narrowed." It was. Same painting, same pixels, seven percent
-   * taller, and the eye reads that as narrow.
-   *
-   * Two landmarks cannot tell a scale error from a mismeasurement, and
-   * the honest reading of a 22px disagreement over 327 rows is that
-   * one of the two rings was found wrong. A seven-point fit is a
-   * measurement; a two-point fit is a guess with arithmetic on it.
-   *
-   * So the painting is left alone on both upper floors, and the one
-   * thing the owner could actually see -- "the hole up top for level 2
-   * is a little higher than where the ball is actually stopping" --
-   * is fixed where it belongs, by moving the BALL to the painted ring
-   * rather than the whole board to the ball. See HOLD_NUDGE.
-   */
-  /*
-   * AND THE VAULT IS NOT FITTED AT ALL. It paints no saucer -- there
-   * are none on that floor -- and its lane rollovers are not drawn as
-   * rings, so there is nothing up there to measure a fit against. An
-   * identity is the honest answer until there is.
-   */
-};
-
-View.prototype.plateFit = function (d) {
-  var f = PLATE_FIT[d || 0];
-  if (!f) return [0, 0, this.nw, this.nh];
-  return [-f[2] / f[0], -f[3] / f[1], this.nw / f[0], this.nh / f[1]];
+View.prototype.plateFit = function () {
+  return [0, 0, this.nw, this.nh];
 };
 
 View.prototype.plateTone = function (q, fallback) {
@@ -2502,8 +2508,33 @@ function bindInput(game, canvas) {
  * multi-second first frame, and feeding that to the physics teleports
  * the ball through the table.
  */
+/*
+ * AND P FREEZES IT. "P key should pause the game, that way I can
+ * screenshot things that catch my eye that are transient."
+ *
+ * It stops the SIMULATION and keeps drawing, which is the distinction
+ * that makes it useful for what he wants it for: a frozen frame still
+ * gets the camera, the lamps and the say line, so what you screenshot
+ * is the game and not a stale buffer. A pause that also stopped
+ * drawing would hand him a blank canvas on any browser that discards
+ * one.
+ *
+ * `last` is cleared on resume so the first frame back is not a
+ * multi-second dt. The loop already clamps that, but the clamp exists
+ * to survive a backgrounded tab, not to be relied on.
+ */
 function run(game, view) {
-  var last = 0, told = false;
+  var last = 0, told = false, held = false;
+  if (global.document) {
+    global.document.addEventListener('keydown', function (e) {
+      if (e.key !== 'p' && e.key !== 'P') return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+      held = !held;
+      if (!held) last = 0;
+      if (game.talk) game.talk(held ? 'PAUSED' : '', held ? 999 : 0.01);
+    });
+  }
   function frame(now) {
     global.requestAnimationFrame(frame);          /* booked first */
     if (!last) last = now;
@@ -2511,8 +2542,7 @@ function run(game, view) {
     if (!(dt > 0)) return;
     if (dt > 0.1) dt = 0.1;                       /* a stall must not teleport */
     try {
-      game.tick(dt);
-      view.track(dt);
+      if (!held) { game.tick(dt); view.track(dt); }
       view.draw();
     } catch (e) {
       if (!told) {
