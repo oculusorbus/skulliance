@@ -2387,8 +2387,33 @@ View.prototype.drawBall = function (b) {
   if (bspr) {
     var bk = (r * 2) / bspr.width;
     ctx.save();
-    ctx.fillStyle = P ? P.of('VOID', 0) : '#000';
-    ctx.beginPath(); ctx.arc(x + 2 * LW, y + 3 * LW, r, 0, Math.PI * 2); ctx.fill();
+    /*
+     * THE SHADOW IS TRANSLUCENT AND IT HAS A SOFT EDGE.
+     *
+     * "If it's a solid black shadow it just looks like a solid black
+     * blob following the pinball, and the pinball isn't always on flat
+     * surfaces. Sometimes it's on things that have depth and that are
+     * curved."
+     *
+     * A hard VOID disc was right on a five-colour board where the
+     * floor was one flat tone and a hard contact shadow was the only
+     * cue that the ball was ON it rather than over it. On a
+     * photographic board the floor already has its own modelling, and
+     * an opaque disc does not darken that modelling -- it REPLACES
+     * it, which is why it reads as a sticker rather than as shade.
+     *
+     * So it is painted as light being blocked instead: a radial fall
+     * from 55% black at the contact point to nothing at the rim, drawn
+     * a little wider than the ball. Over a pipe the ribs still read
+     * through it; over the deep board it still grounds the ball.
+     */
+    var sx = x + 2 * LW, sy = y + 3 * LW, sr = r * 1.22;
+    var sh = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    sh.addColorStop(0,    'rgba(0,0,0,0.55)');
+    sh.addColorStop(0.55, 'rgba(0,0,0,0.38)');
+    sh.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
     ctx.translate(x, y); ctx.scale(bk, bk);
     ctx.drawImage(bspr, -bspr.width / 2, -bspr.height / 2);
     ctx.restore();

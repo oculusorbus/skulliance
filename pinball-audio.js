@@ -1612,9 +1612,20 @@ PBAudio.frame = function (game, dt) {
  * The silent-buffer kick is largely obsolete since Safari 16.4 but it
  * costs one voice and covers older WebKit, so it stays.
  */
+/*
+ * DID THE UNLOCK ACTUALLY TAKE? The caller cannot tell from unlock()
+ * alone, and on iOS it very often does not -- a gesture Safari does
+ * not count, a resume() that resolves late, a context interrupted by
+ * another app. Without this the page had no way to know, so it
+ * unbound its listener after one try and the session was silent.
+ */
+PBAudio.running = function () {
+  return !!(ctx && ctx.state === 'running');
+};
+
 PBAudio.unlock = function () {
   var c = boot(); if (!c) return;
-  try { if (c.state === 'suspended') c.resume(); } catch (e) {}
+  try { if (c.state !== 'running') c.resume(); } catch (e) {}
   try {
     var s = c.createBufferSource();
     s.buffer = noiseBuf;

@@ -413,6 +413,75 @@ Table.prototype.build = function () {
  * the ball and stair their way down to the flippers... most flips in
  * this game are just trying to hit the ball before it's gone."
  */
+/*
+ * THE PIT'S LOWER PLAYFIELD IS ITS OWN SHAPE, and nothing else's.
+ *
+ * "There's no extra bats on level one. It's just that the rails
+ * shifted in the art and you haven't shifted the rails in the game to
+ * match the art."
+ *
+ * Correct, and the check that settles it is drawing every collision
+ * fixture over each board in turn: the Gallery and the Vault trace
+ * their paint almost exactly -- outer wall on the pipe, guides on the
+ * painted arms, pivots on the painted bosses -- because both of those
+ * were drawn OVER a render of this geometry. The Pit was not. Its
+ * board was redrawn from a blueprint, and below the slingshots the
+ * blueprint drifted.
+ *
+ * Measured by tracking the painted pipe's own ridge down the plate,
+ * left side, buffer pixels at 128 per world unit:
+ *
+ *     row  700  800  900  960
+ *     art   63  101  198  292      and the paint ENDS at 965
+ *     game  51   67  133  200      and the chain runs on to 1039
+ *
+ * They start together and separate all the way down, and the last
+ * seventy pixels of wall have no paint under them at all -- which is
+ * "balls are rolling on non existent rails below the art", exactly.
+ *
+ * So this floor gets its own lower half: the outer walls are the
+ * painted centreline rather than a curve that happens to look like
+ * it, the drain mouth moves up to where the two painted pipes
+ * actually end, and the bats rise with it so the throat between tip
+ * and drain stays what it was tuned to. Decks 1 and 2 keep every
+ * number they had, because every number they had is right.
+ */
+var PIT_WALL = [
+  [0.492, 2.731], [0.555, 2.422], [0.703, 2.094], [0.891, 1.794],
+  [1.180, 1.481], [1.547, 1.169], [2.031, 0.856], [2.281, 0.700],
+  [2.625, 0.660]
+];
+/*
+ * AND IT IS A COMPRESSION, NOT A LIFT, which is the thing the first
+ * attempt got wrong and the physics caught within a minute.
+ *
+ * The art does not want the lower playfield MOVED, it wants it
+ * SHORTER. The slingshots are in register -- the painted brackets sit
+ * on their collision triangles exactly -- and the drain mouth is 74
+ * pixels high. A rigid lift that satisfies the drain carries the
+ * slings up off their own paint, and a rigid lift that satisfies the
+ * slings does nothing for the drain.
+ *
+ * Measured: raising the bats 0.578 with everything else left alone
+ * swept them straight into the inlane rail, which stopped the left
+ * flipper at -0.342 against a limit of 0.436 -- a bat that travels a
+ * sixth of its arc. Lifting the inlane too pushes IT into the slings.
+ * The dependency runs all the way up, which is the proof that the
+ * transform is wrong rather than incomplete.
+ *
+ * So: anchor at the slings and squeeze everything below them.
+ *
+ *     y' = 3.00 - (3.00 - y) * 0.8014
+ *
+ * where 0.8014 is (3.00 - 0.66) / (3.00 - 0.08): the painted drain
+ * mouth over the built one, about the sling line. Nothing crosses
+ * anything else, every piece keeps its order, and the two ends both
+ * land where the painting puts them.
+ */
+var PIT_ANCHOR = 3.00;
+var PIT_SQUEEZE = 0.8014;
+function pitY(y) { return PIT_ANCHOR - (PIT_ANCHOR - y) * PIT_SQUEEZE; }
+
 Table.prototype.buildChassis = function (deck) {
   var CX = T.W / 2, HP = T.PLAY;
 
@@ -447,8 +516,8 @@ Table.prototype.buildChassis = function (deck) {
    * of it is the inlane and a flipper. One object decides, and the
    * player can see it deciding.
    */
-  this.post(1.18, 2.46, 0.080);
-  this.post(T.W - 1.18, 2.46, 0.080);
+  this.post(1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
+  this.post(T.W - 1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
 
   /*
    * THE INLANE FLOOR -- the single most important curve on the table.
@@ -505,8 +574,13 @@ Table.prototype.buildChassis = function (deck) {
    * MAT.metal, not MAT.wall: a real ball guide is polished stainless,
    * and this is a chain the ball RIDES rather than one it hits.
    */
-  this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
-            MAT.metal, 'inlane');
+  if (deck === 0) {
+    this.pair(curveTo(Vec2(1.26, pitY(2.42)), -0.78, Vec2(2.18, pitY(1.84)), -1.35, 0.28, 22),
+              MAT.metal, 'inlane');
+  } else {
+    this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
+              MAT.metal, 'inlane');
+  }
 
   /*
    * THE CRUSH RULE, which is the geometric form of the trap that cost
@@ -558,10 +632,20 @@ Table.prototype.buildChassis = function (deck) {
    * of this ledge, untouched at 0.592. What has gone is the hole
    * between the ledge and the bat.
    */
-  this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
-            MAT.wall, 'outlane-in');
-  this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
-            MAT.wall, 'outlane-out');
+  if (deck === 0) {
+    /* The Pit's own pair: the guide squeezed onto the painted arms,
+       and the outer wall traced off the painting instead of modelled. */
+    this.pair(curveTo(Vec2(1.06, pitY(2.26)), -1.38,
+                      Vec2(1.98, pitY(1.50)), -0.62, 0.62, 28),
+              MAT.wall, 'outlane-in');
+    this.pair(PIT_WALL.map(function (p) { return Vec2(p[0], p[1]); }),
+              MAT.wall, 'outlane-out');
+  } else {
+    this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
+              MAT.wall, 'outlane-in');
+    this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
+              MAT.wall, 'outlane-out');
+  }
 
   /*
    * SLINGSHOTS. The kicking face is 0.985 long -- a real rubber is
@@ -2332,8 +2416,10 @@ function Pinball(opts) {
     this.decks.push({
       index: d,
       y0: y0,
-      flipL: new Flipper(this.world, pivL, y0 + 1.30, -1),
-      flipR: new Flipper(this.world, pivR, y0 + 1.30, 1)
+      /* The Pit's bats ride up with its drain, so the throat between
+         a tip and the mouth stays the length it was tuned to. */
+      flipL: new Flipper(this.world, pivL, y0 + (d === 0 ? pitY(1.30) : 1.30), -1),
+      flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) : 1.30), 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
@@ -2938,10 +3024,29 @@ Pinball.prototype.applyPending = function () {
 var HOLD_NUDGE = {
   /*            dx      dy     read off the painting at 1:1, in world
                                units; +dy is UP the table            */
-  'mouth':    [ 0.007, 0.215],   /* L1: the ball sat low in the port  */
-  'spire':    [ 0.023, 0.062],   /* L1: a touch low in its collar     */
-  'crypt':    [-0.015, 0.133],   /* L1: 15px low of the painted ring   */
-  'mouth#1':  [ 0.031,-0.094],   /* L2: the rosette's eye is low      */
+  /*
+   * THE PIT'S THREE ARE MEASURED, not eyeballed, and the method is
+   * the point. Brightest-pixel and darkest-blob searches both failed
+   * on this art -- they find a rib or a shadow. A hole has one
+   * property neither of those uses: it is RADIALLY SYMMETRIC about
+   * its own centre. So each candidate centre is scored by sampling a
+   * circle at every radius and asking for a dark bore, a bright
+   * collar, and low variance all the way round. The right centre is
+   * the only place all three hold.
+   *
+   * Confidence comes out of the same score, and it is why only these
+   * three are set from it: the Pit's rings score 62, 107 and 121, and
+   * the Gallery's come back at 31, 13 and 1 -- that floor paints an
+   * arch and two part-occluded ports, not rings, and a number that
+   * low is the detector saying so rather than answering.
+   */
+  'mouth':    [ 0.000, 0.234],   /* L1, ring found at (384, 469) */
+  'spire':    [ 0.000, 0.141],   /* L1, ring found at (384, 157) */
+  'crypt':    [ 0.031, 0.219],   /* L1, ring found at (199, 305) */
+  /* The Gallery's rosette IS found, once the detector is given a
+     radius that matches it: 70 and 84 both land on (381, 480) and
+     score 63 and 69. Its other two are not rings and are set by eye. */
+  'mouth#1':  [-0.023, 0.148],   /* L2, rosette found at (381, 480) */
   'spire#1':  [-0.023, 0.446],   /* L2: the arched recess, crown row 86 */
   'crypt#1':  [-0.016, 0.156]    /* L2: its port is at (243,294), not where
                                     deck 0's is -- the Gallery moved it   */

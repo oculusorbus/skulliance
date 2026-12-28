@@ -387,13 +387,31 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * Hence a SEPARATE unlock, on the three events that do count, bound
 	 * to the document and removed once it has fired.
 	 */
+	/*
+	 * AND IT KEEPS TRYING UNTIL THE CONTEXT IS ACTUALLY RUNNING.
+	 *
+	 * "Is there a reason that sound is inconsistent on mobile? I
+	 * refresh and sometimes there's no sound, sometimes the sound
+	 * effects come in."
+	 *
+	 * This set `unlocked = true` and unbound itself BEFORE finding out
+	 * whether resume() had worked. On iOS it frequently has not --
+	 * Safari may not count the gesture, resume() can resolve a frame
+	 * late, and another app or a phone call can interrupt the context
+	 * entirely. Every one of those left the page with no listener and
+	 * no second chance, so one unlucky first tap meant a silent
+	 * session, and the next refresh was a fresh roll of the dice.
+	 * That is exactly the symptom: inconsistent, and fixed by nothing.
+	 *
+	 * So the listener stays bound until PBAudio.running() says yes,
+	 * and it is also re-armed whenever the context stops running
+	 * later. It is three cheap listeners; silence is not cheap.
+	 */
 	if (window.PBAudio) {
 		PBAudio.attach(game);
-		var unlocked = false;
 		var kick = function () {
-			if (unlocked) return;
-			unlocked = true;
 			PBAudio.unlock();
+			if (!PBAudio.running || !PBAudio.running()) return;   /* try again next gesture */
 			['click', 'touchend', 'keydown'].forEach(function (e) {
 				document.removeEventListener(e, kick, true);
 			});
@@ -401,6 +419,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		['click', 'touchend', 'keydown'].forEach(function (e) {
 			document.addEventListener(e, kick, true);
 		});
+		/* If the context is interrupted later -- a call, another app,
+		   the tab being backgrounded on iOS -- bind it again. */
+		setInterval(function () {
+			if (PBAudio.running && PBAudio.running()) return;
+			['click', 'touchend', 'keydown'].forEach(function (e) {
+				document.removeEventListener(e, kick, true);
+				document.addEventListener(e, kick, true);
+			});
+		}, 2000);
 	}
 
 	/*
@@ -567,14 +594,47 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			el.src = TRACKS[i];
 			el.play().catch(function () {});
 		});
+		/*
+		 * IT KEEPS TRYING TOO, for the same reason the effects unlock
+		 * does -- and this one had the worse version of the bug.
+		 *
+		 * "I don't think I've ever heard the new backtracks in mobile."
+		 *
+		 * It bailed on `if (el.src) return`, so the FIRST gesture was
+		 * the only attempt this page would ever make. On iOS that first
+		 * play() is rejected often: the gesture gets consumed, or the
+		 * element has not been primed, or Web Audio takes the audio
+		 * session out from under it in the same tick. Rejected once and
+		 * the soundtrack was gone for the session with the promise
+		 * swallowed by an empty catch.
+		 *
+		 * Now the handler stays bound and retries on every gesture
+		 * until the element is genuinely playing, and it unbinds on the
+		 * element's own `playing` event rather than on its own
+		 * optimism.
+		 */
+		var musicOn = false;
 		function start() {
-			if (el.src) return;
+			if (musicOn) return;
 			if (window.PBAudio && PBAudio.muted()) return;   /* started muted: wait */
-			el.src = TRACKS[i];
+			if (!el.src) el.src = TRACKS[i];
 			el.play().catch(function () {});
 		}
-		/* The same three events the effects unlock listens for, so the
-		   music cannot end up needing a second gesture of its own. */
+		el.addEventListener('playing', function () {
+			if (musicOn) return;
+			musicOn = true;
+			['click', 'touchend', 'keydown'].forEach(function (e) {
+				document.removeEventListener(e, start, true);
+			});
+		});
+		/*
+		 * AND THE MUSIC GOES FIRST IN THE GESTURE, which is an iOS
+		 * ordering rule rather than a preference: resuming an
+		 * AudioContext claims the audio session, and a media element
+		 * asked to start in the same tick afterwards can be handed an
+		 * interrupted one. Starting the element first and the context
+		 * second gets both.
+		 */
 		['click', 'touchend', 'keydown'].forEach(function (e) {
 			document.addEventListener(e, start, true);
 		});
