@@ -262,11 +262,40 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   .pb-cab { max-width:none; }
   /* a full-bleed cabinet has no side edges to draw */
   .pb-glass, .pb-field, .pb-bottom { border-left:0; border-right:0; border-radius:0; }
-  .pb-glass { padding:6px 10px 7px; }
-  .pb-title { margin-bottom:5px; }
-  .pb-stats b { font-size:1.12rem; }
-  .pb-say { margin-top:5px; }
-  .pb-bottom { padding:7px 10px 8px; }
+  /*
+   * THE BACKGLASS GIVES UP EVERY PIXEL IT CAN, because on a phone the
+   * thing below the table is a browser chrome bar and the thing it
+   * covers is the plunger. "The url bar on safari iphone hides the
+   * plunger bar."
+   *
+   * The cabinet is full width here, so its height follows from the
+   * screen's width and cannot be traded away -- 393px of phone is
+   * 590px of table whatever else happens. Everything that fits
+   * underneath it has to come out of the furniture, and the furniture
+   * had five stacked rows above the glass and a keyboard legend below
+   * it.
+   *
+   * THE TITLE GOES. It is the one row that says nothing the player
+   * needs: the page it is on is already called Crypt Raider, in the
+   * header, two inches higher.
+   *
+   * THE KEY LEGEND GOES. Arrow keys, Z, Space and slash on a device
+   * with no keyboard -- it was costing 25px to tell a thumb about a
+   * keyboard it does not have.
+   *
+   * Between them and the tightened rows that is about 65px back,
+   * which is the plunger strip and the gap under it.
+   */
+  .pb-glass { padding:5px 10px 6px; }
+  .pb-title { display:none; }
+  .pb-stats b { font-size:1.08rem; }
+  .pb-stats span { font-size:.5rem; margin-top:1px; }
+  .pb-skull { margin-top:5px; }
+  .pb-skull b { font-size:.72rem; }
+  .pb-say { margin-top:4px; font-size:.6rem; }
+  .pb-goal { margin-top:2px; font-size:.54rem; }
+  .pb-bottom { padding:6px 10px 7px; }
+  .pb-keys { display:none; }
   #pb-canvas { width:100%; height:auto; }
 }
 </style>
@@ -483,7 +512,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			$deck.textContent = (fl + 1) + '  x' + [1, 2, 3][fl];
 		}
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';
-		var say = game.say || (game.ready ? 'HOLD TO PULL THE PLUNGER' : '');
+		/* Not a second copy of the goal line. At rest that read
+		   "HOLD TO PULL THE PLUNGER" over "PULL BACK AND RELEASE",
+		   which is one instruction using two of the five rows the
+		   backglass has. */
+		var say = game.say || '';
 		if (say !== lastSay) { lastSay = say; $say.textContent = say; }
 		var gl = game.goal ? game.goal() : '';
 		if (gl !== lastGoal) { lastGoal = gl; $goal.textContent = gl; }
