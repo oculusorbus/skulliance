@@ -2048,24 +2048,31 @@ View.prototype.drawBumpers = function (t, P) {
  */
 var PLATE_FIT = {
   /* seven landmarks, residuals under 2px on six of them */
-  0: [0.97263, 0.95766, 8.32, -7.93],
+  0: [0.97263, 0.95766, 8.32, -7.93]
   /*
-   * THE GALLERY IS FITTED THROUGH ITS TWO SAUCER RINGS ONLY, and that
-   * is a deliberate limit rather than laziness. The seven-point fit
-   * that works on the Pit needs seven things the eye can identify in
-   * the painting AND the engine can name; this floor has two -- the
-   * mouth port and the spire port -- and everything else a ring-fit
-   * locks onto up there is some other circle. Measured, those two
-   * disagreed in SIGN vertically (-12 at the mouth, +10 at the spire),
-   * which is a scale error and not an offset: "the hole up top is a
-   * little higher than where the ball is actually stopping."
+   * AND NEITHER OF THE UPPER FLOORS IS FITTED, which is a reversal of
+   * what shipped an hour ago and worth the paragraph.
    *
-   *     art_y = 0.9327 * y + 21.6, through (172, 182) and (499, 487)
+   * The Gallery got a two-point fit through its only two measurable
+   * landmarks, the mouth and spire ports. They disagreed in SIGN
+   * vertically -- 12px up at one, 10px down at the other -- and a
+   * least-squares line through two disagreeing points is not a
+   * correction, it is a STRETCH: 0.9327 on y with x left alone, which
+   * draws the plate 7% taller than the window. "Level 2's art feels
+   * narrowed." It was. Same painting, same pixels, seven percent
+   * taller, and the eye reads that as narrow.
    *
-   * x is left alone: both rings land within 6px of their sensors
-   * across, which is inside the painting's own slop.
+   * Two landmarks cannot tell a scale error from a mismeasurement, and
+   * the honest reading of a 22px disagreement over 327 rows is that
+   * one of the two rings was found wrong. A seven-point fit is a
+   * measurement; a two-point fit is a guess with arithmetic on it.
+   *
+   * So the painting is left alone on both upper floors, and the one
+   * thing the owner could actually see -- "the hole up top for level 2
+   * is a little higher than where the ball is actually stopping" --
+   * is fixed where it belongs, by moving the BALL to the painted ring
+   * rather than the whole board to the ball. See HOLD_NUDGE.
    */
-  1: [1.0, 0.9327, -3.0, 21.6]
   /*
    * AND THE VAULT IS NOT FITTED AT ALL. It paints no saucer -- there
    * are none on that floor -- and its lane rollovers are not drawn as

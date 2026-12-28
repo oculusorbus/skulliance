@@ -1512,7 +1512,44 @@ Table.prototype.contentVault = function (D, W, CX) {
    * is the whole complaint.
    */
   var SKX = CX, SKY = 5.60;              /* the skull's own centre */
-  var RING = 1.18, POP = 0.22, N = 8;
+  /*
+   * THE RING IS AS WIDE AS THE RAIL ABOVE IT ALLOWS, AND THE SKULL IS
+   * AS BIG AS THE RING ALLOWS. "I feel like the skull needs to be
+   * bigger. And that would mean that the circle of bumpers would need
+   * to widen. So, we could widen the circle to where there's just
+   * enough room for the pinball to still orbit."
+   *
+   * That is three clearances in a chain, and only one of them is free.
+   * Measured from the geometry rather than guessed:
+   *
+   *   the rail's crown sits 1.897 from the nest's centre -- the upper
+   *   arc of an a 2.14 by b 1.24 ellipse about (3.00, 6.25), taken at
+   *   the nearest point either side of the drop-in gap
+   *
+   * Everything else falls out of it. The ring's outer edge needs a
+   * ball's run between it and that crown, the skull needs a ball's run
+   * between it and the pops' inner edge, and no gap on this table may
+   * land between 0.27 and 0.42 -- the band where a ball neither passes
+   * nor is held and the outcome is a dice roll. So:
+   *
+   *   1.897 = floor + POP + RING,   RING = floor + POP + skull
+   *
+   * with floor 0.45. Two equations, and the only slack in them is the
+   * pop's own radius: every 0.01 off a pop buys 0.04 of skull, because
+   * it is spent twice on each side of the ring. 0.22 to 0.20 is the
+   * most that can come off before a pop is barely wider than the ball
+   * it is meant to throw, and it takes the skull from 0.96 tall to
+   * 1.18 -- 23% bigger, which is the whole budget.
+   *
+   * RESULTING CLEARANCES, none of them in the band:
+   *   ring -> rail crown  0.447      skull -> pop inner  0.460
+   *   pop -> pop          0.557      ring -> lane wall   0.690
+   *
+   * The pops also get FURTHER APART as the ring widens, which is the
+   * one thing here that improves for free: 0.463 to 0.557, so the
+   * drop-in gap at the top of the ring is a wider door than it was.
+   */
+  var RING = 1.25, POP = 0.20, N = 8;
 
   /* The skull: a cranium wider than its jaw, with no flat top -- a
      level edge anywhere is a shelf, and gravity here is straight
@@ -1531,11 +1568,15 @@ Table.prototype.contentVault = function (D, W, CX) {
    * can get in to hit it, which is the whole point of a ring rather
    * than a wall.
    */
+  /* The traced silhouette, scaled 1.23 about its own centre -- the
+     same eight vertices in the same proportions, so it is still the
+     shape that was sampled off the painting and not a new guess. The
+     sprite is sized from this box, so the picture grows with it. */
   this.standup('skull' + D, [
-    Vec2(SKX - 0.300, SKY - 0.060), Vec2(SKX - 0.280, SKY + 0.250),
-    Vec2(SKX,         SKY + 0.480), Vec2(SKX + 0.280, SKY + 0.250),
-    Vec2(SKX + 0.300, SKY - 0.060), Vec2(SKX + 0.150, SKY - 0.390),
-    Vec2(SKX,         SKY - 0.480), Vec2(SKX - 0.150, SKY - 0.390)
+    Vec2(SKX - 0.369, SKY - 0.074), Vec2(SKX - 0.344, SKY + 0.307),
+    Vec2(SKX,         SKY + 0.590), Vec2(SKX + 0.344, SKY + 0.307),
+    Vec2(SKX + 0.369, SKY - 0.074), Vec2(SKX + 0.184, SKY - 0.480),
+    Vec2(SKX,         SKY - 0.590), Vec2(SKX - 0.184, SKY - 0.480)
   ]);
 
   /* Eight pops on the ring, starting at the top so one sits directly
@@ -2823,7 +2864,7 @@ Pinball.prototype.applyPending = function () {
           !(b._played === scd - 1 && b._servedOn !== scd)) continue;
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
-      b.setPosition(Vec2(sc.x, sc.y));
+      b.setPosition(Vec2(sc.x, sc.y + holdNudge(sc.id)));
       b.setActive(false);
       /* A VUK holds just long enough to read as a capture. The long
          1.25 belongs to a scoop that is starting a mode and has
@@ -2833,6 +2874,36 @@ Pinball.prototype.applyPending = function () {
     }
   }
 };
+
+/*
+ * WHERE A HELD BALL SITS, measured against the painting rather than
+ * against the sensor.
+ *
+ * "The hole up top for level 2 is a little higher than where the ball
+ * is actually stopping. The placement of the ball needs to move up to
+ * match the circular-ish area in the level 2 art."
+ *
+ * A scoop parks the ball at its own centre, which is correct for the
+ * PHYSICS -- that centre is where the capture radius is tuned and
+ * where the kicker fires from -- and wrong for the PICTURE whenever
+ * the painted ring is not exactly concentric with it. Deck 1's spire
+ * port is painted 10px high of its sensor at plate scale, which is
+ * 0.078 world units, or about a third of a ball.
+ *
+ * So the ball moves and nothing else does. The alternative was to fit
+ * the whole plate, and that is what went wrong first time: a board
+ * stretched 7% to reconcile two landmarks, visible as a narrowed
+ * painting, to fix a third of a ball on one hole. The sensor's radius,
+ * the kicker's origin and every other element on the floor stay where
+ * they were tuned.
+ *
+ * Keyed on the full id, deck suffix and all, because this IS a
+ * per-deck correction -- the Pit's spire is in register and must not
+ * move. baseId() here would have moved all three.
+ */
+var HOLD_NUDGE = { 'spire#1': 0.078 };   /* deck 1 is level 2 */
+
+function holdNudge(id) { return HOLD_NUDGE[id] || 0; }
 
 /* Let a held ball go, kicked the way its scoop points. */
 Pinball.prototype.releaseHeld = function () {
@@ -3901,7 +3972,10 @@ Pinball.prototype.stepWarden = function (dt) {
   if (this.wardenRage) every *= 0.8;
   if (this.clock - (this.wardenShotAt || -9) < every) return;
   this.wardenShotAt = this.clock;
-  this.fireAimed(T.W / 2, 2 * T.PITCH + 5.95, 3.4 + 1.4 * k, 0.07);
+  /* 6.03, not 5.95: the eye sockets rose with the cranium when the
+     skull was scaled, and a shot that leaves from the cheekbone reads
+     as coming out of nowhere. */
+  this.fireAimed(T.W / 2, 2 * T.PITCH + 6.03, 3.4 + 1.4 * k, 0.07);
 };
 
 Pinball.prototype.onJack = function () {
