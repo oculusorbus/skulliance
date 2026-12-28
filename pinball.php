@@ -138,6 +138,19 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 							<button type="button" id="pb-again">Play again</button>
 							<a id="pb-share" href="https://skulliance.io/staking/sarcophagusgame.php"
 							   target="_blank" rel="noopener">&#120143; Share</a>
+							<?php /* RELATIVE, unlike the share link above, and that is the
+							         whole point: the login cookie here is host-only, so an
+							         absolute URL would send a player on skulliance.io to
+							         www and sign them out of the board they just asked to
+							         see. The share link can be absolute because it is
+							         going to X, not to us.
+
+							         SHOWN TO GUESTS TOO. The table is public, and
+							         leaderboards.php's own gate lands a signed-out visitor
+							         on error.php with a Back to Login link, which doubles
+							         as the signup prompt -- the same reasoning skullswap.php
+							         records for its own button. */ ?>
+							<a id="pb-board" href="leaderboards.php?filterby=weekly-sarcophagus">Leaderboard</a>
 						</div>
 					</div>
 				</div>

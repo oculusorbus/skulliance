@@ -67,7 +67,7 @@ Every finished game feeds the Sarcophagus leaderboard, ranked by **your own best
 * **All-Time** shows your career best.
 * **Weekly** resets each cycle and pays a **50,000 CARBON** pool - the same pool as [[games-obscura]] and each of [[games-skullracer]]'s two boards. First place takes the pool, second half of it, third a third, dividing down the board from there. Convertible to DIAMOND at 100:1 - see [[staking-crafting]].
 
-The board also shows your deepest floor, your SKULL collections and your Warden kills.
+The board also shows your deepest floor, your SKULL collections and your Warden kills. The game-over card has a **Leaderboard** button that opens the weekly board directly, so you can see where a run landed without going hunting through the filters.
 
 ## Traits
 
