@@ -2886,9 +2886,14 @@ Pinball.prototype.applyPending = function () {
  * A scoop parks the ball at its own centre, which is correct for the
  * PHYSICS -- that centre is where the capture radius is tuned and
  * where the kicker fires from -- and wrong for the PICTURE whenever
- * the painted ring is not exactly concentric with it. Deck 1's spire
- * port is painted 10px high of its sensor at plate scale, which is
- * 0.078 world units, or about a third of a ball.
+ * the painted ring is not exactly concentric with it.
+ *
+ * 0.078 is 10px at plate scale, about a third of a ball, and it comes
+ * from the OWNER'S EYE rather than from a measurement. My ring
+ * detector puts that port 10px the other way. It is the same detector
+ * that produced the two-point fit this commit reverts, so when the two
+ * disagree about one port, the one already caught being wrong is not
+ * the one to believe.
  *
  * So the ball moves and nothing else does. The alternative was to fit
  * the whole plate, and that is what went wrong first time: a board
