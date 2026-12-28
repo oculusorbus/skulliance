@@ -222,7 +222,14 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
  * art pixel lands as a hard block instead of a smeared one. That is
  * what makes a 192-wide board legible at 800.
  */
-#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none;
+/* 768/1087 is the buffer's shape -- see viewH in pinball-game.js. It
+   was 192/288, the original pixel-art board's 2:3, and with
+   width:100% height:auto that ratio decides the box the canvas is
+   painted into REGARDLESS of its backing store. Left stale it
+   stretched every floor 6% vertically. fit() rewrites it from
+   view.nw/view.nh on every resize so the two cannot drift again;
+   this literal is only what applies before the first fit. */
+#pb-canvas { display:block; width:100%; height:auto; aspect-ratio:768 / 1087; touch-action:none;
   image-rendering: pixelated; image-rendering: -moz-crisp-edges; }
 
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -797,15 +804,31 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			var chrome = (glass ? glass.offsetHeight : 0) + (botd ? botd.offsetHeight : 0);
 			var availH = Math.max(288, window.innerHeight - topd - chrome - 30);
 			var availW = Math.min(rd.width || 760, 760);
-			/* Fill the height. The integer-multiple version of this
-			   was exact but its steps are a whole art pixel tall --
-			   288, 576, 864 at dpr 1 -- so it undershot a 1200px
-			   window by hundreds of pixels to stay exact. With
-			   nearest-neighbour upscaling the exactness is not needed:
-			   every size is crisp, so take the size that fits. */
-			var boardH = Math.min(availH, 288 * 5);
-			var boardW = boardH * 192 / 288;
-			if (boardW > availW) { boardW = availW; boardH = boardW * 288 / 192; }
+			/*
+			 * THE BOARD'S SHAPE COMES FROM THE BUFFER, NOT FROM 192
+			 * BY 288. "Why do level 1 holes look oval now?" -- and
+			 * then level 2 as well, which is the tell: a fault in the
+			 * art could not reach every floor at once.
+			 *
+			 * This sized the canvas to 192/288, a 2:3 ratio left over
+			 * from the original pixel-art board. The buffer has been
+			 * 768 x 1087 since the camera window tightened to 8.4922
+			 * world units, which is 0.7065 -- so the browser was
+			 * stretching every floor vertically by 1.06 on the way to
+			 * the screen. Six per cent, on every round thing on the
+			 * table.
+			 *
+			 * It reads off the view now, so the canvas can never
+			 * disagree with its own backing store again. Fill the
+			 * height; the integer-multiple version of this was exact
+			 * but stepped a whole art pixel at a time and undershot a
+			 * 1200px window by hundreds of pixels to stay so.
+			 */
+			var AR0 = (view.nh && view.nw) ? view.nh / view.nw : 1087 / 768;
+			if (view.nw && view.nh) cv.style.aspectRatio = view.nw + ' / ' + view.nh;
+			var boardH = Math.min(availH, 1087 * 2);
+			var boardW = boardH / AR0;
+			if (boardW > availW) { boardW = availW; boardH = boardW * AR0; }
 			cab.style.maxWidth = 'none';
 			cab.style.width = Math.round(boardW) + 'px';
 			cv.style.width = Math.round(boardW) + 'px';
@@ -855,6 +878,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		   9.00 world units to 8.4922 and these two numbers were the
 		   last copies of the old one. */
 		var AR = (view.nh && view.nw) ? view.nh / view.nw : 1087 / 768;
+		if (view.nw && view.nh) cv.style.aspectRatio = view.nw + ' / ' + view.nh;
 		var bw = cw0, bh = cw0 * AR;
 
 		/*
