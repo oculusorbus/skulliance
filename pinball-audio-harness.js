@@ -249,7 +249,7 @@ const CUES = {
   'modestart':       () => A.event({ type: 'modestart' }),
   'multiball':       () => A.event({ type: 'multiball' }),
   'drain':           () => A.event({ type: 'drain' }),
-  'carbon':          () => A.carbon(),
+  'mult':          () => A.bumpMult(),
   'diamond':         () => A.diamond(),
   'jackpot':         () => A.jackpot(1),
   'super jackpot':   () => A.superJackpot(),
@@ -402,7 +402,7 @@ ok(shared.length === 0,
  * 6. THE COUNT-UP IS A DIFFERENT TIMBRE AT EVERY CARBON VALUE THAT
  *    MATTERS, AND THE SAME ONE THROUGHOUT A RUN
  * ================================================================== */
-console.log('CARBON reads as pitch and brightness');
+console.log('the multiplier reads as pitch and brightness');
 function countSig(mult) {
   const before = log.params.length;
   tick(8);

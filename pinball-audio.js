@@ -344,7 +344,7 @@ function panAt(x) { return Math.max(-0.75, Math.min(0.75, (x / TW - 0.5) * 1.5))
  * sound again" and starts hearing "lots of those".
  *
  * Applied to IMPACTS ONLY, never to anything carrying information: a
- * CARBON award that drifts in pitch is one the player cannot learn.
+ * the multiplier award that drifts in pitch is one the player cannot learn.
  */
 function jit(f, cents) {
   var c = cents === undefined ? 45 : cents;
@@ -902,14 +902,14 @@ function flushBullets() {
 }
 
 /* ================================================================== *
- * AWARDS -- CARBON AND DIAMOND ARE IDENTITIES
+ * AWARDS -- the multiplier AND DIAMOND ARE IDENTITIES
  * ================================================================== *
  * These are the ONLY sounds here not transposed by deck and not
  * jittered. They are the two numbers the player is meant to learn, and
  * a cue that moves around cannot be learned. Everything else drifts;
  * these are the fixed points it drifts against.
  */
-function carbon() {
+function bumpMult() {
   var f = 220;                                  /* FIXED. Never dk(). */
   [0, 3, 7].forEach(function (s, k) {
     tone({ w: 'pulse', f: f * st(s), a: 0.004, d: 0.24, g: 0.18, at: k * 0.055, lp: 1900, prio: 8 });
@@ -1151,9 +1151,9 @@ function fusePay() {
  * ================================================================== *
  * Three times a game, hands off the controls, eyes on the screen. It is
  * the only guaranteed moment of attention in a pinball game and the
- * only time CARBON is legible.
+ * only time the multiplier is legible.
  *
- * THE TICK'S PITCH AND BRIGHTNESS ARE SET BY CARBON AND HELD FOR THE
+ * THE TICK'S PITCH AND BRIGHTNESS ARE SET BY the multiplier AND HELD FOR THE
  * WHOLE RUN. Not rising through the count -- a rising series says "this
  * is getting bigger", which is addition, and what this has to say is
  * "everything here was multiplied by this much". So the multiplier is a
@@ -1174,16 +1174,16 @@ function fusePay() {
  * AND BRIGHTNESS CARRIES IT MORE THAN PITCH DOES, which is the part
  * worth defending hardest. Recognising an absolute pitch is a rare
  * skill; recognising that something is brighter than it was is
- * universal. So the harmonic count rises with CARBON too, and that is
+ * universal. So the harmonic count rises with the multiplier too, and that is
  * the channel most players will actually read.
  *
- *   CARBON    Hz   partials  ticks  duration
+ *   the multiplier    Hz   partials  ticks  duration
  *      1x    330      2        21     1.50s
  *      4x    588      3        29     2.07s
  *     19x    989      5        38     2.71s
  *     99x   1762      5 odd    44     3.14s
  */
-function carbonTone(c) {
+function multTone(c) {
   var cc = Math.max(1, Math.min(99, c || 1));
   var span = Math.log(cc) / Math.log(99);
   var want = 30 * span, best = PENT[0], bd = 1e9;
@@ -1208,9 +1208,9 @@ function carbonTone(c) {
  * frame an audible stumble in the one sound whose entire content is its
  * timing.
  */
-function countUp(total, carbonMult, lastBall) {
+function countUp(total, playMult, lastBall) {
   if (!ctx) return 1.6;
-  var tn = carbonTone(carbonMult);
+  var tn = multTone(playMult);
   /* Length is the reward: ticks scale with the log of the total, so a
      big ball runs longer. Bounded, because an unbounded count-up on a
      huge score is a player sitting on their hands. */
@@ -1438,9 +1438,9 @@ PBAudio.frame = function (game, dt) {
   }
   lastChain = chain;
 
-  /* ---- CARBON ---------------------------------------------------- */
-  var cm = g.carbonMult || 1;
-  if (cm > lastCarbon) carbon();
+  /* ---- THE PLAY MULTIPLIER ---------------------------------------------------- */
+  var cm = g.playMult || 1;
+  if (cm > lastCarbon) bumpMult();
   lastCarbon = cm;
 
   /* ---- multiball ------------------------------------------------- */
@@ -1557,7 +1557,7 @@ PBAudio.gate = gate;
 PBAudio.jackpot = jackpot;
 PBAudio.superJackpot = superJackpot;
 PBAudio.diamond = diamond;
-PBAudio.carbon = carbon;
+PBAudio.bumpMult = bumpMult;
 PBAudio.modeDone = modeDone;
 PBAudio.modeLost = modeLost;
 PBAudio.ballSave = ballSave;

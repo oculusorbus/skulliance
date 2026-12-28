@@ -3173,7 +3173,7 @@ Pinball.prototype.cull = function () {
  * THE RULE SET
  * ------------------------------------------------------------------ *
  * The shape is the golden-age one: a thing to collect (SKULL), a thing
- * to build (the CARBON multiplier), a thing to open (the Vault), and
+ * to build (the play multiplier), a thing to open (the Vault), and
  * one shot that means everything (the Crypt).
  *
  * TWO PRINCIPLES RUN THROUGH ALL OF IT.
@@ -3188,7 +3188,7 @@ Pinball.prototype.cull = function () {
 /*
  * EVERY BASE VALUE IN ONE PLACE, AND THEY ARE ALL THE 1x LAYER.
  *
- * The final number a player sees is base x CARBON, and jackpots are
+ * The final number a player sees is base x the multiplier, and jackpots are
  * additionally x DIAMOND. That is the whole arithmetic, and the reason
  * it is worth stating is that it decides what the game IS: with a
  * multiplier that climbs all game, the gap between a bad player and a
@@ -3209,14 +3209,14 @@ var PTS = {
 };
 
 /*
- * THE CEILING ON EACH FLOOR. See Pinball.prototype.carbon.
+ * THE CEILING ON EACH FLOOR. See Pinball.prototype.bumpMult.
  *
  * 10, 25, 49 rather than round tens: a ceiling you hit on the nose
  * reads as a cap, and a cap one short of a round number reads as a
  * cap with a floor above it. The Vault's 49 is deliberately not 99 --
  * the last fifty is what multiball and the Super Jackpot are for.
  */
-var CARBON_CEIL = [10, 25, 49];
+var MULT_CEIL = [10, 25, 49];
 
 /*
  * EACH FLOOR PAYS IN A DIFFERENT COIN. Without this the floors are one
@@ -3323,7 +3323,7 @@ Pinball.prototype.newGame = function () {
   this.slingFlash = [0, 0];
 
   this.letters = {};            /* SKULL progress, this ball */
-  this.carbonMult = 1;          /* built by orbits and the spinner */
+  this.playMult = 1;          /* built by orbits and the spinner */
   this.floor = 0;               /* which floor's rate you are earning at */
   this.peak = 0;                /* the highest floor reached this game */
   this.toldFall = false;        /* the fall lesson is told once per GAME */
@@ -3439,7 +3439,7 @@ Pinball.prototype.startBall = function () {
      fall costs is told once per game, not once per ball. */
   this.floor = 0;
   /*
-   * NEITHER CARBON NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
+   * NEITHER THE MULTIPLIER NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
    * SINGLE MOST IMPORTANT LINE IN THE SCORING.
    *
    * They used to. Against a ball that lives well under a minute, a
@@ -3467,7 +3467,7 @@ Pinball.prototype.startBall = function () {
    *
    * resetBank('vault') used to be here and is deliberately gone: a
    * four-target bank against a sub-thirty-second ball was almost never
-   * finished, so the bank and its CARBON burst may as well not have
+   * finished, so the bank and its multiplier burst may as well not have
    * existed. A drain reduces things on this table; it does not reset
    * them.
    */
@@ -3514,7 +3514,7 @@ Pinball.prototype.resetOneBank = function (id) {
  *
  * That is deliberate and it is the fix for a real bug: majorShot() was
  * written to be called from each shot that mattered, and was then
- * called from nowhere at all, so the entire combo system, the carbon
+ * called from nowhere at all, so the entire combo system, the multiplier
  * bump at combo 3 and the only non-standup route to a SKULL letter
  * were all unreachable for the life of the file. Driving it from add()
  * means a new object cannot be forgotten -- if it scores, it chains.
@@ -3524,10 +3524,10 @@ Pinball.prototype.resetOneBank = function (id) {
  * lives in PTS.modeStep and PTS.modeDone where it can be seen.
  */
 /*
- * EVERY POINT USED TO BE MULTIPLIED BY CARBON TWICE.
+ * EVERY POINT USED TO BE MULTIPLIED TWICE.
  *
- * add() scored `n * carbonMult` AND banked the raw `n` into ballBase,
- * and startBonus then paid `ballBase * carbonMult * bonusMult()`. So
+ * add() scored `n * playMult` AND banked the raw `n` into ballBase,
+ * and startBonus then paid `ballBase * playMult * bonusMult()`. So
  * the same point was multiplied on the way in and again at the
  * count-up, which is where a 37x effective multiplier against a 25x
  * cap came from -- and why the end-of-ball bonus was 65 per cent of
@@ -3543,7 +3543,7 @@ Pinball.prototype.resetOneBank = function (id) {
  * LOOT LEDGER: the things worth collecting pay into it explicitly,
  * and ordinary shots contribute a quarter of their base so that
  * "every shot pays something" stays true. The count-up is still
- * CARBON's one legible moment and still the crescendo -- it just
+ * the multiplier's one legible moment and still the crescendo -- it just
  * cannot be farmed by a ball nobody is playing.
  */
 /*
@@ -3560,7 +3560,7 @@ var FLOOR_X = [1, 2, 3];
 
 Pinball.prototype.add = function (n) {
   n = n * (FLOOR_X[this.floor || 0] || 1);
-  var pts = Math.round(n * this.carbonMult);
+  var pts = Math.round(n * this.playMult);
   this.score += pts;
   this.ballBase += n * 0.25;   /* a quarter, and the rest is earned */
   this.chainHit(n);
@@ -3574,7 +3574,7 @@ Pinball.prototype.lootAdd = function (n) {
 
 /*
  * THE END-OF-BALL BONUS, and why it is the most important thing in the
- * scoring after CARBON itself.
+ * scoring after the multiplier itself.
  *
  * A player who plays a lot of real pinball called this table
  * "anticlimactic", and the mechanical cause was exact: onDrain ran
@@ -3586,7 +3586,7 @@ Pinball.prototype.lootAdd = function (n) {
  * ball that produced almost nothing still ends with a number climbing
  * and a tick per digit.
  *
- * And it is the only moment CARBON is ever legible. During play the
+ * And it is the only moment the multiplier is ever legible. During play the
  * multiplier is a figure in a corner quietly scaling things nobody is
  * reading, because everybody is watching the ball. The count-up puts
  * "1.4M x 19" on screen at the one point in the game when no one is
@@ -3612,7 +3612,7 @@ Pinball.prototype.startBonus = function (liveSeconds) {
     this.talk('BONUS HELD', 2.2);
     return false;
   }
-  var total = Math.round(this.ballBase * this.carbonMult * this.bonusMult());
+  var total = Math.round(this.ballBase * this.playMult * this.bonusMult());
   if (total <= 0) { this.ballBase = 0; return false; }
   /*
    * THE COUNT-UP'S LENGTH COMES FROM THE AUDIO, NOT FROM A CONSTANT.
@@ -3627,14 +3627,14 @@ Pinball.prototype.startBonus = function (liveSeconds) {
    * numbers happening to agree. With no audio it stays 1.6.
    */
   var dur = 1.6;
-  var mult = this.carbonMult, lastBall = (this.ballNo >= this.ballsPerGame);
+  var mult = this.playMult, lastBall = (this.ballNo >= this.ballsPerGame);
   if (global.PBAudio) {
     PBA(function () {
       dur = global.PBAudio.countUp(total, mult, lastBall) || dur;
     });
   }
   this.bonus = {
-    base: this.ballBase, mult: this.carbonMult, x: this.bonusMult(),
+    base: this.ballBase, mult: this.playMult, x: this.bonusMult(),
     total: total, paid: 0, t: 0, dur: dur
   };
   this.ballBase = 0;
@@ -3652,7 +3652,7 @@ Pinball.prototype.stepBonus = function (dt) {
   return false;
 };
 
-/* CARBON is the number the player steers, so every change to it says
+/* The multiplier is the number the player steers, so every change to it says
    so out loud. Capped at 99 because an uncapped multiplier stops
    meaning anything long before it stops growing. */
 /*
@@ -3702,7 +3702,7 @@ Pinball.prototype.onCore = function () {
   this.onJack();
 
   if (this.wardenHits === (hp >> 1)) {
-    this.carbon(4, 'IT BURNS');
+    this.bumpMult(4, 'IT BURNS');
     this.talk('ITS EYES CATCH - KEEP HITTING IT', 2.6);
     this.shake = 12;
     return;
@@ -3714,7 +3714,7 @@ Pinball.prototype.onCore = function () {
     var v = PTS.skullDone * 8 * (1 + (this.raidLevel || 0));
     this.add(v);
     this.lootAdd(120000);
-    this.carbon(12, 'WARDEN DOWN');
+    this.bumpMult(12, 'WARDEN DOWN');
     this.ballSave = Math.max(this.ballSave, 10);
     this.wardenHits = 0;
     this.wardenRage = (this.wardenRage || 0) + 1;
@@ -3793,17 +3793,17 @@ Pinball.prototype.onJack = function () {
   if (this.multiball) { this.jackpot(); return; }
   var p = this.add(PTS.jackpot);
   this.lootAdd(40000);
-  this.carbon(1, 'JACK');
+  this.bumpMult(1, 'JACK');
   this.talk('JACK - ' + p.toLocaleString(), 2.6);
   this.shake = Math.max(this.shake, 7);
 };
 
-Pinball.prototype.carbon = function (n, why) {
-  if (this.carbonMult >= 99) return;
+Pinball.prototype.bumpMult = function (n, why) {
+  if (this.playMult >= 99) return;
   /*
    * A FLOOR HAS A CEILING, and the ceiling is the reason to climb.
    *
-   * Uncapped, CARBON is just an accumulator -- a bot that never
+   * Uncapped, the multiplier is just an accumulator -- a bot that never
    * touches a flipper reached 44x and scored 37 million, because
    * every object on the Pit feeds the same number and the Pit has a
    * lot of objects. The ceiling turns the multiplier from something
@@ -3816,16 +3816,16 @@ Pinball.prototype.carbon = function (n, why) {
    * the fall a punishment twice over, and a fall already costs the
    * floor and half the chain pot.
    */
-  var ceil = CARBON_CEIL[this.floor || 0] || 99;
-  if (this.carbonMult >= ceil) {
+  var ceil = MULT_CEIL[this.floor || 0] || 99;
+  if (this.playMult >= ceil) {
     if (!this.toldCeil || this.toldCeil !== ceil) {
       this.toldCeil = ceil;
-      this.talk('CARBON CAPPED AT ' + ceil + 'x - CLIMB TO RAISE IT', 2.8);
+      this.talk('MULT CAPPED AT ' + ceil + 'x - CLIMB TO RAISE IT', 2.8);
     }
     return;
   }
-  this.carbonMult = Math.min(ceil, this.carbonMult + n);
-  this.talk((why || 'CARBON') + ' - ' + this.carbonMult + 'x', 2.2);
+  this.playMult = Math.min(ceil, this.playMult + n);
+  this.talk((why || 'MULT') + ' - ' + this.playMult + 'x', 2.2);
 };
 
 /*
@@ -3848,8 +3848,8 @@ Pinball.prototype.chainHit = function (base) {
    * difference between a mechanic and a runaway.
    *
    * Uncapped, the pot grows as base x chain and the payout is then
-   * multiplied by CARBON -- two multiplicative terms stacked on the
-   * same event stream, with CARBON itself fed by chain milestones.
+   * multiplied by the multiplier -- two multiplicative terms stacked on the
+   * same event stream, with the multiplier itself fed by chain milestones.
    * Measured over thirty games: the chain paid 86.2% of ALL SCORE, a
    * single payout reached 258 times a jackpot, and the spread between
    * the worst and best game was 124x. Every designed award on the
@@ -3862,9 +3862,9 @@ Pinball.prototype.chainHit = function (base) {
    */
   this.chainPot += base * CHAIN_K * Math.min(this.chain - 1, 6);
   if (this.chain === 2) this.talk('BREACH x2', 1.4);
-  else if (this.chain === 4) { this.talk('REALM RAZED x4', 1.8); this.carbon(2, 'CHAIN'); }
-  else if (this.chain === 6) { this.talk('LOOTED x6', 1.8); this.carbon(3, 'CHAIN'); }
-  else if (this.chain === 8) { this.talk('TRANSCENDENT x8', 2.2); this.carbon(5, 'CHAIN'); }
+  else if (this.chain === 4) { this.talk('REALM RAZED x4', 1.8); this.bumpMult(2, 'CHAIN'); }
+  else if (this.chain === 6) { this.talk('LOOTED x6', 1.8); this.bumpMult(3, 'CHAIN'); }
+  else if (this.chain === 8) { this.talk('TRANSCENDENT x8', 2.2); this.bumpMult(5, 'CHAIN'); }
   else if (this.chain > 8) this.talk('TRANSCENDENT x' + this.chain, 1.6);
 };
 
@@ -3890,7 +3890,7 @@ Pinball.prototype.chainPay = function (early) {
   if (this.chain <= 0) return 0;
   /* Paid straight onto the score, never back through add(), or the
      payout would feed the chain it is closing. */
-  var paid = Math.round(this.chainPot * this.carbonMult * (early ? 1.5 : 1));
+  var paid = Math.round(this.chainPot * this.playMult * (early ? 1.5 : 1));
   this.score += paid;
   this.talk((early ? 'DEED x' : 'CHAIN x') + this.chain + '  ' + paid.toLocaleString(), 2.6);
   this.chain = 0; this.chainPot = 0;
@@ -3899,7 +3899,7 @@ Pinball.prototype.chainPay = function (early) {
 
 Pinball.prototype.chainLose = function () {
   if (this.chain <= 0) return;
-  this.talk('CHAIN LOST  ' + Math.round(this.chainPot * this.carbonMult).toLocaleString(), 2.4);
+  this.talk('CHAIN LOST  ' + Math.round(this.chainPot * this.playMult).toLocaleString(), 2.4);
   this.chain = 0; this.chainPot = 0;
 };
 
@@ -3947,7 +3947,7 @@ Pinball.prototype.collect = function (letter) {
      * It pays MORE EACH TIME, by the count, for the same reason the
      * modes do: the fifth SKULL is no easier than the first and a flat
      * award makes it pointless to go back for. And it pays in all
-     * three currencies at once -- points now, CARBON for later, and
+     * three currencies at once -- points now, the multiplier for later, and
      * six seconds of ball save to actually use them -- because a
      * reward that arrives as one number is a number, and a reward that
      * arrives as a changed situation is a moment.
@@ -3955,7 +3955,7 @@ Pinball.prototype.collect = function (letter) {
     this.letters = {};
     this.skulls++;
     this.add(PTS.skullDone * this.skulls);
-    this.carbon(3 + this.skulls, 'SKULL ' + this.skulls);
+    this.bumpMult(3 + this.skulls, 'SKULL ' + this.skulls);
     this.ballSave = Math.max(this.ballSave, 6);
     this.lockLit = true;
     this.talk('SKULL ' + this.skulls + ' COMPLETE - LOCK LIT', 3);
@@ -4234,7 +4234,7 @@ Pinball.prototype.handle = function (e) {
       }
       /* Every ten, not every twenty-five. The nest is a holding pen
          and the ball is meant to be rewarded for being up there. */
-      if (this.bumperHits % 10 === 0) this.carbon(1, 'BONEYARD');
+      if (this.bumperHits % 10 === 0) this.bumpMult(1, 'BONEYARD');
       break;
 
     case 'spinner':
@@ -4243,7 +4243,7 @@ Pinball.prototype.handle = function (e) {
        * thirty units a second for about twenty-seven ticks, every
        * single ball, for free -- and a player who never flips gets
        * MORE launches than one who does. While the skill-shot window
-       * is open the spinner pays a quarter and awards no CARBON,
+       * is open the spinner pays a quarter and awards no the multiplier,
        * because that pass was bought with a plunger and not a flipper.
        */
       var free = (this.skillArmed && this.clock < this.skillUntil);
@@ -4253,11 +4253,11 @@ Pinball.prototype.handle = function (e) {
       if (e.ticks >= 10) {
         this.add(PTS.spinRip);
         this.lootAdd(4000);
-        /* and a rip buys CARBON at most once every six seconds; it was
+        /* and a rip buys multiplier at most once every six seconds; it was
            +2 EVERY time, which was worth +26 across one bot game */
         if (this.clock - (this.ripAt || -9) > 6) {
           this.ripAt = this.clock;
-          this.carbon(1, 'GRIND');
+          this.bumpMult(1, 'GRIND');
         }
       }
       break;
@@ -4292,7 +4292,7 @@ Pinball.prototype.handle = function (e) {
        *
        * The plunge rides the orbit lane and rolls ALL THREE skull
        * lanes in one go, every ball, for nothing -- so the set paid
-       * out and bought +2 CARBON on every launch, and a player who
+       * out and bought +2 the multiplier on every launch, and a player who
        * never flips simply gets more launches. Measured, the
        * rollovers were 33 per cent of a whole game's score and the
        * two bots scored identically to the digit.
@@ -4307,7 +4307,7 @@ Pinball.prototype.handle = function (e) {
         if (!e.played) break;
         this.lanes = {};
         this.lootAdd(15000);
-        this.add(PTS.laneSet); this.carbon(2, 'SKULL LANES');
+        this.add(PTS.laneSet); this.bumpMult(2, 'SKULL LANES');
       }
       break;
 
@@ -4350,7 +4350,7 @@ Pinball.prototype.handle = function (e) {
         this.shake = Math.max(this.shake, 7);
         if (this.wardDown.wardL && this.wardDown.wardR) {
           this.wardenOpen = true;
-          this.carbon(4, 'CARAPACE');
+          this.bumpMult(4, 'CARAPACE');
           this.talk('CARAPACE BREACHED - HIT THE CORE', 3.4);
           this.shake = 12;
         } else {
@@ -4359,7 +4359,7 @@ Pinball.prototype.handle = function (e) {
         break;
       }
       this.add(PTS.bankDown);
-      this.carbon(3, 'VAULT');
+      this.bumpMult(3, 'VAULT');
       this.vaultOpen = true;
       this.talk('VAULT OPEN - SHOOT THE VESTIBULE', 3.2);
       this.shake = Math.max(this.shake, 6);
@@ -4380,7 +4380,7 @@ Pinball.prototype.handle = function (e) {
      * while the player lines up a shot.
      */
     case 'bullet':
-      this.score += Math.round(PTS.bullet * this.carbonMult);
+      this.score += Math.round(PTS.bullet * this.playMult);
       this.ballBase += PTS.bullet;
       this.chainKeep(PTS.bullet);
       break;
@@ -4390,7 +4390,7 @@ Pinball.prototype.handle = function (e) {
       this.peak = Math.max(this.peak || 0, e.deck);
       this.add(PTS.climb * e.deck);
       this.lootAdd(25000 * e.deck);
-      this.carbon(e.deck, 'ASCEND');
+      this.bumpMult(e.deck, 'ASCEND');
       this.chainExtend();
       this.talk(e.deck === 2 ? 'THE VAULT - EVERYTHING PAYS x3'
                              : 'THE VESTIBULE - EVERYTHING PAYS x2', 2.8);
@@ -4406,7 +4406,7 @@ Pinball.prototype.handle = function (e) {
        *
        * What it takes is the RATE you earn at and the chain you were
        * running: both forward-looking. What it does NOT take is the
-       * loot you carried up, your CARBON, or your letters. Against a
+       * loot you carried up, your the multiplier, or your letters. Against a
        * short ball life, a fall that emptied the bank as well would
        * make climbing negative expected value and the whole stack a
        * trap.
@@ -4425,7 +4425,7 @@ Pinball.prototype.handle = function (e) {
     case 'orbit':
       this.add(PTS.orbit);
       this.chainExtend();
-      this.carbon(1, 'ORBIT');
+      this.bumpMult(1, 'ORBIT');
       break;
 
     case 'scoop':
@@ -4576,7 +4576,7 @@ var MODES = [
  * pinball.php has called this every frame since the HUD was built and
  * the engine never had it, so the line under the score has been empty
  * for the game's whole life. A player cannot steer a number they are
- * never told how to raise -- the CARBON ceiling in particular is
+ * never told how to raise -- the the multiplier ceiling in particular is
  * useless as a mechanic if nothing ever says to climb.
  *
  * STRICT PRIORITY, not a list. A table that offers five things at
@@ -4738,9 +4738,9 @@ Pinball.prototype.goal = function () {
   }
 
   /* Everything local is done, so the goal is altitude. */
-  var ceil = CARBON_CEIL[this.floor || 0] || 99;
-  if (this.carbonMult >= ceil && (this.floor || 0) < 2) {
-    return 'CARBON CAPPED - CLIMB FOR MORE';
+  var ceil = MULT_CEIL[this.floor || 0] || 99;
+  if (this.playMult >= ceil && (this.floor || 0) < 2) {
+    return 'MULT CAPPED - CLIMB FOR MORE';
   }
   return ['CLIMB TO THE CRYPT', 'CLIMB TO THE VAULT', 'RAZE THE VAULT'][this.floor || 0];
 };
@@ -4815,13 +4815,13 @@ Pinball.prototype.onDrain = function () {
   /*
    * ORDER MATTERS HERE AND IS EASY TO GET BACKWARDS. The bonus is paid
    * at the multiplier the player FINISHED the ball at, so it has to be
-   * computed before the drain halves CARBON -- otherwise the same
+   * computed before the drain halves the multiplier -- otherwise the same
    * drain that triggers the bonus also halves it, and the player is
    * charged twice for one mistake.
    */
   var live = this.clock - (this.ballStart || 0);
   this.startBonus(live);
-  this.carbonMult = Math.max(1, Math.floor(this.carbonMult / 2));
+  this.playMult = Math.max(1, Math.floor(this.playMult / 2));
 
   if (this.mode) this.endMode(false);
   this.ballNo++;

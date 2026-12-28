@@ -67,9 +67,26 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					         lines the engine produces. The table has been mute
 					         since it was written. */ ?>
 					<div><b id="pb-deck">1</b><span>DECK</span></div>
-					<?php /* CARBON, not BONUS. It is the CARBON multiplier and it
-					         was labelled as the thing it is multiplied INTO. */ ?>
-					<div><b id="pb-mult">1x</b><span>CARBON</span></div>
+					<?php /* MULT, AND IT USED TO SAY CARBON, WHICH WAS A LIE
+					         WAITING TO BE BELIEVED.
+
+					         CARBON is the platform's real currency. This game
+					         awards none of it -- the page posts nothing to the
+					         server and never has; the number is a local score
+					         multiplier and nothing else. But the glass said
+					         CARBON and the table shouted "SKULL 1 - 7x" at
+					         you, so a player could reasonably finish a game
+					         believing they had earned millions of CARBON.
+
+					         "We don't want to gain paying out carbon points...
+					         someone might think that they're getting paid
+					         millions of carbon from playing the game and that
+					         will not be the case."
+
+					         The cell shows a number followed by x. MULT is the
+					         only word that can go under that and mean exactly
+					         what it is. */ ?>
+					<div><b id="pb-mult">1x</b><span>MULT</span></div>
 				</div>
 				<?php /* THE COLLECTION, PERMANENTLY. "The status of skull should
 				         always be visible in the top display." It was not: it
@@ -381,7 +398,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * arrives in play rather than materialising at rest on a rail.
 	 *
 	 * `floor` is set to match, since that is what the altitude
-	 * multiplier, the CARBON ceiling and the Warden all read.
+	 * multiplier, its ceiling and the Warden all read.
 	 */
 	/* window.PB_ADMIN is set by a separate tag above, NOT by PHP
 	   inlined here: the page harness lifts this init block verbatim to
@@ -525,7 +542,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			$score.textContent = game.score.toLocaleString();
 		}
 		if (game.ballNo !== lastBall) { lastBall = game.ballNo; $ball.textContent = game.ballNo; }
-		if (game.carbonMult !== lastMult) { lastMult = game.carbonMult; $mult.textContent = game.carbonMult + 'x'; }
+		if (game.playMult !== lastMult) { lastMult = game.playMult; $mult.textContent = game.playMult + 'x'; }
 		/* The FLOOR the player is scoring at, not the camera's deck --
 		   they are the same most of the time and differ exactly when it
 		   matters, mid-climb and mid-fall. */

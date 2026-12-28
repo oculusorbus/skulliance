@@ -129,7 +129,7 @@ function botGame(seconds, flip, pull) {
     }
     g.tick(1 / 240);
     g.flipL.press(false); g.flipR.press(false);
-    if (g.carbonMult > maxCarbon) maxCarbon = g.carbonMult;
+    if (g.playMult > maxCarbon) maxCarbon = g.playMult;
 
     var b0 = g.balls[0];
     if (b0) {
@@ -190,7 +190,7 @@ function botGame(seconds, flip, pull) {
   var tn = arrivals.map(function (a) { return a.turns; });
   return {
     score: g.score, base: baseSum, balls: g.ballNo, over: g.over,
-    maxCarbon: maxCarbon, endCarbon: g.carbonMult,
+    maxCarbon: maxCarbon, endCarbon: g.playMult,
     eff: baseSum ? g.score / baseSum : 0,
     ev: ev, zones: zones, lives: lives,
     arrivals: arrivals.length,
@@ -254,8 +254,8 @@ Object.keys(r.ev).sort(function (a, b) { return r.ev[b] - r.ev[a]; })
 console.log('\nSCORING');
 console.log('  score ' + r.score.toLocaleString() + '   base ' + r.base.toLocaleString());
 console.log('  effective multiplier ' + r.eff.toFixed(1) + 'x' +
-            (r.eff < 8 ? '   LOW -- carbon sources too stingy or still resetting' : ''));
-console.log('  max CARBON ' + r.maxCarbon + 'x   at game over ' + r.endCarbon + 'x');
+            (r.eff < 8 ? '   LOW -- multiplier sources too stingy or still resetting' : ''));
+console.log('  max MULT ' + r.maxCarbon + 'x   at game over ' + r.endCarbon + 'x');
 console.log('\n  not flipping at all scores ' + n.score.toLocaleString() +
             (n.score >= r.score ? '   WARNING: not playing beats playing' : ''));
 
@@ -511,7 +511,7 @@ if (lifeMed < 12) bad.push('BALL LIFE median ' + lifeMed.toFixed(1) + 's -- unde
 ['bumper', 'rollover', 'standup', 'drop', 'scoop', 'spinner', 'sling', 'orbit', 'climb']
   .forEach(function (k) { if (!r.ev[k]) bad.push('NEVER HIT: ' + k); });
 
-if (r.maxCarbon < 5) bad.push('CARBON only reached ' + r.maxCarbon + 'x -- under 5x');
+if (r.maxCarbon < 5) bad.push('the multiplier only reached ' + r.maxCarbon + 'x -- under 5x');
 
 console.log('');
 if (bad.length) {
