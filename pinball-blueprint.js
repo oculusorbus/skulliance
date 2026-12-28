@@ -30,18 +30,37 @@
 var fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process');
 var ROOT='/Users/jeremiahbarber/Documents/GitHub/skulliance', OUT=process.argv[2];
 var BG=process.argv[3]||'', COL=process.argv[4]||'#ffffff';
+/*
+ * THE CANVAS CAN BE PRE-SQUASHED, and that is not a hack, it is the
+ * only way to get a correct board out of a generator that will not
+ * leave 3:4.
+ *
+ * Measured on two attempts in a row: the layout came back landing on
+ * every target once stretched to 2:3, but the mouth bore measured
+ * 95x99 in the raw file -- true circles drawn on a 3:4 canvas. So
+ * stretching it to fit the table would put the POSITIONS right and
+ * make every round thing 12.5% tall.
+ *
+ * Rendering the guide into 864x1152 instead draws the same geometry
+ * with x at 144 px/unit and y at 128, so its circles come out as
+ * ellipses 1.125 wide. A generator that matches that guide natively
+ * produces art which, stretched back to 2:3 by the plate build,
+ * lands correct AND undistorted. It is given the frame it insists on
+ * and the distortion is pre-paid.
+ */
+var CW=parseInt(process.argv[5]||'832',10), CH=parseInt(process.argv[6]||'1248',10);
 var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#000}canvas{display:block}</style>',
-'<canvas id=c width=832 height=1248></canvas>',
+'<canvas id=c width='+CW+' height='+CH+'></canvas>',
 (BG?'<img id=bg src="'+BG+'" style="display:none">':''),
 '<script src="dist/planck-1.4.2.min.js"><\/script>',
 '<script src="pinball-engine.js"><\/script>','<script src="pinball-entities.js"><\/script>',
 '<script>',
 'var cv=document.getElementById("c"), x=cv.getContext("2d");',
 'var g=new Pinball(); g.newGame(); var T=Pinball.T;',
-'var K=832/6.00;',                       /* 832px across 6 world units */
-'function px(wx){return wx*K;} function py(wy){return (8.20-wy)*K;}',
-'x.fillStyle="#000"; x.fillRect(0,0,832,1248);',
-(BG?'var im=document.getElementById("bg"); if(im&&im.complete) x.drawImage(im,0,0,832,1248);':''),
+'var KX='+CW+'/6.00, KY='+CH+'/9.00;',                       /* 832px across 6 world units */
+'function px(wx){return wx*KX;} function py(wy){return (8.20-wy)*KY;}',
+'x.fillStyle="#000"; x.fillRect(0,0,'+CW+','+CH+');',
+(BG?'var im=document.getElementById("bg"); if(im&&im.complete) x.drawImage(im,0,0,'+CW+','+CH+');':''),
 'x.lineCap="round"; x.lineJoin="round";',
 'function chain(pts,w,col){ x.strokeStyle=col; x.lineWidth=w; x.beginPath();',
 '  for(var i=0;i<pts.length;i++){ var p=pts[i]; if(i)x.lineTo(px(p.x),py(p.y)); else x.moveTo(px(p.x),py(p.y)); } x.stroke(); }',
@@ -60,11 +79,11 @@ var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:
 '  s.pts.forEach(function(p,i){ i?x.lineTo(px(p.x),py(p.y)):x.moveTo(px(p.x),py(p.y)); });',
 '  x.closePath(); x.stroke(); });',
 '(g.table.posts||[]).forEach(function(p){ if(Math.floor(p.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=5; x.beginPath(); x.arc(px(p.x),py(p.y),p.r*K,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=5; x.beginPath(); x.ellipse(px(p.x),py(p.y),p.r*KX,p.r*KY,0,0,6.283); x.stroke(); });',
 '(g.table.scoops||[]).forEach(function(s){ if(Math.floor(s.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=7; x.beginPath(); x.arc(px(s.x),py(s.y),s.r*K,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=7; x.beginPath(); x.ellipse(px(s.x),py(s.y),s.r*KX,s.r*KY,0,0,6.283); x.stroke(); });',
 '(g.table.bumpers||[]).forEach(function(b){ if(Math.floor(b.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=6; x.beginPath(); x.arc(px(b.x),py(b.y),b.r*K,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=6; x.beginPath(); x.ellipse(px(b.x),py(b.y),b.r*KX,b.r*KY,0,0,6.283); x.stroke(); });',
 /* THE BATS, at rest -- omitted from the last blueprint, which is why
    the generator invented its own and painted them in the wrong place */
 '[g.decks[0].flipL, g.decks[0].flipR].forEach(function(f){',
@@ -77,13 +96,13 @@ var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:
 '      i?x.lineTo(px(wx),py(wy)):x.moveTo(px(wx),py(wy)); });',
 '    x.closePath(); x.stroke();',
 '  }',
-'  x.beginPath(); x.arc(px(pos.x),py(pos.y),0.09*K,0,6.283); x.stroke();',
+'  x.beginPath(); x.ellipse(px(pos.x),py(pos.y),0.09*KX,0.09*KY,0,0,6.283); x.stroke();',
 '});',
 'document.title="ok";','<\/script>'].join('\n');
 var pg=path.join(ROOT,'.bp.html'); fs.writeFileSync(pg,P);
 var prof=fs.mkdtempSync(path.join(os.tmpdir(),'bp-'));
 try{ cp.execSync('"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --no-sandbox --hide-scrollbars'+
-  ' --user-data-dir="'+prof+'" --screenshot="'+OUT+'" --window-size=832,1248 --virtual-time-budget=6000 "file://'+pg+'" 2>/dev/null'); }
+  ' --user-data-dir="'+prof+'" --screenshot="'+OUT+'" --window-size='+CW+','+CH+' --virtual-time-budget=6000 "file://'+pg+'" 2>/dev/null'); }
 catch(e){}
 finally{ try{fs.rmSync(prof,{recursive:true,force:true});}catch(e){} try{fs.unlinkSync(pg);}catch(e){} }
 console.log(fs.existsSync(OUT)?'wrote '+OUT:'failed');
