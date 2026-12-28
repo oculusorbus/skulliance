@@ -91,7 +91,7 @@ var PANEL_NUDGE = { lidR: [0.055, 0.070] };
  * drawLetters, because the alignment tool writes into this object and
  * a local would have been a copy it could not reach.
  */
-var LETTER_NUDGE = { S: [0.156, 0.688], K: [-0.156, 0.688] };
+var LETTER_NUDGE = { S: [0.063, 0.749], K: [-0.063, 0.749] };
 
 var ART_OMITS = {
   /*
@@ -2646,9 +2646,26 @@ View.prototype.draw = function () {
     this.drawFlipper(this.g.decks[d].flipL);
     this.drawFlipper(this.g.decks[d].flipR);
   }
-  this.drawLetters();
   for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
   ctx.restore();
+
+  /*
+   * THE SKULL LETTERS DO NOT SHAKE. "The Ls shouldn't shake on the
+   * skull resurrection."
+   *
+   * They are drawn after the restore, which is to say outside the
+   * board-wide offset, and that is the right side of the line for
+   * what they are. Everything else in here is a PHOTOGRAPH of a thing
+   * bolted to a table -- when the table moves, it moves. A letter is
+   * not bolted to anything; it is a readout printed over the top,
+   * closer to the score than to the target it names. A readout that
+   * shakes says the SCREEN is shaking, which is the whole complaint
+   * about board-wide shake restated one element smaller.
+   *
+   * The camera is unaffected: it lives in px()/py(), not in the
+   * transform, so the letters still track the floor they belong to.
+   */
+  this.drawLetters();
 
   this.ctx = saveCtx;
   this.present();

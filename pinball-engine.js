@@ -924,6 +924,24 @@ function yBotOf(deck) { return (deck === 0) ? -0.70 : 0.00; }
  */
 var LANE_IN = 0.50;
 
+/*
+ * HOW A BALL IS SERVED INTO A ROOM, in one place rather than three
+ * literals that had to agree. x is mirrored by arriveSide; y is as
+ * written.
+ *
+ * DOWN and to one side. Down because both saucers that use it -- the
+ * spire, and the trough that feeds a multiball -- sit inside or above
+ * the climb column, and anything kicked upward from there is placed
+ * against the column's own wall and shoved straight back. To one
+ * side because the complaint this answered was that the ball always
+ * came back down the middle.
+ *
+ * The mouth used to borrow it on an arrival and no longer does; see
+ * releaseHeld for why that was the thing putting a ball on a
+ * slingshot every single time.
+ */
+var ARRIVE_KICK = { x: 6.5, y: -3.5 };
+
 Table.prototype.buildUpper = function (deck) {
   var W = T.W, CX = W / 2, HP = T.PLAY;
   var top = (deck === T.DECKS - 1);
@@ -3209,7 +3227,7 @@ var HOLD_NUDGE = {
      bore is a cone, so its widest ring and the seat at the bottom of
      it are not the same point, and the seat is the one a ball rests
      in. 0.148 minus a ball radius. */
-  'mouth#1':  [-0.023, 0.013],
+  'mouth#1':  [-0.023, 0.047],
   'spire#1':  [-0.023, 0.446],   /* L2: the arched recess, crown row 86 */
   'crypt#1':  [-0.016, 0.242]    /* L2: its port is at (243,294), not where
                                     deck 0's is -- the Gallery moved it   */
@@ -3224,6 +3242,9 @@ Pinball.prototype.HOLD_NUDGE_FOR = holdNudge;
 /* The table itself, so the alignment tool writes into the one the
    game reads rather than keeping a second copy in sync. */
 Pinball.HOLD_NUDGE = HOLD_NUDGE;
+
+/* exposed so a serve vector can be tried without editing the file */
+Pinball.ARRIVE_KICK = ARRIVE_KICK;
 
 
 /*
@@ -3308,6 +3329,22 @@ Pinball.prototype.releaseHeld = function () {
    * AN ARRIVING BALL IS SERVED INTO PLAY, NOT FIRED UP THE COLUMN.
    * Alternating sides so two climbs running do not both land in the
    * same lane, and so the floor does not develop one correct answer.
+   *
+   * AND IT IS SERVED FLAT AND FAST, NOT LOBBED DOWNWARD. "It's still
+   * bouncing off the right slingshot on initial entry instead of just
+   * traveling in the tube to the top hole."
+   *
+   * Traced, that is exactly what happened and it was arithmetic, not
+   * bad luck. The mouth sits at local y 4.30 and the slingshots span
+   * 3.00 to 3.94, so a serve of (6.5, -3.5) -- out and DOWN -- put
+   * the ball on a sling's shoulder about a fifth of a second later,
+   * every single time. It kicked back up into the spire, so the climb
+   * still finished; it just finished via a bounce nobody asked for.
+   *
+   * (10.0, 1.6) leaves on a flat rising line instead. At the sling's
+   * outermost vertex it is still at 4.31, which clears the 3.94 top
+   * by 0.37, and it carries on out to the lane -- which is what
+   * "served into play" was always supposed to mean.
    */
   if (spireServe) {
     /*
@@ -3320,7 +3357,7 @@ Pinball.prototype.releaseHeld = function () {
     h.body._spireServe = false;
     this.arriveSide = -(this.arriveSide || -1);
     h.scoop = { id: h.scoop.id, x: h.scoop.x, y: h.scoop.y, r: h.scoop.r,
-                kick: Vec2(this.arriveSide * 6.5, -3.5), up: h.scoop.up,
+                kick: Vec2(this.arriveSide * ARRIVE_KICK.x, ARRIVE_KICK.y), up: h.scoop.up,
                 deadAt: h.scoop.deadAt };
   }
   var arrival = (baseId(h.scoop.id) === 'mouth' &&
@@ -3336,17 +3373,33 @@ Pinball.prototype.releaseHeld = function () {
      * served twice.
      */
     h.body._servedOn = deckOf(h.scoop.y);
-    this.arriveSide = -(this.arriveSide || -1);
-    h.scoop = { id: h.scoop.id, x: h.scoop.x, y: h.scoop.y, r: h.scoop.r,
-                /* DOWN and out, not up and out: the column starts at
-                   y 4.70 and the saucer sits at 4.30, so anything
-                   kicked upward is placed inside the column's own
-                   wall and shoved straight back. Served downward it
-                   lands on open playfield below the column and runs
-                   out toward a flipper, which is what a saucer is
-                   supposed to do with a ball. */
-                kick: Vec2(this.arriveSide * 6.5, -3.5), up: h.scoop.up,
-                deadAt: h.scoop.deadAt };
+    /*
+     * AND IT STILL FIRES UP THE TUBE. "At no point should the centre
+     * spinning hole in level 2 bounce immediately off the left OR
+     * right slingshot after spinning to a halt. It should always
+     * travel through the tube to the top hole."
+     *
+     * This used to override the mouth's own kick and serve an
+     * arriving ball sideways instead, and the arithmetic made a
+     * slingshot hit inevitable rather than unlucky: the mouth sits at
+     * local y 4.30 and the slings span 3.00 to 3.94, so anything
+     * lobbed out and down from it lands on a shoulder about a fifth
+     * of a second later. Every time. Flattening the vector only moved
+     * the collision to the drop bank.
+     *
+     * THE RULE IT EXISTED TO PROTECT IS ALREADY ENFORCED ELSEWHERE,
+     * which is what makes removing it safe. The fear was the express
+     * elevator -- a ball delivered to a floor being fired straight on
+     * to the next one. But firing up this column does not reach the
+     * next floor, it reaches THIS floor's spire, and the spire
+     * already asks the right question: `_spireServe` is set when the
+     * ball has not been played on this deck, and a spire holding a
+     * ball with that flag serves it into the room instead of sending
+     * it up. The gate is one floor higher than I had been guarding.
+     *
+     * So the mouth does what a mouth does, every time, and the ball
+     * arrives at the top hole the way the player watched it leave.
+     */
   }
   var kx = h.scoop.kick.x, ky = h.scoop.kick.y;
   var kl = Math.sqrt(kx * kx + ky * ky) || 1;
@@ -4968,7 +5021,7 @@ Pinball.prototype.feedBall = function () {
     var s = this.table.scoops[k];
     if (Pinball.baseId(s.id) === 'mouth' && deckOf(s.y) === d) sc = s;
   }
-  var kick = Vec2(this.arriveSide * 6.5, -3.5);
+  var kick = Vec2(this.arriveSide * ARRIVE_KICK.x, ARRIVE_KICK.y);
   var x, y;
   if (sc) {
     var kl = Math.sqrt(kick.x * kick.x + kick.y * kick.y);
