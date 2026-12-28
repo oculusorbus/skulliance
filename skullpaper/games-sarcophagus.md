@@ -2,7 +2,9 @@
 
 Sarcophagus is a **pinball table** - three playfields stacked one above the other, played with two flippers and a plunger. It is the second entirely client-side game here after [[games-skullracer]]: the whole table runs in your browser, physics and all, and only reports back once, when the last ball drains.
 
-`pinball.php` is the game, reached from the site nav (Play > Sarcophagus). There is no separate landing page - the table is the page, and it works whether you are logged in or just visiting.
+`pinball.php` is the game, reached from the site nav (Play > Sarcophagus). It works whether you are logged in or just visiting - the table carries no login gate at all, so it is fully public.
+
+`sarcophagusgame.php` is the public front door, the same split [[games-skullracer]] and [[games-cryptcrawl]] use: a page you can hand to anyone, with the three playfields on it and a button into the game. It is what the **Share** button on the game-over card links to, because that page carries the social card and the table itself does not - so a shared result renders the three boards full size on X without anything being uploaded per post. The share text carries your score, the deepest floor you reached, and any Wardens you felled.
 
 ## The Three Floors
 

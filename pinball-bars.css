@@ -184,6 +184,17 @@
   background: #0f0d0a;
 }
 .pb-over-card button:hover { background: #221c16; border-color: #6b5f50; }
+/* Play again and Share sit as a pair. The share is quieter than the
+   primary action -- same shape, no fill -- because the first thing a
+   player wants after a game is another one. */
+.pb-over-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.pb-over-card #pb-share {
+  display: inline-block; text-decoration: none; cursor: pointer;
+  margin-top: 12px; border-radius: 7px; padding: 9px 18px;
+  font: bold .82rem/1 'Courier New', monospace; letter-spacing: .06em;
+  color: #c9bca8; background: transparent; border: 1px solid #4a4136;
+}
+.pb-over-card #pb-share:hover { background: #1b1713; border-color: #6b5f50; color: #f1e6d2; }
 @media (max-width:560px) { .pb-over-card { border-width: 22px; } }
 
 /* The thin rail caps the very top of the cabinet, above the score. */

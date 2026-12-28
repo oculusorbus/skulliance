@@ -128,7 +128,17 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						         until the server has actually banked the score, so it
 						         can never promise CARBON that was refused. */ ?>
 						<p class="pb-over-c" id="pb-carbon"></p>
-						<button type="button" id="pb-again">Play again</button>
+						<?php /* SHARE GOES TO THE LANDING, NOT HERE. The url= has to be
+						         a page carrying og:image and twitter:card, which this one
+						         deliberately is not -- pinball.php is the table, and its
+						         head is the game's. sarcophagusgame.php is the front door
+						         and carries the card, so X renders the three playfields
+						         full size without anything being uploaded per post. */ ?>
+						<div class="pb-over-btns">
+							<button type="button" id="pb-again">Play again</button>
+							<a id="pb-share" href="https://skulliance.io/staking/sarcophagusgame.php"
+							   target="_blank" rel="noopener">&#120143; Share</a>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -738,6 +748,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
 			$final.textContent = game.score.toLocaleString();
+			shareLink(game);
 			bank(game);
 		}
 	};
@@ -757,6 +768,37 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * the same fetch twice is the case that needs the second guard,
 	 * and the session cannot see the first one from here.
 	 */
+	/*
+	 * THE SHARE, pre-filled with the game that just ended.
+	 *
+	 * X's public Web Intent composer: free, no API, no OAuth and nothing
+	 * uploaded per post. url= points at sarcophagusgame.php rather than
+	 * at this page, because that is the one carrying og:image and
+	 * twitter:card -- so the three playfields render as a large card on
+	 * the strength of the link alone. @skulliance is tagged so the main
+	 * account sees it.
+	 *
+	 * BUILT FROM WHAT THE PLAYER DID, not a fixed sentence. The floor
+	 * reached and a Warden felled are the two things worth bragging
+	 * about that a score alone does not say.
+	 */
+	var $share = document.getElementById('pb-share');
+	var FLOORS = ['THE PIT', 'THE CRYPT', 'THE VAULT'];
+	function shareLink(g) {
+		if (!$share) return;
+		var score = Math.round(g.score || 0);
+		var fl    = FLOORS[Math.max(0, Math.min(2, g.bestFloor || 0))];
+		var body  = 'I scored ' + score.toLocaleString() + ' on SARCOPHAGUS'
+		          + ' and got as deep as ' + fl + '.';
+		if (g.wardenRage > 0) {
+			body += '\n\n' + g.wardenRage + ' Warden'
+			      + (g.wardenRage === 1 ? '' : 's') + ' down.';
+		}
+		body += '\n\nThree-deck pinball on Skulliance\n\n@skulliance';
+		$share.href = 'https://x.com/intent/post?text=' + encodeURIComponent(body)
+		            + '&url=' + encodeURIComponent('https://skulliance.io/staking/sarcophagusgame.php');
+	}
+
 	var $carbon = document.getElementById('pb-carbon');
 	var banked = false;
 	function bank(g) {

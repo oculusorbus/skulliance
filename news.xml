@@ -33,6 +33,20 @@
     <language>en</language>
 
     <item>
+      <title>Share your Sarcophagus runs, and a page to send people to</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-28-sarcophagus-share</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>Sarcophagus now has a front door at sarcophagusgame.php that anyone can open without an account, and the game-over card has a Share button. One click writes your score, the deepest floor you reached and any Wardens you felled, and the link brings all three playfields along as a full-size picture.</description>
+      <content:encoded><![CDATA[**Sarcophagus has a page you can hand to anyone.** It is public, it needs no account, and it shows the three playfields with a button straight into the game. That is the link to use when you want to show somebody the table rather than explain it.
+
+**And the game-over card has a Share button now.** One click opens X with your run already written: your score, how deep you got, and how many Wardens you put down if you managed any. The link carries the artwork, so the post renders all three boards as a full-size picture without you uploading anything.
+
+The table itself has never needed an account. You can play it signed out and it plays exactly the same; signing in is what makes a game count toward the leaderboard, pay its CARBON and drop a trait. The card now tells you plainly when a game did not count, and why, rather than saying nothing at all.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Boss Battles and DHC Arena now show what they pay today</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-28-trait-rotation-widened</guid>

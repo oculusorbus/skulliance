@@ -64,6 +64,7 @@ $pages = array(
 	'skullswap.php'         => '/lib/', 'dhcgame.php'            => '/lib/',
 	'skullracergame.php'    => '/lib/', 'cryptcrawlgame.php'     => '/lib/',
 	'cryptconquestgame.php' => '/lib/', 'guardiansgame.php'      => '/lib/',
+	'sarcophagusgame.php'   => '/lib/',
 	'gallery.php'           => '/lib/', 'error.php'              => '/lib/',
 	'dropship/header.php'   => '/../lib/',   // every Drop Ship page
 );
