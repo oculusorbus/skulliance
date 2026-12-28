@@ -84,7 +84,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				         table shows what is left to hit and the glass shows what
 				         is held. Between them there is nothing to remember. */ ?>
 				<div class="pb-skull" id="pb-skull"></div>
-				<div class="pb-say" id="pb-say">PULL THE PLUNGER</div>
+				<?php /* EMPTY, and it has to be. The say line is the shout and the
+				         shout starts silent -- but the updater only writes when the
+				         text CHANGES, and lastSay starts as the empty string. So a
+				         default baked into the markup is a string that matches the
+				         first comparison, never gets written over, and sits on the
+				         glass for the whole game. It did: "PULL THE PLUNGER" stayed
+				         up through the plunge and into play. The row keeps its
+				         min-height, so nothing moves when the first real one fires. */ ?>
+				<div class="pb-say" id="pb-say"></div>
 				<?php /* THE STANDING GOAL. The say line is the shout -- it fires
 				         AFTER an award and fades. This is the instruction, and it
 				         is what the table has never had: every piece of rule state
@@ -286,6 +294,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
    * Between them and the tightened rows that is about 65px back,
    * which is the plunger strip and the gap under it.
    */
+  /*
+   * AND THE STATS ROW KEEPS CLEAR OF THE BURGER.
+   *
+   * #burger-icon is position:fixed at the viewport's top right, a
+   * 50x39 box, and it only exists below 701px -- the same breakpoint
+   * as everything else here. The title used to sit under it and a
+   * title is a fine thing to have a menu button on top of. With the
+   * title gone the stats row came up to meet it and the CARBON
+   * multiplier ended up underneath it.
+   *
+   * The gap is not a hole: the button sits in it. Reserving the space
+   * a fixed element occupies is the only way four evenly-spread cells
+   * and an overlay can share one row.
+   */
+  .pb-stats { padding-right:46px; }
   .pb-glass { padding:5px 10px 6px; }
   .pb-title { display:none; }
   .pb-stats b { font-size:1.08rem; }
