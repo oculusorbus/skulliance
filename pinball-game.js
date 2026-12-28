@@ -91,7 +91,7 @@ var PANEL_NUDGE = { lidR: [0.055, 0.070] };
  * drawLetters, because the alignment tool writes into this object and
  * a local would have been a copy it could not reach.
  */
-var LETTER_NUDGE = { S: [0.063, 0.749], K: [-0.063, 0.749] };
+var LETTER_NUDGE = { S: [-0.051, 0.516], K: [0.051, 0.516] };
 
 var ART_OMITS = {
   /*
