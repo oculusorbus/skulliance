@@ -735,17 +735,42 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (room > 160 && bh > room) { bh = room; bw = bh * 768 / 1152; }
 		cv.style.width = Math.round(bw) + 'px';
 		cv.style.height = Math.round(bh) + 'px';
-		cv.style.marginLeft = Math.round((cw0 - bw) / 2) + 'px';
 		cv.style.display = 'block';
+		/* auto, not a computed offset. The board only ever ends up
+		   narrower than the cabinet when the apron needs the room, and
+		   centring it is then the browser's job -- an arithmetic
+		   centre is one more number that can disagree with the
+		   layout, which is exactly what went wrong one line below. */
+		cv.style.marginLeft = 'auto';
+		cv.style.marginRight = 'auto';
 		/* Only ever a FLOOR for the wrap, never a cap on the cabinet:
 		   the table is full width now, so its height is whatever that
 		   width implies, and this just centres it in what is left. */
 		wrap.style.setProperty('--pb-fit', avail + 'px');
-		/* The full-width bleed, measured rather than assumed. */
+		/*
+		 * THE FULL-WIDTH BLEED, CORRECTED AGAINST ITSELF.
+		 *
+		 * "Why is everything aligned left on mobile with a gap on the
+		 * left?" Because this pulled the cabinet left by the WRAP's
+		 * left edge -- and .pb-wrap is a centred flex container, so it
+		 * had already placed a viewport-wide child centred and
+		 * overflowing equally on both sides. The offset was a second
+		 * correction applied on top of a correct one.
+		 *
+		 * There is no arithmetic that is safe here, because the answer
+		 * depends on every ancestor's padding and on how flex resolves
+		 * an item wider than its line. So it does not do arithmetic:
+		 * it lays the cabinet out at full width with no offset, asks
+		 * the browser where that actually landed, and shifts it by
+		 * exactly that. One forced reflow per resize, and it cannot be
+		 * wrong by construction.
+		 */
 		var cw = document.documentElement.clientWidth;
 		cab.style.width = cw + 'px';
-		cab.style.marginLeft = (-r.left) + 'px';
+		cab.style.marginLeft = '0px';
 		cab.style.marginRight = '0px';
+		var cr = cab.getBoundingClientRect();
+		if (Math.abs(cr.left) > 0.5) cab.style.marginLeft = (-cr.left) + 'px';
 		view.resize();
 	}
 	fit();
