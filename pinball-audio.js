@@ -68,6 +68,31 @@ var master, clip, comp, mechBus, scoreBus, musicBus;
 var noiseBuf = null;
 var waves = {};
 var vol = 1, off = false;
+
+/*
+ * THE EFFECTS MASTER, and it is a mix decision rather than a constant.
+ *
+ * "It feels like the sound fx are still louder than the music." They
+ * were, and raising the music further could not fix it: both tracks
+ * peak at 0.58, so there are only about two decibels of headroom in
+ * them before a loud bar clips. The lever that had the room in it was
+ * this one.
+ *
+ * 0.80 to 0.56 is -3.1 dB on everything the table plays, and with the
+ * music up to 0.92 the pair move about four and a half decibels closer
+ * than they were an hour ago.
+ *
+ * WHY THE EFFECTS READ LOUDER THAN THEIR NUMBERS SAY, which is worth
+ * recording because the first attempt matched the RMS and still came
+ * out wrong. Music is a CONTINUOUS bed and the effects are TRANSIENTS,
+ * and the ear weights a transient far above a steady tone of the same
+ * measured level. On top of that mechBus -- the thuds, the coils, the
+ * rolling ball -- connects straight to the soft clipper and skips the
+ * compressor entirely, by design, so the heaviest sounds on the table
+ * are also the only ones with nothing holding them down. Matching
+ * meters was never going to match ears.
+ */
+var SFX_MIX = 0.56;
 var live = 0, peak = 0, stolen = 0, made = 0;
 var VOICE_CAP = 32;
 var voices = [];
@@ -147,7 +172,7 @@ function boot() {
   clip.curve = softCurve(1.6);
   clip.oversample = 'none';
   master = ctx.createGain();
-  master.gain.value = 0.8 * (off ? 0 : vol);
+  master.gain.value = SFX_MIX * (off ? 0 : vol);
   clip.connect(master); master.connect(ctx.destination);
 
   comp = ctx.createDynamicsCompressor();
@@ -1621,7 +1646,7 @@ PBAudio.ignoreSilentSwitch = function (on) {
 };
 
 function applyGain() {
-  if (master) master.gain.setTargetAtTime(0.8 * (off ? 0 : vol), ctx.currentTime, 0.02);
+  if (master) master.gain.setTargetAtTime(SFX_MIX * (off ? 0 : vol), ctx.currentTime, 0.02);
 }
 PBAudio.mute = function (m) {
   if (m === undefined) return off;

@@ -541,18 +541,22 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 *
 		 * It was at 0.42 against an effects master of 0.80, so the
 		 * table was playing roughly twice as loud as what it was
-		 * playing over. Both tracks measure -16.8 dBFS RMS with peaks
-		 * at 0.58 -- conservative masters with headroom to spare -- so
-		 * 0.78 lands them at -18.7 dBFS out, which is a bed that sits
-		 * WITH the effects instead of under them, and still peaks
-		 * under 0.46 with nothing clipping.
+		 * playing over.
+		 *
+		 * 0.78 was the first answer and it was not enough -- "it feels
+		 * like the sound fx are still louder than the music" -- so the
+		 * rest came off the effects instead. See SFX_MIX. The reason
+		 * the music could not simply come up further is in the
+		 * measurement: both tracks peak at 0.58, so 0.92 is about all
+		 * there is before a loud bar clips, and at that the bed sits
+		 * at -17.3 dBFS out.
 		 *
 		 * AND IT FOLLOWS THE VOLUME SLIDER, not just the mute. Two
 		 * things at the same level have to stay at the same level, or
 		 * the first turn of the knob undoes it. MUSIC_MIX is the ratio
 		 * between them and the slider scales both.
 		 */
-		var MUSIC_MIX = 0.78;
+		var MUSIC_MIX = 0.92;
 		function musicLevel() {
 			var v = (window.PBAudio && PBAudio.volume) ? PBAudio.volume() : 1;
 			return MUSIC_MIX * (isNaN(v) ? 1 : v);
