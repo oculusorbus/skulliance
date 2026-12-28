@@ -1122,14 +1122,16 @@ Table.prototype.buildUpper = function (deck) {
      * ball-widths below the painted pipe ends at 1070 and sitting in
      * the apron's shadow instead of in the channel the art draws for
      * it. The painting puts the shooter's seat right under those two
-     * rounded ends; -0.45 lands the ball's centre on row 1089, which
-     * is in it.
+     * rounded ends. -0.45 landed it on row 1089, which is BELOW them
+     * rather than between them -- close enough to look deliberate and
+     * not close enough to be right. -0.23 seats it at row 1062, in
+     * the notch the two ends make.
      *
-     * It costs 0.25 off a 3.5 lane, which the plunge does not notice:
+     * It costs 0.47 off a 3.5 lane, which the plunge does not notice:
      * measured after the change the ball still clears the dome and
      * comes down the far side on a full-power launch.
      */
-    this.chain([Vec2(W, -0.45), Vec2(W - 0.44, -0.45)], MAT.wall, 'lane-floor');
+    this.chain([Vec2(W, -0.23), Vec2(W - 0.44, -0.23)], MAT.wall, 'lane-floor');
   }
 
   this.spire(deck, top, S);
@@ -1641,15 +1643,33 @@ Table.prototype.contentVault = function (D, W, CX) {
    * it is meant to throw, and it takes the skull from 0.96 tall to
    * 1.18 -- 23% bigger, which is the whole budget.
    *
-   * RESULTING CLEARANCES, none of them in the band:
-   *   ring -> rail crown  0.447      skull -> pop inner  0.460
-   *   pop -> pop          0.557      ring -> lane wall   0.690
+   * PUSHED TO THE WALL, which is the second pass at this and the one
+   * that spends the whole budget. "Push the size as big as it will go
+   * without disrupting gameplay or orbiting."
    *
-   * The pops also get FURTHER APART as the ring widens, which is the
-   * one thing here that improves for free: 0.463 to 0.557, so the
-   * drop-in gap at the top of the ring is a wider door than it was.
+   * The first pass kept 0.45 of clearance everywhere out of caution.
+   * The real floor is 0.43 -- the first value clear of the 0.27-0.42
+   * band where a ball neither passes nor is held -- and once both
+   * clearances sit exactly on it the whole thing is one equation:
+   *
+   *     skull half-height = 1.897 - 2 x 0.43 - 2 x POP
+   *
+   * so every 0.01 off a pop is worth 0.04 of skull, and the pop is
+   * the ONLY free variable left. 0.19 is where I stopped: that is a
+   * pop 1.41 times the ball's width, and below it the thing stops
+   * being a bumper. At 0.16 it would be 1.19x -- a post with a coil
+   * in it, whose contact normal swings wildly across a hit, which is
+   * "disrupting gameplay" by any reading.
+   *
+   * RESULTING CLEARANCES, both of the tight ones exactly on 0.43:
+   *   ring -> rail crown  0.430      skull -> pop inner  0.430
+   *   pop -> pop          0.597      ring -> lane wall   0.673
+   *
+   * 0.96 tall at the start of today, 1.18 after the first pass, 1.31
+   * now -- a 37% bigger Warden, and nothing is left to give that does
+   * not cost the orbit or the pops.
    */
-  var RING = 1.25, POP = 0.20, N = 8;
+  var RING = 1.277, POP = 0.19, N = 8;
 
   /* The skull: a cranium wider than its jaw, with no flat top -- a
      level edge anywhere is a shelf, and gravity here is straight
@@ -1668,15 +1688,15 @@ Table.prototype.contentVault = function (D, W, CX) {
    * can get in to hit it, which is the whole point of a ring rather
    * than a wall.
    */
-  /* The traced silhouette, scaled 1.23 about its own centre -- the
+  /* The traced silhouette, scaled 1.37 about its own centre -- the
      same eight vertices in the same proportions, so it is still the
      shape that was sampled off the painting and not a new guess. The
      sprite is sized from this box, so the picture grows with it. */
   this.standup('skull' + D, [
-    Vec2(SKX - 0.369, SKY - 0.074), Vec2(SKX - 0.344, SKY + 0.307),
-    Vec2(SKX,         SKY + 0.590), Vec2(SKX + 0.344, SKY + 0.307),
-    Vec2(SKX + 0.369, SKY - 0.074), Vec2(SKX + 0.184, SKY - 0.480),
-    Vec2(SKX,         SKY - 0.590), Vec2(SKX - 0.184, SKY - 0.480)
+    Vec2(SKX - 0.411, SKY - 0.082), Vec2(SKX - 0.384, SKY + 0.343),
+    Vec2(SKX,         SKY + 0.658), Vec2(SKX + 0.384, SKY + 0.343),
+    Vec2(SKX + 0.411, SKY - 0.082), Vec2(SKX + 0.206, SKY - 0.534),
+    Vec2(SKX,         SKY - 0.658), Vec2(SKX - 0.206, SKY - 0.534)
   ]);
 
   /* Eight pops on the ring, starting at the top so one sits directly
@@ -2676,7 +2696,7 @@ Pinball.prototype.addBall = function (x, y) {
  * "I don't feel in control."
  */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(T.W - 0.22, -0.28);   /* clear of the lane floor at -0.45 */
+  this.ball = this.addBall(T.W - 0.22, -0.06);   /* clear of the lane floor at -0.23 */
   this.ready = true;
 };
 
@@ -3048,7 +3068,7 @@ var HOLD_NUDGE = {
      score 63 and 69. Its other two are not rings and are set by eye. */
   'mouth#1':  [-0.023, 0.148],   /* L2, rosette found at (381, 480) */
   'spire#1':  [-0.023, 0.446],   /* L2: the arched recess, crown row 86 */
-  'crypt#1':  [-0.016, 0.156]    /* L2: its port is at (243,294), not where
+  'crypt#1':  [-0.016, 0.242]    /* L2: its port is at (243,294), not where
                                     deck 0's is -- the Gallery moved it   */
 };
 
@@ -3984,7 +4004,51 @@ Pinball.prototype.onCore = function () {
     this.bumpMult(12, 'WARDEN DOWN');
     this.wardenHits = 0;
     this.wardenRage = (this.wardenRage || 0) + 1;
-    this.wardenFall(!!this.arena);
+
+    /* In the raid, this kill is the one that breaks the seal. */
+    if (this.arena) { this.wardenFall(true); return; }
+
+    /*
+     * AND THE KILL IS A LOCK, NOT A FREE MULTIBALL.
+     *
+     * "The boss skull is a lock. So multiball should not enable
+     * unless SKULL has been spelled out at least once and the
+     * necessary locks have occurred... The lock in this case is the
+     * kill. But it has to be a QUALIFYING kill."
+     *
+     * Which is right, and it fixes an asymmetry I had not seen: every
+     * other floor makes you earn a raid twice over -- collect SKULL
+     * to light the lamp, then make the lock shot three times -- and
+     * the Vault handed you one for eight hits on a target the whole
+     * floor funnels you into. The best multiball on the table was
+     * also the cheapest.
+     *
+     * So the Warden's core is now the Vault's lock, gated exactly
+     * like the Crypt's saucer is downstairs. Locks are shared across
+     * floors, so a player carrying two from below gets the raid on
+     * their first qualified kill; one carrying none needs three.
+     *
+     * An UNQUALIFIED kill is not wasted -- it still pays the biggest
+     * single award on the table and still plays the whole death. It
+     * just does not seal the crypt, which is what "treated like any
+     * other multiball" means.
+     */
+    if ((this.floor || 0) === 2 && this.lockLit) {
+      this.locks++;
+      this.add(PTS.lock);
+      if (this.locks >= 3) {
+        this.locks = 0;
+        this.lockLit = false;
+        this.wardenFall(false);      /* the raid follows the resurrection */
+        return;
+      }
+      this.talk('THE WARDEN FALLS - ' + this.locks + '/3 LOCKED', 3.2);
+      this.wardenFall(true);
+      return;
+    }
+
+    this.ballSave = Math.max(this.ballSave, 10);
+    this.wardenFall(true);
     return;
   }
   this.shake = Math.max(this.shake, 6);
@@ -4273,7 +4337,7 @@ Pinball.prototype.stepWarden = function (dt) {
   /* 6.03, not 5.95: the eye sockets rose with the cranium when the
      skull was scaled, and a shot that leaves from the cheekbone reads
      as coming out of nowhere. */
-  this.fireAimed(T.W / 2, 2 * T.PITCH + 6.03, 3.4 + 1.4 * k, 0.07);
+  this.fireAimed(T.W / 2, 2 * T.PITCH + 6.08, 3.4 + 1.4 * k, 0.07);
 };
 
 Pinball.prototype.onJack = function () {
@@ -5357,10 +5421,16 @@ Pinball.prototype.goal = function () {
    * needs and the one the old line hid.
    */
   if (this.lockLit) {
-    var where = (this.floor || 0) === 2 ? 'DROP TO THE VESTIBULE' : 'THE VESTIBULE';
     var ln = this.locks || 0;
-    return (ln ? 'LOCKED ' + ln + '/3 - ' + where + ' AGAIN'
-                : 'LOCK LIT - ' + where);
+    /* On the Vault the lock IS the kill, so the line names the kill
+       and carries the same count -- the player must be able to see
+       that this floor's lock and the floors below share a tally. */
+    if ((this.floor || 0) === 2) {
+      var hh = this.wardenHits || 0;
+      return 'LOCK LIT - KILL THE WARDEN  ' + ln + '/3   (' + hh + '/' + this.SKULL_HP + ')';
+    }
+    return (ln ? 'LOCKED ' + ln + '/3 - THE VESTIBULE AGAIN'
+                : 'LOCK LIT - THE VESTIBULE');
   }
   /* The top floor has one thing to say and it outranks the Vault. */
   if ((this.floor || 0) === 2) {
