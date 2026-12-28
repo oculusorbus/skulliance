@@ -1055,6 +1055,40 @@ function wardenDie() {
  * the key the floor is already playing in rather than announcing a
  * new one.
  */
+/*
+ * THE QUAKE. A floor-length rumble that is doing one job: get louder.
+ *
+ * Built as three detuned sub oscillators rather than filtered noise,
+ * because noise reads as wind and beating sines read as MASS -- the
+ * slow throb where 31, 33 and 36Hz interfere is the part a phone
+ * speaker turns into a physical buzz. Over them, debris: a dozen
+ * scattered bandpassed knocks whose rate and gain both climb, so the
+ * ear is told the same thing twice in two different ways.
+ *
+ * Every loop here is a fixed count. The resurrection cue once shipped
+ * with a while-loop whose step converged, and it hung the browser.
+ */
+function wardenQuake() {
+  if (!ctx) return;
+  var D = 1.6;
+  duck(0.55, D + 0.2, 0.5);
+  [31, 33.5, 36.5].forEach(function (f, k) {
+    tone({ w: 'sine', f: f, f2: f * 1.22, a: D * 0.75, d: D, pd: D,
+           g: 0.16 + k * 0.04, bus: mechBus, prio: 10 });
+  });
+  noise({ type: 'lowpass', f: 90, f2: 420, fd: D, q: 1.1, d: D,
+          g: 0.22, a: D * 0.8, prio: 9 });
+  for (var i = 0; i < 14; i++) {
+    /* squared, so the knocks crowd toward the end rather than
+       arriving at a steady rate that reads as a machine */
+    var t = D * Math.pow(i / 14, 1.7);
+    var k2 = i / 14;
+    noise({ type: 'bandpass', f: 220 + k2 * 520, q: 2.2, d: 0.05 + k2 * 0.06,
+            g: 0.05 + k2 * 0.17, a: 0.002, at: t, prio: 7,
+            pan: (Math.random() * 2 - 1) * 0.5 });
+  }
+}
+
 function wardenRise() {
   if (!ctx) return;
   duck(0.45, 1.1, 0.7);
@@ -1487,6 +1521,7 @@ PBAudio.event = function (e, game) {
     case 'fall':        fall(e.deck); break;
     case 'modestart':   modeStart(); break;
     case 'wardenDie':   wardenDie(); break;
+    case 'wardenQuake': wardenQuake(); break;
     case 'wardenRise':  wardenRise(); break;
     case 'multiball':   multiball(); break;
     case 'drain':       drain(); break;

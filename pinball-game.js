@@ -1288,6 +1288,12 @@ View.prototype.drawFeatures = function () {
          * are the same wedges.
          */
         var ph = gg.wphase;
+        /* THE CRYPT IS EMPTY FOR THE WHOLE QUAKE. The pieces are
+           gone, nothing is drawn, and the only thing happening is the
+           board shaking harder every frame -- which is the beat. A
+           25%-alpha ghost of the skull hanging there through it would
+           undo the one thing the pause is for. */
+        if (ph === 'quake') continue;
         if (ph) {
           var spread = (ph === 'die')
             ? 1 - Math.max(0, gg.wtime) / (gg.WARDEN_DIE || 1.5)

@@ -273,6 +273,7 @@ const CUES = {
    * were not in the table, which is the whole reason it shipped.
    */
   'warden dies':     () => A.event({ type: 'wardenDie' }),
+  'warden quakes':   () => A.event({ type: 'wardenQuake' }),
   'warden rises':    () => A.event({ type: 'wardenRise' }),
   'unknown event':   () => A.event({ type: 'nonesuch' })
 };

@@ -3622,7 +3622,7 @@ Pinball.prototype.newGame = function () {
   this.arenaEnds = 0;
   this.wardenLock = false;      /* the crypt must clear before it dies again */
   this.wardenLockAt = 0;
-  this.wphase = '';             /* '' | 'die' | 'rise' */
+  this.wphase = '';             /* '' | 'die' | 'quake' | 'rise' */
   this.wtime = 0;
   this.wfly = 0;                /* 0 assembled .. 1 flung apart */
   this.wseal = false;
@@ -4023,8 +4023,25 @@ Pinball.prototype.onCore = function () {
  * again -- the player earned the spectacle twice -- then rises into an
  * open floor. One raid per kill, and no way to stack a second.
  */
-Pinball.prototype.WARDEN_DIE = 1.5;
-Pinball.prototype.WARDEN_RISE = 1.1;
+/*
+ * THREE BEATS, NOT TWO. "I think there should be a little longer
+ * dramatic pause where the board shakes like an earthquake,
+ * increasing in intensity until the boss reappears."
+ *
+ * The missing beat was the middle one. Coming apart and going back
+ * together are both EVENTS, and running them back to back gave the
+ * player two impacts and nothing in between -- no moment to register
+ * that the thing was actually gone. So the pieces leave, then the
+ * crypt is empty and the board starts to tremble, and the tremble
+ * builds the whole way to the instant the Warden is back.
+ *
+ * The quake is the longest of the three on purpose. It is the only
+ * part with nothing to look at, which is exactly why it has to be the
+ * part you FEEL.
+ */
+Pinball.prototype.WARDEN_DIE = 1.3;
+Pinball.prototype.WARDEN_QUAKE = 1.6;
+Pinball.prototype.WARDEN_RISE = 0.9;
 
 Pinball.prototype.wardenFall = function (final) {
   this.wphase = 'die';
@@ -4101,9 +4118,13 @@ Pinball.prototype.stepFall = function (dt) {
    * happen to overlap. Death runs it up, the resurrection runs it
    * down, and the renderer never has to know which phase it is in.
    */
-  this.wfly = (this.wphase === 'die')
-    ? 1 - Math.max(0, this.wtime) / this.WARDEN_DIE
-    : Math.max(0, this.wtime) / this.WARDEN_RISE;
+  if (this.wphase === 'die') {
+    this.wfly = 1 - Math.max(0, this.wtime) / this.WARDEN_DIE;
+  } else if (this.wphase === 'quake') {
+    this.wfly = 1;                       /* gone, and staying gone */
+  } else {
+    this.wfly = Math.max(0, this.wtime) / this.WARDEN_RISE;
+  }
 
   /*
    * AND THE SHAKE IS SUSTAINED, not a single impulse. "The whole board
@@ -4113,17 +4134,43 @@ Pinball.prototype.stepFall = function (dt) {
    * the resurrection shakes too -- rising as the pieces close in,
    * because something heavy is being reassembled.
    */
-  var k = (this.wphase === 'die') ? (1 - this.wfly) : (1 - this.wfly);
-  this.shake = Math.max(this.shake, 4 + 20 * k * k);
+  /*
+   * ONE CURVE ACROSS ALL THREE BEATS, and it only ever goes up after
+   * the first. The break is the loudest single moment; then the board
+   * is nearly still, which is what makes the build read as a build;
+   * then it climbs for a second and a half and does not stop climbing
+   * until the pieces meet.
+   *
+   * A bumper is about 6 and a jackpot about 12, so 38 at the peak is
+   * three times anything else the table does. It is allowed to be --
+   * nothing else on this table stops the game to do it.
+   */
+  var sk;
+  if (this.wphase === 'die') {
+    sk = 3 + 23 * (1 - this.wfly);                 /* 26 down to 3 */
+  } else if (this.wphase === 'quake') {
+    var q = 1 - Math.max(0, this.wtime) / this.WARDEN_QUAKE;
+    sk = 3 + 27 * q * q;                           /* 3 up to 30 */
+  } else {
+    sk = 30 + 8 * (1 - this.wfly);                 /* 30 up to 38 */
+  }
+  this.shake = Math.max(this.shake, sk);
 
   this.wtime -= dt;
   if (this.wtime > 0) return;
 
   if (this.wphase === 'die') {
+    this.wphase = 'quake';
+    this.wtime = this.WARDEN_QUAKE;
+    this.events.push({ type: 'wardenQuake' });
+    this.talk('SOMETHING IS COMING BACK', 1.8);
+    return;
+  }
+
+  if (this.wphase === 'quake') {
     this.wphase = 'rise';
     this.wtime = this.WARDEN_RISE;
     this.events.push({ type: 'wardenRise' });
-    this.shake = Math.max(this.shake, 12);
     if (this.wseal) {
       this.talk('IT PULLS ITSELF BACK TOGETHER', 2.2);
     } else {
