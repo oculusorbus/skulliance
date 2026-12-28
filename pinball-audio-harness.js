@@ -260,15 +260,52 @@ const CUES = {
   'countup 1x':      () => A.countUp(50000, 1, false),
   'countup 99x':     () => A.countUp(50000000, 99, true),
   'countup zero':    () => A.countUp(0, 1, false),
+  /*
+   * THE WARDEN'S DEATH AND RESURRECTION, and they were missing.
+   *
+   * wardenRise shipped with `gap *= 0.80; t += gap;` and no floor --
+   * a geometric series converging on 0.52 against a loop testing for
+   * 0.80, so it never terminated and allocated two Web Audio nodes an
+   * iteration. It wedged the tab the moment the boss tried to stand
+   * up, and a wedged main thread cannot process a reload either.
+   *
+   * Every cue in this table was already run on every deck. These two
+   * were not in the table, which is the whole reason it shipped.
+   */
+  'warden dies':     () => A.event({ type: 'wardenDie' }),
+  'warden rises':    () => A.event({ type: 'wardenRise' }),
   'unknown event':   () => A.event({ type: 'nonesuch' })
 };
 
 console.log('every cue runs on every deck');
+/*
+ * AND EVERY CUE RETURNS PROMPTLY, which is a separate assertion from
+ * "it does not throw" and the one that would have caught wardenRise.
+ *
+ * A cue builds its whole voice list synchronously on the main thread,
+ * so a cue that is slow is a dropped frame and a cue that does not
+ * return is a dead browser. 60ms is far above anything here -- the
+ * heaviest real cue measures under 3 -- and is a ceiling on
+ * pathology, not a performance target.
+ *
+ * It cannot catch a true infinite loop, because this harness would
+ * hang with it. That is acceptable: a harness that never finishes is
+ * a loud failure, and the loop itself now carries its own floor AND
+ * its own iteration cap.
+ */
 for (let d = 0; d < 3; d++) {
   A.setDeck(d);
   for (const name in CUES) {
+    const t0 = Date.now();
     try { CUES[name](); }
     catch (e) { fails++; console.log('FAIL  deck ' + (d + 1) + ' / ' + name + ': ' + e.message); }
+    const took = Date.now() - t0;
+    if (took > 60) {
+      fails++;
+      console.log('FAIL  deck ' + (d + 1) + ' / ' + name + ' took ' + took +
+                  'ms to build its voices. A cue runs synchronously on the main ' +
+                  'thread, so this is a dropped frame at best and a hung tab at worst');
+    }
     tick(4);                       /* these cues happen seconds apart */
   }
 }

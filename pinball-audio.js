@@ -993,8 +993,13 @@ function multiball() {
 function wardenDie() {
   if (!ctx) return;
   duck(0.5, 1.4, 0.8);
+  /* 0.52, under the knocker. The harness holds exactly one cue above
+     0.55 and that cue is the knocker, whose entire power is being the
+     loudest single thing on the table -- and this does not need to
+     beat it. It is four layers over a 1.4s duck of everything else,
+     which is a bigger sound than one louder transient. */
   noise({ type: 'bandpass', f: 2600, f2: 220, fd: 0.42, q: 0.8, d: 0.46,
-          g: 0.60, a: 0.0006, prio: 10 });
+          g: 0.52, a: 0.0006, prio: 10 });
   noise({ type: 'highpass', f: 6400, q: 0.7, d: 0.030, g: 0.34, a: 0.0004, prio: 10 });
   tone({ w: 'sine', f: 58, f2: 31, a: 0.002, d: 1.15, pd: 0.85,
          g: 0.46, bus: mechBus, prio: 10 });
@@ -1032,11 +1037,33 @@ function wardenRise() {
           g: 0.26, a: 0.03, prio: 9 });
   tone({ w: 'sine', f: 34, f2: 72, a: 0.04, d: 0.86, pd: 0.70,
          g: 0.34, bus: mechBus, prio: 9 });
-  var t = 0, gap = 0.13;
-  while (t < 0.80) {
+  /*
+   * THE STUTTER ACCELERATES TO A FLOOR, AND THE LOOP IS CAPPED.
+   *
+   * It was written `gap *= 0.80; t += gap;` with no floor, which is a
+   * geometric series: 0.13 x (0.8 + 0.8^2 + ...) converges on 0.52 and
+   * never reaches the 0.80 the condition tests for. An infinite loop
+   * allocating two Web Audio nodes an iteration.
+   *
+   * It hung the tab the instant the Warden tried to stand back up --
+   * "the skull never resurrected, so the game is literally frozen with
+   * nothing I can do", and then "even refreshing the page does
+   * nothing", because a wedged main thread cannot process a reload.
+   * Chrome's own Page Unresponsive dialog was the real bug report.
+   *
+   * Two independent guards, because one off-by-one in an audio cue
+   * should never be able to take the browser down again: the gap has a
+   * FLOOR, which makes the series diverge and the loop terminate on
+   * its own terms, and the count has a CAP, which terminates it even
+   * if someone edits the floor away.
+   */
+  var t = 0, gap = 0.13, n = 0;
+  while (t < 0.80 && n < 24) {
     noise({ type: 'bandpass', f: 1500 + t * 2600, q: 6.0, d: 0.030,
             g: 0.10 + t * 0.10, a: 0.0005, at: t, prio: 7 });
-    gap *= 0.80; t += gap;
+    t += gap;
+    gap = Math.max(0.038, gap * 0.82);
+    n++;
   }
   var f = DECK_ROOT[deck] * 2;
   [0, 7, 12].forEach(function (sm) {

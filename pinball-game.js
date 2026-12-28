@@ -2031,13 +2031,22 @@ View.prototype.drawBumpers = function (t, P) {
         continue;
       }
       if (fly > 0) {
-        /* A pop in flight is lit from the blast behind it, so it is
-           drawn hot whatever it was doing when the skull went. */
+        /*
+         * A POP IN FLIGHT IS STILL A POP. It was drawn in EMBER with a
+         * glow behind it, on the theory that it was lit by the blast.
+         * "They looked cheesy with the yellow overlay since that
+         * doesn't match the gold metallic of the platform."
+         *
+         * Right, and the theory was wrong anyway: these are machined
+         * metal rings leaving a dark board, and a thing that lights up
+         * as it is thrown reads as a cartoon. Lit from the front, a
+         * tumbling object does not change colour -- it changes SIZE
+         * and it dims as it goes. The drama is the motion.
+         */
         bc.save();
         bc.globalAlpha = fa;
-        this.disc(bm.x + fx, bm.y + fy, bm.r * fr, 'EMBER', true);
+        this.disc(bm.x + fx, bm.y + fy, bm.r * fr, 'SHELL', false);
         bc.restore();
-        this.hitGlow(bm.x + fx, bm.y + fy, bm.r * 1.6 * fr, 'EMBER', fa);
         continue;
       }
       /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
