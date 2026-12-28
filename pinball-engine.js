@@ -2622,6 +2622,16 @@ Pinball.prototype.applyPending = function () {
        */
       var now = this.clock;
       if (now - (this.nestAt || 0) > 1.2) this.nestRun = 0;
+      /*
+       * AND IT DOES NOT TIRE IN THE ARENA. nestRun is one counter for
+       * the whole nest, not one per ball, so three balls blow through
+       * eighteen hits in about a second -- the ring would go limp
+       * within a breath of the seal closing and the free-for-all
+       * would be three balls rolling round a dead ring. The rule
+       * exists to break a LOCK, and nothing can lock in there: the
+       * arena ends on its own clock.
+       */
+      if (this.arena) this.nestRun = 0;
       this.nestRun = (this.nestRun || 0) + 1;
       this.nestAt = now;
       /*
@@ -3379,6 +3389,8 @@ Pinball.prototype.newGame = function () {
    * be.
    */
   this.vaultOpen = false;       /* the reported one */
+  this.arena = false;
+  this.arenaEnds = 0;
   this.lockLit = false;
   this.superLit = false;
   this.lanes = {};
@@ -3715,11 +3727,30 @@ Pinball.prototype.onCore = function () {
     this.add(v);
     this.lootAdd(120000);
     this.bumpMult(12, 'WARDEN DOWN');
-    this.ballSave = Math.max(this.ballSave, 10);
     this.wardenHits = 0;
     this.wardenRage = (this.wardenRage || 0) + 1;
-    this.talk('THE WARDEN FALLS', 4.5);
     this.shake = 20;
+    /*
+     * AND THE MOUTH OPENS. The owner's mechanic: the skull swallows
+     * the ball and spits three back into a floor nothing can leave.
+     *
+     * THE KILL IS THE TRIGGER, not a second lock counter. He had the
+     * ball locking in the mouth on a hit while the eyes burned, which
+     * is the better IMAGE and the wrong COUNTER: this floor already
+     * runs an eight-hit damage ladder, so three locks would be six or
+     * more hits and the kill would fire in the middle of the lock
+     * sequence. One ladder, one payoff, and the picture he wanted --
+     * the ball disappearing into the skull -- is the moment you won.
+     *
+     * NOT DURING A RAID. A sealed arena with three balls in the nest
+     * lands eight more hits inside twenty seconds, and that is the
+     * infinite cycle he flagged himself. The damage still counts and
+     * still pays; it just cannot re-seal a floor that is already
+     * sealed.
+     */
+    if (!this.arena && (this.floor || 0) === 2) { this.startArena(); return; }
+    this.ballSave = Math.max(this.ballSave, 10);
+    this.talk('THE WARDEN FALLS', 4.5);
     return;
   }
   this.shake = Math.max(this.shake, 6);
@@ -3998,6 +4029,75 @@ Pinball.prototype.lockBall = function () {
   this.add(PTS.lock);
 };
 
+/*
+ * THE ARENA -- the Vault sealed, three balls, and nowhere for them to
+ * go but the skull.
+ *
+ * "The excitement of multiball on the boss is being able to fire lots
+ * of balls into that circle and create anarchy."
+ *
+ * WHY A KICKBACK AND NOT A FLOOR. The obvious seal is a chain across
+ * the bottom, and this table has a rule against exactly that: no flat
+ * horizontal surfaces, because a ledge is a permanent shelf. A floor
+ * under the flippers is worse than a shelf -- it is below the bats, so
+ * a ball that reaches it is not saved, it is parked somewhere nothing
+ * can reach until the seal lifts. Three balls parked in a gutter is
+ * the opposite of anarchy.
+ *
+ * So the Vault's floor becomes a KICKBACK for the duration, which is a
+ * device a real machine already has. A ball that gets past the bats is
+ * thrown back up the middle at the nest. Nothing is teleported and
+ * nothing is parked; the floor simply refuses to accept a ball.
+ */
+Pinball.prototype.ARENA_SECS = 25;
+
+Pinball.prototype.startArena = function () {
+  this.arena = true;
+  this.arenaEnds = this.clock + this.ARENA_SECS;
+  this.multiball = true;
+  this.raidLevel++;
+  this.jackpots = 0;
+  this.jackpotPot = 0;
+  this.pendingBalls = 2;          /* three on the floor, counting this one */
+  this.pendingAt = this.clock - 9;
+  this.talk('THE WARDEN FALLS - THE CRYPT IS SEALED', 4.0);
+  this.events.push({ type: 'multiball' });
+};
+
+Pinball.prototype.endArena = function () {
+  if (!this.arena) return;
+  this.arena = false;
+  this.pendingBalls = 0;
+  /* The seal lifting with three balls above the bats would drain all
+     three in one breath, which is a punishment for having won. The
+     save covers the moment it opens. */
+  this.ballSave = Math.max(this.ballSave, 6);
+  this.talk('THE SEAL BREAKS', 2.6);
+};
+
+/*
+ * THE FLOOR REFUSES THE BALL. Run before the cull, so a ball that
+ * would have left the Vault is thrown back at the nest instead.
+ */
+Pinball.prototype.stepArena = function (dt) {
+  if (!this.arena) return;
+  if (this.over || this.bonus) { this.endArena(); return; }
+  if (this.clock >= this.arenaEnds) { this.endArena(); return; }
+  var y0 = (T.DECKS - 1) * T.PITCH, hit = false;
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], p = b.getPosition();
+    if (p.y - y0 > 0.52) continue;
+    if (b.getLinearVelocity().y > 0) continue;
+    var x = p.x < 0.70 ? 0.70 : (p.x > T.W - 0.70 ? T.W - 0.70 : p.x);
+    b.setPosition(Vec2(x, y0 + 0.56));
+    /* Up the middle and hard enough to reach the ring, with a little
+       side to it so three balls do not stack into one column. */
+    b.setLinearVelocity(Vec2((x - T.W / 2) * -1.6, 19.0));
+    hit = true;
+  }
+  if (hit) { this.shake = Math.max(this.shake, 5); this.events.push({ type: 'sling', idx: 0 }); }
+};
+
 Pinball.prototype.startMultiball = function () {
   this.locks = 0;
   this.multiball = true;
@@ -4142,6 +4242,7 @@ Pinball.prototype.tick = function (dt) {
   if (global.PBAudio) PBA(function () { global.PBAudio.frame(selfG, dt); });
   this.autoLaunch();
   this.stepSpire(dt);
+  this.stepArena(dt);
   this.stepFeed(dt);
   this.stepRing(dt);
   this.stepWarden(dt);
@@ -4225,7 +4326,18 @@ Pinball.prototype.handle = function (e) {
       break;
 
     case 'bumper':
-      this.add(PTS.bumper);
+      /*
+       * AND THEY PAY NOTHING IN THE ARENA. Sized before it was built:
+       * twenty-five sealed seconds is about five hundred pop hits,
+       * which at 2,500 and a Vault multiplier is 61 million against
+       * the kill's own 39. Farming the ring would out-earn the boss by
+       * half again, which is the exploit the owner flagged.
+       *
+       * The ricochets are the POINT and they still happen -- they are
+       * what puts the ball on the skull. They are the mechanism, not
+       * the reward.
+       */
+      if (!this.arena) this.add(PTS.bumper);
       this.bumperHits = (this.bumperHits || 0) + 1;
       this.shake = Math.max(this.shake, 2);
       if (this.skillArmed && this.skillKind === 'full' && this.clock < this.skillUntil) {
@@ -4637,6 +4749,15 @@ Pinball.prototype.litScoop = function () {
 Pinball.prototype.goal = function () {
   if (this.over) return '';
   if (this.ready) return 'PULL BACK AND RELEASE';
+  /*
+   * THE ARENA OUTRANKS THE RAID LINE, because it is a different
+   * situation with a clock on it: the floor is sealed, the only shot
+   * is the skull, and the player needs to know how long that lasts.
+   */
+  if (this.arena) {
+    var left = Math.max(0, Math.ceil(this.arenaEnds - this.clock));
+    return 'SEALED - BREAK THE SKULL  (' + left + ')';
+  }
   if (this.multiball) {
     /*
      * AND THE VAULT HAS NO CRYPT, so up there it names the skull.
@@ -4797,19 +4918,19 @@ Pinball.prototype.onDrain = function () {
   if (this.balls.length > 0) {
     /* Multiball drains down to one ball and simply ends. */
     if (this.multiball && this.balls.length === 1) {
-      this.multiball = false; this.superLit = false; this.pendingBalls = 0;
+      this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;
       this.talk('RAID OVER', 2.4);
     }
     return;
   }
   if (this.ballSave > 0) {
-    this.multiball = false; this.superLit = false; this.pendingBalls = 0;   /* a save must still end the raid */
+    this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;   /* a save must still end the raid */
     this.chainPay(false);                            /* the ball was never really lost */
     this.talk('BALL SAVED', 2);
     this.plunger = 0; this.serve();
     return;
   }
-  this.multiball = false; this.superLit = false; this.pendingBalls = 0;
+  this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;
   this.chainLose();
 
   /*
