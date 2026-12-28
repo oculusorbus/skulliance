@@ -1246,16 +1246,24 @@ View.prototype.drawFeatures = function () {
        * because it is made of the board's own material, and it lifts a
        * step when the target is struck.
        */
-      if (this.omits.standup) {
-        /* SHELL 3 at rest, picked off a pair -- "option 2 works". The
-           darker step sat too close to the Gallery's own shadows and
-           the target read as a hole in the painting rather than a
-           thing standing on it. */
-        ctx.fillStyle = Pi.of('SHELL', hot ? 4 : 3);
+      /*
+       * BODY AND RIM BOTH COME OUT OF THE PAINTING. The percentiles
+       * are the choice; the colours are the board's. 80 sits one step
+       * above this floor's mid tone, which is what makes the target
+       * read as standing on the board rather than cut out of it, and
+       * 99 is its own specular bone for the rim.
+       */
+      var omitted = !!this.omits.standup;
+      if (omitted) {
+        ctx.fillStyle = this.plateTone(hot ? 0.90 : 0.80, Pi.of('SHELL', hot ? 3 : 2));
         ctx.fill();
       }
-      ctx.strokeStyle = Pi.of('MARROW', hot ? 4 : 3); ctx.lineWidth = (1) * LW; ctx.stroke();
-      ctx.strokeStyle = Pi.of('MARROW', hot ? 2 : 1); ctx.lineWidth = (1) * LW; ctx.stroke();
+      var rimHi = omitted ? this.plateTone(hot ? 1.00 : 0.99, Pi.of('MARROW', hot ? 4 : 3))
+                          : Pi.of('MARROW', hot ? 4 : 3);
+      var rimLo = omitted ? this.plateTone(hot ? 0.93 : 0.90, Pi.of('MARROW', hot ? 2 : 1))
+                          : Pi.of('MARROW', hot ? 2 : 1);
+      ctx.strokeStyle = rimHi; ctx.lineWidth = (1) * LW; ctx.stroke();
+      ctx.strokeStyle = rimLo; ctx.lineWidth = (1) * LW; ctx.stroke();
       continue;
     }
 
@@ -1873,6 +1881,29 @@ View.prototype.drawBumpers = function (t, P) {
         bc.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
       }
     }
+};
+
+/*
+ * A COLOUR OUT OF THIS FLOOR'S OWN PAINTING, by percentile.
+ *
+ * The plate's palette is 256 entries sorted dark to light at build
+ * time, so asking for the 80th is asking for "a step above the mid
+ * tone OF THIS BOARD" -- which is a different colour on every floor
+ * and tracks whatever the art does next.
+ *
+ * It exists because a fixed palette step cannot. SHELL 3 was picked
+ * for the Gallery's target when that board was a pale grey; the board
+ * was then tone-matched down to the Pit's exposure and the same step
+ * became 2.2x the luminance of the floor under it, and browner --
+ * "can you fix the hue of the U sling." The fix is not a better
+ * constant. It is not to use a constant.
+ */
+View.prototype.plateTone = function (q, fallback) {
+  var P = global.PBPlate;
+  var pal = (P && P.pal) ? P.pal(this.deck || 0) : null;
+  if (!pal || !pal.length) return fallback;
+  var i = Math.round((pal.length - 1) * q);
+  return pal[i < 0 ? 0 : (i >= pal.length ? pal.length - 1 : i)];
 };
 
 View.prototype.drawBall = function (b) {
