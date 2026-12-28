@@ -1452,6 +1452,50 @@ function dhcf_drops_badge($conn, $user_id, $url) {
 	     . '">' . $mark . dhcf_drops_glyph($left) . '</span>';
 }
 
+/**
+ * Badge every game link in a block of menu HTML, from the data.
+ *
+ * WHY THIS EXISTS. The badge used to be echoed by hand beside each <a>,
+ * seventeen call sites, and adding a game meant remembering to add an
+ * eighteenth. Twice it was not remembered: Drop Ship never had one in
+ * its life, and Sarcophagus only got one because it was added by hand on
+ * the same evening the game shipped. A list you have to remember to
+ * update is a list that goes stale, and the menu is the one surface
+ * where a missing badge reads as "this game pays nothing".
+ *
+ * So the menu is now derived from dhcf_drops_glance(), which already
+ * decides from the config which URLs have something to say -- it skips
+ * anything unlisted, anything whose limit is not a daily count, and
+ * anything with no cap. Link a game in the menu and it badges itself.
+ * Link something that is not a game and nothing happens.
+ *
+ * MATCHED ON THE EXACT href, so a URL that is a prefix of another cannot
+ * steal its badge -- monstrocity.php and monstrocity.php#boss are
+ * different games and the longer one is matched first for the same
+ * reason. Injected before the closing tag of that anchor only, so an
+ * anchor containing markup of its own keeps it.
+ */
+function dhcf_badge_nav($conn, $user_id, $html) {
+	$all = dhcf_drops_glance($conn, $user_id);
+	if (!$all) return $html;
+	/* Longest href first: '...monstrocity.php#boss' must not be matched by
+	   the rule for 'monstrocity.php'. */
+	$urls = array_keys($all);
+	usort($urls, function ($a, $b) { return strlen($b) - strlen($a); });
+	foreach ($urls as $url) {
+		$badge = dhcf_drops_badge($conn, $user_id, $url);
+		if ($badge === '') continue;
+		/* The anchor for exactly this href, up to its own </a>. */
+		$re = '~(<a\s[^>]*href="' . preg_quote($url, '~') . '"[^>]*>)(.*?)(</a>)~s';
+		$html = preg_replace_callback($re, function ($m) use ($badge) {
+			/* Already badged (a hand-written call survived): leave it. */
+			if (strpos($m[2], 'dhcf-glance') !== false) return $m[0];
+			return $m[1] . $m[2] . $badge . $m[3];
+		}, $html, 1);
+	}
+	return $html;
+}
+
 function dhcf_drops_today($conn, $user_id) {
 	$out = array();
 	// Excludes tethered second halves, exactly as the cap in dhcf_award() does.

@@ -124,18 +124,47 @@ ok(strpos($badge_out, 'out') !== false, 'a spent game is not marked out, so it c
 ok(strpos($badge_left, 'out') === false, 'a game with drops left is marked out');
 /* The glyph alone reads as "circled digit two" -- the sentence it
    compresses has to be there for anyone not looking at it. */
-ok(strpos($badge_left, 'aria-label="3 of 3 trait drops left today"') !== false,
+/*
+ * CONTAINS, NOT EQUALS. These matched the whole aria-label exactly and
+ * had been failing since the category mark was added, because the label
+ * now leads with "Torso today." before the count -- the grep was stale
+ * against an improvement rather than catching a regression. What has to
+ * be true is that the sentence the glyph compresses is in there.
+ */
+ok(strpos($badge_left, 'aria-label="') !== false
+   && strpos($badge_left, '3 of 3 trait drops left today') !== false,
    'the badge carries no accessible label, so it is a bare symbol to a screen reader');
-ok(strpos($badge_out, 'aria-label="no trait drops left today"') !== false,
+ok(strpos($badge_out, 'aria-label="') !== false
+   && strpos($badge_out, 'no trait drops left today') !== false,
    'a spent badge does not say so in words');
+/* And the category is named in words, not left as a bare letter. */
+ok(strpos($badge_left, 'Torso today.') !== false,
+   'the label does not name the category, so the mark is a bare letter to a screen reader');
 
 echo "\nit is wired in, and it cannot break a page\n";
 $hdr = (string) file_get_contents(__DIR__ . '/header.php');
 $lp  = (string) file_get_contents(__DIR__ . '/launchpad.php');
-ok(substr_count($hdr, 'dhcf_drops_badge($conn, $sk_glance_uid,') >= 10,
-   'the Play menu carries ' . substr_count($hdr, 'dhcf_drops_badge($conn, $sk_glance_uid,')
- . ' badges, which is too few for the games that pay daily');
-ok(strpos($lp, 'dhcf_drops_badge($conn, $lp_glance_uid') !== false,
+/*
+ * THE PLAY MENU NO LONGER COUNTS CALL SITES, because it no longer has
+ * any. This asserted at least ten hand-written dhcf_drops_badge() calls
+ * in header.php, which was a count of how many times somebody had
+ * remembered -- and twice they had not: Drop Ship never had one, and
+ * Sarcophagus only got one because it was added by hand the evening the
+ * game shipped. The menu is buffered and run through dhcf_badge_nav()
+ * now, so linking a game badges it and the count is always right.
+ */
+ok(strpos($hdr, 'ob_start();') !== false && strpos($hdr, 'dhcf_badge_nav(') !== false,
+   'the Play menu is not run through dhcf_badge_nav(), so its badges are hand-written '
+ . 'again and a new game will be missed');
+ok(substr_count($hdr, "dhcf_drops_badge(\$conn, \$sk_glance_uid,") === 0,
+   'a hand-written badge call came back into the Play menu -- it still renders, but it '
+ . 'is the habit that lost Drop Ship its badge for the whole of its life');
+/* THE TILE MARKUP LIVES IN THE PARTIAL. This grepped launchpad.php and
+   had been failing since the tile moved into launchpad-tile.php -- a
+   stale path reading as a missing feature, which is the worst kind of
+   red because the feature was there the whole time. */
+$lpt = (string) file_get_contents(__DIR__ . '/launchpad-tile.php');
+ok(strpos($lp . $lpt, 'dhcf_drops_badge($conn, $lp_glance_uid') !== false,
    'the Launchpad tiles carry no badge');
 /*
  * THE NAVBAR DRAWS ON SIXTY-THREE PAGES and must never be the reason one

@@ -1167,7 +1167,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	// from when the trigger was a damage milestone -- against the match-3 score
 	// actually passed now, they graded nothing and the old floor of 100 silently
 	// refused low-scoring kills.
-	'bosses'         => array('label' => 'Boss Battles', 'url' => 'monstrocity.php#boss',    'category' => 'wildcard',   'trigger' => 'every boss defeat', 'gated' => true,
+	'bosses'         => array('label' => 'Boss Battles', 'url' => 'monstrocity.php#boss',    'category' => 'weapon',   'trigger' => 'every boss defeat', 'gated' => true,
 	                          'base' => 'placement_10'),
 	// Every successful Maxingo mission pays, at any level -- most stakers have
 	// already unlocked all ten, so paying only first clears would shut them out.
@@ -1234,7 +1234,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	// REWARDED battle per opponent per day, so a willing pair cannot trade
 	// wins. See dhca_already_rewarded().
 	'arena'          => array('label' => 'DHC Arena', 'url' => 'dhcarena.php',
-	                          'category' => 'wildcard', 'trigger' => 'win a battle',
+	                          'category' => 'torso', 'trigger' => 'win a battle',
 	                          'gated' => true, 'base' => 'run',
 	                          'bands' => array(1 => 'placement_10', 3 => 'placement_3', 6 => 'placement_1')),
 
@@ -1312,7 +1312,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	   player is told that Oculus Lounge, Filthy Mermaid and Dread City pay
 	   the same drop and are reached from inside this one. */
 	'dropship'       => array('label' => 'Drop Ship', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=1',
-	                          'category' => 'effects', 'trigger' => 'take a lead you did not hold, any theme',
+	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold, any theme',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead'),
@@ -1337,7 +1337,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 * else -- they pay, count and cap as they always did.
 	 */
 	'oculuslounge'   => array('label' => 'Oculus Lounge', 'x_tag' => '@oculuslounge', 'url' => 'dropship/dashboard.php?project_id=4',
-	                          'category' => 'companion', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'wildcard', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
@@ -1347,14 +1347,14 @@ $GLOBALS['DHCF_GAMES'] = array(
 	// what dropshipDropAward() derives -- 'filthy-mermaid' -> 'filthymermaid'.
 	// Get that wrong and the drop silently posts as Drop Ship instead.
 	'filthymermaid'  => array('label' => 'Filthy Mermaid', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=3',
-	                          'category' => 'background', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'wildcard', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
 	                          'unlisted' => true),
 	// Ohh Meed's as well -- same Shorty Verse collection Filthy Mermaid uses.
 	'dreadcity'      => array('label' => 'Dread City', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=2',
-	                          'category' => 'headgear', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'wildcard', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
@@ -1376,7 +1376,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 * stranger. Same rule dhc-fighter-modal.php follows for a builder.
 	 */
 	'dhc2fighters'   => array('label' => 'DHC2 Fighters', 'x_tag' => '@MMAXI404', 'url' => 'dropship/dashboard.php?project_id=5',
-	                          'category' => 'torso', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'wildcard', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',

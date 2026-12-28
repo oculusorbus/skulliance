@@ -120,11 +120,21 @@ ok(!$thin,
 $gated = array();
 foreach ($GLOBALS['DHCF_GAMES'] as $gk => $gg) if (!empty($gg['gated'])) $gated[$gk] = true;
 ok(count($gated) > 0, 'nothing is flagged gated any more, so the check below proves nothing');
-$in_rot = array_intersect(array_keys($gated), $games);
-ok(!$in_rot,
-   'these gated games are in the rotation: ' . implode(', ', $in_rot)
- . ' -- a gated game can share a category, but on the days it is the ONLY source '
- . 'that category is shut to anyone who cannot play it');
+/*
+ * GATED GAMES ARE IN THE ROTATION NOW, and are allowed to be: the owner
+ * wanted Boss Battles and DHC Arena to show what they pay today rather
+ * than a '*'. What keeps that safe is WHEN they are dealt, not whether
+ * they are dealt -- dhcf_rotation() assigns the on-demand games first
+ * and round-robins them over the shuffled categories, so every category
+ * leaves pass one with an ungated source and pass two can only add to
+ * it. The check below is the one that matters, and it is now an
+ * invariant of the algorithm rather than a property of today's spread.
+ */
+$open_only = array_values(array_diff($games, array_keys($gated)));
+ok(count($open_only) >= count($cats),
+   'only ' . count($open_only) . ' on-demand games for ' . count($cats) . ' categories '
+ . '-- pass one cannot cover them all, so a gated game would end up the only source '
+ . 'for one of them');
 $ungated_bad = array();
 for ($i = 0; $i < 400; $i++) {
 	$day = date('Y-m-d', strtotime("2026-01-01 +$i day"));

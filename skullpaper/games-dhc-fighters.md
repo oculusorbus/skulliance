@@ -34,16 +34,16 @@ Each game pays one trait category, **and which game pays which changes every
 day.** A Fighter needs a torso, a head and a background at minimum, so no
 single game can dress one on its own.
 
-Ten games are in the rotation against eight categories, so on any given day a
-couple of them pay the same one — and which ones that is moves with the
+Eleven games are in the rotation against eight categories, so on any given day
+a couple of them pay the same one — and which ones that is moves with the
 shuffle, rather than being the same pair every day. Every category is always
 covered by at least one game; that is the one rule the rotation exists to keep.
 
-**Drop Ship counts once, not five times.** Oculus Lounge, Filthy Mermaid,
-Dread City and DHC2 Fighters are themes of it rather than separate games, so
-all five boards pay whatever Drop Ship pays today. Given a slot each they
-would have held half the rotation, and a Drop Ship player could have reached
-five categories on a day when everyone else could reach one.
+**The rotation is for games you can go and play right now.** That is why
+Boss Battles and DHC Arena are in it but Realm Raids is not: a raid takes time
+to resolve, so a category that depended on one would not be something you
+could go and fix this afternoon. The same goes for anything you cannot start
+on demand.
 
 **Why it rotates.** It used to be fixed - Skull Racer paid heads and nothing
 else did - which meant a category was effectively out of reach for anyone who
@@ -59,16 +59,17 @@ background, and **\*** for the sources that pay any category. Hover it for the
 full word. The same badge appears on the Launchpad tiles.
 
 **The spread is the same for everybody** and cannot be rerolled by reloading.
-And wildcards are unaffected: daily rewards, missions, raids, Boss Battles,
-DHC Arena and DHC Bosses still pay any category at all, so you are never
+And wildcards are unaffected: daily rewards, Maxingo missions, Realm Raids,
+Drop Ship and DHC Bosses still pay any category at all, so you are never
 waiting on the rotation to make progress.
 
-**Those six are wildcards on purpose, and it is the same reason each time.**
-Each of them needs something before you can play at all — an NFT, a Realm
-and a trained army, or a Crew of assembled Fighters. A category reachable
-only through one of them would be shut to anyone who has not got there yet,
-which is the exact bottleneck the rotation exists to remove. So they pay a
-bonus and never hold a slot.
+**Boss Battles and DHC Arena are in the rotation, and they need an NFT or a
+Crew to play.** That would be a problem if either could be the only way to a
+category on a given day, so the spread is dealt in two rounds: the games
+anyone can start are dealt first and there are more of them than there are
+categories, so every category already has one. Only then are Boss Battles and
+DHC Arena dealt on top. They can add a second way to a category; they can
+never be the only way.
 
 **If the assembler refuses a Fighter it now tells you where the missing piece
 drops** - the game, and what counts as qualifying - rather than only naming
@@ -87,11 +88,11 @@ of them is what a Crew needs.
 | Gauntlets | today's category | sweeping a whole gauntlet |
 | Realm Guardians | today's category | waves held |
 | Monstrocity | today's category | completing all 28 levels |
-| Drop Ship | today's category | taking or tying the lead of the current game, in any theme |
-| Boss Battles | **any trait** | every boss defeat |
+| Boss Battles | today's category | every boss defeat |
+| DHC Arena | today's category | winning a battle with a Crew of Fighters |
+| Drop Ship | **any trait** | taking or tying the lead of the current game, in any theme |
 | Maxingo Missions | **any trait** | completing one — deeper levels roll better |
 | Realm Raids | **any trait** | winning a raid, or repelling one |
-| DHC Arena | **any trait** | winning a battle with a Crew of Fighters |
 | DHC Bosses | **any trait** | sending a Crew in any round of the week |
 | Daily Reward Streak | **any trait** | claiming day 7 of 7 |
 

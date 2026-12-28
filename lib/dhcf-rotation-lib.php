@@ -89,24 +89,60 @@ function dhcf_rot_rng($seed) {
  */
 function dhcf_rotation($day = null) {
 	$day  = $day !== null ? (string) $day : date('Y-m-d');
-	$cats = dhcf_rotating_categories();
-	$keys = dhcf_rotating_games();
+	$cats  = dhcf_rotating_categories();
+	$keys  = dhcf_rotating_games();
+	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
 	if (!$keys || !$cats) return array();
 
 	$rand = dhcf_rot_rng(crc32('dhcf-rotation:' . $day));
-	/* Fisher-Yates over copies, so the canonical orders above are
-	   untouched. Categories first, then games, from the one stream --
-	   the day still decides everything and nothing else is consulted. */
-	for ($i = count($cats) - 1; $i > 0; $i--) {
-		$j = $rand() % ($i + 1);
-		$t = $cats[$i]; $cats[$i] = $cats[$j]; $cats[$j] = $t;
+	$shuffle = function (&$a) use ($rand) {
+		/* Fisher-Yates over a copy, so the canonical orders above are
+		   untouched. One stream for every draw, so the day decides
+		   everything and nothing else is consulted. */
+		for ($i = count($a) - 1; $i > 0; $i--) {
+			$j = $rand() % ($i + 1);
+			$t = $a[$i]; $a[$i] = $a[$j]; $a[$j] = $t;
+		}
+	};
+
+	/*
+	 * TWO PASSES, AND THE ORDER OF THEM IS THE WHOLE POINT.
+	 *
+	 * Boss Battles, Realm Raids and DHC Arena pay a category of their own
+	 * now rather than a wildcard, which is what was asked for -- a player
+	 * looking at the menu should see what Realms pays today, not a '*'.
+	 * Infiltration is in with them.
+	 *
+	 * What makes that safe is that they are dealt SECOND. The games anyone
+	 * can go and play are dealt first and round-robin over the shuffled
+	 * categories, and there are more of them than there are categories, so
+	 * every category comes out of pass one with at least one ungated
+	 * source. Pass two can then only ever ADD a source to a category; it
+	 * can never be the only one.
+	 *
+	 * ONE SHUFFLE OVER EVERYTHING WAS TRIED FIRST and is the version that
+	 * does not work. Nothing was uncovered and the coverage check stayed
+	 * green, but on 34 category-days in 400 -- about one a month -- every
+	 * source for a category happened to be gated, and a player with no
+	 * NFTs, no Realm and no Fighters could not reach it at all. That is
+	 * the original bottleneck rebuilt where the coverage check cannot see
+	 * it. Dealing in two passes makes it impossible by construction rather
+	 * than unlikely, which is the difference between a rule and a hope.
+	 */
+	$open = array(); $gated = array();
+	foreach ($keys as $key) {
+		if (!empty($games[$key]['gated'])) $gated[] = $key; else $open[] = $key;
 	}
-	for ($i = count($keys) - 1; $i > 0; $i--) {
-		$j = $rand() % ($i + 1);
-		$t = $keys[$i]; $keys[$i] = $keys[$j]; $keys[$j] = $t;
-	}
+	$shuffle($cats);
+	$shuffle($open);
+	$shuffle($gated);
+
 	$out = array();
-	foreach ($keys as $n => $key) $out[$key] = $cats[$n % count($cats)];
+	foreach ($open as $n => $key) $out[$key] = $cats[$n % count($cats)];
+	/* A second shuffle for the gated pass, so a gated game is not pinned
+	   to whichever open game shares its index. */
+	$gcats = $cats; $shuffle($gcats);
+	foreach ($gated as $n => $key) $out[$key] = $gcats[$n % count($gcats)];
 	return $out;
 }
 

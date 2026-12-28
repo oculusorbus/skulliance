@@ -675,7 +675,11 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		  		$sk_glance_uid = (int) $_SESSION['userData']['user_id'];
 		  	}
 		  }
-		  /* So the menu can echo it unconditionally. */
+		  /* So the menu can echo it unconditionally. The Play block calls
+		     dhcf_badge_nav() rather than this, and guards on its own
+		     function_exists -- this stub stays because launchpad-tile.php
+		     and anything else including header.php still reach for the
+		     per-URL form. */
 		  if (!function_exists('dhcf_drops_badge')) {
 		  	function dhcf_drops_badge($conn, $uid, $url) { return ''; }
 		  }
@@ -718,6 +722,17 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		  <a href="activity.php">Activity</a>
 		  <a href="feed.php">Feed</a>
 
+		  <?php
+		  /*
+		   * THE PLAY MENU IS BUFFERED so every game link in it can be
+		   * badged FROM THE DATA -- see dhcf_badge_nav(). The badges used
+		   * to be echoed by hand beside each <a>, which meant a new game
+		   * was only badged if somebody remembered, and twice nobody did.
+		   * Link a game here and it badges itself; link anything that is
+		   * not a game and nothing happens.
+		   */
+		  ob_start();
+		  ?>
 		  <!-- Play -->
 		  <div class="nav-dropdown navbar-first">
 		    <span class="nav-dropdown-trigger" onclick="toggleDropdown(this)">Play</span>
@@ -759,11 +774,11 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		       * marks nothing. See lib/player-state.php.
 		       */
 		      ?>
-		      <a href="missions.php"<?php echo player_nav_attrs('missions.php', $sk_nav_state); ?>>Missions<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'missions.php'); ?></a>
-		      <a href="realms.php"<?php echo player_nav_attrs('realms.php', $sk_nav_state); ?>>Realms<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'realms.php'); ?></a>
+		      <a href="missions.php"<?php echo player_nav_attrs('missions.php', $sk_nav_state); ?>>Missions</a>
+		      <a href="realms.php"<?php echo player_nav_attrs('realms.php', $sk_nav_state); ?>>Realms</a>
 		      <!-- Listed under Realms deliberately: it reads that realm's
 		           locations, soldiers and gear to build its starting position. -->
-		      <a href="guardians.php">Guardians<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'guardians.php'); ?></a>
+		      <a href="guardians.php">Guardians</a>
 		      <a href="dhcfighters.php">DHC Fighters</a>
 		      <!-- The real Arena, wired to the platform: real Fighters, a real
 		           opponent, a server that owns every rule, real trait drops. The
@@ -771,14 +786,14 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           dhcarena-prototype.php, deliberately unlisted -- it keeps no
 		           state and pays nothing, so a player finding it would only be
 		           confused about which one counts. See dhcarena.md. -->
-		      <a href="dhcarena.php"<?php echo player_nav_attrs('dhcarena.php', $sk_nav_state); ?>>DHC Arena<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dhcarena.php'); ?></a>
+		      <a href="dhcarena.php"<?php echo player_nav_attrs('dhcarena.php', $sk_nav_state); ?>>DHC Arena</a>
 		      <!-- DHC Bosses has its own address and its own ladder, but it is
 		           not a second implementation: dhcbosses.php is dhcarena.php with
 		           $DHC_MODE set, so the board, the client and the Crew picker are
 		           the same code. It is a page rather than a panel because each
 		           Fighter has a separate recovery clock for the two games, and
 		           one picker showing both clocks at once could not be read. -->
-		      <a href="dhcbosses.php"<?php echo player_nav_attrs('dhcbosses.php', $sk_nav_state); ?>>DHC Bosses<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dhcbosses.php'); ?></a>
+		      <a href="dhcbosses.php"<?php echo player_nav_attrs('dhcbosses.php', $sk_nav_state); ?>>DHC Bosses</a>
 		      <!-- WITH THE OTHER TWO DHC ENTRIES, not down with the Drop Ship
 		           themes, because what a player is picking here is DHC and not
 		           a battler. Every Fighter they have assembled fields in this
@@ -789,18 +804,18 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           all three Drop Ship themes are one codebase switched by a
 		           session value, so without it the link opens whichever theme
 		           the session was last left on. -->
-		      <a href="dropship/dashboard.php?project_id=5">DHC Drop Ship<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=5'); ?></a>
-		      <a href="cryptcrawl.php">Crypt Crawl<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'cryptcrawl.php'); ?></a>
-		      <a href="cryptconquest.php">Crypt Conquest<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'cryptconquest.php'); ?></a>
-		      <a href="monstrocity.php">Monstrocity<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'monstrocity.php'); ?></a>
-		      <a href="monstrocity.php#boss">Boss Battles<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'monstrocity.php#boss'); ?></a>
-		      <a href="skullswap.php">Skull Swap<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'skullswap.php'); ?></a>
-		      <a href="skullracer.php">Skull Racer<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'skullracer.php'); ?></a>
-		      <a href="pinball.php">Sarcophagus<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'pinball.php'); ?></a>
-              <a href="gauntlets.php"<?php echo player_nav_attrs('gauntlets.php', $sk_nav_state); ?>>Gauntlets<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'gauntlets.php'); ?></a>		
+		      <a href="dropship/dashboard.php?project_id=5">DHC Drop Ship</a>
+		      <a href="cryptcrawl.php">Crypt Crawl</a>
+		      <a href="cryptconquest.php">Crypt Conquest</a>
+		      <a href="monstrocity.php">Monstrocity</a>
+		      <a href="monstrocity.php#boss">Boss Battles</a>
+		      <a href="skullswap.php">Skull Swap</a>
+		      <a href="skullracer.php">Skull Racer</a>
+		      <a href="pinball.php">Sarcophagus</a>
+              <a href="gauntlets.php"<?php echo player_nav_attrs('gauntlets.php', $sk_nav_state); ?>>Gauntlets</a>		
 		      <!-- Obscura has no public page at all; it is internal. It used
 		           to be the exception to a rule that no longer exists. -->
-		      <a href="obscura.php">Obscura<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'obscura.php'); ?></a>
+		      <a href="obscura.php">Obscura</a>
 		      <!-- DHC Fighters and DHC Arena only. The Fighter Collection and
 		           Rivalries are deliberately NOT listed here: Play is a list of
 		           things to PLAY, and those two are things to look at. Both are
@@ -824,8 +839,8 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           a '*'. All five of its boards pay the same category (they carry
 		           rotates_as), so the two listed here and DHC Drop Ship above
 		           always show the same letter -- which is the point, not a bug. -->
-		      <a href="dropship/dashboard.php?project_id=1">Drop Ship<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=1'); ?></a>
-		      <a href="dropship/dashboard.php?project_id=2">Dread City<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=2'); ?></a>
+		      <a href="dropship/dashboard.php?project_id=1">Drop Ship</a>
+		      <a href="dropship/dashboard.php?project_id=2">Dread City</a>
 		      <!-- Filthy Mermaid (3) and Oculus Lounge (4) are deliberately
 		           absent: both are reached from inside Drop Ship, and the
 		           Lounge is NSFW, so neither belongs in a menu that opens
@@ -852,6 +867,12 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		      <a href="infiltration.php">Infiltration</a>
 		    </div>
 		  </div>
+		  <?php
+		  $sk_play_html = ob_get_clean();
+		  echo function_exists('dhcf_badge_nav')
+		     ? dhcf_badge_nav($conn, $sk_glance_uid, $sk_play_html)
+		     : $sk_play_html;
+		  ?>
 
 		  <!-- NFTs -->
 		  <div class="nav-dropdown">
