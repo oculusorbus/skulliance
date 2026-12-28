@@ -27,6 +27,8 @@ function checkGauntletsLeaderboard($c,$m,$r)     { rec('gauntlets',$m,$r); }
 function checkCryptCrawlLeaderboard($c,$m,$r)    { rec('cryptcrawl',$m,$r); }
 function checkSkullRacerLeaderboard($c,$m,$r,$b) { rec('skullracer:'.$b,$m,$r); }
 function resetSkullRacerRuns($c)                 { rec('reset:skullracer'); }
+function checkSarcophagusLeaderboard($c,$m,$r)   { rec('sarcophagus',$m,$r); }
+function resetSarcophagusRuns($c)                { rec('reset:sarcophagus'); }
 function checkObscuraLeaderboard($c,$m,$r)       { rec('obscura',$m,$r); }
 function resetObscuraRuns($c)                    { rec('reset:obscura'); }
 function checkMissionsLeaderboard($c,$m,$r)      { rec('missions',$m,$r); }
@@ -39,6 +41,7 @@ function checkCryptConquestLeaderboard($c,$m,$r) { rec('cryptconquest',$m,$r); }
 function checkDHCFightersLeaderboard($c,$m,$r)   { rec('dhcfighters',$m,$r); }
 function checkDHCArenaLeaderboard($c,$m,$r)      { rec('dhcarena',$m,$r); }
 function checkDHCBossesLeaderboard($c,$m,$r)     { rec('dhcbosses',$m,$r); }
+function checkInfiltrationLeaderboard($c,$m,$r)  { rec('infiltration',$m,$r); }
 
 /*
  * DHC BOSSES SETTLES ITS OWN WEEK, so that job is not just a board call --
@@ -73,7 +76,7 @@ $src = file_get_contents(__DIR__ . '/rewards.php');
 $from = strpos($src, '$reward_jobs = array(');
 $to   = strpos($src, "/* Individual flags");
 eval(substr($src, $from, $to - $from));
-ok(isset($reward_jobs) && count($reward_jobs) === 17, 'seventeen jobs defined: '
+ok(isset($reward_jobs) && count($reward_jobs) === 19, 'nineteen jobs defined: '
    . (isset($reward_jobs) ? count($reward_jobs) : 0));
 
 function names($cadence) { global $reward_jobs;
@@ -83,14 +86,14 @@ function fire($name) { global $reward_jobs, $CALLS, $CONN; $CALLS = array(); $re
 
 echo "cadences\n";
 $w = names('weekly'); $m = names('monthly');
-ok($w === array('swaps','bosses','gauntlets','cryptcrawl','skullracer','obscura',
+ok($w === array('swaps','bosses','gauntlets','cryptcrawl','skullracer','sarcophagus','obscura',
                 'dhcbosses','dhcbosses-week'),
-   'the eight weekly boards, and only those: ' . implode(',', $w));
+   'the nine weekly boards, and only those: ' . implode(',', $w));
 ok($m === array('missions','streaks','raids','factions','monstrocity','guardians',
-                'cryptconquest','dhcfighters','dhcarena'),
-   'the nine monthly boards, and only those');
+                'cryptconquest','dhcfighters','dhcarena','infiltration'),
+   'the ten monthly boards, and only those: ' . implode(',', $m));
 ok(!array_intersect($w, $m), 'no board is in both cadences');
-ok(count($w) + count($m) === 17, 'and none is in neither');
+ok(count($w) + count($m) === 19, 'and none is in neither');
 
 echo "\nevery job pays, none displays\n";
 foreach ($reward_jobs as $n => $d) {
@@ -106,11 +109,17 @@ foreach ($reward_jobs as $n => $d) {
 	}
 }
 
-echo "\nthe two jobs whose order is load-bearing\n";
+echo "\nthe jobs whose order is load-bearing\n";
 ok(fire('skullracer') === array('skullracer:race','skullracer:lap','reset:skullracer'),
    'skull racer: both boards paid BEFORE the reset closes the week');
 ok(fire('obscura') === array('obscura','reset:obscura'),
    'obscura: paid before the reset flips reward=1');
+/* Sarcophagus has exactly the same hazard and the same shape: the payout
+   reads reward=0 rows and the reset is what flips them, so a reset that
+   ran first would find an empty board and pay nobody, week after week,
+   looking precisely like nobody played. */
+ok(fire('sarcophagus') === array('sarcophagus','reset:sarcophagus'),
+   'sarcophagus: paid before the reset flips reward=1');
 ok(fire('guardians') === array('guardians'),
    'guardians resets itself, so the job must not call a second reset');
 
@@ -170,7 +179,12 @@ ob_start(); $r = run_reward_jobs($CONN, $reward_jobs, 'monthly', array('missions
 ok($r['skipped'] === array('missions','raids'), 'skip= leaves the named boards alone');
 ok(!in_array('missions', $r['done'], true) && !in_array('raids', $r['done'], true),
    'and they really are not paid');
-ok(count($r['done']) === 7, 'the other seven still are');
+/* COUNTED OFF THE MONTHLY LIST, not typed. This said 7 and the tenth
+   monthly board made it 8 -- a check about RESUMING a half-finished run,
+   failing because a board was added. Two were skipped, so the rest is
+   however many monthly boards there are minus two. */
+ok(count($r['done']) === count($m) - 2,
+   'the other ' . (count($m) - 2) . ' still are: ' . count($r['done']));
 
 echo "\none broken board does not strand the rest\n";
 $boom = $reward_jobs;
@@ -178,7 +192,9 @@ $boom['raids'] = array('monthly', function ($c) { throw new RuntimeException('ta
 $CALLS = array();
 ob_start(); $r = run_reward_jobs($CONN, $boom, 'monthly'); $out = ob_get_clean();
 ok($r['failed'] === array('raids'), 'the failure is reported');
-ok(count($r['done']) === 8, 'and every other board still paid');
+/* Likewise: one board throws, so every other monthly board should pay. */
+ok(count($r['done']) === count($m) - 1,
+   'and every other board still paid: ' . count($r['done']) . ' of ' . (count($m) - 1));
 ok(in_array('dhcarena', $r['done'], true), 'including the ones AFTER the failure');
 ok(strpos($out, 'Do NOT re-run the whole cadence') !== false,
    'the output warns against a blind re-run -- these payouts are not idempotent');

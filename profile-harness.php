@@ -39,7 +39,22 @@ $ROWS = array();
 $c = new PConn();
 $r = profile_game_record($c, 42);
 ok($r === array(), 'no games played means no tiles, not nine zeroes');
-ok(count($c->seen) === 8, 'one query per game, and no more');
+/*
+ * ONE QUERY PER GAME, AND NO MORE -- counted against the call sites in
+ * the library rather than a number typed here. This read `=== 8` and
+ * Sarcophagus made it nine, so adding a game failed a check about N+1
+ * queries while nothing about N+1 had changed. A count that has to be
+ * hand-edited every time the thing it counts grows is a reminder, not a
+ * test, and the reminder fires on exactly the change that is fine.
+ *
+ * It still catches what it is for: a per-row query inside any of those
+ * loops makes `seen` exceed the call sites, which is the shape of the
+ * bug. A game added WITHOUT a tile is caught by the assertion above.
+ */
+$pl_sites = preg_match_all('~\$one\(~', (string) file_get_contents(__DIR__ . '/profile-lib.php'));
+ok(count($c->seen) === $pl_sites,
+   'one query per game, and no more: ' . count($c->seen) . ' queries against '
+ . $pl_sites . ' call sites in profile-lib.php');
 /* Scoped to the USER, not to a particular column name -- arena keys on
    attacker_id and gauntlets on g.user_id, so asserting the literal string
    "user_id = '42'" tested the spelling rather than the intent. */
