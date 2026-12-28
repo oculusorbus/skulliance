@@ -2939,9 +2939,12 @@ var HOLD_NUDGE = {
   /*            dx      dy     read off the painting at 1:1, in world
                                units; +dy is UP the table            */
   'mouth':    [ 0.007, 0.215],   /* L1: the ball sat low in the port  */
-  'crypt':    [ 0.016, 0.016],   /* L1: all but in register already   */
+  'spire':    [ 0.023, 0.062],   /* L1: a touch low in its collar     */
+  'crypt':    [-0.015, 0.133],   /* L1: 15px low of the painted ring   */
   'mouth#1':  [ 0.031,-0.094],   /* L2: the rosette's eye is low      */
-  'spire#1':  [ 0.047, 0.141]    /* L2: the socket sits right of stem */
+  'spire#1':  [-0.023, 0.446],   /* L2: the arched recess, crown row 86 */
+  'crypt#1':  [-0.016, 0.156]    /* L2: its port is at (243,294), not where
+                                    deck 0's is -- the Gallery moved it   */
 };
 
 function holdNudge(id) { return HOLD_NUDGE[id] || null; }
