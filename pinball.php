@@ -304,7 +304,13 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-vol span { flex:0 0 auto; }
 /* A range needs an explicit width inside a flex row or Safari gives it
    its intrinsic one and the two sliders stop being the same size. */
-.pb-vol input { flex:1 1 0; width:100%; min-width:0; margin:0; }
+.pb-vol input { flex:1 1 0; width:100%; min-width:0; margin:0;
+  /* The cabinet is warm charcoal and bone throughout, and a default
+     range control is bright system blue -- the only colour on the
+     machine that came from the browser rather than the board.
+     accent-color does track and thumb in one line everywhere that
+     matters; the height keeps the thumb inside the apron. */
+  accent-color:#c9bca8; height:18px; }
 
 /*
  * ON A PHONE THE WHOLE CABINET FITS THE SCREEN AND SITS IN THE MIDDLE
