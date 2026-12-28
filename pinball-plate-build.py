@@ -99,8 +99,10 @@ ERASE = {
         # neither problem. It has no edge to see, it cannot smear
         # because it moves nothing, and where it does overlap the rail
         # it only shades it.
-        ('cap', 215, 965, 330, 1010, 23, 11),
-        ('cap', 553, 965, 438, 1010, 23, 11),
+        # Fourth board, fourth set of painted flippers. Re-measured
+        # for this one: the pair runs from (222, 962) to (328, 1018).
+        ('cap', 222, 962, 328, 1018, 18, 11),
+        ('cap', 546, 962, 440, 1018, 18, 11),
     ],
 }
 
@@ -271,9 +273,27 @@ STYLE = {
 # histogram is mapped onto the reference deck's, and the mapping is
 # applied to RGB as a GAIN so the hue survives it. Level 1 is the
 # reference because it is the board the owner has been playing.
-TONE = {2: 0}
+# EMPTY, AND THE VAULT'S REMOVAL IS THE POINT. Its first painting came
+# back two and a half stops under the Pit and had to be lifted onto the
+# Pit's curve or the void threshold ate it. Its replacement is a
+# deliberately HARDER print -- "making the last level look more retro
+# so that we could leave the other two stages alone" -- and measured, a
+# histogram match costs that board its edge hardness, 7.3 down to 5.7.
+# It keeps its own exposure, and VOID below is what adapts instead.
+TONE = {}
 
 REF = {0: 'art-source/level1-832x1248.jpg'}
+
+# Per-deck void threshold, written into the plate and read by the
+# renderer. A pixel darker than this is a hole with the floor below
+# drawn through it, and the default 13 was set against the Pit.
+#
+# The Vault's retro print has more true black AND brighter highlights,
+# so 13 punched 65.7% of it away. 4 gives 54.1%, which is where the Pit
+# sits and where the Vault's own first painting landed after it was
+# lifted -- the same amount of floor showing through, bought without
+# touching a pixel of the art.
+VOID = {2: 4}
 
 
 def tone_match(im, ref_path):
@@ -376,8 +396,9 @@ for n, path in enumerate(sys.argv[1:]):
     pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
                            for i in range(0, NCOL, 8))
     data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
-    decks.append("  { material: %s, w: %d, h: %d,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
-                 % ('true' if MATERIAL.get(n) else 'false', dw, dh, pal, data))
+    vl = '' if n not in VOID else ' vlum: %d,' % VOID[n]
+    decks.append("  { material: %s,%s w: %d, h: %d,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
+                 % ('true' if MATERIAL.get(n) else 'false', vl, dw, dh, pal, data))
 
 HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
 body = """(function (global) {
@@ -435,7 +456,24 @@ function build(deck, make, holes) {
    * fix was made in the output and not in the thing that generates it,
    * so the next full rebuild would have put the bug straight back.
    */
+  /*
+   * AND THE VOID THRESHOLD IS THE BOARD'S, NOT THE RENDERER'S.
+   *
+   * A pixel darker than this is a HOLE and the floor below is drawn
+   * through it, and 13 was chosen against the Pit's exposure. Give a
+   * floor a harder print -- more true black, brighter highlights --
+   * and the same number punches two thirds of it away.
+   *
+   * The alternative was to reshape the ART to fit the constant, which
+   * is what the Vault's first painting had done to it. Measured, a
+   * histogram match to the Pit drops that floor's edge hardness from
+   * 7.3 to 5.7: it buys the tone by spending the crispness, which on
+   * the floor whose whole brief is "more retro" is the one thing not
+   * to spend. A threshold is a property of the board's exposure. It
+   * belongs to the board.
+   */
   var pw = d.w || W, ph = d.h || H;
+  var vl = (d.vlum === undefined) ? VOID_LUM : d.vlum;
   var cv = make(pw, ph);
   var ctx = cv.getContext && cv.getContext('2d');
   if (!ctx) return null;
@@ -450,7 +488,7 @@ function build(deck, make, holes) {
   for (var p = 0, j = 0; p < pw * ph; p++, j += 4) {
     var ix = bin.charCodeAt(p) & NMASK, c = rgb[ix];
     px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2];
-    px[j + 3] = (holes && lum[ix] < VOID_LUM) ? 0 : 255;
+    px[j + 3] = (holes && lum[ix] < vl) ? 0 : 255;
   }
   ctx.putImageData(img, 0, 0);
   return cv;

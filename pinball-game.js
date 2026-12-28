@@ -109,6 +109,29 @@ var ART_OMITS = {
  * reworked should be able to go back to that in one entry.
  */
 var BLANK = {};
+
+/*
+ * A FLOOR DRAWN ON ITS OWN PIXEL GRID, in buffer pixels per block.
+ *
+ * "The bumpers are a little bit too crisp for the level and the skull
+ * because it's pixelated, so I wonder if you could re-render the
+ * bumpers to have the same type of pixelated style."
+ *
+ * He is right and it is the oldest mismatch in the file. Canvas arcs
+ * and strokes are resolution-independent: a pop bumper came out as a
+ * perfect analytic circle at 128 px to the world unit, sitting on a
+ * board whose own blocks are nearly four pixels across and beside a
+ * skull made of blocks half that. Three resolutions in one frame, and
+ * the smooth one looks like the mistake because it is the only thing
+ * on the floor that could not have been drawn by the machine the rest
+ * of it is pretending to be.
+ *
+ * 4 is not a taste: PPU is 128 and the renderer's native buffer is 32
+ * px to the world unit, so four buffer pixels ARE one native pixel.
+ * Drawing furniture on that grid is drawing it at the resolution the
+ * game claims to run at.
+ */
+var RETRO = { 2: 4 };
 var EMPTY_OMITS = {};
 
 function View(canvas, game) {
@@ -1282,93 +1305,9 @@ View.prototype.drawFeatures = function () {
    * which is exactly what a five-colour palette exists to prevent.
    */
   var P = global.PBPal;
-  if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
-    var bm = t.bumpers[i], hot = bm.lit > 0;
-    /* The plate paints the rosette; what it cannot paint is the
-       moment one fires. Same rule as every other object. */
-    if (this.plated && !hot && !this.omits.bumper) continue;
-    /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
-       accent is ICHOR, so every bumper on that floor sat there teal.
-       The accent ramp is for the moment it FIRES. */
-    var ramp = hot ? 'EMBER' : 'SHELL';
-    this.disc(bm.x, bm.y, bm.r, ramp, hot);
-    /*
-     * A VALVE, NOT A FACE -- and this is the third design, because the
-     * first two both failed the same way for a reason that is not
-     * about craft.
-     *
-     * Two dark spots side by side above a horizontal line is a FACE.
-     * The brain assembles that into an expression at eighteen pixels
-     * whatever the artist intended, which is why the first version
-     * was called a smiley and the second, a proper bone cranium with
-     * angular sockets and a nasal aperture, was called an angry emoji.
-     * Both were bilateral with two features and a line. Drawing them
-     * better does not help; the problem is the arrangement.
-     *
-     * So: ROTATIONAL SYMMETRY AND ONE CENTRE FEATURE. Six chitin ribs
-     * fanning inward from the collar onto a single almond aperture,
-     * with a wet pixel in its throat. There is no pair for the face
-     * detector to find, and a radial iris is a better pinball object
-     * anyway -- it says "this will throw the ball back" rather than
-     * "this is looking at you".
-     *
-     * On a hit the aperture dilates by a pixel and the ribs flash.
-     */
-    /*
-     * BUILT FROM GROK'S FURNITURE SHEET, which settled an argument two
-     * attempts had lost. The disc is not a cap with features on it --
-     * IT IS MADE OF RIBS. Fourteen bone wedges fanning from the rim
-     * onto a lit collar and a single dark almond aperture, with one
-     * wet pixel at the edge for "live".
-     *
-     * There is nothing bilateral anywhere in it, which is the whole
-     * point: two dark spots above a line is a FACE at eighteen pixels
-     * however carefully it is drawn, and that is why the first version
-     * was a smiley and the second an angry emoji. A radial iris gives
-     * the face detector nothing to pair.
-     */
-    var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
-    var RIBS = 14;
-    ctx.fillStyle = P.of(hot ? 'ROSE' : 'SHELL', hot ? 2 : 1);
-    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-    for (var k = 0; k < RIBS; k++) {
-      var th = (k / RIBS) * Math.PI * 2 + 0.11;
-      /* alternate the two bone steps so the fan has a grain rather
-         than reading as a solid star */
-      /* MARROW both ways. ROSE 2-3 is #6e2420/#a8403a -- fourteen red
-         spokes per bumper, which is what made the Reliquary's pops
-         read as red starbursts. Bone ribs are bone at rest and bright
-         bone when struck; the colour change is the HIT, not the
-         object. */
-      ctx.strokeStyle = P.of('MARROW', hot ? 4 : (k & 1 ? 3 : 2));
-      ctx.lineWidth = (1) * LW;
-      ctx.beginPath();
-      ctx.moveTo(bx + Math.cos(th) * br * 0.96, by + Math.sin(th) * br * 0.96);
-      ctx.lineTo(bx + Math.cos(th) * br * 0.40, by + Math.sin(th) * br * 0.40);
-      ctx.stroke();
-    }
-    /* the lit collar the ribs close onto */
-    ctx.strokeStyle = P.of('MARROW', hot ? 4 : 3); ctx.lineWidth = (1) * LW;
-    ctx.beginPath(); ctx.arc(bx, by, Math.max(2, br * 0.38), 0, Math.PI * 2); ctx.stroke();
-    /* the aperture, dilating by a pixel on a hit */
-    var ar = Math.max(2, Math.round(br * (hot ? 0.34 : 0.26)));
-    ctx.fillStyle = P.of('SHELL', 0);
-    ctx.beginPath();
-    ctx.ellipse(bx, by, Math.max(1, Math.round(ar * 0.58)), ar, 0, 0, Math.PI * 2);
-    ctx.fill();
-    /*
-     * ONE WET PIXEL, AND ONLY WHILE IT IS LIVE.
-     *
-     * This is what the owner meant by "what are the little green dots
-     * on the bumper". It was drawn at rest as well as hot, so on a
-     * material deck every pop carried a permanent teal speck -- decor
-     * in the one ramp this palette reserves for LIT. A pixel that is
-     * always on is not a signal.
-     */
-    if (hot) {
-      ctx.fillStyle = P.of('ICHOR', 4);
-      ctx.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
-    }
+  if (t.bumpers && P) {
+    var selfB = this;
+    this.onGrid(RETRO[this.deck || 0], function () { selfB.drawBumpers(t, P); });
   }
 
   /*
@@ -1783,6 +1722,147 @@ View.prototype.drawLetters = function () {
     c = centre(t.sling[i].pts);
     glyph(c[0], c[1], t.sling[i].letter);
   }
+};
+
+/*
+ * RUN A DRAW CALLBACK ON THIS FLOOR'S PIXEL GRID.
+ *
+ * The callback draws exactly as it always did, in buffer coordinates,
+ * into a scratch canvas 1/g the size with a 1/g transform on it. The
+ * result is blitted back at g with smoothing off, so every curve the
+ * callback drew lands on the grid instead of between it.
+ *
+ * Scratch is transparent, so the blit carries only what was drawn and
+ * nothing underneath is touched. It is allocated once and cleared per
+ * frame; at a quarter of the window in each axis it is a sixteenth of
+ * the pixels, which is cheaper than the drawing it replaces.
+ */
+View.prototype.onGrid = function (g, draw) {
+  if (!g || g < 2) { draw(); return; }
+  var w = Math.ceil(this.nw / g), h = Math.ceil(this.nh / g);
+  if (!this.gridCv || this.gridCv.width !== w || this.gridCv.height !== h) {
+    this.gridCv = global.document.createElement('canvas');
+    this.gridCv.width = w; this.gridCv.height = h;
+  }
+  var g2 = this.gridCv.getContext('2d');
+  if (!g2) { draw(); return; }
+  g2.setTransform(1, 0, 0, 1, 0, 0);
+  g2.clearRect(0, 0, w, h);
+  g2.scale(1 / g, 1 / g);
+  var keep = this.ctx;
+  this.ctx = g2;
+  try { draw(); } finally { this.ctx = keep; }
+  var sm = keep.imageSmoothingEnabled;
+  keep.imageSmoothingEnabled = false;
+  keep.drawImage(this.gridCv, 0, 0, w * g, h * g);
+  keep.imageSmoothingEnabled = sm;
+};
+
+/*
+ * THE RING IS DRAWN, NOT PAINTED, AND THAT IS WHY IT WAS TOO SHARP.
+ *
+ * "I thought the bumpers were already pixelated, weren't you
+ * extracting them from the pixelated background?" They were never
+ * extracted and they never can be: the ring TURNS, one revolution
+ * every eighteen seconds, and a painting cannot hold a thing that
+ * moves. It is the one piece of furniture on this table with no fixed
+ * place to be painted in, which is why the Vault's art declares
+ * omits.bumper and the engine draws all eight on every frame.
+ *
+ * So they are canvas arcs, and canvas arcs have no resolution. Pulled
+ * out here so they can be run through onGrid: the same drawing, laid
+ * on the floor's own pixel grid instead of between it.
+ */
+View.prototype.drawBumpers = function (t, P) {
+  var bc = this.ctx, i, Pi = P;
+    if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
+      var bm = t.bumpers[i], hot = bm.lit > 0;
+      /* The plate paints the rosette; what it cannot paint is the
+         moment one fires. Same rule as every other object. */
+      if (this.plated && !hot && !this.omits.bumper) continue;
+      /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
+         accent is ICHOR, so every bumper on that floor sat there teal.
+         The accent ramp is for the moment it FIRES. */
+      var ramp = hot ? 'EMBER' : 'SHELL';
+      this.disc(bm.x, bm.y, bm.r, ramp, hot);
+      /*
+       * A VALVE, NOT A FACE -- and this is the third design, because the
+       * first two both failed the same way for a reason that is not
+       * about craft.
+       *
+       * Two dark spots side by side above a horizontal line is a FACE.
+       * The brain assembles that into an expression at eighteen pixels
+       * whatever the artist intended, which is why the first version
+       * was called a smiley and the second, a proper bone cranium with
+       * angular sockets and a nasal aperture, was called an angry emoji.
+       * Both were bilateral with two features and a line. Drawing them
+       * better does not help; the problem is the arrangement.
+       *
+       * So: ROTATIONAL SYMMETRY AND ONE CENTRE FEATURE. Six chitin ribs
+       * fanning inward from the collar onto a single almond aperture,
+       * with a wet pixel in its throat. There is no pair for the face
+       * detector to find, and a radial iris is a better pinball object
+       * anyway -- it says "this will throw the ball back" rather than
+       * "this is looking at you".
+       *
+       * On a hit the aperture dilates by a pixel and the ribs flash.
+       */
+      /*
+       * BUILT FROM GROK'S FURNITURE SHEET, which settled an argument two
+       * attempts had lost. The disc is not a cap with features on it --
+       * IT IS MADE OF RIBS. Fourteen bone wedges fanning from the rim
+       * onto a lit collar and a single dark almond aperture, with one
+       * wet pixel at the edge for "live".
+       *
+       * There is nothing bilateral anywhere in it, which is the whole
+       * point: two dark spots above a line is a FACE at eighteen pixels
+       * however carefully it is drawn, and that is why the first version
+       * was a smiley and the second an angry emoji. A radial iris gives
+       * the face detector nothing to pair.
+       */
+      var bx = Math.round(this.px(bm.x)), by = Math.round(this.py(bm.y)), br = bm.r * PPU;
+      var RIBS = 14;
+      bc.fillStyle = P.of(hot ? 'ROSE' : 'SHELL', hot ? 2 : 1);
+      bc.beginPath(); bc.arc(bx, by, br, 0, Math.PI * 2); bc.fill();
+      for (var k = 0; k < RIBS; k++) {
+        var th = (k / RIBS) * Math.PI * 2 + 0.11;
+        /* alternate the two bone steps so the fan has a grain rather
+           than reading as a solid star */
+        /* MARROW both ways. ROSE 2-3 is #6e2420/#a8403a -- fourteen red
+           spokes per bumper, which is what made the Reliquary's pops
+           read as red starbursts. Bone ribs are bone at rest and bright
+           bone when struck; the colour change is the HIT, not the
+           object. */
+        bc.strokeStyle = P.of('MARROW', hot ? 4 : (k & 1 ? 3 : 2));
+        bc.lineWidth = (1) * LW;
+        bc.beginPath();
+        bc.moveTo(bx + Math.cos(th) * br * 0.96, by + Math.sin(th) * br * 0.96);
+        bc.lineTo(bx + Math.cos(th) * br * 0.40, by + Math.sin(th) * br * 0.40);
+        bc.stroke();
+      }
+      /* the lit collar the ribs close onto */
+      bc.strokeStyle = P.of('MARROW', hot ? 4 : 3); bc.lineWidth = (1) * LW;
+      bc.beginPath(); bc.arc(bx, by, Math.max(2, br * 0.38), 0, Math.PI * 2); bc.stroke();
+      /* the aperture, dilating by a pixel on a hit */
+      var ar = Math.max(2, Math.round(br * (hot ? 0.34 : 0.26)));
+      bc.fillStyle = P.of('SHELL', 0);
+      bc.beginPath();
+      bc.ellipse(bx, by, Math.max(1, Math.round(ar * 0.58)), ar, 0, 0, Math.PI * 2);
+      bc.fill();
+      /*
+       * ONE WET PIXEL, AND ONLY WHILE IT IS LIVE.
+       *
+       * This is what the owner meant by "what are the little green dots
+       * on the bumper". It was drawn at rest as well as hot, so on a
+       * material deck every pop carried a permanent teal speck -- decor
+       * in the one ramp this palette reserves for LIT. A pixel that is
+       * always on is not a signal.
+       */
+      if (hot) {
+        bc.fillStyle = P.of('ICHOR', 4);
+        bc.fillRect(Math.round(bx + br * 0.52), Math.round(by + br * 0.52), 2, 2);
+      }
+    }
 };
 
 View.prototype.drawBall = function (b) {

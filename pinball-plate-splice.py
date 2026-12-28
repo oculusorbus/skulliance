@@ -36,9 +36,10 @@ cols, packed, med, w, h = B['one'](sys.argv[2], deck)
 pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i + 8])
                        for i in range(0, B['NCOL'], 8))
 data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
-entry = ("  { material: %s, w: %d, h: %d,\n    pal: [\n      %s\n    ],\n"
+vl = '' if deck not in B['VOID'] else ' vlum: %d,' % B['VOID'][deck]
+entry = ("  { material: %s,%s w: %d, h: %d,\n    pal: [\n      %s\n    ],\n"
          "    data: [\n      %s\n    ].join('') }"
-         % ('true' if B['MATERIAL'].get(deck) else 'false', w, h, pal, data))
+         % ('true' if B['MATERIAL'].get(deck) else 'false', vl, w, h, pal, data))
 
 s = open(OUT).read()
 starts = [m.start() for m in re.finditer(r"\n  \{ material: ", s)]
