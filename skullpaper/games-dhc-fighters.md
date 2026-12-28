@@ -30,9 +30,14 @@ tells you nothing.
 
 ## Where traits come from
 
-Each game pays a different category, **and which game pays which changes
-every day.** A Fighter needs a torso, a head and a background at minimum, so
-no single game can dress one on its own.
+Each game pays one trait category, **and which game pays which changes every
+day.** A Fighter needs a torso, a head and a background at minimum, so no
+single game can dress one on its own.
+
+There are nine rotating games and eight categories, so on any given day two
+games pay the same one - and which two it is moves with the shuffle, rather
+than being the same pair every day. Every category is always covered by at
+least one game; that is the one rule the rotation exists to keep.
 
 **Why it rotates.** It used to be fixed - Skull Racer paid heads and nothing
 else did - which meant a category was effectively out of reach for anyone who

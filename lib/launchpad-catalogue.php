@@ -85,6 +85,7 @@ $lp_icons = array(
 	'Boss Battles'     => 'play/bossbattles',
 	'Skull Swap'       => 'play/skullswap',
 	'Skull Racer'      => 'play/skullracer',
+	'Sarcophagus'      => 'play/sarcophagus',
 	'Gauntlets'        => 'play/gauntlets',
 	'Obscura'          => 'play/obscura',
 	'Drop Ship'        => 'play/dropship',
@@ -192,6 +193,7 @@ $lp_sections = array(
 			array('monstrocity.php#boss', '🐉', 'Boss Battles',    'Co-op community boss fights'),
 			array('skullswap.php',       '🔄', 'Skull Swap',      'Match 3 score chase'),
 			array('skullracer.php',      '🏁', 'Skull Racer',     'Pseudo-3D arcade racer'),
+			array('pinball.php',         '⚰️', 'Sarcophagus',     'Three-deck pinball table'),
 			array('gauntlets.php',       '🥊', 'Gauntlets',       'NFT roguelike run', 'nft'),   // every run is keyed on an nft_id
 			array('obscura.php',         '🔍', 'Obscura',         'Name the collection from a sliver'),
 

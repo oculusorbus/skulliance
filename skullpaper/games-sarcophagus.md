@@ -1,0 +1,76 @@
+# Sarcophagus
+
+Sarcophagus is a **pinball table** - three playfields stacked one above the other, played with two flippers and a plunger. It is the second entirely client-side game here after [[games-skullracer]]: the whole table runs in your browser, physics and all, and only reports back once, when the last ball drains.
+
+`pinball.php` is the game, reached from the site nav (Play > Sarcophagus). There is no separate landing page - the table is the page, and it works whether you are logged in or just visiting.
+
+## The Three Floors
+
+A game is **3 balls**. The table is not one playfield but three, and the whole point is to climb:
+
+* **THE PIT** is where you start, and the only floor with a fatal drain. Everything you lose, you lose here.
+* **THE CRYPT** is the home floor - the middle of the table and where most of a good game is played.
+* **THE VAULT** is the payoff, and the safest: nothing drains out of the top floor.
+
+You climb by shooting the ramp that leaves the floor you are on. The climb pays on its own, and each floor pays in a different currency - the Pit has the longest chain window on the table, so the floor with the most objects is also the one where a long chain is actually achievable.
+
+The **multiplier** is what makes the climb worth making rather than just a bigger number. Each floor raises its own ceiling: **10x in the Pit, 25x in the Crypt, 49x in the Vault**. The Vault's is deliberately not 99 - the last stretch is what multiball and the jackpot are for.
+
+A line under the score always names **one thing to shoot at**, and it names the most valuable one available right now rather than listing five. A table that offers five things at once offers none.
+
+## SKULL, Locks and the Raid
+
+Five lit targets spell **SKULL**, scattered across all three floors. Complete the word and you are paid for it, your multiplier jumps, you get six seconds of ball save to actually use it, and the **lock lights**.
+
+One SKULL qualifies the lock. It does not buy one lock - the lamp stays lit until the raid starts, so you qualify once and then make the lock shot **three times**. The lock is a committed shot, a small saucer in the top left corner, so three of them is a real ask. Collecting SKULL again pays more each time.
+
+Three locks starts a **multiball raid**. The first raid serves two extra balls; from the third raid on it serves three.
+
+## The Warden
+
+The Warden is the table's boss, and killing him is **a qualified kill, not a lucky one**: the lock has to be lit and the three locks made. He comes apart, the table shakes, and he gets back up - and until the crypt is clear again, he cannot be killed a second time. That rule exists because without it he was not a boss at all. Balls piled up in a sealed floor that nothing could drain out of, a second raid landed on top of the first, and the table became a player holding both flippers down while eight balls went nowhere.
+
+The lock shot still pays while he is sealed. It just cannot open a door that is already open.
+
+## Modes
+
+Five timed modes, taken in a fixed order because that order is the difficulty ramp - the first one is the only mode most players will ever see, so it has to be one they can finish:
+
+* **MINE COLLAPSE** (30s) - everything scores.
+* **ARMORY BURN** (35s) - burn the Reaper, on the standup targets.
+* **CRYPT RISING** (40s) - bury the bank, on the drop targets. The longest clock on the table, because six drop targets is the biggest ask.
+* **TOWER SIEGE** (35s) - survive, with no ball save.
+* **PORTAL BREACH** (40s) - hit the orbits. Last, because the orbit is the one shot on this table you cannot stumble into.
+
+Any mode can also be ended at the Crypt scoop. That is the mercy rule and not the objective: the shot that started a mode can always end it, so no mode can strand you on a target you cannot find.
+
+## Controls
+
+**Desktop:** left flipper is **←**, **A** or **Z**; right flipper is **→**, **D** or **/**; the plunger is **Space**, **↑**, **↓**, **W** or **Enter** - so the whole table is playable one-handed from the arrow cluster without reaching across the keyboard. Both buttons drive every floor's flippers at once, whichever floor the ball is on.
+
+**P pauses**, and it stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer - useful for catching something transient.
+
+Hold the plunger to pull it further back. A soft plunge and a full one arrive in different places, and both are scored: a full pull is the **BONEYARD** skill shot, a soft one is **SKULL LANE**.
+
+**Mobile:** the left half of the screen is the left flipper and the right half is the right one, with the plunger bar below the table. The table renders full width rather than shrinking to fit around the page furniture, and the layout leaves the plunger clear of Safari's URL bar.
+
+**No sound on an iPhone?** Check the ringer switch on the side of the phone - the game's audio follows it. Audio also starts on your first touch of the screen, including a touch and hold, because the phone only lets a page begin audio from a gesture it recognises.
+
+## CARBON & Leaderboard
+
+Finishing a game earns a flat **1,000 CARBON**, paid once the last ball drains - separate from the weekly pool below, the same two-tier shape [[games-skullracer]] and [[games-cryptcrawl]] use. Logged-in players only; a guest's game plays and scores exactly the same, there is just no account to save it to or pay into. The game-over card tells you what the game was worth, and says **NEW BEST** when it beat your own previous best.
+
+Every finished game feeds the Sarcophagus leaderboard, ranked by **your own best single score**, with the deepest floor you reached as the tiebreak. One score, not a sum - summing would rank persistence rather than play, which the activity boards already do properly, and would make the board unwinnable for anyone who arrived late in the week. See [[platform-leaderboards]].
+
+* **All-Time** shows your career best.
+* **Weekly** resets each cycle and pays a **50,000 CARBON** pool - the same pool as [[games-obscura]] and each of [[games-skullracer]]'s two boards. First place takes the pool, second half of it, third a third, dividing down the board from there. Convertible to DIAMOND at 100:1 - see [[staking-crafting]].
+
+The board also shows your deepest floor, your SKULL collections and your Warden kills.
+
+## Traits
+
+Finishing a game is also a **[[games-dhc-fighters]] trait drop** - up to **three a day**, the same daily cap every game here shares, and a game counts whatever the score. Which trait category it pays rotates daily across all nine games, so no category is ever tethered to one game: a category you want is reachable through whichever game you actually enjoy. Your score grades the **odds**, not whether you get a drop at all - the bands sit at 2 million, 10 million and 40 million.
+
+## Playing as a Guest
+
+Sarcophagus is playable **logged out**. A guest's game plays identically and shows the same game-over card; it just never reaches the leaderboard, earns no CARBON, and drops no trait. Log in to have your games saved and counted.

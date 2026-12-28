@@ -14,6 +14,7 @@ Skulliance is home to a growing suite of games that turn your NFT collections in
 | [[games-cryptcrawl]] | Solo Scoundrel-style card game | Weekly | CARBON |
 | [[games-cryptconquest]] | Solo Regicide-style card game | Monthly | CARBON |
 | [[games-skullracer]] | Pseudo-3D arcade racer | Weekly | CARBON |
+| [[games-sarcophagus]] | Three-deck pinball table | Weekly | CARBON + traits |
 | [[games-obscura]] | Name the collection from a crop | Weekly | CARBON |
 
 ## Specialty Games
