@@ -446,41 +446,33 @@ Table.prototype.build = function () {
  * and drain stays what it was tuned to. Decks 1 and 2 keep every
  * number they had, because every number they had is right.
  */
-var PIT_WALL = [
-  [0.492, 2.731], [0.555, 2.422], [0.703, 2.094], [0.891, 1.794],
-  [1.180, 1.481], [1.547, 1.169], [2.031, 0.856], [2.281, 0.700],
-  [2.625, 0.660]
-];
 /*
- * AND IT IS A COMPRESSION, NOT A LIFT, which is the thing the first
- * attempt got wrong and the physics caught within a minute.
+ * THE PIT'S ART IS SHORT, AND THESE ARE THE NUMBERS. Kept as a record
+ * rather than as code: the geometry built from them is reverted (see
+ * buildChassis), but whoever regenerates that board needs to know by
+ * how much, and measuring it again costs a day.
  *
- * The art does not want the lower playfield MOVED, it wants it
- * SHORTER. The slingshots are in register -- the painted brackets sit
- * on their collision triangles exactly -- and the drain mouth is 74
- * pixels high. A rigid lift that satisfies the drain carries the
- * slings up off their own paint, and a rigid lift that satisfies the
- * slings does nothing for the drain.
+ * Tracking the painted outer wall's own ridge down the plate, left
+ * side, against the collision chain, in buffer pixels at 128 to the
+ * world unit:
  *
- * Measured: raising the bats 0.578 with everything else left alone
- * swept them straight into the inlane rail, which stopped the left
- * flipper at -0.342 against a limit of 0.436 -- a bat that travels a
- * sixth of its arc. Lifting the inlane too pushes IT into the slings.
- * The dependency runs all the way up, which is the proof that the
- * transform is wrong rather than incomplete.
+ *     row  700  800  900  960
+ *     art   63  101  198  292      and the paint ENDS at row 965
+ *     game  51   67  133  200      and the chain runs on to 1039
  *
- * So: anchor at the slings and squeeze everything below them.
+ * They start together at the slingshots and separate all the way
+ * down. The painted drain mouth is 74px high of the built one, which
+ * is 0.578 world units, and the error is a COMPRESSION rather than an
+ * offset -- the board is drawn about 20% short between the slings and
+ * the drain. The painted inlane arm's ridge, for the same reason,
+ * runs (175,750) (195,757) (215,772) (235,787) and ends at column
+ * 255.
  *
- *     y' = 3.00 - (3.00 - y) * 0.8014
- *
- * where 0.8014 is (3.00 - 0.66) / (3.00 - 0.08): the painted drain
- * mouth over the built one, about the sling line. Nothing crosses
- * anything else, every piece keeps its order, and the two ends both
- * land where the painting puts them.
+ * What that costs if the art is not redrawn: the outer wall runs
+ * about 70px below where the paint stops, and the inlane sits in the
+ * channel between the two painted arms instead of on the lower one.
+ * Both are visible. Both are cheaper than the feel of the floor.
  */
-var PIT_ANCHOR = 3.00;
-var PIT_SQUEEZE = 0.8014;
-function pitY(y) { return PIT_ANCHOR - (PIT_ANCHOR - y) * PIT_SQUEEZE; }
 
 Table.prototype.buildChassis = function (deck) {
   var CX = T.W / 2, HP = T.PLAY;
@@ -516,8 +508,8 @@ Table.prototype.buildChassis = function (deck) {
    * of it is the inlane and a flipper. One object decides, and the
    * player can see it deciding.
    */
-  this.post(1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
-  this.post(T.W - 1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
+  this.post(1.18, 2.46, 0.080);
+  this.post(T.W - 1.18, 2.46, 0.080);
 
   /*
    * THE INLANE FLOOR -- the single most important curve on the table.
@@ -574,46 +566,8 @@ Table.prototype.buildChassis = function (deck) {
    * MAT.metal, not MAT.wall: a real ball guide is polished stainless,
    * and this is a chain the ball RIDES rather than one it hits.
    */
-  if (deck === 0) {
-    /*
-     * THE PIT'S INLANE RIDES ITS PAINTED ARM. "Balls are rolling just
-     * below this rail for some reason."
-     *
-     * They were rolling between two of them. That floor paints a PAIR
-     * of arms converging toward the flipper, and the squeezed chain
-     * landed in the channel between them -- so a ball sat on an
-     * invisible line with painted rail above it and painted rail
-     * below it, which is the worst of both.
-     *
-     * Tracked along the plate, the lower arm's ridge runs (175,750)
-     * to (235,787) and tails off at its ball-end around 792. The
-     * chain's outer end drops onto that: 2.535 to 2.36 is the 0.175
-     * that puts a ball's underside on the painted surface.
-     *
-     * AND IT IS TRACED, NOT CURVED. Lowering the modelled curve was
-     * not enough: curveTo bows flat across its middle while the
-     * painted arm descends steadily, so the chain met the paint at
-     * one end and was 24 pixels above it at the other. The chain is
-     * the measured ridge now, point for point.
-     *
-     * ITS LAST SEGMENT LIFTS AWAY, and that is a constraint rather
-     * than a slip. Traced all the way to the arm's ball-end at column
-     * 255, the chain passed 0.381 from the flipper pivot -- square in
-     * the 0.27-0.42 band, a fresh wedge exactly where the bat meets
-     * the lane, which is the worst place on a table to put one. So
-     * the trace stops at column 235 and the tail rises to (2.18,
-     * 2.12), which holds 0.448 at its closest. A small lip at the
-     * inboard end of an inlane is what a real one has anyway: it is
-     * what stops the ball dribbling into the pocket behind the bat.
-     */
-    this.pair([
-      Vec2(1.260, 2.404), Vec2(1.367, 2.341), Vec2(1.523, 2.286),
-      Vec2(1.680, 2.172), Vec2(1.836, 2.055), Vec2(2.180, 2.120)
-    ], MAT.metal, 'inlane');
-  } else {
-    this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
-              MAT.metal, 'inlane');
-  }
+  this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
+            MAT.metal, 'inlane');
 
   /*
    * THE CRUSH RULE, which is the geometric form of the trap that cost
@@ -665,38 +619,40 @@ Table.prototype.buildChassis = function (deck) {
    * of this ledge, untouched at 0.592. What has gone is the hole
    * between the ledge and the bat.
    */
-  if (deck === 0) {
-    /* The Pit's own pair: the guide squeezed onto the painted arms,
-       and the outer wall traced off the painting instead of modelled. */
-    /*
-     * AND THE LEDGE STARTS FURTHER IN. "With the rail adjustments,
-     * balls are getting stuck here more... not hopelessly stuck but
-     * enough to be annoying, and then it's very erratic when it does
-     * escape."
-     *
-     * Measured, that is exactly what it was. The outer wall now
-     * follows the painting, which curves inboard harder than the
-     * modelled curve it replaced, so the outlane corridor between the
-     * wall and this ledge pinched from 0.592 to 0.433 -- a hair over
-     * the 0.42 ceiling of the band where a ball neither passes nor is
-     * held. A 0.27 ball in a 0.433 corridor with converging walls is
-     * precisely "sticks, then leaves erratically".
-     *
-     * The wall cannot move; it is the painting. So the ledge does,
-     * 0.16 inboard at its outer end, which restores the corridor to
-     * the width the other two floors have.
-     */
-    this.pair(curveTo(Vec2(1.22, pitY(2.26)), -1.38,
-                      Vec2(1.98, pitY(1.50)), -0.62, 0.62, 28),
-              MAT.wall, 'outlane-in');
-    this.pair(PIT_WALL.map(function (p) { return Vec2(p[0], p[1]); }),
-              MAT.wall, 'outlane-out');
-  } else {
-    this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
-              MAT.wall, 'outlane-in');
-    this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
-              MAT.wall, 'outlane-out');
-  }
+  /*
+   * AND THE PIT USES THEM TOO, which reverts this morning's squeeze.
+   *
+   * "Level 1 still doesn't feel the same and keeps getting
+   * bottlenecked at that same spot. The adjustments to the rails have
+   * really compromised the overall feel now."
+   *
+   * The squeeze was sound as a measurement and wrong as a change. The
+   * Pit's art genuinely is drawn about 74 pixels short of this
+   * geometry below the slingshots, and compressing the floor onto the
+   * painting did make every rail trace its paint -- but it also moved
+   * every clearance in the lower third by 20%, and that third is the
+   * part of the table a player's hands are actually on. I spent the
+   * afternoon reopening one pinch after another and a new one kept
+   * appearing, which is the signal that the transform was wrong
+   * rather than that each pinch was.
+   *
+   * The right conclusion is the uncomfortable one: this floor's
+   * geometry was tuned over months against real games, and the art
+   * was generated from a blueprint in an afternoon. When they
+   * disagree, the ART is the thing that is wrong, and moving the
+   * physics to meet it trades something that was earned for something
+   * that was drawn.
+   *
+   * So the lower playfield goes back, identically to the floors above
+   * it, and the mismatch goes back on the list as an art problem. The
+   * measurements are kept in the comments above rather than deleted:
+   * whoever regenerates that board next needs the numbers, and they
+   * are the part of today that was worth having.
+   */
+  this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
+            MAT.wall, 'outlane-in');
+  this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
+            MAT.wall, 'outlane-out');
 
   /*
    * SLINGSHOTS. The kicking face is 0.985 long -- a real rubber is
@@ -2502,10 +2458,8 @@ function Pinball(opts) {
     this.decks.push({
       index: d,
       y0: y0,
-      /* The Pit's bats ride up with its drain, so the throat between
-         a tip and the mouth stays the length it was tuned to. */
-      flipL: new Flipper(this.world, pivL, y0 + (d === 0 ? pitY(1.30) : 1.30), -1),
-      flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) : 1.30), 1)
+      flipL: new Flipper(this.world, pivL, y0 + 1.30, -1),
+      flipR: new Flipper(this.world, pivR, y0 + 1.30, 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
