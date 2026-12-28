@@ -48,18 +48,18 @@ W, H, NCOL = 192, 288, 256
 #     768 x 1152   1152 KB
 SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 
-# ALL THREE DECKS ARE CENTRE-CROPPED, because the generator hands back
-# 864x1152 and the camera window is 768x1152. 48 pixels off each side.
+# EMPTY, AND NO CROP IS THE POINT. The set before this one came back
+# 864x1152 -- a 3:4 canvas for a 2:3 window -- and no placement worked:
+# measured from the art's own cabinet edges it was 6.00 world units
+# wide and 7.67 tall against a window of 6.00 x 9.00. Anchor the
+# slingshots and the arch crown landed at 6.35 against a dome at 7.50;
+# crop it to fit and 6% of the width went with it.
 #
-# Measured against the geometry after that crop, every rail, hook,
-# sling, apron line and saucer on all three boards traces its own
-# collision chain -- the generator was given the engine's blueprint
-# and kept it.
-CROP = {
-    0: (48, 0, 816, 1152),
-    1: (48, 0, 816, 1152),
-    2: (48, 0, 816, 1152),
-}
+# These are 832x1248, which is 2:3 exactly and the same shape the
+# original sources were. They resize to the window whole, and measured
+# against the geometry every rail, hook, sling, apron line and saucer
+# traces its own collision chain on all three floors.
+CROP = {}
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
