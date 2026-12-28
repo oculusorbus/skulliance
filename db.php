@@ -16955,6 +16955,7 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 			u.id AS user_id, u.username, u.discord_id, u.avatar, u.visibility,
 			MAX(sr.score)      AS best_score,
 			MAX(sr.best_floor) AS best_floor,
+			SUM(sr.raids)      AS raids,
 			SUM(sr.skulls)     AS skulls,
 			SUM(sr.wardens)    AS wardens,
 			COUNT(*)           AS games
@@ -16962,7 +16963,7 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 		INNER JOIN users u ON u.id = sr.user_id
 		WHERE 1=1 $where
 		GROUP BY u.id
-		ORDER BY best_score DESC, best_floor DESC
+		ORDER BY best_score DESC, wardens DESC, skulls DESC
 	";
 	$result = $conn->query($sql);
 
@@ -17014,10 +17015,26 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 			$avatar_url = avatar_url($row['discord_id'], $row['avatar']);
 			$name_html  = "<a href='profile.php?username=" . urlencode($row['username']) . "'>" . htmlspecialchars($row['username']) . "</a>";
 			$reward_col = ($weekly || $rewards) ? number_format(round($carbon / $leaderboardCounter)) . " CARBON = " . number_format(floor(round($carbon / $leaderboardCounter) / 100)) . " DIAMOND" : '';
-			$floors     = ['THE PIT', 'THE CRYPT', 'THE VAULT'];
+			/*
+			 * NO FLOOR COLUMN. It was the tiebreak and a stat, and it is
+			 * barely a measurement: reaching the Vault is easy enough that
+			 * practically nobody loses a game on the first two decks, so
+			 * the column read THE VAULT down almost the whole board and
+			 * separated nobody. The owner called it on sight.
+			 *
+			 * Raids -- multiballs started -- is the thing it should have
+			 * been. It is already collected, it has never been shown, and
+			 * it actually spreads: a raid costs a SKULL and three lock
+			 * shots, so it cannot be stumbled into the way a ramp can.
+			 *
+			 * The per-game floor is still worth saying and is still said,
+			 * in the Discord post for a single finished game, where
+			 * "deepest floor: THE VAULT" is a fact about that run rather
+			 * than a column that is the same for everyone.
+			 */
 			$stats      = [
 				'Score'   => number_format($row['best_score']),
-				'Floor'   => isset($floors[intval($row['best_floor'])]) ? $floors[intval($row['best_floor'])] : 'THE PIT',
+				'Raids'   => number_format($row['raids']),
 				'Skulls'  => number_format($row['skulls']),
 				'Wardens' => number_format($row['wardens']),
 				'Games'   => number_format($row['games']),

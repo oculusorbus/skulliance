@@ -62,12 +62,12 @@ Hold the plunger to pull it further back. A soft plunge and a full one arrive in
 
 Finishing a game earns a flat **1,000 CARBON**, paid once the last ball drains - separate from the weekly pool below, the same two-tier shape [[games-skullracer]] and [[games-cryptcrawl]] use. Logged-in players only; a guest's game plays and scores exactly the same, there is just no account to save it to or pay into. The game-over card tells you what the game was worth, and says **NEW BEST** when it beat your own previous best.
 
-Every finished game feeds the Sarcophagus leaderboard, ranked by **your own best single score**, with the deepest floor you reached as the tiebreak. One score, not a sum - summing would rank persistence rather than play, which the activity boards already do properly, and would make the board unwinnable for anyone who arrived late in the week. See [[platform-leaderboards]].
+Every finished game feeds the Sarcophagus leaderboard, ranked by **your own best single score**, with Wardens felled as the tiebreak and SKULLs after that. One score, not a sum - summing would rank persistence rather than play, which the activity boards already do properly, and would make the board unwinnable for anyone who arrived late in the week. See [[platform-leaderboards]].
 
 * **All-Time** shows your career best.
 * **Weekly** resets each cycle and pays a **50,000 CARBON** pool - the same pool as [[games-obscura]] and each of [[games-skullracer]]'s two boards. First place takes the pool, second half of it, third a third, dividing down the board from there. Convertible to DIAMOND at 100:1 - see [[staking-crafting]].
 
-The board also shows your deepest floor, your SKULL collections and your Warden kills. The game-over card has a **Leaderboard** button that opens the weekly board directly, so you can see where a run landed without going hunting through the filters.
+The board also shows your raids, your SKULL collections and your Warden kills. It does not show the deepest floor you reached: getting to the Vault is easy enough that practically nobody loses a game on the first two decks, so that column said the same thing for almost everyone. The floor you reached is still named in the Discord post for the game itself, where it is a fact about that run. The game-over card has a **Leaderboard** button that opens the weekly board directly, so you can see where a run landed without going hunting through the filters.
 
 ## Traits
 

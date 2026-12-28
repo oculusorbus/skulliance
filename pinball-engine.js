@@ -3990,7 +3990,22 @@ Pinball.prototype.startBall = function () {
      Pit, so it always starts earning at x1. The LESSON about what a
      fall costs is told once per game, not once per ball. */
   this.floor = 0;
-  this.bestFloor = 0;
+  /*
+   * bestFloor DOES NOT RESET HERE, and it used to, which put "THE PIT"
+   * beside sixteen Warden kills on the live board. The Warden is built
+   * in contentVault, so killing one at all means the Vault was reached
+   * -- the row was not improbable, it was impossible, and the owner
+   * said so on sight.
+   *
+   * The mistake was adding it to this line because the name looked like
+   * floor's. They measure different things: `floor` is which floor you
+   * are EARNING AT and genuinely resets with the ball, while bestFloor
+   * is the deepest this GAME has been and belongs to the game. Reset
+   * per ball, it reported only the last ball -- so any game whose final
+   * ball drained in the Pit reported the Pit, however high it had been.
+   *
+   * newGame() clears it, which is the right scope.
+   */
   /*
    * NEITHER THE MULTIPLIER NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
    * SINGLE MOST IMPORTANT LINE IN THE SCORING.
