@@ -1977,6 +1977,27 @@ Table.prototype.standup = function (id, pts) {
  * SENSOR, NOT SOLID. The ball has to pass INTO it; a solid scoop is
  * just a wall with ambitions.
  */
+/*
+ * IT IS CALLED THE VESTIBULE ON THE GLASS, AND `crypt` IN THE CODE.
+ *
+ * The owner's rename and it settles a collision the table has had
+ * since there were three floors: level two IS the Crypt, and the
+ * saucer in its top left corner was also the Crypt, so "CLIMB TO THE
+ * CRYPT" and "LOCK LIT - THE CRYPT" were two different instructions
+ * wearing one name. A player who has just been told to climb to the
+ * Crypt and is then told to shoot it has been told nothing.
+ *
+ * Vestibule is also the truer word: "it's the opening to the crypt
+ * where all the balls are stored. We can't actually see the crypt."
+ * A locked ball goes somewhere the player never sees, which is what
+ * a lock is, and the hole is the way in rather than the place.
+ *
+ * The ID stays `crypt`. It is matched by baseId across the handler,
+ * the lamp, the plate's art offsets and four harnesses, and renaming
+ * a key to match a label is how the '#deck' suffix bugs happened.
+ * What the player reads and what the code keys on are different
+ * things and only one of them has to be pretty.
+ */
 Table.prototype.scoop = function (id, x, y, r, kick, up) {
   y += this.dy;
   var b = this.world.createBody({ position: Vec2(x, y) });
@@ -4320,7 +4341,7 @@ Pinball.prototype.handle = function (e) {
       this.add(PTS.bankDown);
       this.carbon(3, 'VAULT');
       this.vaultOpen = true;
-      this.talk('VAULT OPEN - SHOOT THE CRYPT', 3.2);
+      this.talk('VAULT OPEN - SHOOT THE VESTIBULE', 3.2);
       this.shake = Math.max(this.shake, 6);
       break;
 
@@ -4352,7 +4373,7 @@ Pinball.prototype.handle = function (e) {
       this.carbon(e.deck, 'ASCEND');
       this.chainExtend();
       this.talk(e.deck === 2 ? 'THE VAULT - EVERYTHING PAYS x3'
-                             : 'THE CRYPT - EVERYTHING PAYS x2', 2.8);
+                             : 'THE VESTIBULE - EVERYTHING PAYS x2', 2.8);
       this.shake = Math.max(this.shake, 3 + e.deck * 2);
       break;
 
@@ -4463,7 +4484,7 @@ Pinball.prototype.onCrypt = function () {
      pay. */
   this.add(PTS.cryptPlain);
   this.chainExtend();
-  this.talk('CRYPT');
+  this.talk('VESTIBULE');
 };
 
 /*
@@ -4610,8 +4631,8 @@ Pinball.prototype.goal = function () {
      * with what the table was doing, not a new rule.
      */
     var vault = (this.floor || 0) === 2;
-    if (this.superLit) return 'SUPER JACKPOT - ' + (vault ? 'THE SKULL' : 'THE CRYPT');
-    return 'JACKPOT ' + this.jackpots + '/4 - ' + (vault ? 'THE SKULL' : 'THE CRYPT');
+    if (this.superLit) return 'SUPER JACKPOT - ' + (vault ? 'THE SKULL' : 'THE VESTIBULE');
+    return 'JACKPOT ' + this.jackpots + '/4 - ' + (vault ? 'THE SKULL' : 'THE VESTIBULE');
   }
   if (this.mode) {
     var left = Math.max(0, Math.ceil(this.modeEnds - this.clock));
@@ -4644,7 +4665,7 @@ Pinball.prototype.goal = function () {
    * needs and the one the old line hid.
    */
   if (this.lockLit) {
-    var where = (this.floor || 0) === 2 ? 'DROP TO THE CRYPT' : 'THE CRYPT';
+    var where = (this.floor || 0) === 2 ? 'DROP TO THE VESTIBULE' : 'THE VESTIBULE';
     var ln = this.locks || 0;
     return (ln ? 'LOCKED ' + ln + '/3 - ' + where + ' AGAIN'
                 : 'LOCK LIT - ' + where);
@@ -4655,7 +4676,7 @@ Pinball.prototype.goal = function () {
     return (h >= (this.SKULL_HP >> 1) ? 'IT BURNS - BREAK IT  ' : 'THE WARDEN - HIT THE SKULL  ')
            + h + '/' + this.SKULL_HP;
   }
-  if (this.vaultOpen) return 'VAULT OPEN - THE CRYPT';
+  if (this.vaultOpen) return 'VAULT OPEN - THE VESTIBULE';
 
   /*
    * THE COLLECTION IS NOT PRINTED HERE ANY MORE. It used to be, as
