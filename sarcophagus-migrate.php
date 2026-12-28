@@ -27,6 +27,30 @@ include 'header.php';
 $sm_steps = array();
 
 /* ------------------------------------------------------------------ *
+ * ?purge=1 -- removes THIS admin's own rows from the last two hours.
+ *
+ * Verifying the save path end to end means writing a real row, and a
+ * fabricated score sitting on a board on its launch day is worse than
+ * not verifying at all. So the check has a way to clean up after
+ * itself, and it is scoped three ways: the signed-in admin's own
+ * user_id, the last two hours, and nothing else. It cannot reach
+ * another player's game or yesterday's.
+ *
+ * It does NOT refund the CARBON those rows paid. A thousand points is
+ * not worth a second write path into the ledger, and the credit is
+ * honest anyway -- the game really was finished, by whoever was
+ * testing it.
+ * ------------------------------------------------------------------ */
+if (isset($_GET['purge'])) {
+	$sm_uid = (int) $_SESSION['userData']['user_id'];
+	if ($sm_uid > 0 && $conn->query("DELETE FROM sarcophagus_runs WHERE user_id = $sm_uid AND created_at >= (NOW() - INTERVAL 2 HOUR)")) {
+		$sm_steps[] = array(true, 'purged ' . (int) $conn->affected_rows . ' of your own rows from the last two hours');
+	} else {
+		$sm_steps[] = array(false, 'purge failed: ' . htmlspecialchars($conn->error));
+	}
+}
+
+/* ------------------------------------------------------------------ *
  * The table.
  * ------------------------------------------------------------------ */
 $sm_create = "
@@ -134,6 +158,9 @@ foreach ($sm_want as $w) if (!isset($sm_cols[$w])) $sm_ok = false;
 		</ul>
 
 		<p style="opacity:.75">Safe to re-run. Nothing here drops or rewrites anything.</p>
+		<p style="opacity:.75"><a href="sarcophagus-migrate.php?purge=1">Purge my test rows</a>
+		   &mdash; deletes only your own games from the last two hours, for clearing
+		   a verification run off the board. It does not refund their CARBON.</p>
 		<p><a href="pinball.php">Play Sarcophagus</a> &nbsp;·&nbsp; <a href="leaderboards.php">Leaderboards</a></p>
 	</div>
 </div>
