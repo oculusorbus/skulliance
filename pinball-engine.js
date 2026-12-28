@@ -3170,6 +3170,38 @@ Pinball.HOLD_NUDGE = HOLD_NUDGE;
  * being reeled in. Two and a quarter turns: enough to read as
  * circling, few enough that it is not a drain animation.
  */
+/*
+ * EVERY SHAKE ASKS HERE FIRST, AND ALMOST NONE OF THEM GET ONE.
+ *
+ * "The paddle vibration is really throwing me off. It makes sense for
+ * the boss resurrection but nowhere else. It's too distracting during
+ * regular gameplay."
+ *
+ * Seventeen call sites across this file ask the board to shake --
+ * bumpers, slingshots, standups, drop targets, jackpots, the lot --
+ * and every one of them was written against a shake that never
+ * reached the screen. They were authored blind and have now all
+ * arrived at once, so what the player gets during ordinary play is a
+ * board that trembles on nearly every contact. The bats sit still at
+ * the bottom of a moving picture, which is why it reads as the
+ * PADDLES vibrating rather than as the table being hit.
+ *
+ * So the policy lives in one place instead of seventeen, and the
+ * policy is his: the Warden's death, quake and resurrection shake the
+ * board, and nothing else does. Those three write this.shake
+ * directly; everything else comes through here and is dropped unless
+ * that sequence is running.
+ *
+ * The call sites keep their numbers and their reasoning. If a thump
+ * is ever wanted back on the knocker or on multiball, it is one
+ * condition in this function rather than an archaeology exercise
+ * across the file.
+ */
+Pinball.prototype.jolt = function (n) {
+  if (!this.wphase) return;
+  if (n > this.shake) this.shake = n;
+};
+
 Pinball.prototype.stepSpiral = function () {
   var h = this.heldBall;
   if (!h || !h.spiral || !h.span) return;
@@ -4073,7 +4105,7 @@ Pinball.prototype.onCore = function () {
   if (this.wardenHits === (hp >> 1)) {
     this.bumpMult(4, 'IT BURNS');
     this.talk('ITS EYES CATCH - KEEP HITTING IT', 2.6);
-    this.shake = 12;
+    this.jolt(12);
     return;
   }
 
@@ -4088,7 +4120,7 @@ Pinball.prototype.onCore = function () {
   if (this.wardenHits >= hp && this.wardenLock) {
     this.wardenHits = hp - 1;
     this.talk('IT WILL NOT FALL WHILE YOU STAND HERE', 2.4);
-    this.shake = Math.max(this.shake, 8);
+    this.jolt(8);
     return;
   }
 
@@ -4148,7 +4180,7 @@ Pinball.prototype.onCore = function () {
     this.wardenFall(true);
     return;
   }
-  this.shake = Math.max(this.shake, 6);
+  this.jolt(6);
 };
 
 /* ------------------------------------------------------------------ *
@@ -4443,7 +4475,7 @@ Pinball.prototype.onJack = function () {
     var v = this.jackpotPot * 2;
     this.add(v); this.lootAdd(v * 0.25);
     this.jackpots = 0; this.jackpotPot = 0;
-    this.talk('SUPER JACKPOT', 3.5); this.shake = 12;
+    this.talk('SUPER JACKPOT', 3.5); this.jolt(12);
     return;
   }
   if (this.multiball) { this.jackpot(); return; }
@@ -4451,7 +4483,7 @@ Pinball.prototype.onJack = function () {
   this.lootAdd(40000);
   this.bumpMult(1, 'JACK');
   this.talk('JACK - ' + p.toLocaleString(), 2.6);
-  this.shake = Math.max(this.shake, 7);
+  this.jolt(7);
 };
 
 Pinball.prototype.bumpMult = function (n, why) {
@@ -4615,7 +4647,7 @@ Pinball.prototype.collect = function (letter) {
     this.ballSave = Math.max(this.ballSave, 6);
     this.lockLit = true;
     this.talk('SKULL ' + this.skulls + ' COMPLETE - LOCK LIT', 3);
-    this.shake = Math.max(this.shake, 9);
+    this.jolt(9);
   } else {
     this.talk('SKULL ' + n + '/5');
   }
@@ -4801,7 +4833,7 @@ Pinball.prototype.stepArena = function (dt) {
     b.setLinearVelocity(Vec2((x - T.W / 2) * -1.6, 19.0));
     hit = true;
   }
-  if (hit) { this.shake = Math.max(this.shake, 5); this.events.push({ type: 'sling', idx: 0 }); }
+  if (hit) { this.jolt(5); this.events.push({ type: 'sling', idx: 0 }); }
 };
 
 Pinball.prototype.startMultiball = function () {
@@ -4812,7 +4844,7 @@ Pinball.prototype.startMultiball = function () {
   this.jackpotPot = 0;
   this.ballSave = 6;
   this.talk('RAID MULTIBALL', 3.5);
-  this.shake = 9;
+  this.jolt(9);
   /*
    * THE LOCKED BALLS COME BACK OUT, AND THEY HAVE TO COME OUT WHERE
    * THE TABLE IS. They did not.
@@ -4903,7 +4935,7 @@ Pinball.prototype.jackpot = function () {
   this.jackpots++;
   this.add(v);
   this.talk('JACKPOT');
-  this.shake = Math.max(this.shake, 5);
+  this.jolt(5);
   if (this.jackpots >= 4) { this.superLit = true; this.talk('SUPER JACKPOT LIT', 3); }
 };
 
@@ -5025,7 +5057,7 @@ Pinball.prototype.handle = function (e) {
 
     case 'sling':
       this.add(PTS.sling); this.slingFlash[e.idx] = 0.09;
-      this.shake = Math.max(this.shake, 1.6);
+      this.jolt(1.6);
       /* The Vault's pair carry L and L2. A slingshot fires whether you
          meant it to or not, which is exactly the point up there. */
       var sl = this.table.sling[e.idx];
@@ -5048,7 +5080,7 @@ Pinball.prototype.handle = function (e) {
        */
       if (!this.arena) this.add(PTS.bumper);
       this.bumperHits = (this.bumperHits || 0) + 1;
-      this.shake = Math.max(this.shake, 2);
+      this.jolt(2);
       if (this.skillArmed && this.skillKind === 'full' && this.clock < this.skillUntil) {
         this.skillArmed = false;
         this.add(PTS.skillFull); this.talk('SKILL SHOT - BONEYARD', 2.6);
@@ -5168,12 +5200,12 @@ Pinball.prototype.handle = function (e) {
         this.add(PTS.bankDown);
         this.wardDown = this.wardDown || {};
         this.wardDown[e.bank] = true;
-        this.shake = Math.max(this.shake, 7);
+        this.jolt(7);
         if (this.wardDown.wardL && this.wardDown.wardR) {
           this.wardenOpen = true;
           this.bumpMult(4, 'CARAPACE');
           this.talk('CARAPACE BREACHED - HIT THE CORE', 3.4);
-          this.shake = 12;
+          this.jolt(12);
         } else {
           this.talk('ARMOUR ' + (e.bank === 'wardL' ? 'LEFT' : 'RIGHT') + ' DOWN', 2.2);
         }
@@ -5183,7 +5215,7 @@ Pinball.prototype.handle = function (e) {
       this.bumpMult(3, 'VAULT');
       this.vaultOpen = true;
       this.talk('VAULT OPEN - SHOOT THE VESTIBULE', 3.2);
-      this.shake = Math.max(this.shake, 6);
+      this.jolt(6);
       break;
 
     /*
@@ -5215,7 +5247,7 @@ Pinball.prototype.handle = function (e) {
       this.chainExtend();
       this.talk(e.deck === 2 ? 'THE VAULT - EVERYTHING PAYS x3'
                              : 'THE VESTIBULE - EVERYTHING PAYS x2', 2.8);
-      this.shake = Math.max(this.shake, 3 + e.deck * 2);
+      this.jolt(3 + e.deck * 2);
       break;
 
     case 'fall':
@@ -5286,7 +5318,7 @@ Pinball.prototype.onCrypt = function () {
     this.add(v);
     this.jackpots = 0; this.jackpotPot = 0;
     this.talk('SUPER JACKPOT', 3.5);
-    this.shake = 12;
+    this.jolt(12);
     return;
   }
   if (this.multiball) { this.jackpot(); return; }
@@ -5600,7 +5632,7 @@ Pinball.prototype.startMode = function () {
      other four rather than a different label. */
   if (pick.id === 'tower') this.ballSave = 0;
   this.talk(pick.name + ' - ' + pick.goal, 3.5);
-  this.shake = 8;
+  this.jolt(8);
   this.events.push({ type: 'modestart', id: pick.id });
 };
 
@@ -5623,7 +5655,7 @@ Pinball.prototype.endMode = function (won) {
     } else {
       this.talk(m.name + ' COMPLETE', 3.2);
     }
-    this.shake = 10;
+    this.jolt(10);
   } else {
     /* FAILURE COSTS, IT DOES NOT ERASE. The mode can be taken again,
        but it will never be worth as much as it was. */
