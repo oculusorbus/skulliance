@@ -575,8 +575,41 @@ Table.prototype.buildChassis = function (deck) {
    * and this is a chain the ball RIDES rather than one it hits.
    */
   if (deck === 0) {
-    this.pair(curveTo(Vec2(1.26, pitY(2.42)), -0.78, Vec2(2.18, pitY(1.84)), -1.35, 0.28, 22),
-              MAT.metal, 'inlane');
+    /*
+     * THE PIT'S INLANE RIDES ITS PAINTED ARM. "Balls are rolling just
+     * below this rail for some reason."
+     *
+     * They were rolling between two of them. That floor paints a PAIR
+     * of arms converging toward the flipper, and the squeezed chain
+     * landed in the channel between them -- so a ball sat on an
+     * invisible line with painted rail above it and painted rail
+     * below it, which is the worst of both.
+     *
+     * Tracked along the plate, the lower arm's ridge runs (175,750)
+     * to (235,787) and tails off at its ball-end around 792. The
+     * chain's outer end drops onto that: 2.535 to 2.36 is the 0.175
+     * that puts a ball's underside on the painted surface.
+     *
+     * AND IT IS TRACED, NOT CURVED. Lowering the modelled curve was
+     * not enough: curveTo bows flat across its middle while the
+     * painted arm descends steadily, so the chain met the paint at
+     * one end and was 24 pixels above it at the other. The chain is
+     * the measured ridge now, point for point.
+     *
+     * ITS LAST SEGMENT LIFTS AWAY, and that is a constraint rather
+     * than a slip. Traced all the way to the arm's ball-end at column
+     * 255, the chain passed 0.381 from the flipper pivot -- square in
+     * the 0.27-0.42 band, a fresh wedge exactly where the bat meets
+     * the lane, which is the worst place on a table to put one. So
+     * the trace stops at column 235 and the tail rises to (2.18,
+     * 2.12), which holds 0.448 at its closest. A small lip at the
+     * inboard end of an inlane is what a real one has anyway: it is
+     * what stops the ball dribbling into the pocket behind the bat.
+     */
+    this.pair([
+      Vec2(1.260, 2.404), Vec2(1.367, 2.341), Vec2(1.523, 2.286),
+      Vec2(1.680, 2.172), Vec2(1.836, 2.055), Vec2(2.180, 2.120)
+    ], MAT.metal, 'inlane');
   } else {
     this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
               MAT.metal, 'inlane');
@@ -635,7 +668,25 @@ Table.prototype.buildChassis = function (deck) {
   if (deck === 0) {
     /* The Pit's own pair: the guide squeezed onto the painted arms,
        and the outer wall traced off the painting instead of modelled. */
-    this.pair(curveTo(Vec2(1.06, pitY(2.26)), -1.38,
+    /*
+     * AND THE LEDGE STARTS FURTHER IN. "With the rail adjustments,
+     * balls are getting stuck here more... not hopelessly stuck but
+     * enough to be annoying, and then it's very erratic when it does
+     * escape."
+     *
+     * Measured, that is exactly what it was. The outer wall now
+     * follows the painting, which curves inboard harder than the
+     * modelled curve it replaced, so the outlane corridor between the
+     * wall and this ledge pinched from 0.592 to 0.433 -- a hair over
+     * the 0.42 ceiling of the band where a ball neither passes nor is
+     * held. A 0.27 ball in a 0.433 corridor with converging walls is
+     * precisely "sticks, then leaves erratically".
+     *
+     * The wall cannot move; it is the painting. So the ledge does,
+     * 0.16 inboard at its outer end, which restores the corridor to
+     * the width the other two floors have.
+     */
+    this.pair(curveTo(Vec2(1.22, pitY(2.26)), -1.38,
                       Vec2(1.98, pitY(1.50)), -0.62, 0.62, 28),
               MAT.wall, 'outlane-in');
     this.pair(PIT_WALL.map(function (p) { return Vec2(p[0], p[1]); }),
@@ -2716,11 +2767,11 @@ Pinball.prototype.serve = function () {
  * rather than the midpoint of the two bright pipes. Profiling the
  * plate across rows 990-1045 puts the ridges at 700 and 755.5 and
  * the shadow between them at 713 to 748; a ball of radius 17.3 px
- * seated at 730.5 spans exactly 713 to 748, which is the channel
+ * seated at 733 spans 716 to 751 -- a hair right of dead centre,
  * the painting cut for it. Reading it off the ridges instead put it
  * three pixels left, which was visible.
  */
-  this.ball = this.addBall(5.707, -0.06);
+  this.ball = this.addBall(5.730, -0.06);
   this.ready = true;
 };
 
@@ -3116,8 +3167,18 @@ Pinball.prototype.applyPending = function () {
  *   mouth    bore 39px, ball 17 -> 22px of travel, 0.17
  *   mouth#1  bore 70px, ball 17 -> 53px of travel, 0.41
  */
+/*
+ * AND ONLY LEVEL 2'S. "Don't circle on the level 1 hole. It looks
+ * better like before, locking in."
+ *
+ * Which is the right read: the Pit's mouth has 22 pixels of travel in
+ * it, and a two-and-a-quarter turn spiral inside 22 pixels is not a
+ * ball settling, it is a ball fidgeting. A hole that small should
+ * take the ball and KEEP it, and the snap to centre says that. The
+ * Gallery's rosette has 53 pixels and is the only hole on the table
+ * wide enough for the move to be worth making.
+ */
 var SPIRAL = {
-  'mouth':    [0.17, 0.60],
   'mouth#1':  [0.41, 0.85]
 };
 

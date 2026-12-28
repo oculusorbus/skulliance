@@ -918,6 +918,10 @@ View.prototype.drawTable = function () {
   if (P2) for (i = 0; i < t.sling.length; i++) {
     var p = t.sling[i].pts, k;
     var litS = (this.g.slingFlash && this.g.slingFlash[i] > 0);
+    /* The rubber that just fired recoils; the board does not. Same
+       rule as the pops -- see kick(). */
+    var ks = litS ? kick(this.g.slingFlash[i], 0.09) : null;
+    if (ks) { ctx.save(); ctx.translate(ks[0], ks[1]); }
     /*
      * THE PLATE IS THE OBJECT AT REST. This is the whole rule for a
      * plated deck and it took being shown a zoomed screenshot to see
@@ -982,6 +986,7 @@ View.prototype.drawTable = function () {
        for 0.09s, and one pixel wide like everything else. */
     ctx.strokeStyle = litS ? P2.of('ICHOR', 3) : P2.of('MARROW', 2);
     ctx.lineWidth = (1) * LW; ctx.stroke();
+    if (ks) ctx.restore();
   }
 };
 
@@ -1228,10 +1233,17 @@ View.prototype.drawFeatures = function () {
      * exactly where it always did.
      */
     var pn = PANEL_NUDGE[Pinball.baseId(su.id)];
-    if (pn) {
+    /* A knocked target rocks on its spring, and only that target.
+       It rides the same copied point list the art offset uses, so
+       nothing else on the board is translated to say it. */
+    var kt = (this.g.letterFlash && this.g.letterFlash[su.id] > 0)
+      ? kick(this.g.letterFlash[su.id], 0.12) : null;
+    if (pn || kt) {
+      var ox = (pn ? pn[0] : 0) + (kt ? kt[0] / PPU : 0);
+      var oy = (pn ? pn[1] : 0) - (kt ? kt[1] / PPU : 0);
       q = [];
       for (var qq = 0; qq < su.pts.length; qq++) {
-        q.push({ x: su.pts[qq].x + pn[0], y: su.pts[qq].y + pn[1] });
+        q.push({ x: su.pts[qq].x + ox, y: su.pts[qq].y + oy });
       }
     }
     /*
@@ -2030,6 +2042,38 @@ View.prototype.onGrid = function (g, draw) {
  * out here so they can be run through onGrid: the same drawing, laid
  * on the floor's own pixel grid instead of between it.
  */
+/*
+ * A STRUCK THING MOVES; THE ROOM DOES NOT.
+ *
+ * "All this vibration stuff is weird when 1 element vibrates all the
+ * elements on the screen. Only the element being interacted with
+ * should vibrate. Otherwise it looks like a template wide vibration."
+ *
+ * That is the correct objection to screen shake as a general tool and
+ * it is worth stating properly: translating the whole frame says the
+ * CABINET was struck. A ball hitting one pop bumper did not strike
+ * the cabinet -- it struck the pop bumper. Moving everything to say
+ * so moves the bats too, and the bats are the one thing the player's
+ * hands are on, so it reads as the controls shaking rather than as a
+ * hit landing.
+ *
+ * So the kick is local now: the object that fired is drawn offset for
+ * as long as its own flash lasts, and nothing else on the board
+ * knows. The board-wide shake survives in exactly one place, where
+ * the thing being struck IS the room -- the Warden coming apart and
+ * putting itself back together.
+ *
+ * Two pixels, decaying with the flash. It is meant to be felt rather
+ * than seen; anything larger and the object looks detached from the
+ * painting it sits in.
+ */
+function kick(flash, span) {
+  var k = Math.max(0, Math.min(1, (flash || 0) / (span || 0.11)));
+  if (k <= 0) return null;
+  var a = k * 2.0;
+  return [(Math.random() - 0.5) * a, (Math.random() - 0.5) * a];
+}
+
 View.prototype.drawBumpers = function (t, P) {
   var bc = this.ctx, i, Pi = P;
   /*
@@ -2057,6 +2101,9 @@ View.prototype.drawBumpers = function (t, P) {
     if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
       var bm = t.bumpers[i], hot = bm.lit > 0;
       var fx = 0, fy = 0, fa = 1, fr = 1;
+      /* the pop's own recoil, and no other object's */
+      var kk = hot ? kick(bm.lit, 0.11) : null;
+      if (kk) { fx += kk[0] / PPU; fy -= kk[1] / PPU; }
       if (fly > 0 && bm.orbit) {
         var dx = bm.x - bm.orbit.cx, dy = bm.y - bm.orbit.cy;
         var dl = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -2078,7 +2125,7 @@ View.prototype.drawBumpers = function (t, P) {
        * -- the disc below is the object and still has to be drawn.
        */
       if (this.plated && !this.omits.bumper) {
-        if (hot) this.hitGlow(bm.x, bm.y, bm.r * 1.9, 'EMBER', 1);
+        if (hot) this.hitGlow(bm.x + fx, bm.y + fy, bm.r * 1.9, 'EMBER', 1);
         continue;
       }
       if (fly > 0) {
