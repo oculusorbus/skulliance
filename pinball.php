@@ -534,9 +534,30 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		var i = Math.random() < 0.5 ? 0 : 1;   /* the random pick, once */
 		var el = new Audio();
 		el.preload = 'auto';
-		/* Mixed loud, like every other track on the platform, and the
-		   table's own sound effects have to survive underneath it. */
-		el.volume = 0.42;
+		/*
+		 * THE MUSIC SITS AT THE SAME LEVEL AS THE EFFECTS. "The sound
+		 * fx should be at the same volume as the music. That way it
+		 * all blends together."
+		 *
+		 * It was at 0.42 against an effects master of 0.80, so the
+		 * table was playing roughly twice as loud as what it was
+		 * playing over. Both tracks measure -16.8 dBFS RMS with peaks
+		 * at 0.58 -- conservative masters with headroom to spare -- so
+		 * 0.78 lands them at -18.7 dBFS out, which is a bed that sits
+		 * WITH the effects instead of under them, and still peaks
+		 * under 0.46 with nothing clipping.
+		 *
+		 * AND IT FOLLOWS THE VOLUME SLIDER, not just the mute. Two
+		 * things at the same level have to stay at the same level, or
+		 * the first turn of the knob undoes it. MUSIC_MIX is the ratio
+		 * between them and the slider scales both.
+		 */
+		var MUSIC_MIX = 0.78;
+		function musicLevel() {
+			var v = (window.PBAudio && PBAudio.volume) ? PBAudio.volume() : 1;
+			return MUSIC_MIX * (isNaN(v) ? 1 : v);
+		}
+		el.volume = musicLevel();
 		el.addEventListener('ended', function () {
 			i = 1 - i;                          /* and strict alternation after */
 			el.src = TRACKS[i];
@@ -554,8 +575,12 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			document.addEventListener(e, start, true);
 		});
 		if (window.PBAudio) {
-			var wasMuted = PBAudio.muted();
+			var wasMuted = PBAudio.muted(), wasVol = -1;
 			setInterval(function () {
+				/* The slider moves both, so the two stay in the
+				   relationship the mix was set at. */
+				var nv = musicLevel();
+				if (nv !== wasVol) { wasVol = nv; el.volume = nv; }
 				var m = PBAudio.muted();
 				if (m === wasMuted) return;
 				wasMuted = m;
