@@ -69,7 +69,9 @@ The board also shows your deepest floor, your SKULL collections and your Warden 
 
 ## Traits
 
-Finishing a game is also a **[[games-dhc-fighters]] trait drop** - up to **three a day**, the same daily cap every game here shares, and a game counts whatever the score. Which trait category it pays rotates daily across all nine games, so no category is ever tethered to one game: a category you want is reachable through whichever game you actually enjoy. Your score grades the **odds**, not whether you get a drop at all - the bands sit at 2 million, 10 million and 40 million.
+Finishing a game is also a **[[games-dhc-fighters]] trait drop** - up to **three a day**, the same daily cap every game here shares. Unlike the CARBON, a trait has a **score floor of 1,000,000**: a game has to actually go somewhere. Below that the game still saves, still ranks and still pays its CARBON, and the card tells you why no trait came.
+
+Which trait category it pays rotates daily, so no category is ever tethered to one game: a category you want is reachable through whichever game you actually enjoy. Above the floor your score grades the **odds** rather than whether you get a drop - the bands sit at 2 million, 10 million and 40 million.
 
 ## Playing as a Guest
 

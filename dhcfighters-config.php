@@ -1589,7 +1589,11 @@ function dhcf_game($key) {
 $GLOBALS['DHCF_FLOORS'] = array(
 	'skullswap'     => 5000,   // board shows 11,870-14,400
 	'skullracer'    => 0,      // finishing at all qualifies
-	'sarcophagus'   => 0,      // three balls played is the whole ask; the bands grade it
+	/* A FINISHED GAME IS NOT THE WHOLE ASK ANY MORE. This was 0, so draining
+	   three balls qualified however badly it went, and the bands alone graded
+	   it. A million is the owner's call: enough that a game has to go
+	   somewhere, low enough that an ordinary one clears it. */
+	'sarcophagus'   => 1000000, // points; a game has to actually go somewhere
 	'obscura'       => 10,     // solves in a completed run; board shows streaks of 11-33
 	'cryptcrawl'    => 12,     // crypts cleared, of 15; a win is 15
 	'cryptconquest' => 10,     // court cards defeated, of 12; a win is 12

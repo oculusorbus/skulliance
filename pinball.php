@@ -811,6 +811,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				method: 'POST', credentials: 'same-origin',
 				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 				body: new URLSearchParams({ game: 'sarcophagus', value: Math.round(g.score || 0) }).toString()
+			}).then(function (r) { return r.json(); }).then(function (t) {
+				/*
+				 * AND WHY NO TRAIT, when there was none. A game can be saved
+				 * and paid and still drop nothing -- under the score floor,
+				 * or three already claimed today -- and the card said the
+				 * same thing in both cases as it did when a trait DID land,
+				 * which is nothing at all. Same lesson as the save above:
+				 * a rule the player can act on is worth a line.
+				 */
+				if (!t || t.ok) return;
+				if (t.why === 'below the threshold' && t.floor) {
+					$carbon.textContent += '  -  NO TRAIT UNDER ' + Number(t.floor).toLocaleString();
+				} else if (t.why === 'daily limit reached') {
+					$carbon.textContent += '  -  TRAITS DONE FOR TODAY';
+				}
 			});
 		}).catch(function () { /* banked or not, the game is over either way */ });
 	}
