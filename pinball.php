@@ -161,6 +161,31 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			         as a decision rather than a formality. */ ?>
 			<div class="pb-bottom">
 				<div class="pb-plunge"><i id="pb-plunge"></i></div>
+				<?php /*
+				 * PAUSE AND THE TWO LEVELS, ON EVERY SIZE.
+				 *
+				 * P pauses on a keyboard and there was nothing at all on a
+				 * phone, which is where the long runs happen -- "no way to
+				 * pause in a long run on the go". And one volume moved the
+				 * table and the soundtrack together, so a player who wanted
+				 * the table without the music had no way to say it.
+				 *
+				 * Not hidden on desktop the way the key legend is: a mouse
+				 * player has no less use for a pause button, and a control
+				 * that exists on one size and not the other is the kind of
+				 * thing that gets reported as broken.
+				 */ ?>
+				<div class="pb-ctl">
+					<button type="button" id="pb-pause" aria-pressed="false">&#9208; Pause</button>
+					<label class="pb-vol"><span>FX</span>
+						<input type="range" id="pb-vol-fx" min="0" max="100" step="5"
+						       aria-label="Sound effects volume">
+					</label>
+					<label class="pb-vol"><span>MUSIC</span>
+						<input type="range" id="pb-vol-music" min="0" max="100" step="5"
+						       aria-label="Music volume">
+					</label>
+				</div>
 				<div class="pb-keys">
 					<span><kbd>&larr;</kbd><kbd>Z</kbd> left</span>
 					<span><kbd>&uarr;</kbd><kbd>Space</kbd> plunger</span>
@@ -271,6 +296,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   font-size:.58rem; letter-spacing:.06em; }
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
+.pb-ctl { display:flex; align-items:center; gap:10px; margin-top:8px; }
+.pb-ctl #pb-pause { flex:0 0 auto; border-radius:7px; padding:8px 12px; font:inherit;
+  font-size:.7rem; letter-spacing:.06em; cursor:pointer; }
+.pb-vol { flex:1 1 0; display:flex; align-items:center; gap:6px; min-width:0;
+  font:bold .54rem/1 'Courier New',monospace; letter-spacing:.14em; }
+.pb-vol span { flex:0 0 auto; }
+/* A range needs an explicit width inside a flex row or Safari gives it
+   its intrinsic one and the two sliders stop being the same size. */
+.pb-vol input { flex:1 1 0; width:100%; min-width:0; margin:0; }
 
 /*
  * ON A PHONE THE WHOLE CABINET FITS THE SCREEN AND SITS IN THE MIDDLE
@@ -377,6 +411,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   .pb-goal { margin-top:1px; font-size:.54rem; }
   .pb-bottom { padding:2px 4px 3px; }
   .pb-keys { display:none; }
+  /* The legend goes on a phone, so the controls take its room rather
+     than adding a row: this is the only thing under the plunger. */
+  .pb-ctl { margin-top:5px; gap:8px; }
+  .pb-ctl #pb-pause { padding:9px 13px; font-size:.66rem; }
   #pb-canvas { width:100%; height:auto; }
 }
 </style>
@@ -457,6 +495,80 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			say('RUN RECOVERED - THAT WAS YOUR LAST BALL');
 		} else if (how === 'play') {
 			say('RUN RECOVERED - BALL ' + game.ballNo + ', THE BALL IN PLAY WAS LOST');
+		}
+	}());
+
+	/*
+	 * THE CONTROL ROW: pause, and a level each for the table and the
+	 * soundtrack.
+	 *
+	 * PAUSE IS BOUND AFTER run() HAS STARTED, because game.togglePause
+	 * is installed by the loop rather than the engine -- the paused flag
+	 * is the loop's state and belongs there. If the loop has not started
+	 * yet the button simply does nothing, which is a frame or two.
+	 *
+	 * THE SLIDERS READ THEIR STORED VALUE rather than assuming full. A
+	 * control that shows 100% while the audio is at 40% is worse than no
+	 * control, because the first drag jumps the volume.
+	 */
+	(function () {
+		var pb = document.getElementById('pb-pause');
+		var fx = document.getElementById('pb-vol-fx');
+		var mu = document.getElementById('pb-vol-music');
+
+		if (pb) {
+			pb.addEventListener('click', function () {
+				if (!game.togglePause) return;
+				var on = game.togglePause();
+				pb.setAttribute('aria-pressed', on ? 'true' : 'false');
+				pb.innerHTML = on ? '&#9654; Resume' : '&#9208; Pause';
+				/* The keyboard can toggle it too, so the label is corrected
+				   on every press rather than tracked independently. */
+			});
+			/* P on the keyboard moves the same state, so the label follows
+			   it rather than drifting out of step with the game. */
+			setInterval(function () {
+				if (!game.paused) return;
+				var on = game.paused();
+				if ((pb.getAttribute('aria-pressed') === 'true') === on) return;
+				pb.setAttribute('aria-pressed', on ? 'true' : 'false');
+				pb.innerHTML = on ? '&#9654; Resume' : '&#9208; Pause';
+			}, 300);
+		}
+
+		if (fx) {
+			var v0 = (window.PBAudio && PBAudio.volume) ? PBAudio.volume() : 1;
+			fx.value = Math.round((isNaN(v0) ? 1 : v0) * 100);
+			fx.addEventListener('input', function () {
+				if (!window.PBAudio || !PBAudio.volume) return;
+				PBAudio.volume(fx.value / 100);
+				/* The shared mute is what the rest of the platform reads, so
+				   dragging to zero mutes and lifting off it unmutes --
+				   otherwise a player at zero stays "unmuted" and every other
+				   game disagrees with what they can hear. */
+				if (PBAudio.mute) PBAudio.mute(Number(fx.value) === 0);
+			});
+		}
+
+		if (mu) {
+			/*
+			 * READ THE STORED VALUE DIRECTLY, not pbGetMusicVol().
+			 *
+			 * The music block sits further down this file and has not run
+			 * yet when this binds, so the getter is still undefined here
+			 * and the slider would show 100% over a stored 40% -- which is
+			 * precisely the "control that lies until you touch it" this is
+			 * meant to avoid. Same key, same clamp.
+			 */
+			var m0 = 1;
+			try {
+				var raw = localStorage.getItem('pb-music-vol');
+				if (raw !== null && !isNaN(parseFloat(raw))) m0 = Math.max(0, Math.min(1, parseFloat(raw)));
+			} catch (e) {}
+			mu.value = Math.round(m0 * 100);
+			mu.addEventListener('input', function () {
+				if (window.pbSetMusicVol) pbSetMusicVol(mu.value / 100);
+			});
 		}
 	}());
 
@@ -687,10 +799,47 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * between them and the slider scales both.
 		 */
 		var MUSIC_MIX = 0.92;
+
+		/*
+		 * MUSIC HAS ITS OWN LEVEL NOW, on top of the mix ratio.
+		 *
+		 * The two used to move together on one slider, on the reasoning
+		 * that "two things at the same level have to stay at the same
+		 * level". That is right about the DEFAULT and wrong as the only
+		 * option: the reason somebody reaches for audio controls in a
+		 * pinball game is usually to keep the table and lose the
+		 * soundtrack, or the other way round, and one knob cannot do
+		 * either.
+		 *
+		 * So MUSIC_MIX stays as the ratio the mix was balanced at, and
+		 * pbMusicVol is a multiplier on top of it, defaulting to 1 --
+		 * which leaves a player who never touches it exactly where the
+		 * measurement put them. Its own key, not the platform's shared
+		 * sfx keys, because muting a soundtrack here says nothing about
+		 * Skull Swap.
+		 */
+		var MUSIC_KEY = 'pb-music-vol', pbMusicVol = 1;
+		try {
+			var mv = localStorage.getItem(MUSIC_KEY);
+			if (mv !== null && !isNaN(parseFloat(mv))) pbMusicVol = Math.max(0, Math.min(1, parseFloat(mv)));
+		} catch (e) {}
 		function musicLevel() {
 			var v = (window.PBAudio && PBAudio.volume) ? PBAudio.volume() : 1;
-			return MUSIC_MIX * (isNaN(v) ? 1 : v);
+			return MUSIC_MIX * (isNaN(v) ? 1 : v) * pbMusicVol;
 		}
+		window.pbSetMusicVol = function (x) {
+			pbMusicVol = Math.max(0, Math.min(1, parseFloat(x) || 0));
+			try { localStorage.setItem(MUSIC_KEY, String(pbMusicVol)); } catch (e) {}
+			el.volume = musicLevel();
+			/* Zero is a stop, not a silent track: a media element left
+			   playing at zero still holds the audio session, which is the
+			   thing iOS kills a backgrounded game for. */
+			if (pbMusicVol === 0) { el.pause(); }
+			else if (el.paused && window.PBAudio && !PBAudio.muted() && el.src) {
+				el.play().catch(function () {});
+			}
+		};
+		window.pbGetMusicVol = function () { return pbMusicVol; };
 		el.volume = musicLevel();
 		el.addEventListener('ended', function () {
 			i = 1 - i;                          /* and strict alternation after */

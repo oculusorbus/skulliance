@@ -65,5 +65,32 @@ ok(newG().restoreRun(null) === '', 'null is refused');
 ok(newG().restoreRun({ v: 99, score: 1e12 }) === '', 'an unknown version is refused');
 
 console.log('');
-if (fails) { console.log(fails + ' FAILED'); process.exit(1); }
-console.log('all run-recovery checks passed');
+console.log('-- pause --');
+
+/* ---- pause, which the page's button drives ----
+ *
+ * P pauses on a keyboard and a phone has no keyboard, so the long runs
+ * -- the ones worth pausing -- had no way to stop. The flag is the
+ * render loop's and stays there; run() just hands the page a way in.
+ */
+(function () {
+  var g = new Pinball(); g.newGame();
+  var view = { draw: function () {}, clear: function () {} };
+  /* run() installs the pause methods; it also books a rAF, so give it one. */
+  var booked = 0;
+  global.requestAnimationFrame = function () { booked++; };
+  require(R + 'pinball-game.js');
+  global.pinballRun(g, view);
+  ok(typeof g.togglePause === 'function', 'run() exposes togglePause for the button');
+  ok(g.paused() === false, 'a game starts unpaused');
+  ok(g.togglePause() === true && g.paused() === true, 'the button can pause');
+  ok(g.togglePause() === false && g.paused() === false, 'and resume');
+  ok(g.setPaused(true) === true && g.setPaused(true) === true, 'setting it twice is not a toggle');
+})();
+/* THE EXIT CHECK IS LAST, and it was not: the recovery block ended with
+   its own process.exit(1), so every pause check below it could fail
+   without the harness failing. A suite that stops counting half way
+   through is worse than one that does not run. */
+console.log('');
+if (fails) { console.log(fails + ' check(s) FAILED'); process.exit(1); }
+console.log('all run-recovery and pause checks passed');

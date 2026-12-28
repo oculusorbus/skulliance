@@ -2814,14 +2814,34 @@ function bindInput(game, canvas) {
  */
 function run(game, view) {
   var last = 0, told = false, held = false;
+
+  /*
+   * PAUSE IS A METHOD NOW, NOT JUST A KEY.
+   *
+   * It lived entirely inside this closure behind a keydown handler,
+   * which is fine on a keyboard and no use at all on the device most
+   * of this game is played on: "no way to pause in a long run on the
+   * go". The state still lives here -- it is the loop's -- but the
+   * page can reach it, so a button can do what P does.
+   */
+  function setPaused(on) {
+    on = !!on;
+    if (on === held) return held;
+    held = on;
+    if (!held) last = 0;          /* so the first frame back is not a multi-second dt */
+    if (game.talk) game.talk(held ? 'PAUSED' : '', held ? 999 : 0.01);
+    return held;
+  }
+  game.setPaused  = setPaused;
+  game.togglePause = function () { return setPaused(!held); };
+  game.paused      = function () { return held; };
+
   if (global.document) {
     global.document.addEventListener('keydown', function (e) {
       if (e.key !== 'p' && e.key !== 'P') return;
       var t = e.target, tag = t && t.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
-      held = !held;
-      if (!held) last = 0;
-      if (game.talk) game.talk(held ? 'PAUSED' : '', held ? 999 : 0.01);
+      setPaused(!held);
     });
   }
   function frame(now) {

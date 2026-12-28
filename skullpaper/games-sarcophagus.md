@@ -50,7 +50,9 @@ Any mode can also be ended at the Crypt scoop. That is the mercy rule and not th
 
 **Desktop:** left flipper is **←**, **A** or **Z**; right flipper is **→**, **D** or **/**; the plunger is **Space**, **↑**, **↓**, **W** or **Enter** - so the whole table is playable one-handed from the arrow cluster without reaching across the keyboard. Both buttons drive every floor's flippers at once, whichever floor the ball is on.
 
-**P pauses**, and it stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer - useful for catching something transient.
+**Pause** sits under the table next to the volume sliders, and **P** does the same thing on a keyboard. It stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer.
+
+**Two volumes, not one.** FX and MUSIC have a slider each, because the usual reason to reach for the sound in a pinball game is to keep the table and lose the soundtrack, or the other way round. Dragging FX to zero mutes the game the same way the mute does everywhere else on the platform; the music level is this game's own and says nothing about any other. Both are remembered.
 
 **A run survives your phone locking.** Take a call mid-game and come back to find the app has reloaded, and your score, SKULLs, Wardens, raids and multiplier are all still there, on the next ball. The ball that was in play is gone - there is no saved position for a ball in flight, and giving it back would make backgrounding the app a free retry on any ball going badly. If the interruption took your last ball, the run simply ends and still counts.
 
