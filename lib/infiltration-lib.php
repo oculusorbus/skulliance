@@ -1512,6 +1512,66 @@ function infil_pending_count($conn) {
 }
 
 /** Recent submissions for the admin table. */
+/**
+ * The submissions parked waiting on X, oldest first.
+ *
+ * WHY A LIST AND NOT JUST THE COUNT. The admin page reported "Waiting on
+ * X: 2" and nothing else, and the owner -- having clicked Infiltrate
+ * twice because the page gave him no answer -- reasonably read that as
+ * two copies of his own reply. It was not: infil_submissions carries
+ * UNIQUE KEY one_per_target (user_id, target_id) and UNIQUE KEY
+ * one_comment (status_id), so a second click upserts the first row and
+ * bumps tries. A bare number cannot say that, and a number you cannot
+ * drill into turns an ordinary queue into a suspected mess.
+ *
+ * Oldest first, because the one that has been parked longest is the one
+ * worth looking at: a fresh park is X being slow, and a week-old park is
+ * the endpoint having moved.
+ */
+function infil_pending($conn, $limit = 50) {
+	$limit = max(1, (int) $limit);
+	$sql = "SELECT s.*, u.username, t.label AS target_label, t.status_id AS target_status,
+	               t.retired AS target_retired
+	        FROM infil_submissions s
+	        INNER JOIN users u ON u.id = s.user_id
+	        LEFT JOIN infil_targets t ON t.id = s.target_id
+	        WHERE s.state = 'pending'
+	        ORDER BY s.created_at ASC, s.id ASC LIMIT $limit";
+	$out = array();
+	$r = @$conn->query($sql);
+	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+	return $out;
+}
+
+/**
+ * Remove one submission outright.
+ *
+ * NEVER A VERIFIED ONE. A verified row is the audit trail behind a trait
+ * that has already been awarded and a rung that has already been climbed;
+ * deleting it would leave both standing with nothing explaining them, and
+ * would also free the one_per_target slot so the same reply could be
+ * submitted again. Pending and rejected rows have paid nothing, so they
+ * are safe to drop -- and dropping one is what lets a member re-submit a
+ * comment that parked against the wrong target.
+ *
+ * Returns true only if a row actually went.
+ */
+function infil_submission_delete($conn, $id) {
+	$id = (int) $id;
+	if ($id <= 0) return false;
+	@$conn->query("DELETE FROM infil_submissions WHERE id = $id AND state <> 'verified'");
+	return $conn->affected_rows > 0;
+}
+
+/** One pending submission, with the fields a retry needs. */
+function infil_submission($conn, $id) {
+	$id = (int) $id;
+	if ($id <= 0) return null;
+	$r = @$conn->query("SELECT * FROM infil_submissions WHERE id = $id LIMIT 1");
+	if (!$r || !$r->num_rows) return null;
+	return $r->fetch_assoc();
+}
+
 function infil_recent($conn, $limit = 50) {
 	$limit = max(1, (int) $limit);
 	$sql = "SELECT s.*, u.username, t.status_id AS target_status, t.label AS target_label

@@ -82,6 +82,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 				? 'Announced.' : 'No webhook configured, so nothing was sent.';
 		}
 
+	} else if (isset($_POST['retry'])) {
+		/*
+		 * ASK X AGAIN, through the ordinary path rather than a parallel one.
+		 * infil_submit() takes a bare status id as happily as a URL, so a
+		 * retry is the same call the member made, with the same checks, the
+		 * same award and the same upsert onto the row already there. A second
+		 * code path for "the same thing but from the admin page" is how the
+		 * two drift until only one of them is right.
+		 */
+		$sub = infil_submission($conn, (int) $_POST['retry']);
+		if (!$sub) {
+			$_SESSION['ai_err'] = 'No such submission.';
+		} else if ($sub['state'] === 'verified') {
+			$_SESSION['ai_err'] = 'That one is already verified.';
+		} else {
+			$r = infil_submit($conn, (int) $sub['user_id'], (int) $sub['target_id'],
+			                  (string) $sub['status_id']);
+			if ($r['state'] === INFIL_OK) {
+				infil_announce($conn, $r);
+				$_SESSION['ai_ok'] = 'Verified on retry.';
+			} else if ($r['state'] === INFIL_PENDING) {
+				$_SESSION['ai_ok'] = 'Still waiting: ' . $r['why'];
+			} else {
+				$_SESSION['ai_err'] = $r['why'];
+			}
+		}
+
+	} else if (isset($_POST['drop'])) {
+		/* Frees the one_per_target slot, which is the point: a comment that
+		   parked against the wrong target cannot be re-submitted until the
+		   row holding that slot is gone. */
+		if (infil_submission_delete($conn, (int) $_POST['drop'])) {
+			$_SESSION['ai_ok'] = 'Submission removed. That member can submit for the target again.';
+		} else {
+			/* Either it was gone already, or it was verified -- and a verified
+			   row is the audit trail behind a trait that has been handed out. */
+			$_SESSION['ai_err'] = 'Nothing removed. A verified submission cannot be deleted.';
+		}
+
 	} else if (isset($_POST['windows'])) {
 		infil_target_windows($conn, (int) $_POST['target'], (int) $_POST['early'], (int) $_POST['main']);
 		$_SESSION['ai_ok'] = 'Windows updated.';
@@ -105,6 +144,7 @@ if ($ai_ready) {
 
 $ai_targets = $ai_ready ? infil_targets($conn) : array();
 $ai_pending = $ai_ready ? infil_pending_count($conn) : 0;
+$ai_waiting = $ai_ready ? infil_pending($conn, 50) : array();
 $ai_recent  = $ai_ready ? infil_recent($conn, 40) : array();
 $ai_hook    = function_exists('getInfiltrationsWebhook');
 
@@ -117,6 +157,19 @@ admin_chrome('infiltration');
   vertical-align:middle; }
 .adm-heat i { display:block; height:100%; background:#00c8a0; }
 .adm-quote { color:#8aa0b4; font-size:.82rem; max-width:360px; }
+/* The waiting queue. Its actions are destructive-adjacent and the owner
+   reads this page on a phone, so the two buttons are given real height
+   and kept apart rather than squeezed onto one line. */
+.ai-wait td { vertical-align:top; }
+.ai-acts { white-space:nowrap; }
+.ai-acts form { margin:0 0 4px; }
+.ai-acts button { padding:7px 10px; font-size:.78rem; cursor:pointer; }
+.ai-drop { color:#e06c6c; }
+@media (max-width:620px) {
+  .ai-acts { white-space:normal; }
+  .ai-acts form { display:block !important; }
+  .ai-acts button { width:100%; }
+}
 </style>
 <div class="row"><div class="adm">
   <h3>Infiltration</h3>
@@ -150,6 +203,54 @@ admin_chrome('infiltration');
         and <a href="admin-xprobe.php">the probe</a> will say how.</span>
       <?php endif; ?>
     </p>
+    <?php /*
+     * THE LIST, NOT JUST THE NUMBER.
+     *
+     * This card used to say "Waiting on X: 2" and stop. The owner clicked
+     * Infiltrate, got no answer where he was looking, clicked again, then
+     * read that 2 as two copies of his own reply -- and had no way from
+     * here to find out otherwise. It was not two copies: the table carries
+     * UNIQUE KEY one_per_target and UNIQUE KEY one_comment, so the second
+     * click upserted the first row and bumped tries. The count is global,
+     * across every member.
+     *
+     * A number you cannot drill into turns an ordinary queue into a
+     * suspected mess, so the queue is now on the page: who, which target,
+     * how many tries, and the comment itself one tap away.
+     */ ?>
+    <?php if ($ai_waiting): ?>
+    <div class="adm-tablewrap">
+    <table class="adm-table ai-wait">
+      <tr><th>Member</th><th>Target</th><th>Comment</th><th>Tries</th><th>Parked</th><th></th></tr>
+      <?php foreach ($ai_waiting as $w): ?>
+      <tr>
+        <td><?php echo htmlspecialchars($w['username']); ?></td>
+        <td><?php echo htmlspecialchars((string) ($w['target_label'] !== '' ? $w['target_label'] : ('#' . (int) $w['target_id']))); ?>
+          <?php if ((int) $w['target_retired']): ?><br><small class="warn">target closed</small><?php endif; ?></td>
+        <td><?php if ((string) $w['status_id'] !== ''): ?><a href="<?php
+            echo htmlspecialchars(infil_comment_url((string) $w['x_handle'], (string) $w['status_id'])); ?>"
+            target="_blank" rel="noopener">open on X</a><?php endif; ?>
+          <?php if ((string) $w['why'] !== ''): ?><br><small><?php echo htmlspecialchars((string) $w['why']); ?></small><?php endif; ?></td>
+        <td><?php echo (int) $w['tries']; ?></td>
+        <td><small><?php echo htmlspecialchars((string) $w['created_at']); ?></small></td>
+        <td class="ai-acts">
+          <form method="POST" style="display:inline">
+            <button type="submit" name="retry" value="<?php echo (int) $w['id']; ?>">Ask X again</button>
+          </form>
+          <form method="POST" style="display:inline"
+                onsubmit="return confirm('Remove this submission? It has paid nothing, and the member will be able to submit for that target again.');">
+            <button type="submit" name="drop" value="<?php echo (int) $w['id']; ?>" class="ai-drop">Remove</button>
+          </form>
+        </td>
+      </tr>
+      <?php endforeach; ?>
+    </table>
+    </div>
+    <p class="adm-note"><small>Two rows for the same member and target cannot happen -- the
+      table refuses it -- so repeated clicks raise <b>Tries</b> rather than adding a row.
+      Removing one frees that member to submit for that target again. A verified
+      submission cannot be removed: it is the record behind a trait already given.</small></p>
+    <?php endif; ?>
     <p class="adm-note">
       Discord channel:
       <?php if ($ai_hook): ?>

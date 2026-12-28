@@ -771,6 +771,34 @@ include 'header.php';
       });
     });
     sync();
+
+    /*
+     * ONE PRESS ONLY, AND IT HAS TO LOOK PRESSED.
+     *
+     * Submitting asks X about the comment, which is a network call this
+     * page waits on -- and until now the button sat there unchanged for
+     * the whole of it, on a page whose only answer appears at the TOP
+     * while the button is at the BOTTOM. The owner pressed it, saw
+     * nothing, pressed it again, then scrolled up and read a queue of
+     * two as two copies of his own reply.
+     *
+     * It was never two rows -- infil_submissions refuses that on two
+     * unique keys -- but "I cannot tell what my own click did" is the
+     * actual fault, and it is this button's.
+     *
+     * The guard is the submit event rather than click, so it also covers
+     * Enter in the field, and it leaves the button DISABLED: the POST
+     * redirects, so the next thing the member sees is a fresh page with
+     * the answer on it. Nothing here needs to re-enable it.
+     */
+    if (form && go) {
+      form.addEventListener('submit', function () {
+        if (form.dataset.sent === '1') return;
+        form.dataset.sent = '1';
+        go.disabled = true;
+        go.textContent = 'Asking X...';
+      });
+    }
   });
 }());
 </script>
