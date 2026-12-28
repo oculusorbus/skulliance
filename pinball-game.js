@@ -2476,6 +2476,44 @@ View.prototype.drawBall = function (b) {
    * capture already applied, which is the double that put every ball
    * above its hole.
    */
+  /*
+   * A BALL IN THE TUBE IS IN THE TUBE.
+   *
+   * "There are tubes between the main hole and the top hole. I think
+   * the transition shouldn't be visible, like it's traveling in the
+   * tube instead of above the tube."
+   *
+   * The climb is a straight shot up the column from the mouth at
+   * local y 4.30 to the spire at 6.83, and the painting draws a pipe
+   * along exactly that line. So the ball was riding ON a tube it is
+   * obviously meant to be riding IN -- the one moment on this table
+   * where the art and the physics agree about where the ball is and
+   * the renderer insisted on showing it anyway.
+   *
+   * It is hidden between the two ports and nowhere else. The column
+   * is sacred and empty by design -- nothing but a transit ever
+   * enters x 2.77 to 3.23 -- so there is no case where this swallows
+   * a ball in play, and it reappears at the lip of the hole it is
+   * arriving at rather than somewhere short of it.
+   *
+   * Purely a drawing rule. The ball is still there, still simulated,
+   * still lands exactly where it would have.
+   */
+  var ld = p.y - Math.floor(p.y / T.PITCH) * T.PITCH;
+  if (p.x > 2.77 && p.x < 3.23 && ld > 4.60 && ld < 6.70) {
+    /*
+     * ONLY WHILE IT IS ACTUALLY TRAVELLING. A transit is doing twelve
+     * units a second; anything that has come to rest in there is not
+     * in transit, it is stuck, and an invisible stuck ball is a
+     * player staring at a table that appears to have stopped working
+     * with no way to tell why. The recovery that fishes it out is
+     * slow enough to matter. So below walking pace it is drawn, tube
+     * or no tube.
+     */
+    var vv = b.getLinearVelocity();
+    if (vv.x * vv.x + vv.y * vv.y > 9) return;
+  }
+
   var x = Math.round(this.px(p.x)), y = Math.round(this.py(p.y));
   var r = Math.round(T.BALL_R * PPU);
 
