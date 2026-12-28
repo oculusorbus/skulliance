@@ -420,7 +420,7 @@ function check(ok, label, detail) {
   console.log((ok ? '  ok   ' : '  FAIL ') + label + (detail ? '   ' + detail : ''));
 }
 
-console.log('CRYPT RAIDER -- renderer\n');
+console.log('SARCOPHAGUS -- renderer\n');
 check(!r.hasPlate || r.plated, 'the board is the PLATE, not the generated tiles',
       r.hasPlate ? (r.plated ? 'deck 0 blitted its plate' : 'PLATE EXISTS AND WAS NOT DRAWN')
                  : 'no plate for this deck -- generated tiles are correct here');

@@ -1,5 +1,5 @@
 /*
- * pinball-game.js -- CRYPT RAIDER: rendering, input and the loop.
+ * pinball-game.js -- SARCOPHAGUS: rendering, input and the loop.
  *
  * Split from pinball-engine.js on purpose. That file is the physics and
  * the table geometry and should be readable as one thing; this is

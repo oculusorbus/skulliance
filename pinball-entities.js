@@ -1,5 +1,5 @@
 /*
- * pinball-entities.js -- bullets and enemies for CRYPT RAIDER.
+ * pinball-entities.js -- bullets and enemies for SARCOPHAGUS.
  *
  * Attaches to the Pinball prototype, so it loads AFTER pinball-engine.js
  * and before pinball-game.js. Kept out of the engine file because the

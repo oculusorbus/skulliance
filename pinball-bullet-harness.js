@@ -25,7 +25,7 @@ function ok(cond, label, detail) {
   console.log((cond ? '  ok   ' : '  FAIL ') + label + (detail ? '   ' + detail : ''));
 }
 
-console.log('CRYPT RAIDER -- bullet layer\n');
+console.log('SARCOPHAGUS -- bullet layer\n');
 
 /* --- the cap holds, and over-firing is silently dropped --- */
 var g = new Pinball(); g.newGame(); g.initBullets(40);

@@ -1,6 +1,6 @@
 <?php
 /**
- * pinball.php -- CRYPT RAIDER.
+ * pinball.php -- SARCOPHAGUS.
  *
  * A prototype, and deliberately a self-contained one: no persistence,
  * no CARBON, no leaderboard. The whole budget goes on how the table
@@ -29,7 +29,7 @@ if (isset($_SESSION['userData'])) {
 	}
 }
 
-$page_title_override = 'Crypt Raider pinball';
+$page_title_override = 'Sarcophagus pinball';
 include 'header.php';
 
 /*
@@ -53,7 +53,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			         here it is the strip above the playfield, which is the
 			         only place it can go without stealing table height. */ ?>
 			<div class="pb-glass">
-				<div class="pb-title">CRYPT RAIDER</div>
+				<div class="pb-title">SARCOPHAGUS</div>
 				<div class="pb-stats">
 					<div><b id="pb-score">0</b><span>SCORE</span></div>
 					<div><b id="pb-ball">1</b><span>BALL</span></div>
@@ -311,7 +311,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
    * it.
    *
    * THE TITLE GOES. It is the one row that says nothing the player
-   * needs: the page it is on is already called Crypt Raider, in the
+   * needs: the page it is on is already called Sarcophagus, in the
    * header, two inches higher.
    *
    * THE KEY LEGEND GOES. Arrow keys, Z, Space and slash on a device

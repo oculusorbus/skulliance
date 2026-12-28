@@ -107,7 +107,7 @@ function colours(r) {
   return Object.keys(seen).length;
 }
 
-console.log('CRYPT RAIDER -- tile seam report\n');
+console.log('SARCOPHAGUS -- tile seam report\n');
 console.log('kind    palette  size  wrap/interior  colours  verdict');
 console.log('-----------------------------------------------------------');
 

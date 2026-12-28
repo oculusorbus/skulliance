@@ -2,7 +2,7 @@
 /**
  * pinball-tiles.php -- the tile foundry, as a page.
  *
- * CRYPT RAIDER's board is to be a product of its texture rather than a
+ * SARCOPHAGUS's board is to be a product of its texture rather than a
  * collection of decals: seamless 16-bit tiles underneath everything,
  * so re-skinning the table is a palette swap instead of a commission.
  *
@@ -27,7 +27,7 @@ include 'skulliance.php';
 require_once __DIR__ . '/admin-lib.php';
 admin_require();   // before any output, and before header.php
 
-$page_title_override = 'Crypt Raider tile foundry';
+$page_title_override = 'Sarcophagus tile foundry';
 include 'header.php';
 ?>
 <div class="row">

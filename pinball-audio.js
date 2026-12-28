@@ -1,5 +1,5 @@
 /*
- * pinball-audio.js -- CRYPT RAIDER: everything the table sounds like.
+ * pinball-audio.js -- SARCOPHAGUS: everything the table sounds like.
  *
  * =====================================================================
  * THERE ARE NO SOUND FILES. THERE IS NOTHING TO DOWNLOAD.

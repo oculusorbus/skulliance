@@ -180,7 +180,7 @@ function ok(cond, label, detail) {
   if (!cond) fails++;
   console.log((cond ? '  ok   ' : '  FAIL ') + label + (detail ? '   ' + detail : ''));
 }
-console.log('CRYPT RAIDER -- the page, driven as a player drives it\n');
+console.log('SARCOPHAGUS -- the page, driven as a player drives it\n');
 ok(!r.threw, 'the init block runs', r.threw || '');
 ok(!r.err || !r.err.length, 'no uncaught errors', (r.err || []).join(' | '));
 ok(r.steps.booted, 'the game object exists');

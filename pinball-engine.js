@@ -1,5 +1,5 @@
 /*
- * pinball-engine.js -- CRYPT RAIDER, the physics and the table.
+ * pinball-engine.js -- SARCOPHAGUS, the physics and the table.
  *
  * =====================================================================
  * WHY Planck (Box2D) AND NOT Matter.js

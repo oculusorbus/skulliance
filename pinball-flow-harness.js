@@ -223,7 +223,7 @@ nRuns.sort(function (a, b) { return a.score - b.score; });
 var n = nRuns[2];
 var tot = 0; for (var k in r.zones) tot += r.zones[k];
 
-console.log('CRYPT RAIDER -- flow report (' + SECS + 's bot game)\n');
+console.log('SARCOPHAGUS -- flow report (' + SECS + 's bot game)\n');
 
 console.log('BALL LIFE            target 30-90s');
 var lv = r.lives.slice().sort(function (a, b) { return a - b; });

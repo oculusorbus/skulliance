@@ -1,5 +1,5 @@
 /*
- * pinball-tiles.js -- procedural 16-bit tiles for CRYPT RAIDER.
+ * pinball-tiles.js -- procedural 16-bit tiles for SARCOPHAGUS.
  *
  * THE IDEA, which is the owner's: if the playfield is built from
  * seamless repeating tiles rather than one-off decals, then the board
