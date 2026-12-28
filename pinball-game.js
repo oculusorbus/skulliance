@@ -89,7 +89,7 @@ var ART_OMITS = {
    * that floor was invisible except for a fifth of a second after you
    * hit it. You cannot aim at that.
    */
-  1: { scoop: true, drop: true, standup: true },
+  1: { scoop: ['crypt'], drop: true, standup: true },
   /*
    * THE VAULT'S PAINTING CANNOT CONTAIN THE RING, because the ring
    * TURNS. Every other plated object is where the painting says it is;
@@ -863,7 +863,16 @@ View.prototype.drawTable = function () {
      * DOWN, a scoop LIT, a shoulder whose letter is collected, the
      * flippers and the ball, which move.
      */
-    if (this.plated && !litS) continue;
+    /*
+     * ON A PLATED FLOOR A FIRING SLING IS A GLOW AND NOTHING ELSE.
+     * The painting models the wedge; what it cannot say is the kick,
+     * and a filled triangle laid over a sculpted one is the sticker
+     * this whole file keeps learning not to draw.
+     */
+    if (this.plated) {
+      if (litS) this.polyGlow(p, 'EMBER', 1);
+      continue;
+    }
     ctx.fillStyle = P2.of('VOID', 0);
     ctx.beginPath();
     ctx.moveTo(Math.round(this.px(p[0].x)) + 2, Math.round(this.py(p[0].y)) + 3);
@@ -1078,11 +1087,44 @@ View.prototype.drawFeatures = function () {
        * cent there. A standing target is the floor's own bone and a
        * flattened one is its own shadow, whatever the floor is.
        */
+      /*
+       * ON A PAINTED FLOOR A DROP TARGET IS A PIECE OF THAT FLOOR --
+       * see liftPanel. A filled polygon in any colour is a geometric
+       * shape laid on a photograph, which is the thing coming off this
+       * table everywhere else; a target cut from the board under it is
+       * the same metal, lit the same way, standing proud of itself.
+       *
+       * STANDING, it sits over its own shadow. DOWN, it is the same
+       * plate pushed INTO the board: no shadow, dimmed, nudged down
+       * and right. Flattened without inventing a colour for it.
+       */
+      if (this.plated && Pi) {
+        var pid = 'drop:' + Math.round(p[0].x * 100) + ':' + Math.round(p[0].y * 100);
+        var dp = this.liftPanel(pid, p);
+        if (dp) {
+          ctx.save();
+          if (!tg.down) {
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.beginPath();
+            ctx.moveTo(this.px(p[0].x) + 3, this.py(p[0].y) + 4);
+            for (k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x) + 3, this.py(p[k].y) + 4);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.moveTo(this.px(p[0].x), this.py(p[0].y));
+          for (k = 1; k < p.length; k++) ctx.lineTo(this.px(p[k].x), this.py(p[k].y));
+          ctx.closePath(); ctx.clip();
+          if (tg.down) ctx.globalAlpha = 0.45;
+          ctx.drawImage(dp.cv, dp.x + (tg.down ? 2 : 0), dp.y + (tg.down ? 3 : 0));
+          ctx.restore();
+          continue;
+        }
+      }
       if (tg.down) {
         ctx.fillStyle = this.plateTone(0.08, Pi ? Pi.of('SHELL', 0) : '#05080c'); ctx.fill();
         ctx.strokeStyle = this.plateTone(0.30, Pi ? Pi.of('SHELL', 1) : '#0b1118');
       } else {
-        ctx.fillStyle = this.plateTone(0.02, Pi ? Pi.of('MARROW', 2) : '#c8d2d8'); ctx.fill();
+        ctx.fillStyle = this.plateTone(0.96, Pi ? Pi.of('MARROW', 2) : '#c8d2d8'); ctx.fill();
         ctx.strokeStyle = this.plateTone(0.10, Pi ? Pi.of('SHELL', 0) : '#243038');
       }
       ctx.lineWidth = (1) * LW; ctx.stroke();
@@ -1209,58 +1251,40 @@ View.prototype.drawFeatures = function () {
        * found, so it brightens in the material it is made of.
        */
       /*
-       * AND A STANDUP THE ART LEAVES OUT IS THE SAME RIM, NOT A SLAB.
+       * A FLASH IS A GLOW, AND A TARGET THE ART LEAVES OUT STILL GETS
+       * A BODY.
        *
-       * Drawn through the branch below it got the treatment every
-       * object on an UNPAINTED floor gets -- a dark body with a lit
-       * face taking the top third -- which is correct there and is a
-       * two-tone grey sticker laid on a painting here. "Why is the U
-       * slingshot 2 colors?" Because it was being drawn as though the
-       * Gallery had no painting at all.
+       * The rim this replaces was a stroked outline of the collision
+       * polygon, which on a five-colour board read as the object
+       * lighting up and on a photograph reads as a wireframe laid over
+       * a sculpture. The painting already models the target; being hit
+       * is the one thing it cannot say, and light says it.
        *
-       * A painted floor only ever gets the rim. The difference between
-       * a target the art omits and one it paints is WHEN the rim is
-       * drawn -- always, or only in the instant it is hit -- and not
-       * what the rim is made of. With its letter sitting on it, an
-       * outline is all a target needs to read as one.
+       * The BODY stays where the art has no target to model -- see
+       * plateTone -- because that is not a flash, it is the object.
        */
-      var hot = flash || litLetter;
-      /*
-       * AND A TARGET THE ART DOES NOT CONTAIN GETS A BODY UNDER THE
-       * RIM. "The U sling needs a background color. It's just an
-       * outline."
-       *
-       * An outline is right for a target the PAINTING already draws --
-       * the Pit's shoulders are modelled underneath it and the rim is
-       * only there to say the thing was hit. The Gallery's painting
-       * contains no target at all, so a rim on its own is a wire
-       * drawing of an object that is not there, and the floor behind
-       * it shows straight through.
-       *
-       * ONE fill, not the two-tone slab this replaced -- that was the
-       * unpainted-floor treatment and it read as a grey sticker. A
-       * solid step from the deck's own SHELL ramp sits in the board
-       * because it is made of the board's own material, and it lifts a
-       * step when the target is struck.
-       */
-      /*
-       * BODY AND RIM BOTH COME OUT OF THE PAINTING. The percentiles
-       * are the choice; the colours are the board's. 80 sits one step
-       * above this floor's mid tone, which is what makes the target
-       * read as standing on the board rather than cut out of it, and
-       * 99 is its own specular bone for the rim.
-       */
-      var omitted = !!this.omits.standup;
-      if (omitted) {
-        ctx.fillStyle = this.plateTone(hot ? 0.90 : 0.80, Pi.of('SHELL', hot ? 3 : 2));
-        ctx.fill();
+      if (this.omits.standup) {
+        var pan = this.liftPanel(su.id, q);
+        if (pan) {
+          /* its own shadow first, so the plate has somewhere to stand */
+          ctx.save();
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(this.px(q[0].x) + 3, this.py(q[0].y) + 4);
+          for (var sk = 1; sk < q.length; sk++) {
+            ctx.lineTo(this.px(q[sk].x) + 3, this.py(q[sk].y) + 4);
+          }
+          ctx.closePath(); ctx.fill();
+          /* then the lifted plate, clipped to the target's own shape */
+          ctx.beginPath();
+          ctx.moveTo(this.px(q[0].x), this.py(q[0].y));
+          for (sk = 1; sk < q.length; sk++) ctx.lineTo(this.px(q[sk].x), this.py(q[sk].y));
+          ctx.closePath(); ctx.clip();
+          ctx.drawImage(pan.cv, pan.x, pan.y);
+          ctx.restore();
+        }
       }
-      var rimHi = omitted ? this.plateTone(hot ? 1.00 : 0.99, Pi.of('MARROW', hot ? 4 : 3))
-                          : Pi.of('MARROW', hot ? 4 : 3);
-      var rimLo = omitted ? this.plateTone(hot ? 0.93 : 0.90, Pi.of('MARROW', hot ? 2 : 1))
-                          : Pi.of('MARROW', hot ? 2 : 1);
-      ctx.strokeStyle = rimHi; ctx.lineWidth = (1) * LW; ctx.stroke();
-      ctx.strokeStyle = rimLo; ctx.lineWidth = (1) * LW; ctx.stroke();
+      if (flash) this.polyGlow(q, 'EMBER', 1);
       continue;
     }
 
@@ -1355,7 +1379,38 @@ View.prototype.drawFeatures = function () {
     /* The plate paints every hole on this board with its own near
        lip and far lip. Drawing a collar over one only flattens it;
        what it cannot paint is the hole being LIT. */
-    if (this.plated && !live && !this.omits.scoop) continue;
+    /*
+     * A HOLE THE ART DOES NOT PAINT GETS A PHOTOGRAPH OF ONE.
+     *
+     * "No more black color overlays for vestibules. And the main black
+     * hole can go away on level 2 because there is now depth
+     * underneath in the background."
+     *
+     * So omits.scoop is a LIST now, not a flag. The Gallery paints its
+     * mouth -- a real port with a lip and a shadow in it -- and does
+     * not paint its vestibule, and one boolean cannot say that: it
+     * either drew a collar over a photographed port or left a lock
+     * hole as bare board. Named per shot, each hole gets what it is
+     * missing and nothing it is not.
+     */
+    var sbase = Pinball.baseId(sc.id);
+    var omitted = this.omits.scoop === true ||
+                  (this.omits.scoop && this.omits.scoop.indexOf &&
+                   this.omits.scoop.indexOf(sbase) >= 0);
+    if (this.plated) {
+      var cxp = this.px(sc.x + aoff[0]), cyp = this.py(sc.y + aoff[1]);
+      if (omitted) {
+        var hsp = global.PBSprite && global.PBSprite.get('hole');
+        if (hsp) {
+          var hd = Math.round(sc.r * PPU * 2.9);
+          ctx.drawImage(hsp, Math.round(cxp - hd / 2), Math.round(cyp - hd / 2), hd, hd);
+        }
+      }
+      /* lit is light, on a painted hole and a lifted one alike */
+      if (live) this.hitGlow(sc.x + aoff[0], sc.y + aoff[1], sc.r * 1.7, 'EMBER',
+                             0.55 + 0.45 * this.breath());
+      continue;
+    }
     var cx = Math.round(this.px(sc.x + aoff[0])), cy = Math.round(this.py(sc.y + aoff[1]));
     var cr = Math.max(3, Math.round(sc.r * PPU * 1.35));
     /*
@@ -1794,7 +1849,16 @@ View.prototype.drawBumpers = function (t, P) {
       var bm = t.bumpers[i], hot = bm.lit > 0;
       /* The plate paints the rosette; what it cannot paint is the
          moment one fires. Same rule as every other object. */
-      if (this.plated && !hot && !this.omits.bumper) continue;
+      /*
+       * A PAINTED POP THAT FIRES IS A GLOW TOO. Where the art draws
+       * the rosette there is nothing to add but the light; where it
+       * does not -- the Vault's ring turns, so no painting can hold it
+       * -- the disc below is the object and still has to be drawn.
+       */
+      if (this.plated && !this.omits.bumper) {
+        if (hot) this.hitGlow(bm.x, bm.y, bm.r * 1.9, 'EMBER', 1);
+        continue;
+      }
       /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
          accent is ICHOR, so every bumper on that floor sat there teal.
          The accent ramp is for the moment it FIRES. */
@@ -1901,6 +1965,111 @@ View.prototype.plateTone = function (q, fallback) {
   if (!pal || !pal.length) return fallback;
   var i = Math.round((pal.length - 1) * q);
   return pal[i < 0 ? 0 : (i >= pal.length ? pal.length - 1 : i)];
+};
+
+/*
+ * A HIT IS A LIGHT, NOT A SHAPE.
+ *
+ * "Overlays on elements when hit aren't really going to look good
+ * anymore. We're better off doing a little effect or color overlay
+ * than trying to put a geometric shape over anything this hi res."
+ *
+ * He is right, and what changed is the board. Every flash on this
+ * table was a POLYGON -- a rim traced round a standup, a disc over a
+ * pop, a filled triangle on a sling -- because the floors were drawn
+ * from the same five-colour palette the objects were, and a stroked
+ * outline sat in that. On a photograph it is a sticker: the painting
+ * already models the object, with its own highlight and its own
+ * shadow, and a hard-edged shape laid over it can only disagree.
+ *
+ * THE RULE THIS REPLACES IS NOT WRONG, IT IS OUT OF DATE. "rgba over a
+ * tiled board is a different colour over every tile, which is exactly
+ * what a five-colour palette exists to prevent" -- true of a tiled
+ * board, and none of these floors is tiled any more. A wash over a
+ * photograph is just light falling on it.
+ *
+ * So a hit is a radial glow in the accent, composited as LIGHT rather
+ * than paint, with no edge anywhere in it. It brightens what the
+ * painting already drew instead of covering it.
+ */
+/*
+ * A TARGET THE PAINTING LEAVES OUT IS CUT FROM THE PAINTING ANYWAY.
+ *
+ * "The U panel is particularly problematic now because it is a full
+ * on geometric shape. You're better off extracting a panel from the
+ * background to place there."
+ *
+ * Right, and it can be done without any new art at all: the piece of
+ * board DIRECTLY UNDER the target already is the right material, lit
+ * from the right angle, at the right resolution. Lift it, brighten it
+ * a step, and lay it back a pixel up and left over its own shadow,
+ * and the target is a plate of this floor standing proud of this
+ * floor. Nothing can be out of style with itself.
+ *
+ * Built once per target and cached -- it is one getImageData at the
+ * first frame that needs it, and the plate never changes afterwards.
+ */
+View.prototype.liftPanel = function (key, pts) {
+  this.panels = this.panels || {};
+  if (this.panels[key] !== undefined) return this.panels[key];
+  this.panels[key] = null;
+  var P = global.PBPlate, doc = global.document;
+  if (!P || !P.plate || !doc) return null;
+  var mk = function (w, h) {
+    var c = doc.createElement('canvas'); c.width = w; c.height = h; return c;
+  };
+  var plate = P.plate(this.deck || 0, mk);
+  if (!plate) return null;
+  var x0 = pts[0].x, x1 = x0, y0 = pts[0].y, y1 = y0, i;
+  for (i = 1; i < pts.length; i++) {
+    if (pts[i].x < x0) x0 = pts[i].x; if (pts[i].x > x1) x1 = pts[i].x;
+    if (pts[i].y < y0) y0 = pts[i].y; if (pts[i].y > y1) y1 = pts[i].y;
+  }
+  /* the plate is stored at its own size; map buffer pixels onto it */
+  var sx = plate.width / this.nw, sy = plate.height / this.nh;
+  var bx = Math.round(this.px(x0)), by = Math.round(this.py(y1));
+  var bw = Math.max(2, Math.round((x1 - x0) * PPU));
+  var bh = Math.max(2, Math.round((y1 - y0) * PPU));
+  var cv = mk(bw, bh), c2 = cv.getContext && cv.getContext('2d');
+  if (!c2) return null;
+  c2.imageSmoothingEnabled = false;
+  c2.drawImage(plate, bx * sx, by * sy, bw * sx, bh * sy, 0, 0, bw, bh);
+  /* a step brighter, so it reads as lifted into the light rather than
+     as a patch of floor pasted onto the floor */
+  c2.globalCompositeOperation = 'lighter';
+  c2.fillStyle = 'rgba(150,140,130,0.26)';
+  c2.fillRect(0, 0, bw, bh);
+  this.panels[key] = { cv: cv, x: bx, y: by, w: bw, h: bh };
+  return this.panels[key];
+};
+
+View.prototype.hitGlow = function (wx, wy, wr, ramp, k) {
+  var ctx = this.ctx, P = global.PBPal;
+  if (!P || !(k > 0)) return;
+  var x = this.px(wx), y = this.py(wy), r = Math.max(3, wr * PPU);
+  var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  var hot = P.of(ramp, 4), mid = P.of(ramp, 3);
+  g.addColorStop(0, hot);
+  g.addColorStop(0.45, mid);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, k) * 0.55;
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+};
+
+/* The centre and radius of a polygon, for a glow that has to sit on
+   an object described by its corners. */
+View.prototype.polyGlow = function (pts, ramp, k) {
+  var x0 = pts[0].x, x1 = x0, y0 = pts[0].y, y1 = y0;
+  for (var i = 1; i < pts.length; i++) {
+    if (pts[i].x < x0) x0 = pts[i].x; if (pts[i].x > x1) x1 = pts[i].x;
+    if (pts[i].y < y0) y0 = pts[i].y; if (pts[i].y > y1) y1 = pts[i].y;
+  }
+  this.hitGlow((x0 + x1) / 2, (y0 + y1) / 2,
+               Math.max(x1 - x0, y1 - y0) * 0.70, ramp, k);
 };
 
 View.prototype.drawBall = function (b) {
