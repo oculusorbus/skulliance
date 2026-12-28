@@ -31,22 +31,31 @@ var fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_pro
 var ROOT='/Users/jeremiahbarber/Documents/GitHub/skulliance', OUT=process.argv[2];
 var BG=process.argv[3]||'', COL=process.argv[4]||'#ffffff';
 /*
- * THE CANVAS CAN BE PRE-SQUASHED, and that is not a hack, it is the
- * only way to get a correct board out of a generator that will not
- * leave 3:4.
+ * THE GEOMETRY IS DRAWN SQUARE AND LETTERBOXED, whatever canvas it is
+ * asked for. This replaces a pre-squashed guide that did not survive
+ * contact with the generator.
  *
- * Measured on two attempts in a row: the layout came back landing on
- * every target once stretched to 2:3, but the mouth bore measured
- * 95x99 in the raw file -- true circles drawn on a 3:4 canvas. So
- * stretching it to fit the table would put the POSITIONS right and
- * make every round thing 12.5% tall.
+ * The problem it solves is real: the generator will not leave 864x1152
+ * (3:4) and the table is 2:3, and the plate build resizes any source
+ * to 768x1152 -- a horizontal squash of 0.889 with the height left
+ * alone. So round things drawn round on a 3:4 canvas arrive at the
+ * table 15% too tall.
  *
- * Rendering the guide into 864x1152 instead draws the same geometry
- * with x at 144 px/unit and y at 128, so its circles come out as
- * ellipses 1.125 wide. A generator that matches that guide natively
- * produces art which, stretched back to 2:3 by the plate build,
- * lands correct AND undistorted. It is given the frame it insists on
- * and the distortion is pre-paid.
+ * The first answer was to pre-squash the guide so its ports were
+ * ovals 1.128 wide, on the theory that the build's squash would make
+ * them round again. The arithmetic was right and the instruction was
+ * not: asked to draw deliberately distorted shapes, the generator
+ * turned the two small ports into slots and left the big one
+ * circular. A generator will not reliably draw something that looks
+ * wrong to it, and it should not have to.
+ *
+ * So nothing is distorted. The geometry is drawn at ONE scale on both
+ * axes, sized to the canvas HEIGHT, and centred -- which on 864x1152
+ * leaves 48px of empty margin down each side. The generator draws
+ * circles as circles, which is all it ever wanted to do, and the
+ * plate build crops those margins off instead of squashing the whole
+ * board. Square pixels end to end and no clause in the prompt that
+ * asks for anything unnatural.
  */
 var CW=parseInt(process.argv[5]||'832',10), CH=parseInt(process.argv[6]||'1248',10);
 var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#000}canvas{display:block}</style>',
@@ -57,8 +66,8 @@ var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:
 '<script>',
 'var cv=document.getElementById("c"), x=cv.getContext("2d");',
 'var g=new Pinball(); g.newGame(); var T=Pinball.T;',
-'var KX='+CW+'/6.00, KY='+CH+'/9.00;',                       /* 832px across 6 world units */
-'function px(wx){return wx*KX;} function py(wy){return (8.20-wy)*KY;}',
+'var KY='+CH+'/9.00, KX=KY, OFFX=('+CW+' - 6.00*KX)/2;',                       /* 832px across 6 world units */
+'function px(wx){return wx*KX+OFFX;} function py(wy){return (8.20-wy)*KY;}',
 'x.fillStyle="#000"; x.fillRect(0,0,'+CW+','+CH+');',
 (BG?'var im=document.getElementById("bg"); if(im&&im.complete) x.drawImage(im,0,0,'+CW+','+CH+');':''),
 'x.lineCap="round"; x.lineJoin="round";',
@@ -79,11 +88,11 @@ var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:
 '  s.pts.forEach(function(p,i){ i?x.lineTo(px(p.x),py(p.y)):x.moveTo(px(p.x),py(p.y)); });',
 '  x.closePath(); x.stroke(); });',
 '(g.table.posts||[]).forEach(function(p){ if(Math.floor(p.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=5; x.beginPath(); x.ellipse(px(p.x),py(p.y),p.r*KX,p.r*KY,0,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=5; x.beginPath(); x.arc(px(p.x),py(p.y),p.r*KX,0,6.283); x.stroke(); });',
 '(g.table.scoops||[]).forEach(function(s){ if(Math.floor(s.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=7; x.beginPath(); x.ellipse(px(s.x),py(s.y),s.r*KX,s.r*KY,0,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=7; x.beginPath(); x.arc(px(s.x),py(s.y),s.r*KX,0,6.283); x.stroke(); });',
 '(g.table.bumpers||[]).forEach(function(b){ if(Math.floor(b.y/T.PITCH)!==0) return;',
-'  x.strokeStyle="'+COL+'"; x.lineWidth=6; x.beginPath(); x.ellipse(px(b.x),py(b.y),b.r*KX,b.r*KY,0,0,6.283); x.stroke(); });',
+'  x.strokeStyle="'+COL+'"; x.lineWidth=6; x.beginPath(); x.arc(px(b.x),py(b.y),b.r*KX,0,6.283); x.stroke(); });',
 /* THE BATS, at rest -- omitted from the last blueprint, which is why
    the generator invented its own and painted them in the wrong place */
 '[g.decks[0].flipL, g.decks[0].flipR].forEach(function(f){',
@@ -96,7 +105,7 @@ var P=['<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:
 '      i?x.lineTo(px(wx),py(wy)):x.moveTo(px(wx),py(wy)); });',
 '    x.closePath(); x.stroke();',
 '  }',
-'  x.beginPath(); x.ellipse(px(pos.x),py(pos.y),0.09*KX,0.09*KY,0,0,6.283); x.stroke();',
+'  x.beginPath(); x.arc(px(pos.x),py(pos.y),0.09*KX,0,6.283); x.stroke();',
 '});',
 'document.title="ok";','<\/script>'].join('\n');
 var pg=path.join(ROOT,'.bp.html'); fs.writeFileSync(pg,P);

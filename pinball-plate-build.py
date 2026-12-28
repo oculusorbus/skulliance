@@ -48,18 +48,37 @@ W, H, NCOL = 192, 288, 256
 #     768 x 1152   1152 KB
 SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 
-# EMPTY, AND NO CROP IS THE POINT. The set before this one came back
-# 864x1152 -- a 3:4 canvas for a 2:3 window -- and no placement worked:
-# measured from the art's own cabinet edges it was 6.00 world units
-# wide and 7.67 tall against a window of 6.00 x 9.00. Anchor the
-# slingshots and the arch crown landed at 6.35 against a dome at 7.50;
-# crop it to fit and 6% of the width went with it.
+# WHERE A SOURCE IS NOT 2:3 ALREADY.
 #
-# These are 832x1248, which is 2:3 exactly and the same shape the
-# original sources were. They resize to the window whole, and measured
-# against the geometry every rail, hook, sling, apron line and saucer
-# traces its own collision chain on all three floors.
-CROP = {}
+# Decks 1 and 2 are 832x1248, which is 2:3 exactly, and resize to the
+# window whole -- measured against the geometry, every rail, hook,
+# sling, apron line and saucer on those two floors traces its own
+# collision chain. They need nothing here.
+#
+# An earlier 864x1152 set DID need something and got the wrong thing.
+# It was cropped to fit, which took 6% of the width off a board whose
+# content already ran edge to edge, and nothing placed correctly
+# afterwards. The lesson is not that cropping is wrong; it is that
+# cropping only works on margin that was put there to be cropped.
+CROP = {
+    # LEVEL 1 IS GENERATED ON A 3:4 CANVAS AND CROPPED TO 2:3.
+    #
+    # The generator will not leave 864x1152 and the table is 2:3, and
+    # a resize from one to the other is a horizontal squash of 0.889 --
+    # which arrives at the table as every round thing 15% too tall.
+    # Measured on its own output: a mouth bore of 95x99 became 84x99.
+    #
+    # Asking it to pre-distort instead did not survive contact: given a
+    # guide whose ports were ovals, it turned the two small ones into
+    # slots and left the big one circular. A generator will not draw
+    # something that looks wrong to it, and should not have to.
+    #
+    # So it draws square on its own canvas, against a guide whose
+    # geometry is centred in the middle 768 columns, and the 48px of
+    # empty margin down each side comes off here. Nothing is resampled
+    # out of proportion anywhere in the chain.
+    0: (48, 0, 816, 1152),
+}
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
