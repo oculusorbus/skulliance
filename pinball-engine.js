@@ -495,6 +495,18 @@ function pitY(y) { return PIT_ANCHOR - (PIT_ANCHOR - y) * PIT_SQUEEZE; }
 /* where the outer wall ends: built 0.08, painted 0.66 */
 var PIT_DRAIN = 0.08 + PIT_BLEND * (0.66 - 0.08);
 
+/*
+ * AND THE PIT'S BATS RIDE HIGHER STILL. "The level 1 paddles need to
+ * move up by at least 1 ball height."
+ *
+ * This is deliberately NOT part of the blend. Dialling PIT_BLEND up
+ * far enough to lift the bats a whole ball would take it past 1.3 --
+ * past the painting itself -- and drag every rail, post and the drain
+ * with it. The bats are their own number because they are their own
+ * request.
+ */
+var PIT_BAT_LIFT = 0.27;
+
 Table.prototype.buildChassis = function (deck) {
   var CX = T.W / 2, HP = T.PLAY;
 
@@ -2489,8 +2501,8 @@ function Pinball(opts) {
     this.decks.push({
       index: d,
       y0: y0,
-      flipL: new Flipper(this.world, pivL, y0 + (d === 0 ? pitY(1.30) : 1.30), -1),
-      flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) : 1.30), 1)
+      flipL: new Flipper(this.world, pivL, y0 + (d === 0 ? pitY(1.30) + PIT_BAT_LIFT : 1.30), -1),
+      flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) + PIT_BAT_LIFT : 1.30), 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
