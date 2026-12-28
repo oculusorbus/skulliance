@@ -48,74 +48,34 @@ W, H, NCOL = 192, 288, 256
 #     768 x 1152   1152 KB
 SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 
-# A deck whose art does not fill its own frame. Level 2's board stops 6
-# pixels short of the right edge and touches the left, so the whole
-# board sat 3px left of centre -- "there's a gap to the right of level
-# 2, that is why the background is off center and why the holes in the
-# middle are off center". Measured by scanning the board's bright frame
-# rather than any non-background pixel, which is what hid it the first
-# time I looked: the dark surround DOES reach both edges.
+# ALL THREE DECKS ARE CENTRE-CROPPED, because the generator hands back
+# 864x1152 and the camera window is 768x1152. 48 pixels off each side.
 #
-# Box is (left, top, right, bottom) in the source image's own pixels,
-# cropped before the resize so the board fills the plate.
-# EMPTY, AND LEVEL 2'S ENTRY IS GONE ON PURPOSE. It used to crop six
-# pixels off that board's right edge, because the 192x288 source it had
-# then stopped short of its own frame. The owner still had the original
-# -- the README said it was lost and the README was wrong -- and at
-# 832x1248 it needs no crop at all: measured against the geometry, its
-# lane walls land on columns 50 and 713 of a wanted 51 and 717, and
-# every rail, hook, sling and apron line traces the collision chains.
-CROP = {}
+# Measured against the geometry after that crop, every rail, hook,
+# sling, apron line and saucer on all three boards traces its own
+# collision chain -- the generator was given the engine's blueprint
+# and kept it.
+CROP = {
+    0: (48, 0, 816, 1152),
+    1: (48, 0, 816, 1152),
+    2: (48, 0, 816, 1152),
+}
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
 #
+# EMPTY, AND THAT IS NEW. Every board before this one came back with
+# the flippers painted on, four times running, and every one of them
+# had to have them dimmed back out. This set was generated with the
+# bats as their OWN image -- see flippers-nb-864x1152.png -- which is
+# the fix the note below kept asking for.
+#
 # ANYTHING THE ART PAINTS THAT THE GAME ALSO DRAWS HAS TO COME OUT.
 # A painted object cannot move, so the player sees two and one of them
-# is always lying. The flippers were the first case and the artist
-# repainted the board without them, which is the better fix and the
-# one to prefer. This is the fallback for what is left over.
-ERASE = {
-    # Level 2's painted flipper bats. The artist has now agreed to the
-    # no-moving-parts rule twice and painted bats both times, so the
-    # rule is enforced here instead of asked for.
-    #
-    # They sit on pure black, which makes this the easy case: the
-    # interpolation pulls black in from either side, the void simply
-    # gets wider, and the depth pass then shows the floor below
-    # through it. Nothing can smear because there is nothing to smear.
-    # Level 2's painted bats, re-measured on the full-resolution source.
-    # This pair has a proper pivot ring at the inboard end, so the
-    # capsule starts there rather than at the taper.
-    1: [
-        ('cap', 257, 890, 344, 940, 19, 11),
-        ('cap', 511, 890, 424, 940, 19, 11),
-    ],
+# is always lying. Kept here because the next board may not be so
+# obliging.
+ERASE = {}
 
-    # Level 3's painted bats, in its own 768x1152 frame. Third board,
-    # third set of painted flippers. The grain around them is a swirl
-    # rather than a rib, but they sit on near-black on every side, so
-    # interpolating across a row pulls black in from both and the void
-    # simply gets wider -- the easy case the note above describes.
-    2: [
-        # A CAPSULE, DIMMED, NOT A RECTANGLE INTERPOLATED ACROSS.
-        # Interpolating these pulled the apron rail sideways into a
-        # 140px streak and left a flat block with four visible corners:
-        # the grain here is a diagonal swirl, so there is no axis that
-        # is the grain. The bats also run within a few pixels of the
-        # apron rail at their inboard ends, so no rectangle can hold
-        # one without holding part of the other.
-        #
-        # Multiplying a feathered capsule down to the surround has
-        # neither problem. It has no edge to see, it cannot smear
-        # because it moves nothing, and where it does overlap the rail
-        # it only shades it.
-        # Fourth board, fourth set of painted flippers. Re-measured
-        # for this one: the pair runs from (222, 962) to (328, 1018).
-        ('cap', 222, 962, 328, 1018, 18, 11),
-        ('cap', 546, 962, 440, 1018, 18, 11),
-    ],
-}
 
 
 def dimcap(im, x0, y0, x1, y1, r, feather):
@@ -266,45 +226,17 @@ STYLE = {
     # The fix for a smooth render is the prompt, not the pipeline.
 }
 
-# Decks whose art is tone-matched to another deck's, by index.
+# EMPTY, AND DELIBERATELY SO FOR ALL THREE. This set arrives already
+# consistent -- median luminance 23, 26 and 12 across the three floors
+# against a previous set that ran 10, 11 and 2 with one of them lifted
+# onto another's curve to get there.
 #
-# "Treat it up to make it fit with the other levels." Level 3 came back
-# from the generator two and a half stops under level 1: median
-# luminance 2 against 11, and 73% of the board below the renderer's
-# void threshold against level 1's 54%.
-#
-# That second number is not a matter of taste. A plate pixel darker
-# than VOID_LUM is treated as a HOLE and the floor below is drawn
-# through it, which is what stops a big black mass reading as a hole
-# punched in cardboard. At 73% the whole board was a hole: level 2
-# showed through the entire playfield, scaled and dimmed, and level 3
-# was a ghost over the top of it.
-#
-# So the curve is MATCHED rather than guessed: the source's luminance
-# histogram is mapped onto the reference deck's, and the mapping is
-# applied to RGB as a GAIN so the hue survives it. Level 1 is the
-# reference because it is the board the owner has been playing.
-# EMPTY, AND THE VAULT'S REMOVAL IS THE POINT. Its first painting came
-# back two and a half stops under the Pit and had to be lifted onto the
-# Pit's curve or the void threshold ate it. Its replacement is a
-# deliberately HARDER print -- "making the last level look more retro
-# so that we could leave the other two stages alone" -- and measured, a
-# histogram match costs that board its edge hardness, 7.3 down to 5.7.
-# It keeps its own exposure, and VOID below is what adapts instead.
-# LEVEL 2 IS MATCHED TO LEVEL 1, and seeing the three side by side is
-# what settled it. At full resolution that board measures median
-# luminance 48 against the Pit's 11 and the Vault's 2 -- a pale grey
-# board between two near-black ones, which is what "the level 2
-# background feels the most out of place" was actually looking at. The
-# resolution was the thing you notice second.
-#
-# It costs edge hardness, 9.3 down toward the Pit's 5.9, and that is
-# the right trade HERE: the Gallery is the floor between the other
-# two, not the one whose brief is crispness.
-#
-# The Vault is NOT matched, for exactly that reason -- a deliberately
-# harder print, where the same match measured 7.3 down to 5.7.
-TONE = {1: 0}
+# And a match would cost the thing that makes it an upgrade. These
+# measure 11.6, 8.5 and 11.0 for edge hardness against the old set's
+# 5.9, 6.0 and 7.3; a histogram match flattens that toward the
+# reference every time it is used. The set is cohesive on its own
+# terms, so it keeps them.
+TONE = {}
 
 REF = {0: 'art-source/level1-832x1248.jpg'}
 

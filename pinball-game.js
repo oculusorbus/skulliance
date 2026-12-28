@@ -113,35 +113,23 @@ var BLANK = {};
 /*
  * A FLOOR DRAWN ON ITS OWN PIXEL GRID, in buffer pixels per block.
  *
- * "The bumpers are a little bit too crisp for the level and the skull
- * because it's pixelated, so I wonder if you could re-render the
- * bumpers to have the same type of pixelated style."
+ * EMPTY NOW, AND THAT IS THE ART'S DOING. The Vault was briefly a
+ * pixel-art board -- its blocks ran about 1.6 buffer pixels and a
+ * smooth canvas arc beside them looked like the only thing on the
+ * floor that could not have been drawn by the machine the rest of it
+ * was pretending to be. So the pops were snapped to a grid to match.
  *
- * He is right and it is the oldest mismatch in the file. Canvas arcs
- * and strokes are resolution-independent: a pop bumper came out as a
- * perfect analytic circle at 128 px to the world unit, sitting on a
- * board whose own blocks are nearly four pixels across and beside a
- * skull made of blocks half that. Three resolutions in one frame, and
- * the smooth one looks like the mistake because it is the only thing
- * on the floor that could not have been drawn by the machine the rest
- * of it is pretending to be.
+ * All three floors are photographic renders now, at one buffer pixel
+ * each. There is no grid left to match, and snapping a bumper to one
+ * would make it the odd thing out in the other direction: "no
+ * downsampling for these, we're going full hi res."
  *
- * 2, AND 4 WAS WRONG. Four buffer pixels are exactly one native pixel
- * -- PPU is 128 and the native buffer is 32 to the world unit -- so 4
- * is the grid the game nominally runs at and it was the obvious
- * number. Rendered, it is far coarser than anything beside it: "that
- * seems too heavily pixelated compared to the skull."
- *
- * Measured, he is right and the arithmetic says so. The skull's own
- * blocks come out about 1.6 buffer pixels -- its art is roughly 12 px
- * to a block on a 1024 canvas, cut from a 555-wide crop down to 75 --
- * so a 4-pixel grid is two and a half times chunkier than the thing
- * it is supposed to match. 2 lands next to 1.6.
- *
- * The lesson is that the grid to match is the one the ART is on, not
- * the one the engine is nominally on.
+ * Kept, with its reasoning, because the lesson outlives the setting:
+ * the grid to match is the one the ART is on, not the one the engine
+ * is nominally on. If a floor ever comes back blocky, this is the one
+ * entry that puts its furniture back on the same footing.
  */
-var RETRO = { 2: 2 };
+var RETRO = {};
 var EMPTY_OMITS = {};
 
 function View(canvas, game) {
@@ -1081,16 +1069,25 @@ View.prototype.drawFeatures = function () {
          is left is the hole it went into. Up is bone with an iron
          edge, and a one-pixel lit top so a bank of five reads as five
          objects standing up rather than one pale shape. */
+      /*
+       * OFF THE BOARD'S OWN PALETTE, for the reason the U target is --
+       * see plateTone. MARROW 2 was chosen against a board that has
+       * since been repainted twice, and the render harness caught it
+       * the moment the third set landed: "a drop target bank is on
+       * screen, lit 12%". Twelve per cent of an object is twelve per
+       * cent there. A standing target is the floor's own bone and a
+       * flattened one is its own shadow, whatever the floor is.
+       */
       if (tg.down) {
-        ctx.fillStyle = Pi ? Pi.of('SHELL', 0) : '#05080c'; ctx.fill();
-        ctx.strokeStyle = Pi ? Pi.of('SHELL', 1) : '#0b1118';
+        ctx.fillStyle = this.plateTone(0.08, Pi ? Pi.of('SHELL', 0) : '#05080c'); ctx.fill();
+        ctx.strokeStyle = this.plateTone(0.30, Pi ? Pi.of('SHELL', 1) : '#0b1118');
       } else {
-        ctx.fillStyle = Pi ? Pi.of('MARROW', 2) : '#c8d2d8'; ctx.fill();
-        ctx.strokeStyle = Pi ? Pi.of('SHELL', 0) : '#243038';
+        ctx.fillStyle = this.plateTone(0.02, Pi ? Pi.of('MARROW', 2) : '#c8d2d8'); ctx.fill();
+        ctx.strokeStyle = this.plateTone(0.10, Pi ? Pi.of('SHELL', 0) : '#243038');
       }
       ctx.lineWidth = (1) * LW; ctx.stroke();
       if (!tg.down && Pi) {
-        ctx.fillStyle = Pi.of('MARROW', 3);
+        ctx.fillStyle = this.plateTone(1.00, Pi.of('MARROW', 3));
         var tlo = p[0], thi = p[0];
         for (k = 1; k < p.length; k++) {
           if (p[k].y > tlo.y) tlo = p[k];
