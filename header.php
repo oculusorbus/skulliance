@@ -796,6 +796,7 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		      <a href="monstrocity.php#boss">Boss Battles<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'monstrocity.php#boss'); ?></a>
 		      <a href="skullswap.php">Skull Swap<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'skullswap.php'); ?></a>
 		      <a href="skullracer.php">Skull Racer<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'skullracer.php'); ?></a>
+		      <a href="pinball.php">Sarcophagus<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'pinball.php'); ?></a>
               <a href="gauntlets.php"<?php echo player_nav_attrs('gauntlets.php', $sk_nav_state); ?>>Gauntlets<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'gauntlets.php'); ?></a>		
 		      <!-- Obscura has no public page at all; it is internal. It used
 		           to be the exception to a rule that no longer exists. -->

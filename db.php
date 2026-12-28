@@ -7632,6 +7632,13 @@ $SKULLIANCE_BOARDS = array(
 	'skullracer-laps'   => array('label'=>'Skull Racer Laps',  'icon'=>'🏎️', 'group'=>'Games',
 		'blurb'=>'Fastest single lap',
 		'periods'=>array('All-Time'=>'skullracer-laps','Weekly'=>'weekly-skullracer-laps')),
+	// Sarcophagus sits with the other score-ranked arcade boards. One board,
+	// not two: the table already carries four stat columns per row, and a
+	// second board ranking (say) deepest floor would be a different ordering
+	// of the same handful of players rather than a different contest.
+	'sarcophagus'       => array('label'=>'Sarcophagus',       'icon'=>'⚰️', 'group'=>'Games',
+		'blurb'=>'Pinball high scores',
+		'periods'=>array('All-Time'=>'sarcophagus','Weekly'=>'weekly-sarcophagus')),
 	'swaps'             => array('label'=>'Skull Swap',        'icon'=>'🔄', 'group'=>'Games',
 		'blurb'=>'Match 3 high scores',
 		'periods'=>array('All-Time'=>'swaps','Weekly'=>'weekly-swaps')),
@@ -8215,7 +8222,7 @@ function checkActivityLeaderboard($conn, $period = 'ath', $scope = 'all') {
 	   Fighter is a creative act in the Collection, not a round of
 	   anything, so it counts as platform activity and sits out of the
 	   games-only view. */
-	$game_sources = array('skullswap','gauntlet','crawl','conquest','racer','boss','monstrocity','obscura','guardians','arena');
+	$game_sources = array('skullswap','gauntlet','crawl','conquest','racer','sarcophagus','boss','monstrocity','obscura','guardians','arena');
 	// MIGRATIONS DONE -- this block used to say cryptcrawls and cryptconquests
 	// each still needed a date_created column added before 'crawl' and
 	// 'conquest' could work for monthly/weekly. Both were run; verified
@@ -16624,6 +16631,291 @@ function resetSkullRacerRuns($conn) {
 /* ============================================================
    END SKULL RACER
    ============================================================ */
+
+/* ============================================================
+   SARCOPHAGUS  (the pinball table, /staking/pinball.php)
+   ============================================================
+   Soft-launched 2026-12-28. Same two-tier shape as Skull Racer and
+   Crypt Crawl: a flat CARBON credit for finishing a game at all, and
+   a weekly pool split down a leaderboard.
+
+   Requires table `sarcophagus_runs`:
+     CREATE TABLE sarcophagus_runs (
+       id            INT AUTO_INCREMENT PRIMARY KEY,
+       user_id       INT NOT NULL,
+       score         BIGINT NOT NULL,
+       best_floor    TINYINT NOT NULL DEFAULT 0,
+       skulls        INT NOT NULL DEFAULT 0,
+       raids         INT NOT NULL DEFAULT 0,
+       wardens       INT NOT NULL DEFAULT 0,
+       secs          INT NOT NULL DEFAULT 0,
+       carbon_earned INT NOT NULL DEFAULT 0,
+       reward        TINYINT NOT NULL DEFAULT 0,
+       created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+       INDEX (user_id),
+       INDEX (reward),
+       INDEX (score)
+     );
+
+   sarcophagus-migrate.php creates it; visiting that page as admin is
+   the whole migration.
+
+   WHY THE EXTRA COLUMNS. score is what ranks, but a pinball score on
+   its own tells a player nothing about HOW the game went, and the
+   board is read far more often than it is topped. best_floor, skulls,
+   raids and wardens are the four things the table actually asks of
+   you -- climb, collect, lock, kill -- so the row reads as a report
+   rather than a number. They cost one INT each and no extra query.
+   ============================================================ */
+
+/* Flat credit for finishing a game, in line with Skull Racer's
+   SKULLRACER_CARBON_PER_RACE. A Sarcophagus game is three balls and
+   runs longer than a race, so if anything this is conservative --
+   deliberately, for a soft launch. Raise it once there is a week of
+   real plays to look at. */
+define('SARCOPHAGUS_CARBON_PER_GAME', 1000);
+
+/* The weekly pool, split harmonically down the board exactly as every
+   other weekly game splits its own: rank 1 takes the pool, rank 2 half
+   of it, rank 3 a third. 50,000 matches Obscura and each of Skull
+   Racer's two boards. */
+define('SARCOPHAGUS_CARBON', 50000);
+
+/* Sanity floors and ceilings. These reject a hand-crafted POST, not a
+   good player -- the same spirit as SKULLRACER_MIN_*, and the same
+   caveat: they are kept in step with the game by hand.
+
+   BALLS is exactly what pinball-engine.js calls ballsPerGame. A
+   submission claiming any other number did not come from the game.
+
+   SECS floors a complete three-ball game at twenty seconds. The
+   shortest honest game is three balls drained straight down the
+   middle, which takes longer than that even when the player is not
+   trying.
+
+   SCORE's ceiling is the one number here that is a judgement rather
+   than a derivation. The highest score seen on the real table is 24.4
+   billion, and it came from the boss-raid exploit that was closed the
+   same day -- so it is evidence of what a BUG can reach, not what play
+   can. Two billion is comfortably above any honest game observed since
+   and far below that, which is the right side of both errors: a
+   legitimate record is never refused, and a repeat of that class of
+   bug cannot quietly write a number nobody can ever beat. */
+define('SARCOPHAGUS_BALLS', 3);
+define('SARCOPHAGUS_MIN_SECS', 20);
+define('SARCOPHAGUS_MAX_SCORE', 2000000000);
+
+/*
+ * Called from ajax/sarcophagus-finalize.php at GAME OVER, once per
+ * game. $token is the client's one-time string, guarding a double
+ * fetch the same way skullRacerFinalizeRun() does.
+ *
+ * Returns the CARBON credited, or 0 if the submission was refused or
+ * the player is a guest -- the endpoint reports that back so the page
+ * can say "signed out" rather than silently paying nothing.
+ */
+function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $skulls, $raids, $wardens, $secs, $token) {
+	$user_id = intval($user_id);
+	if ($user_id <= 0) return 0;              /* guest -- nothing to save */
+
+	$token = trim(strval($token));
+	if ($token !== '') {
+		if (!empty($_SESSION['sarcophagus_tokens'][$token])) return 0;
+		$_SESSION['sarcophagus_tokens'][$token] = true;
+		if (count($_SESSION['sarcophagus_tokens']) > 20) {
+			$_SESSION['sarcophagus_tokens'] = array_slice($_SESSION['sarcophagus_tokens'], -20, null, true);
+		}
+	}
+
+	$score      = (float) $score;
+	$balls      = intval($balls);
+	$best_floor = intval($best_floor);
+	$skulls     = intval($skulls);
+	$raids      = intval($raids);
+	$wardens    = intval($wardens);
+	$secs       = intval($secs);
+
+	if ($balls !== SARCOPHAGUS_BALLS)   return 0;
+	if ($score < 0 || $score > SARCOPHAGUS_MAX_SCORE) return 0;
+	if ($secs < SARCOPHAGUS_MIN_SECS)   return 0;
+	/* The four stat columns are reported by the client and ranked on
+	   by nothing, but a nonsense value would still print on the board,
+	   so they are clamped to what the table can actually produce. */
+	if ($best_floor < 0 || $best_floor > 2) $best_floor = 0;
+	if ($skulls  < 0 || $skulls  > 999) $skulls  = 0;
+	if ($raids   < 0 || $raids   > 999) $raids   = 0;
+	if ($wardens < 0 || $wardens > 999) $wardens = 0;
+	if ($secs > 86400) $secs = 0;
+
+	$score_i = (int) round($score);
+	$carbon  = SARCOPHAGUS_CARBON_PER_GAME;
+
+	$sql = sprintf(
+		"INSERT INTO sarcophagus_runs
+		   (user_id, score, best_floor, skulls, raids, wardens, secs, carbon_earned, reward, created_at)
+		 VALUES (%d, %d, %d, %d, %d, %d, %d, %d, 0, NOW())",
+		$user_id, $score_i, $best_floor, $skulls, $raids, $wardens, $secs, $carbon);
+	if (!$conn->query($sql)) {
+		error_log('sarcophagusFinalizeRun: ' . $conn->error);
+		return 0;
+	}
+	$run_id = $conn->insert_id;
+	if ($run_id <= 0) return 0;
+
+	updateBalance($conn, $user_id, 15, $carbon);   /* 15 = CARBON */
+	logCredit($conn, $user_id, $carbon, 15);
+
+	/*
+	 * NO TRAIT IS AWARDED HERE. ajax/dhc-claim-drop.php is the one
+	 * endpoint that grants one, and it already carries the daily cap of
+	 * three, the qualifying floor, the band-to-tier mapping and the
+	 * category rotation. The page claims through it after this returns,
+	 * exactly as every other game does -- awarding from here as well
+	 * would be a second door into the ledger with none of those rules
+	 * behind it.
+	 */
+
+	return $carbon;
+}
+
+/* True if $score beats this player's best among their OTHER runs. */
+function sarcophagusIsNewBest($conn, $user_id, $current_run_id, $score) {
+	$user_id = intval($user_id); $current_run_id = intval($current_run_id);
+	$r = $conn->query("SELECT MAX(score) AS best FROM sarcophagus_runs WHERE user_id = $user_id AND id != $current_run_id");
+	if (!$r || $r->num_rows === 0) return true;
+	$row = $r->fetch_assoc();
+	if ($row['best'] === null) return true;
+	return (float) $score > (float) $row['best'];
+}
+
+/*
+ * The board: highest single score, with the deepest floor as the
+ * tie-break.
+ *
+ * ONE SCORE, NOT A SUM. Every other score-ranked board here ranks a
+ * player's best single run, and summing would rank persistence rather
+ * than play -- which the activity boards already do, properly, and
+ * which would make this board unwinnable for anyone who arrived late
+ * in the week.
+ */
+function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
+	$carbon = SARCOPHAGUS_CARBON;
+	$where  = ($weekly || $rewards) ? "AND sr.reward = 0" : "";
+
+	$sql = "
+		SELECT
+			u.id AS user_id, u.username, u.discord_id, u.avatar, u.visibility,
+			MAX(sr.score)      AS best_score,
+			MAX(sr.best_floor) AS best_floor,
+			SUM(sr.skulls)     AS skulls,
+			SUM(sr.wardens)    AS wardens,
+			COUNT(*)           AS games
+		FROM sarcophagus_runs sr
+		INNER JOIN users u ON u.id = sr.user_id
+		WHERE 1=1 $where
+		GROUP BY u.id
+		ORDER BY best_score DESC, best_floor DESC
+	";
+	$result = $conn->query($sql);
+
+	if ($result && $result->num_rows > 0) {
+		$fireworks          = false;
+		$leaderboardCounter = 0;
+		$last_score         = null;
+		$third_score        = null;
+		$description        = "";
+		$counter            = 0;
+		$lb_rows            = [];
+
+		while ($row = $result->fetch_assoc()) {
+			$leaderboardCounter++;
+			$counter++;
+			/* Tuple ordered to match ORDER BY, so the podium cannot
+			   disagree with the row order. */
+			$score = [floatval($row['best_score']), intval($row['best_floor'])];
+
+			if ($leaderboardCounter <= 3) {
+				global $leaderboard_top3;
+				$leaderboard_top3[] = [
+					'username'   => $row['username'],
+					'discord_id' => $row['discord_id'],
+					'avatar'     => $row['avatar'],
+					'visibility' => $row['visibility'],
+					'score'      => number_format($row['best_score']),
+				];
+			}
+
+			$trophy = "";
+			if ($leaderboardCounter == 1) {
+				$trophy = "first";
+			} elseif ($leaderboardCounter == 2) {
+				$trophy = ($last_score != $score) ? "second" : "first";
+				if ($last_score == $score) $leaderboardCounter--;
+			} elseif ($leaderboardCounter == 3) {
+				if ($last_score != $score) { $trophy = "third"; $third_score = $score; }
+				else { $trophy = "second"; $leaderboardCounter--; }
+			} elseif ($leaderboardCounter > 3 && $third_score == $score) {
+				$trophy = "third"; $leaderboardCounter--;
+			} elseif ($leaderboardCounter > 3 && $last_score == $score) {
+				$leaderboardCounter--;
+			}
+
+			if (isset($_SESSION['userData']['user_id']) && $_SESSION['userData']['user_id'] == $row['user_id']) $fireworks = true;
+
+			$highlight  = isset($_SESSION['userData']['user_id']) && $row['user_id'] == $_SESSION['userData']['user_id'];
+			$avatar_url = avatar_url($row['discord_id'], $row['avatar']);
+			$name_html  = "<a href='profile.php?username=" . urlencode($row['username']) . "'>" . htmlspecialchars($row['username']) . "</a>";
+			$reward_col = ($weekly || $rewards) ? number_format(round($carbon / $leaderboardCounter)) . " CARBON = " . number_format(floor(round($carbon / $leaderboardCounter) / 100)) . " DIAMOND" : '';
+			$floors     = ['THE PIT', 'THE CRYPT', 'THE VAULT'];
+			$stats      = [
+				'Score'   => number_format($row['best_score']),
+				'Floor'   => isset($floors[intval($row['best_floor'])]) ? $floors[intval($row['best_floor'])] : 'THE PIT',
+				'Skulls'  => number_format($row['skulls']),
+				'Wardens' => number_format($row['wardens']),
+				'Games'   => number_format($row['games']),
+			];
+			$lb_rows[] = ['rank' => $leaderboardCounter, 'trophy' => $trophy, 'avatar_url' => $avatar_url, 'name' => $name_html, 'highlight' => $highlight, 'stats' => $stats, 'reward' => $reward_col];
+			$last_score = $score;
+
+			if ($rewards) {
+				updateBalance($conn, $row['user_id'], 15, round($carbon / $leaderboardCounter));
+				logCredit($conn, $row['user_id'], round($carbon / $leaderboardCounter), 15);
+				if ($counter <= 45) {
+					$description .= "- " . (($leaderboardCounter < 10) ? "0" : "") . $leaderboardCounter . " <@" . $row['discord_id'] . "> Score: " . number_format($row['best_score']) . ", Wardens: " . number_format($row['wardens']) . "\r\n";
+					$description .= "        " . number_format(round($carbon / $leaderboardCounter)) . " CARBON = " . number_format(floor(round($carbon / $leaderboardCounter) / 100)) . " DIAMOND\r\n";
+				}
+			}
+		}
+
+		if ($rewards) {
+			/* resetSarcophagusRuns() is NOT called here -- rewards.php
+			   closes the period once, after this returns. Same lesson
+			   Skull Racer and Obscura both learned the hard way. */
+			discordmsg("⚰️ Weekly Sarcophagus Leaderboard Results", $description, "", "https://skulliance.io/staking/leaderboards.php");
+		}
+		renderLeaderboardList($lb_rows);
+		if ($fireworks) fireworks();
+	} else {
+		$scope = ($weekly || $rewards) ? "for the week" : "";
+		echo "<p>No Sarcophagus scores have been set yet $scope.</p>";
+		echo '<form action="leaderboards.php" method="post"><input type="hidden" name="filterby" value="sarcophagus"><input type="submit" class="small-button" value="View All Sarcophagus Scores"></form><br><br>';
+		echo '<img style="width:100%;" src="images/todolist.png"/>';
+	}
+}
+
+/* Closes the week. Called by rewards.php AFTER the payout, never from
+   inside the payout -- see the comment there. */
+function resetSarcophagusRuns($conn) {
+	$sql = "UPDATE sarcophagus_runs SET reward = 1 WHERE reward = 0";
+	if ($conn->query($sql) !== TRUE) {
+		error_log('resetSarcophagusRuns: ' . $conn->error);
+	}
+}
+
+/* ============================================================
+   END SARCOPHAGUS
+   ============================================================ */
+
 
 
 /* ============================================================

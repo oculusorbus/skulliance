@@ -67,6 +67,14 @@ $reward_jobs = array(
 		resetSkullRacerRuns($conn);
 	}),
 
+	// Same shape as Obscura below and the racer above: the payout reads
+	// reward=0 rows and resetSarcophagusRuns() is what flips them, so the
+	// reset MUST come after. One board, so only one payout call.
+	'sarcophagus' => array('weekly', function ($conn) {
+		checkSarcophagusLeaderboard($conn, false, true);
+		resetSarcophagusRuns($conn);
+	}),
+
 	// Same reason the order matters above: the payout reads reward=0 rows and
 	// resetObscuraRuns() is what flips them to reward=1. Reset also ends every
 	// run and zeroes every active streak -- the period ending is the one thing

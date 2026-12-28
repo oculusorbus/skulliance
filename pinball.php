@@ -124,6 +124,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					<div class="pb-over-card">
 						<h2 id="pb-over-t">GAME OVER</h2>
 						<p class="pb-over-s"><b id="pb-final">0</b></p>
+						<?php /* Written by the finalize call, not by the game. Empty
+						         until the server has actually banked the score, so it
+						         can never promise CARBON that was refused. */ ?>
+						<p class="pb-over-c" id="pb-carbon"></p>
 						<button type="button" id="pb-again">Play again</button>
 					</div>
 				</div>
@@ -734,11 +738,66 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
 			$final.textContent = game.score.toLocaleString();
+			bank(game);
 		}
 	};
 
+	/*
+	 * BANKING A GAME, once, after the card is already up.
+	 *
+	 * The player is looking at their score before this fires and the
+	 * game is over either way -- so nothing here is allowed to block,
+	 * throw, or change what is on screen except by adding a line about
+	 * CARBON. A failure is silence, not an error: the one thing worse
+	 * than not being paid is being told about it on the game-over card.
+	 *
+	 * ONE SUBMISSION PER GAME, guarded twice. `banked` stops a second
+	 * call inside this page, and the token stops a retried request
+	 * being counted twice on the server -- a flaky connection firing
+	 * the same fetch twice is the case that needs the second guard,
+	 * and the session cannot see the first one from here.
+	 */
+	var $carbon = document.getElementById('pb-carbon');
+	var banked = false;
+	function bank(g) {
+		if (banked) return;
+		banked = true;
+		var body = new URLSearchParams({
+			score:   Math.round(g.score || 0),
+			balls:   g.ballsPerGame || 0,
+			floor:   g.bestFloor || 0,
+			skulls:  g.skulls || 0,
+			raids:   g.raidLevel || 0,
+			wardens: g.wardenRage || 0,
+			secs:    Math.round(g.clock || 0),
+			token:   String(Date.now()) + '-' + Math.random().toString(36).slice(2)
+		});
+		fetch('ajax/sarcophagus-finalize.php', {
+			method: 'POST', credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		}).then(function (r) { return r.json(); }).then(function (d) {
+			if (!d || !d.ok) return;
+			$carbon.textContent = '+' + Number(d.carbon).toLocaleString() + ' CARBON';
+			/*
+			 * AND THE TRAIT, through the platform's own endpoint rather
+			 * than from the game's save. That one call carries the daily
+			 * cap of three, the qualifying floor, the band the score
+			 * reached and whichever trait category Sarcophagus is paying
+			 * today -- none of which this page should be deciding.
+			 */
+			return fetch('ajax/dhc-claim-drop.php', {
+				method: 'POST', credentials: 'same-origin',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({ game: 'sarcophagus', value: Math.round(g.score || 0) }).toString()
+			});
+		}).catch(function () { /* banked or not, the game is over either way */ });
+	}
+
 	document.getElementById('pb-again').addEventListener('click', function () {
 		$over.hidden = true;
+		$carbon.textContent = '';
+		banked = false;                 /* a new game is a new submission */
 		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();
 	});

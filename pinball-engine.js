@@ -3863,6 +3863,11 @@ Pinball.prototype.newGame = function () {
   this.letters = {};            /* SKULL progress, this ball */
   this.playMult = 1;          /* built by orbits and the spinner */
   this.floor = 0;               /* which floor's rate you are earning at */
+  /* THE HIGH-WATER FLOOR, for the leaderboard rather than for play. `floor`
+     is where you ARE and falls back down with you; this is the best you
+     reached all game, which is the number worth ranking and the one a
+     player would quote. */
+  this.bestFloor = 0;
   this.peak = 0;                /* the highest floor reached this game */
   this.toldFall = false;        /* the fall lesson is told once per GAME */
   this.skulls = 0;              /* completed SKULLs */
@@ -3985,6 +3990,7 @@ Pinball.prototype.startBall = function () {
      Pit, so it always starts earning at x1. The LESSON about what a
      fall costs is told once per game, not once per ball. */
   this.floor = 0;
+  this.bestFloor = 0;
   /*
    * NEITHER THE MULTIPLIER NOR THE SKULL LETTERS RESET HERE, AND THAT IS THE
    * SINGLE MOST IMPORTANT LINE IN THE SCORING.
@@ -5390,6 +5396,7 @@ Pinball.prototype.handle = function (e) {
 
     case 'climb':
       this.floor = e.deck;
+      if (e.deck > this.bestFloor) this.bestFloor = e.deck;
       this.peak = Math.max(this.peak || 0, e.deck);
       this.add(PTS.climb * e.deck);
       this.lootAdd(25000 * e.deck);
@@ -5415,6 +5422,7 @@ Pinball.prototype.handle = function (e) {
        * trap.
        */
       this.floor = e.deck;
+      if (e.deck > this.bestFloor) this.bestFloor = e.deck;
       this.chainPot = Math.round(this.chainPot * 0.5);
       if (this.chain > 0) this.chainPay(false);
       if (!this.toldFall) {

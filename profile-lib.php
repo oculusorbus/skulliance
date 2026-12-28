@@ -120,5 +120,13 @@ function profile_game_record($conn, $user_id) {
 		'stat' => $n($r['races']), 'label' => (int)$r['races'] === 1 ? 'Race' : 'Races',
 		'sub' => array());
 
+	/* ---- Sarcophagus ---- */
+	$r = $one("SELECT COUNT(*) AS games, COALESCE(MAX(score),0) AS best, COALESCE(SUM(wardens),0) AS wardens FROM sarcophagus_runs WHERE user_id = '$uid'");
+	if ($r && (int)$r['games'] > 0) $out[] = array(
+		'key' => 'sarcophagus', 'name' => 'Sarcophagus', 'url' => 'pinball.php',
+		'stat' => $n($r['best']), 'label' => 'Best score',
+		'sub' => array($n($r['games']) . ((int)$r['games'] === 1 ? ' game' : ' games'),
+		               $n($r['wardens']) . ((int)$r['wardens'] === 1 ? ' Warden' : ' Wardens')));
+
 	return $out;
 }

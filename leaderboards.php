@@ -405,6 +405,7 @@ function renderPodium($top3, $conn=null, $override_theme_id=null, $fallback_imag
 		           $filterby != "skullracer-laps" && $filterby != "weekly-skullracer-laps" &&
 				           $filterby != "activity-ath" && $filterby != "activity-monthly" && $filterby != "activity-weekly" &&
 				              $filterby != "obscura" && $filterby != "weekly-obscura" &&
+				              $filterby != "sarcophagus" && $filterby != "weekly-sarcophagus" &&
 				              $filterby != "guardians" && $filterby != "monthly-guardians" &&
 				              $filterby != "dhcfighters" && $filterby != "monthly-dhcfighters" &&
 				              $filterby != "dhcarena" && $filterby != "monthly-dhcarena" &&
@@ -536,6 +537,14 @@ function renderPodium($top3, $conn=null, $override_theme_id=null, $fallback_imag
 				    case ($filterby == "weekly-skullracer-laps"):
 				        $title = "Weekly Skull Racer Laps";
 				        $filterby = "weekly-skullracer-laps";
+				        break;
+				    case ($filterby == "sarcophagus"):
+				        $title = "All Sarcophagus Scores";
+				        $filterby = "sarcophagus";
+				        break;
+				    case ($filterby == "weekly-sarcophagus"):
+				        $title = "Weekly Sarcophagus Scores";
+				        $filterby = "weekly-sarcophagus";
 				        break;
 				    case ($filterby == "obscura"):
 				        $title = "All Obscura Streaks";
@@ -743,6 +752,7 @@ function renderPodium($top3, $conn=null, $override_theme_id=null, $fallback_imag
 				              $filterby != "skullracer-laps" && $filterby != "weekly-skullracer-laps" &&
 				              $filterby != "activity-ath" && $filterby != "activity-monthly" && $filterby != "activity-weekly" &&
 				              $filterby != "obscura" && $filterby != "weekly-obscura" &&
+				              $filterby != "sarcophagus" && $filterby != "weekly-sarcophagus" &&
 				              $filterby != "guardians" && $filterby != "monthly-guardians" &&
 				              $filterby != "dhcfighters" && $filterby != "monthly-dhcfighters" &&
 				              $filterby != "dhcarena" && $filterby != "monthly-dhcarena" &&
@@ -828,6 +838,12 @@ function renderPodium($top3, $conn=null, $override_theme_id=null, $fallback_imag
 				            break;
 				        case ($filterby == "weekly-skullracer-laps"):
 				            checkSkullRacerLeaderboard($conn, true, false, 'lap');
+				            break;
+				        case ($filterby == "sarcophagus"):
+				            checkSarcophagusLeaderboard($conn, false);
+				            break;
+				        case ($filterby == "weekly-sarcophagus"):
+				            checkSarcophagusLeaderboard($conn, true);
 				            break;
 				        case ($filterby == "obscura"):
 				            checkObscuraLeaderboard($conn, false);

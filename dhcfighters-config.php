@@ -1124,6 +1124,21 @@ $GLOBALS['DHCF_GAMES'] = array(
 	                          'bands' => array(400 => 'placement_10', 345 => 'placement_3', 330 => 'placement_1')),
 	'obscura'        => array('label' => 'Obscura', 'url' => 'obscura.php',         'category' => 'background', 'trigger' => 'finish a run of 10+ solves',
 	                          'base' => 'run',          'bands' => array(15 => 'placement_10', 25 => 'placement_3', 40 => 'placement_1')),
+	/* THE NINTH DEDICATED GAME, and the first since the category rotation
+	   shipped. 'head' is also Skull Racer's, which the rotation makes a
+	   non-issue -- dhcf_rotation() permutes the categories across the games
+	   every day, and its own note says a ninth game simply wraps and shares
+	   a category on some days, which beats paying nothing. The static value
+	   is where the category LIVES, not where it pays.
+
+	   Bands from the first week of real scores plus the engine's own
+	   maths: finishing three balls at all is the floor, and the three
+	   thresholds are roughly a good game, a very good one, and a game
+	   that needed the Vault and a raid to reach. They are a starting
+	   guess, which is what a soft launch is for -- revisit once the
+	   board has a week on it. */
+	'sarcophagus'    => array('label' => 'Sarcophagus', 'url' => 'pinball.php',      'category' => 'head',       'trigger' => 'finish a game',
+	                          'base' => 'run',          'bands' => array(2000000 => 'placement_10', 10000000 => 'placement_3', 40000000 => 'placement_1')),
 	// DEPTH, NOT THE WIN. Both card games used to pay only on a full clear, and
 	// on the live boards that is roughly 0-1 wins against 2 losses a week -- so
 	// Weapon and Headgear were shut to most players however much they played,
@@ -1564,6 +1579,7 @@ function dhcf_game($key) {
 $GLOBALS['DHCF_FLOORS'] = array(
 	'skullswap'     => 5000,   // board shows 11,870-14,400
 	'skullracer'    => 0,      // finishing at all qualifies
+	'sarcophagus'   => 0,      // three balls played is the whole ask; the bands grade it
 	'obscura'       => 10,     // solves in a completed run; board shows streaks of 11-33
 	'cryptcrawl'    => 12,     // crypts cleared, of 15; a win is 15
 	'cryptconquest' => 10,     // court cards defeated, of 12; a win is 12

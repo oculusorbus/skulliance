@@ -111,6 +111,10 @@ function activity_sources($since = '') {
 		'crawl'       => array("SELECT user_id, COUNT(*) AS cnt FROM cryptcrawls WHERE status IN ('won','lost') $w_cc GROUP BY user_id", 5),
 		'conquest'    => array("SELECT user_id, COUNT(*) AS cnt FROM cryptconquests WHERE status IN ('won','lost') $w_cq GROUP BY user_id", 5),
 		'racer'       => array("SELECT user_id, COUNT(*) AS cnt FROM skull_racer_runs WHERE 1=1 $w_sr GROUP BY user_id", 5),
+		/* Same 5 points a race is worth, and for the same reason: both are
+		   a few minutes of arcade play that ends on its own. created_at
+		   here too, not date_created -- see the note at the top. */
+		'sarcophagus' => array("SELECT user_id, COUNT(*) AS cnt FROM sarcophagus_runs WHERE 1=1 $w_sr GROUP BY user_id", 5),
 		'obscura'     => array("SELECT user_id, COUNT(*) AS cnt FROM obscura_scores WHERE active = 0 $w_ob GROUP BY user_id", 5),
 		'guardians'   => array("SELECT user_id, COUNT(*) AS cnt FROM guardians_scores WHERE 1=1 $w_gd GROUP BY user_id", 5),
 		'raid'        => array("SELECT re.user_id, COUNT(*) AS cnt FROM raids r INNER JOIN realms re ON re.id = r.offense_id WHERE r.outcome IN (1,2) $w_r GROUP BY re.user_id", 15),
@@ -200,7 +204,8 @@ function activity_labels() {
 	return array(
 		'daily' => 'Daily Streaks', 'mission' => 'Missions', 'skullswap' => 'Skull Swap',
 		'gauntlet' => 'Gauntlets', 'crawl' => 'Crypt Crawl', 'conquest' => 'Crypt Conquest',
-		'racer' => 'Skull Racer', 'obscura' => 'Obscura', 'guardians' => 'Realm Guardians',
+		'racer' => 'Skull Racer', 'sarcophagus' => 'Sarcophagus',
+		'obscura' => 'Obscura', 'guardians' => 'Realm Guardians',
 		'raid' => 'Raids', 'boss' => 'Boss Battles', 'monstrocity' => 'Monstrocity',
 		'arena' => 'DHC Arena', 'fighter' => 'Fighters Built',
 		'dropship' => 'Drop Ship Games',
