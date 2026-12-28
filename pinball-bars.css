@@ -100,7 +100,18 @@
               inset 0 -1px 0 rgba(255,242,218,.10),
               0 1px 0 rgba(255,242,218,.08);
 }
+/*
+ * AND THE FILL IS A BLOCK. It was `display:block; height:100%` on the
+ * old flat apron and the restyle above kept its colours and dropped
+ * its box -- so an <i> went back to being inline, which has no height
+ * to give, and the meter's width was being written every frame onto
+ * something zero pixels tall. "The loading bar animation is still not
+ * displaying."
+ */
 .pb-plunge i {
+  display: block;
+  height: 100%;
+  width: 0;
   background: linear-gradient(90deg, #6b5a46, #efdcb6);
   box-shadow: 0 0 7px rgba(239,220,182,.55);
 }
@@ -168,6 +179,9 @@
  * bracket on a 380px panel is a quarter of the width of the score.
  */
 @media (max-width:560px) {
-  .pb-glass  { border-width: 15px 10px 8px; }
-  .pb-bottom { border-width: 8px 10px 15px; }
+  .pb-glass  { border-width: 11px 9px 6px; }
+  .pb-bottom { border-width: 6px 9px 11px; }
 }
+/* The apron is allowed to sit OVER the board -- see fit() -- so it
+   has to be the thing in front. */
+.pb-bottom { position: relative; z-index: 2; }

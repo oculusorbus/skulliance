@@ -336,15 +336,19 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
    * and an overlay can share one row.
    */
   .pb-stats { padding-right:46px; }
-  .pb-glass { padding:5px 10px 6px; }
+  /* Every row in here is as tight as it reads, because the board is
+     full width on a phone and full width fixes its height at 1.5x the
+     screen -- so the cabinet's furniture is what has to fit in what
+     is left, not the other way round. */
+  .pb-glass { padding:1px 4px 2px; }
   .pb-title { display:none; }
   .pb-stats b { font-size:1.08rem; }
   .pb-stats span { font-size:.5rem; margin-top:1px; }
-  .pb-skull { margin-top:5px; }
+  .pb-skull { margin-top:3px; }
   .pb-skull b { font-size:.72rem; }
-  .pb-say { margin-top:4px; font-size:.6rem; }
-  .pb-goal { margin-top:2px; font-size:.54rem; }
-  .pb-bottom { padding:6px 10px 7px; }
+  .pb-say { margin-top:3px; font-size:.6rem; }
+  .pb-goal { margin-top:1px; font-size:.54rem; }
+  .pb-bottom { padding:2px 4px 3px; }
   .pb-keys { display:none; }
   #pb-canvas { width:100%; height:auto; }
 }
@@ -670,6 +674,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			wrap.style.removeProperty('--pb-fit');
 			cab.style.marginLeft = ''; cab.style.marginRight = '';
 			cv.style.marginLeft = '';          /* the phone branch centres it */
+			var bo0 = document.querySelector('.pb-bottom');
+			if (bo0) bo0.style.marginTop = '';  /* and overlaps the apron */
+			var gr0 = document.getElementById('pb-goal');
+			if (gr0) gr0.style.display = '';    /* and hides the goal line */
 			var dpr = Math.min(window.devicePixelRatio || 1, 2);
 			var rd = wrap.getBoundingClientRect();
 			var topd = rd.top + (window.scrollY || window.pageYOffset || 0);
@@ -729,10 +737,67 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		var cw0 = document.documentElement.clientWidth;
 		var gl = document.querySelector('.pb-glass');
 		var bo = document.querySelector('.pb-bottom');
+		if (bo) bo.style.marginTop = '';
 		var furniture = (gl ? gl.offsetHeight : 0) + (bo ? bo.offsetHeight : 0);
-		var room = vh - top - furniture - 10;
+		var room = vh - top - furniture - 6;
 		var bw = cw0, bh = cw0 * 1152 / 768;
-		if (room > 160 && bh > room) { bh = room; bw = bh * 768 / 1152; }
+
+		/*
+		 * THE BOARD IS FULL WIDTH AND THE APRON COVERS WHAT IT HAS TO.
+		 *
+		 * "Shrinking the game to accommodate the mobile screen fit
+		 * isn't the way to go. I feel like the game needs to be the
+		 * full horizontal width."
+		 *
+		 * Full width fixes the height at 1.5x the screen, which on a
+		 * phone with a URL bar is about 60px more than there is. The
+		 * previous answer took it off the width; this one takes it off
+		 * the BOTTOM OF THE BOARD, which is what a real cabinet does --
+		 * the apron is a physical plate screwed over the lower end of
+		 * the playfield, and nobody has ever thought the playfield was
+		 * smaller for it.
+		 *
+		 * It is free down there, and that is measured rather than
+		 * hoped: the shooter lane's floor sits at buffer row 1106 and
+		 * a ball waiting on the plunger is centred at 1089, so
+		 * everything below 1106 of 1152 is cabinet edge with no
+		 * geometry and no ball in it. 4% is 46 rows -- exactly that
+		 * strip, and not a pixel of the lane the owner just had moved
+		 * into view.
+		 *
+		 * Only if 4% is still not enough does the width give way, and
+		 * on any phone that reaches a URL bar it never is.
+		 */
+		var goalRow = document.getElementById('pb-goal');
+		if (goalRow) goalRow.style.display = '';
+		var lap = 0;
+		if (bh > room) lap = Math.min(bh * 0.04, bh - room);
+
+		/*
+		 * AND IF 4% IS STILL NOT ENOUGH, THE GOAL LINE GOES FIRST.
+		 *
+		 * It is the standing instruction -- "SHOOT THE SKULL" -- and
+		 * it is the one row in the backglass that repeats something
+		 * the player already knows by the second ball. Spending it
+		 * buys back its own height plus its margin, and losing it
+		 * costs a reminder. Shrinking the board costs the feel of the
+		 * game, which is what this whole change is about.
+		 */
+		if (goalRow && bh - lap > room) {
+			goalRow.style.display = 'none';
+			furniture = (gl ? gl.offsetHeight : 0) + (bo ? bo.offsetHeight : 0);
+			room = vh - top - furniture - 6;
+			if (bh > room) lap = Math.min(bh * 0.04, bh - room);
+		}
+
+		/* Only now, and only on a screen short enough that neither of
+		   those was enough, does the width give way. */
+		if (room > 160 && bh - lap > room) {
+			bh = room + lap;
+			bw = bh * 768 / 1152;
+			lap = Math.min(lap, bh * 0.04);
+		}
+		if (bo && lap > 0.5) bo.style.marginTop = (-Math.round(lap)) + 'px';
 		cv.style.width = Math.round(bw) + 'px';
 		cv.style.height = Math.round(bh) + 'px';
 		cv.style.display = 'block';
