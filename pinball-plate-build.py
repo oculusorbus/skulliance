@@ -61,23 +61,13 @@ SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 # afterwards. The lesson is not that cropping is wrong; it is that
 # cropping only works on margin that was put there to be cropped.
 CROP = {
-    # LEVEL 1 IS GENERATED ON A 3:4 CANVAS AND CROPPED TO 2:3.
+    # LEVEL 1 NEEDS NOTHING HERE ANY MORE.
     #
-    # The generator will not leave 864x1152 and the table is 2:3, and
-    # a resize from one to the other is a horizontal squash of 0.889 --
-    # which arrives at the table as every round thing 15% too tall.
-    # Measured on its own output: a mouth bore of 95x99 became 84x99.
-    #
-    # Asking it to pre-distort instead did not survive contact: given a
-    # guide whose ports were ovals, it turned the two small ones into
-    # slots and left the big one circular. A generator will not draw
-    # something that looks wrong to it, and should not have to.
-    #
-    # So it draws square on its own canvas, against a guide whose
-    # geometry is centred in the middle 768 columns, and the 48px of
-    # empty margin down each side comes off here. Nothing is resampled
-    # out of proportion anywhere in the chain.
-    0: (48, 0, 816, 1152),
+    # Its source is corrected before it arrives: see
+    # level1-nb3-864x1259.jpg in art-source and the note in that
+    # folder's README. Measured against the geometry, that file's
+    # spire lands dead on and its crypt within 2px once resized to
+    # the window, so the build resizes it whole like the other two.
 }
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed

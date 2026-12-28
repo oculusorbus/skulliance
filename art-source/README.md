@@ -45,6 +45,40 @@ assets, and losing them again costs far more than the few hundred KB.
                           and its painted bats dimmed, both at build
                           time.
 
+    level1-nb3-864x1259.jpg
+                          LEVEL 1, REGENERATED AGAINST THE GEOMETRY,
+                          and the first version of that board whose
+                          rails actually trace their collision chains.
+
+                          Levels 2 and 3 were always right because
+                          they were drawn OVER a render of the table.
+                          Level 1 was drawn from a description, and
+                          measured, its art was not merely offset from
+                          the table but internally inconsistent with
+                          it: in one region its painted outer wall
+                          needed the art moved DOWN 84px while its
+                          painted inlane needed it moved UP 22px. No
+                          transform satisfies both, which is why four
+                          attempts to move the PHYSICS onto the art
+                          each fixed one rail and broke another.
+
+                          Generated against pinball-blueprint.js. The
+                          generator would not leave an 864x1152 canvas
+                          and the table is 2:3, so the owner composited
+                          its output over the previous board to recover
+                          the missing height, giving 864x1259. That
+                          file's content measured 2.8% short vertically
+                          -- spire 16px high, crypt 24, mouth 26 -- so
+                          it carries a 1.0292 vertical stretch and a
+                          12-row shift, fitted by least squares against
+                          those three ports.
+
+                          After it: spire +0,+0 and crypt +1,-2. The
+                          mouth stays 16px high of its target, which is
+                          one line of HOLD_NUDGE rather than another
+                          regeneration -- the seam of the composite
+                          runs near it.
+
 To rebuild ONE deck, which is what you almost always want:
 
     python3 pinball-plate-splice.py 2 art-source/level3-832x1248.jpg
