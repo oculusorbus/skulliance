@@ -91,7 +91,7 @@ var PANEL_NUDGE = { lidR: [0.055, 0.070] };
  * drawLetters, because the alignment tool writes into this object and
  * a local would have been a copy it could not reach.
  */
-var LETTER_NUDGE = { S: [-0.094, 0.336], K: [0.094, 0.336] };
+var LETTER_NUDGE = { S: [0.156, 0.688], K: [-0.156, 0.688] };
 
 var ART_OMITS = {
   /*
@@ -1918,7 +1918,21 @@ View.prototype.drawLetters = function () {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(2, 2.5 * LW);
+    /*
+     * JUST ENOUGH OUTLINE TO SEPARATE IT, and no more. "The black
+     * border on the SKULL letters is way too thick. There needs to be
+     * just enough border to distinguish the letter against similar
+     * colors."
+     *
+     * 2.5 * LW was sized for a five-colour board where a letter could
+     * land on a tone almost identical to itself and the outline was
+     * the only thing holding it apart. On a photographic board the
+     * plate underneath is already darker and busier than the glyph,
+     * so the outline's job shrinks to breaking the one case where a
+     * stroke of the letter crosses a highlight. 0.9 * LW does that
+     * and stops looking like a sticker.
+     */
+    ctx.lineWidth = Math.max(1, 0.9 * LW);
     ctx.strokeStyle = P ? P.of('VOID', 0) : '#000';
     ctx.strokeText(key.charAt(0), x, y);
     ctx.fillStyle = P ? P.of('MARROW', 2) : '#5c4e3e';
@@ -1942,6 +1956,13 @@ View.prototype.drawLetters = function () {
    * Offsets are in world units off the centroid, keyed by letter and
    * applied on every deck, because the shoulders are the same shape on
    * all three floors.
+   *
+   * The owner marked the spots himself, which is worth recording:
+   * INBOARD and high, tucked against the inner top corner of each
+   * plate rather than out at its shoulder. That is the only part of
+   * the shape with clear flat metal and no bolt, and it puts the two
+   * letters either side of the centre spine where they read as a
+   * pair instead of as two separate labels.
    */
   var i, c;
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
@@ -2500,14 +2521,34 @@ View.prototype.draw = function () {
   var saveCtx = this.ctx;
   this.ctx = ctx;                       /* everything below draws native */
   /*
-   * SCREEN SHAKE, AND SMALL. Two pixels on a bumper, more on a
-   * jackpot. Anything larger stops reading as impact and starts
-   * reading as a bug.
+   * SCREEN SHAKE, AND IT HAS TO BE APPLIED AFTER THE CLEAR.
+   *
+   * "Are you unable to shake the board on the skull resurrection? I
+   * see no shaking." There was none -- and not only there. This
+   * translated the context and then called clear(), whose first line
+   * is setTransform(1,0,0,1,0,0). Every shake this table has ever
+   * asked for was wiped one statement after it was applied: bumpers,
+   * jackpots, the knocker, the Warden's death, all of it.
+   *
+   * It survived unnoticed because shake is the one effect with no
+   * still frame to check. A screenshot of a shaking table and a
+   * screenshot of a still one are the same picture; it only exists as
+   * a difference BETWEEN frames, which is exactly the kind of thing
+   * the render harness was built to catch and was not yet asking
+   * about. It is now.
+   *
+   * clear() runs first and fills the whole buffer with VOID, so the
+   * strip the offset uncovers is cabinet black rather than last
+   * frame's smear.
+   *
+   * SMALL, STILL. Two pixels on a bumper, more on a jackpot. The only
+   * thing allowed past that is the Warden coming back, which stops
+   * the game to do it.
    */
   var sh = this.g.shake || 0;
+  this.clear();
   ctx.save();
   if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
-  this.clear();
   this.drawTable();
   this.drawFeatures();
   /* Every deck's, not just the bottom one's -- on a stack the player

@@ -384,6 +384,30 @@ var PAGE = [
 '    var f2 = frame();',
 '    out.slide = { want: Math.round(step * PPU2), got: shiftOf(f1, f2, 14) };',
 '  })();',
+/*
+ * AND THE SHAKE ACTUALLY MOVES THE PICTURE.
+ *
+ * It did not, for the whole life of this file: draw() translated the
+ * context and then called clear(), which resets the transform. Every
+ * shake on the table was discarded one statement after it was asked
+ * for, and nothing caught it because shake has no still frame -- a
+ * screenshot of a shaking table and a still one are identical. It
+ * only exists as a difference BETWEEN frames, so that is what this
+ * measures: draw the same world twice with a big shake set and
+ * require the pixels to differ.
+ */
+'  (function(){',
+'    g.shake = 0; v.draw();',
+'    var a = v.bctx.getImageData(0,0,v.nw,v.nh).data;',
+'    g.shake = 0; v.draw();',
+'    var b = v.bctx.getImageData(0,0,v.nw,v.nh).data;',
+'    var still = 0; for (var i=0;i<a.length;i+=4) if (a[i]!==b[i]) still++;',
+'    g.shake = 30; v.draw();',
+'    var c = v.bctx.getImageData(0,0,v.nw,v.nh).data;',
+'    var moved = 0; for (i=0;i<a.length;i+=4) if (a[i]!==c[i]) moved++;',
+'    out.shake = { still: still, moved: moved, px: (v.nw*v.nh) };',
+'    g.shake = 0;',
+'  })();',
 '  out.ready = g.ready; out.balls = g.balls.length;',
 '}catch(e){ out.err.push("THREW: "+(e&&e.message)); }',
 'document.title=JSON.stringify(out);',
@@ -435,6 +459,13 @@ check(r.probe.vaultBank > 0.15, 'a drop target bank is on screen', 'lit ' + (r.p
 check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bumper * 100 | 0) + '%  on deck ' + (r.bumperDeck + 1));
 /* The control. If this one lights up, the probe is measuring the
    background and every result above is meaningless. */
+var shk = r.shake || {};
+check(shk.moved > shk.px * 0.10,
+      'a shake actually moves the picture',
+      'shake 30 changed ' + Math.round((shk.moved / (shk.px || 1)) * 100) +
+      '% of pixels; two still frames differ by ' +
+      Math.round((shk.still / (shk.px || 1)) * 100) + '%');
+
 check(r.probe.emptyMid < 0.12, 'CONTROL: open playfield reads as empty',
       'lit ' + (r.probe.emptyMid * 100 | 0) + '%');
 

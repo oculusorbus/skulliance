@@ -859,6 +859,21 @@ var HOLE = {
 
 function yBotOf(deck) { return (deck === 0) ? -0.70 : 0.00; }
 
+/*
+ * THE SHOOTER LANE'S INNER WALL, a constant now because five separate
+ * places each spelled it `T.W - 0.44` and all five had to agree. Four
+ * are "is this ball in the lane" tests; a wall that moved without them
+ * would leave a ball sitting somewhere the plunger did not believe in.
+ *
+ * 0.50 rather than 0.44 because the painted channel is further inboard
+ * than the built one: measured on the plate its walls are at columns
+ * 702 and 750, so its seat is column 726 and the ball was resting at
+ * 740 -- fourteen pixels right of where the art draws it. The lane
+ * opens inward by that much so the ball can sit on the painted centre
+ * without touching either side.
+ */
+var LANE_IN = 0.50;
+
 Table.prototype.buildUpper = function (deck) {
   var W = T.W, CX = W / 2, HP = T.PLAY;
   var top = (deck === T.DECKS - 1);
@@ -1112,7 +1127,7 @@ Table.prototype.buildUpper = function (deck) {
      * a plunger that fires three degrees off vertical delivers it for
      * nothing, with no wall involved and nothing new to collide with.
      */
-    this.chain([Vec2(W - 0.44, yBot), Vec2(W - 0.44, 2.80)], MAT.wall, 'shooter');
+    this.chain([Vec2(W - LANE_IN, yBot), Vec2(W - LANE_IN, 2.80)], MAT.wall, 'shooter');
     /*
      * THE LANE FLOOR IS NOT THE CABINET FLOOR. "Ball is off center and
      * needs to move to between the bottom of the pipes."
@@ -1131,7 +1146,7 @@ Table.prototype.buildUpper = function (deck) {
      * measured after the change the ball still clears the dome and
      * comes down the far side on a full-power launch.
      */
-    this.chain([Vec2(W, -0.23), Vec2(W - 0.44, -0.23)], MAT.wall, 'lane-floor');
+    this.chain([Vec2(W, -0.23), Vec2(W - LANE_IN, -0.23)], MAT.wall, 'lane-floor');
   }
 
   this.spire(deck, top, S);
@@ -2696,7 +2711,7 @@ Pinball.prototype.addBall = function (x, y) {
  * "I don't feel in control."
  */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(T.W - 0.22, -0.06);   /* clear of the lane floor at -0.23 */
+  this.ball = this.addBall(5.672, -0.06);   /* the painted channel's seat, column 726 */
   this.ready = true;
 };
 
@@ -2714,7 +2729,7 @@ Pinball.prototype.launch = function (power) {
     var found = null;
     for (var i = 0; i < this.balls.length; i++) {
       var q = this.balls[i].getPosition();
-      if (q.x > T.W - 0.44 && q.y < 2.0) { found = this.balls[i]; break; }
+      if (q.x > T.W - LANE_IN && q.y < 2.0) { found = this.balls[i]; break; }
     }
     if (!found) return;
     this.ball = found;
@@ -3391,7 +3406,7 @@ Pinball.prototype.trackOrbits = function () {
 Pinball.prototype.ballInLane = function () {
   for (var i = 0; i < this.balls.length; i++) {
     var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
-    if (p.x > T.W - 0.44 && p.y < 2.0 && Math.abs(v.y) < 6) return true;
+    if (p.x > T.W - LANE_IN && p.y < 2.0 && Math.abs(v.y) < 6) return true;
   }
   return false;
 };
@@ -3400,7 +3415,7 @@ Pinball.prototype.autoLaunch = function () {
   if (this.ready) return;                     /* a served ball is the player's */
   for (var i = 0; i < this.balls.length; i++) {
     var b = this.balls[i], p = b.getPosition(), v = b.getLinearVelocity();
-    if (p.x > T.W - 0.44 && p.y < 1.2 && Math.abs(v.y) < 2.5) {
+    if (p.x > T.W - LANE_IN && p.y < 1.2 && Math.abs(v.y) < 2.5) {
       b.setLinearVelocity(Vec2(0, 26));
       this.events.push({ type: 'autolaunch' });
     }
