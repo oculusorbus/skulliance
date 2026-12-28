@@ -63,13 +63,6 @@ var C = {
  * Every one of those lands on a whole pixel, which is the only reason
  * 16-bit art holds together.
  */
-/*
- * The window's lower edge, in a deck's own coordinates. It used to be
- * -0.80 written in three places; it is 8.20 - viewH and it moved when
- * viewH did, so it is one name now.
- */
-var CAM_BASE = -0.2922;
-
 var PPU = 128;                      /* native pixels per world unit; 128 so a 768x1152 plate draws 1:1 */
 /*
  * Everything measured in PIXELS rather than world units scales with
@@ -221,33 +214,12 @@ View.prototype.resize = function () {
    * letterboxing absorbs the difference.
    */
   /*
-   * 8.4922, AND THE 0.5078 CAME OFF THE BOTTOM.
-   *
-   * It was 9.00, itself a tightening of 10.00 for the same reason:
-   * the deck is 7.50 of play and the rest is margin, most of it
-   * outhole the player never looks at.
-   *
-   * This last slice is spent rather than saved. Level 1's art is
-   * 864 x 1223 -- 144 px per world unit across but only 136 down --
-   * so used at full width it covers 8.4922 units of height, not 9.00.
-   * Something had to absorb that 5.6%, and the first answer was to
-   * crop 49 columns off the board, which cost real cabinet edge.
-   *
-   * Measured, the window had the slack to give instead, and it is all
-   * at the BOTTOM: rows 1087-1152 contain no collision geometry on
-   * any floor -- not a rail, post, saucer or sensor. The top 65 hold
-   * the spire and the dome, so that end could not move.
-   *
-   * At 8.4922 the plate is 768 x 1087 and level 1's source maps 0.889
-   * on BOTH axes: square pixels, full width, nothing cropped. Levels
-   * 2 and 3 give up 71 rows of outhole apiece and map 0.923 on both.
-   *
-   * THE FLOOR IS NOW CLOSE. The shooter lane's floor sits at row 1079
-   * and a waiting ball's lower edge at 1078, which clears the new
-   * bottom edge by eight pixels. Anything that moves down there from
-   * here has to check this number.
+   * 9.00, not 10.00. The deck is 7.50 of play; the rest is margin, and
+   * on the bottom deck most of the margin below it is outhole -- dead
+   * screen the player never looks at. Tightening it makes everything
+   * eleven per cent bigger on a phone, which is where this is played.
    */
-  this.viewH = 8.4922;
+  this.viewH = 9.00;
   /* The native buffer is a fixed shape; the screen fits around it. */
   var NW = Math.round(T.W * PPU), NH = Math.round(this.viewH * PPU);
   if (this.buf && (this.buf.width !== NW || this.buf.height !== NH)) {
@@ -305,7 +277,7 @@ View.prototype.resize = function () {
   this.s = PPU;
   this.ox = 0;
   this.oy = 0;
-  if (this.camY === undefined) this.camY = CAM_BASE;
+  if (this.camY === undefined) this.camY = -0.80;
 };
 
 /*
@@ -367,9 +339,9 @@ View.prototype.breath = function () {
 };
 
 View.prototype.deckWant = function (d) {
-  var want = d * T.PITCH + CAM_BASE;
+  var want = d * T.PITCH - 0.80;
   var max = Math.max(0, T.H - this.viewH);
-  if (want < CAM_BASE) return CAM_BASE;
+  if (want < -0.80) return -0.80;
   return want > max ? max : want;
 };
 

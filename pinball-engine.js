@@ -3231,11 +3231,11 @@ var HOLD_NUDGE = {
    * arch and two part-occluded ports, not rings, and a number that
    * low is the detector saying so rather than answering.
    */
-  /* Re-measured against the 768x1087 plate built from the FULL-WIDTH
-     864x1223 source. Confidence 82, 117 and 113. */
-  'mouth':    [ 0.000, 0.250],   /* L1, ring found at (384, 467) */
-  'spire':    [ 0.000, 0.078],   /* L1, ring found at (384, 165) */
-  'crypt':    [ 0.031, 0.156],   /* L1, ring found at (198, 312) */
+  /* Re-measured against the rebuilt plate -- the board moved, so
+     every one of these did. Confidence 66, 128 and 116. */
+  'mouth':    [-0.047, 0.094],   /* L1, ring found at (378, 487) */
+  'spire':    [ 0.000, 0.016],   /* L1, ring found at (384, 173) */
+  'crypt':    [-0.062, 0.031],   /* L1, ring found at (187, 329) */
   /* The Gallery's rosette IS found, once the detector is given a
      radius that matches it: 70 and 84 both land on (381, 480) and
      score 63 and 69. Its other two are not rings and are set by eye. */
