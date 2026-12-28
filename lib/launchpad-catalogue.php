@@ -90,6 +90,10 @@ $lp_icons = array(
 	'Obscura'          => 'play/obscura',
 	'Drop Ship'        => 'play/dropship',
 	'Dread City'       => 'play/dreadcity',
+	/* play/, though the tile now sits in Progress: this names the sheet the
+	   crop came from, and the file on the server is icons/play/infiltration.webp.
+	   Renaming it here without moving the upload is a 404 and a tile that
+	   silently falls back to its emoji. */
 	'Infiltration'     => 'play/infiltration',
 
 	/* ---- Collect ---- */
@@ -232,7 +236,6 @@ $lp_sections = array(
 			 * (logged out it redirects to error.php), so a tile here is safe
 			 * where a nav entry there would not be.
 			 */
-			array('infiltration.php',    '🎯', 'Infiltration',    'Target, infiltrate, climb the rarity ladder'),
 		),
 	),
 	'Collect' => array(
@@ -262,6 +265,14 @@ $lp_sections = array(
 			array('wallets.php',         '👛', 'Wallets',         'Connected addresses'),
 			array('analytics.php',       '📊', 'Analytics',       'Platform-wide numbers'),
 			array('skullpaper.php',      '📖', 'Skull Paper',     'How all of it works'),
+			/* MOVED OUT OF PLAY, which is a layout fix and not a reclassification:
+			   Infiltration is a game sitting in the section about where you
+			   stand. Play had grown to nineteen tiles and Progress was one
+			   short of filling its last row at full width, so this evens both.
+			   Its icon path still reads play/ on purpose -- see the note on
+			   $lp_icons, where the prefix names the SHEET a crop came from and
+			   not the section the tile is shown in. */
+			array('infiltration.php',    '🎯', 'Infiltration',    'Target, infiltrate, climb the rarity ladder'),
 		),
 	),
 );
