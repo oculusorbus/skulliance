@@ -792,9 +792,22 @@ include 'header.php';
      * the answer on it. Nothing here needs to re-enable it.
      */
     if (form && go) {
-      form.addEventListener('submit', function () {
+      form.addEventListener('submit', function (e) {
         if (form.dataset.sent === '1') return;
         form.dataset.sent = '1';
+        /*
+         * THE BUTTON'S name=value GOES IN AS A HIDDEN FIELD FIRST.
+         * A disabled control is not submitted, and the handler dispatches
+         * on isset($_POST['infiltrate']) -- so disabling the button inside
+         * the submit event strips the only field that says what the POST
+         * is for, and every infiltration would silently do nothing.
+         */
+        var b = e.submitter || go;
+        if (b && b.name) {
+          var h = document.createElement('input');
+          h.type = 'hidden'; h.name = b.name; h.value = b.value;
+          form.appendChild(h);
+        }
         go.disabled = true;
         go.textContent = 'Asking X...';
       });

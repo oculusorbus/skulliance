@@ -194,8 +194,24 @@ admin_chrome('infiltration');
     if (!f || f.method.toLowerCase() !== 'post') return;
     if (f.dataset.sent === '1') { e.preventDefault(); return; }
     f.dataset.sent = '1';
-    var b = f.querySelector('button[type="submit"], button:not([type])');
+    var b = e.submitter || f.querySelector('button[type="submit"], button:not([type])');
     if (!b) return;
+    /*
+     * CARRY THE BUTTON'S OWN name=value FIRST, then disable it.
+     *
+     * Every action on this page dispatches on the submit button's name --
+     * add, retire, announce, windows, retry, drop -- and a DISABLED
+     * control is not submitted. Disabling it inside the submit handler
+     * therefore strips the one field that says what to do: the POST
+     * arrives, matches no branch, and redirects with no message at all.
+     * Which is indistinguishable from the silence this guard was written
+     * to fix, and is how I broke Add a target while fixing it.
+     */
+    if (b.name) {
+      var h = document.createElement('input');
+      h.type = 'hidden'; h.name = b.name; h.value = b.value;
+      f.appendChild(h);
+    }
     b.disabled = true;
     /* Keep the width so the row does not jump as the label changes. */
     b.style.minWidth = b.offsetWidth + 'px';
