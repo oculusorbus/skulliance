@@ -2711,7 +2711,16 @@ Pinball.prototype.addBall = function (x, y) {
  * "I don't feel in control."
  */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(5.672, -0.06);   /* the painted channel's seat, column 726 */
+  /*
+     * 5.707, which is column 730.5 -- the centre of the DARK CHANNEL
+ * rather than the midpoint of the two bright pipes. Profiling the
+ * plate across rows 990-1045 puts the ridges at 700 and 755.5 and
+ * the shadow between them at 713 to 748; a ball of radius 17.3 px
+ * seated at 730.5 spans exactly 713 to 748, which is the channel
+ * the painting cut for it. Reading it off the ridges instead put it
+ * three pixels left, which was visible.
+ */
+  this.ball = this.addBall(5.707, -0.06);
   this.ready = true;
 };
 
@@ -3011,15 +3020,26 @@ Pinball.prototype.applyPending = function () {
       if (scb === 'spire') b._spireServe = (b._played !== scd);
       if (scb === 'mouth' && b._played !== scd &&
           !(b._played === scd - 1 && b._servedOn !== scd)) continue;
+      /* Where it was and which way it was going round, taken BEFORE
+         it is parked -- a spiral that does not start where the ball
+         came in reads as a teleport followed by an animation. */
+      var bp = b.getPosition(), bv = b.getLinearVelocity();
       b.setLinearVelocity(Vec2(0, 0));
       b.setAngularVelocity(0);
       var hn = holdNudge(sc.id);
-      b.setPosition(Vec2(sc.x + (hn ? hn[0] : 0), sc.y + (hn ? hn[1] : 0)));
+      var cxh = sc.x + (hn ? hn[0] : 0), cyh = sc.y + (hn ? hn[1] : 0);
+      b.setPosition(Vec2(cxh, cyh));
       b.setActive(false);
       /* A VUK holds just long enough to read as a capture. The long
          1.25 belongs to a scoop that is starting a mode and has
          something to say; the mouth is a launcher. */
-      this.heldBall = { body: b, scoop: sc, until: baseId(sc.id) === 'mouth' ? 0.40 : 1.25 };
+      var sp = SPIRAL[sc.id] || null;
+      var hold = baseId(sc.id) === 'mouth' ? 0.40 : 1.25;
+      if (sp && sp[1] > hold) hold = sp[1];
+      this.heldBall = { body: b, scoop: sc, until: hold, spiral: sp,
+                        cx: cxh, cy: cyh, span: sp ? sp[1] : 0,
+                        a0: Math.atan2(bp.y - cyh, bp.x - cxh),
+                        dir: ((bp.x - cxh) * bv.y - (bp.y - cyh) * bv.x) < 0 ? -1 : 1 };
       this.events.push({ type: 'scoop', id: e.id });
     }
   }
@@ -3056,6 +3076,51 @@ Pinball.prototype.applyPending = function () {
  * per-deck correction -- the Pit's spire is in register and must not
  * move. baseId() here would have moved all three.
  */
+/*
+ * A HOLE IS NOT A STICKY SPOT. "The level 2 hole has a wide mouth.
+ * I'd like to see it quickly circle the edges and spin down to the
+ * center before stopping."
+ *
+ * A captured ball used to appear at the centre of its saucer in one
+ * frame, which on a small port is fine and on level 2's rosette --
+ * a painted bore well over a ball-width across -- reads as the ball
+ * being switched off. Real saucers do not do that: a ball drops in
+ * at the rim with all its speed still in it and spends it going
+ * round before it settles.
+ *
+ * So the held ball is walked along a decaying spiral from the point
+ * it actually entered to the point it rests at. It is drawn from the
+ * body's own position, so the renderer needs to know nothing about
+ * it, and the DIRECTION comes from the sign of the ball's angular
+ * momentum about the hole as it arrived -- a ball that came in from
+ * the right goes round the way it was already going.
+ *
+ *     [ bore radius, seconds ]
+ *
+ * The bores are the painted ones, not the capture radii: the point
+ * is to hug the rim the player can see. Level 2's mouth gets the
+ * longest run because it is the widest hole on the table and the one
+ * that prompted this.
+ */
+/*
+ * AND ONLY THE TWO MOUTHS GET ONE. The radius here is the path the
+ * ball's CENTRE takes, so its edge rides the painted rim exactly when
+ * the radius is the bore minus a ball radius -- which means a hole
+ * has to be wider than two ball diameters before a spiral fits inside
+ * what the player can see. The vestibules and spire ports are not:
+ * their painted rings are 23 to 26 pixels and a ball is 17, leaving a
+ * six-pixel circle that would read as a twitch, and anything larger
+ * would swing the ball outside the ring it is supposed to be falling
+ * into.
+ *
+ *   mouth    bore 39px, ball 17 -> 22px of travel, 0.17
+ *   mouth#1  bore 70px, ball 17 -> 53px of travel, 0.41
+ */
+var SPIRAL = {
+  'mouth':    [0.17, 0.60],
+  'mouth#1':  [0.41, 0.85]
+};
+
 var HOLD_NUDGE = {
   /*            dx      dy     read off the painting at 1:1, in world
                                units; +dy is UP the table            */
@@ -3097,6 +3162,23 @@ Pinball.prototype.HOLD_NUDGE_FOR = holdNudge;
    game reads rather than keeping a second copy in sync. */
 Pinball.HOLD_NUDGE = HOLD_NUDGE;
 
+
+/*
+ * The spiral itself. Radius decays as (1-p)^1.7 so the ball spends
+ * most of the run out near the rim and drops to the middle late,
+ * which is what a real one does -- a linear decay looks like it is
+ * being reeled in. Two and a quarter turns: enough to read as
+ * circling, few enough that it is not a drain animation.
+ */
+Pinball.prototype.stepSpiral = function () {
+  var h = this.heldBall;
+  if (!h || !h.spiral || !h.span) return;
+  var p = 1 - Math.max(0, h.until) / h.span;
+  if (p >= 1) { h.body.setPosition(Vec2(h.cx, h.cy)); return; }
+  var r = h.spiral[0] * Math.pow(1 - p, 1.7);
+  var a = h.a0 + h.dir * p * 2.25 * Math.PI * 2;
+  h.body.setPosition(Vec2(h.cx + Math.cos(a) * r, h.cy + Math.sin(a) * r));
+};
 
 /* Let a held ball go, kicked the way its scoop points. */
 Pinball.prototype.releaseHeld = function () {
@@ -4839,7 +4921,8 @@ Pinball.prototype.tick = function (dt) {
 
   if (this.heldBall) {
     this.heldBall.until -= dt;
-    if (this.heldBall.until <= 0) this.releaseHeld();
+    this.stepSpiral();
+    if (this.heldBall && this.heldBall.until <= 0) this.releaseHeld();
   }
 
   /*
