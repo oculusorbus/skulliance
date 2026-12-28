@@ -16693,17 +16693,34 @@ define('SARCOPHAGUS_CARBON', 50000);
    middle, which takes longer than that even when the player is not
    trying.
 
-   SCORE's ceiling is the one number here that is a judgement rather
-   than a derivation. The highest score seen on the real table is 24.4
-   billion, and it came from the boss-raid exploit that was closed the
-   same day -- so it is evidence of what a BUG can reach, not what play
-   can. Two billion is comfortably above any honest game observed since
-   and far below that, which is the right side of both errors: a
-   legitimate record is never refused, and a repeat of that class of
-   bug cannot quietly write a number nobody can ever beat. */
+   SCORE's ceiling was set at two billion on the reasoning that the
+   only bigger number ever seen -- 24.4 billion -- came from the
+   boss-raid exploit closed the same day, so two billion sat
+   "comfortably above any honest game observed". That reasoning was
+   wrong, and it was wrong in the direction that hurts players.
+
+   WITHIN HOURS OF LAUNCH a member posted a game over the ceiling and
+   was told his score could not be counted because it was out of range.
+   He lost the lot: no rank, no CARBON, no trait, on what he described
+   as the best ball he had ever played. Another member reached 1.8
+   billion, which cleared it only by a whisker. "Observed since" meant
+   observed over a few hours by two people, and a ceiling derived from
+   that is a guess wearing a measurement's clothes.
+
+   THE CEILING CANNOT DO THE JOB IT WAS GIVEN. It was meant to stop a
+   fabricated POST, but anybody hand-crafting one would simply write a
+   number under the limit -- while an honest player having the game of
+   their life writes one over it. It only ever catches the honest case.
+   What actually closed the exploit was the qualified-lock gate on the
+   Warden, not this number.
+
+   So it is a sanity bound now and nothing more: a trillion, which is
+   three orders of magnitude above anything real play has produced and
+   still refuses a payload with a nonsense number in it. The column is
+   BIGINT and PHP is 64-bit here, so neither overflows. */
 define('SARCOPHAGUS_BALLS', 3);
 define('SARCOPHAGUS_MIN_SECS', 20);
-define('SARCOPHAGUS_MAX_SCORE', 2000000000);
+define('SARCOPHAGUS_MAX_SCORE', 1000000000000);
 
 /*
  * Called from ajax/sarcophagus-finalize.php at GAME OVER, once per
