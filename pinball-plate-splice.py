@@ -46,6 +46,12 @@ starts = [m.start() for m in re.finditer(r"\n  \{ material: ", s)]
 if deck >= len(starts):
     raise SystemExit('deck %d is not in %s (%d decks)' % (deck, OUT, len(starts)))
 end = starts[deck + 1] if deck + 1 < len(starts) else s.index("\n];", starts[deck])
-open(OUT, 'w').write(s[:starts[deck]] + "\n" + entry + s[end:])
+# A MIDDLE DECK'S ENTRY IS FOLLOWED BY A COMMA, and `end` points at the
+# next entry's own newline, so the comma that separated them is inside
+# the region being replaced. Splicing deck 1 without putting it back
+# produced two object literals side by side and a plate file that would
+# not parse.
+tail = ',' if deck + 1 < len(starts) else ''
+open(OUT, 'w').write(s[:starts[deck]] + "\n" + entry + tail + s[end:])
 print('deck %d rebuilt  %dx%d  median luminance %d  payload %.0f KB'
       % (deck, w, h, med, len(packed) / 1024))

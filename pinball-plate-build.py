@@ -46,7 +46,7 @@ W, H, NCOL = 192, 288, 256
 #     384 x  576    288 KB
 #     576 x  864    648 KB
 #     768 x 1152   1152 KB
-SIZE = {0: (768, 1152), 2: (768, 1152)}
+SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 
 # A deck whose art does not fill its own frame. Level 2's board stops 6
 # pixels short of the right edge and touches the left, so the whole
@@ -58,7 +58,14 @@ SIZE = {0: (768, 1152), 2: (768, 1152)}
 #
 # Box is (left, top, right, bottom) in the source image's own pixels,
 # cropped before the resize so the board fills the plate.
-CROP = {1: (0, 0, 186, 288)}
+# EMPTY, AND LEVEL 2'S ENTRY IS GONE ON PURPOSE. It used to crop six
+# pixels off that board's right edge, because the 192x288 source it had
+# then stopped short of its own frame. The owner still had the original
+# -- the README said it was lost and the README was wrong -- and at
+# 832x1248 it needs no crop at all: measured against the geometry, its
+# lane walls land on columns 50 and 713 of a wanted 51 and 717, and
+# every rail, hook, sling and apron line traces the collision chains.
+CROP = {}
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed
 # by deck index: (x0, y0, x1, y1) and an axis, 'h' or 'v'.
@@ -77,10 +84,14 @@ ERASE = {
     # interpolation pulls black in from either side, the void simply
     # gets wider, and the depth pass then shows the floor below
     # through it. Nothing can smear because there is nothing to smear.
+    # Level 2's painted bats, re-measured on the full-resolution source.
+    # This pair has a proper pivot ring at the inboard end, so the
+    # capsule starts there rather than at the taper.
     1: [
-        (56, 218, 90, 242, 'v'),
-        (102, 218, 136, 242, 'v'),
+        ('cap', 257, 890, 344, 940, 19, 11),
+        ('cap', 511, 890, 424, 940, 19, 11),
     ],
+
     # Level 3's painted bats, in its own 768x1152 frame. Third board,
     # third set of painted flippers. The grain around them is a swirl
     # rather than a rib, but they sit on near-black on every side, so
@@ -280,7 +291,20 @@ STYLE = {
 # so that we could leave the other two stages alone" -- and measured, a
 # histogram match costs that board its edge hardness, 7.3 down to 5.7.
 # It keeps its own exposure, and VOID below is what adapts instead.
-TONE = {}
+# LEVEL 2 IS MATCHED TO LEVEL 1, and seeing the three side by side is
+# what settled it. At full resolution that board measures median
+# luminance 48 against the Pit's 11 and the Vault's 2 -- a pale grey
+# board between two near-black ones, which is what "the level 2
+# background feels the most out of place" was actually looking at. The
+# resolution was the thing you notice second.
+#
+# It costs edge hardness, 9.3 down toward the Pit's 5.9, and that is
+# the right trade HERE: the Gallery is the floor between the other
+# two, not the one whose brief is crispness.
+#
+# The Vault is NOT matched, for exactly that reason -- a deliberately
+# harder print, where the same match measured 7.3 down to 5.7.
+TONE = {1: 0}
 
 REF = {0: 'art-source/level1-832x1248.jpg'}
 
