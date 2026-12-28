@@ -518,8 +518,19 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * means the whole table.
 	 */
 	(function () {
-		var TRACKS = ['audio/tracks/Pinball%20of%20the%20Damned.mp3',
-		              'audio/tracks/Pinball%20of%20the%20Dead.mp3'];
+		/*
+		 * SUBTERRANEAN ACCESS I AND II, which replace Pinball of the
+		 * Damned and Pinball of the Dead. Those two were written for
+		 * the 16-bit board and read as chiptune beside the art the
+		 * table has now, the same objection that rebuilt every sound
+		 * effect in pinball-audio.js. The originals are kept in
+		 * audio/tracks/archive/ rather than deleted.
+		 *
+		 * I runs 3:16 and II runs 3:48, so a game that goes the
+		 * distance hears both.
+		 */
+		var TRACKS = ['audio/tracks/Subterranean%20Access%20I.mp3',
+		              'audio/tracks/Subterranean%20Access%20II.mp3'];
 		var i = Math.random() < 0.5 ? 0 : 1;   /* the random pick, once */
 		var el = new Audio();
 		el.preload = 'auto';
