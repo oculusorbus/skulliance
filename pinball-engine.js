@@ -472,7 +472,28 @@ Table.prototype.build = function () {
  * about 70px below where the paint stops, and the inlane sits in the
  * channel between the two painted arms instead of on the lower one.
  * Both are visible. Both are cheaper than the feel of the floor.
+ *
+ * SO IT MEETS THE ART HALFWAY, on one dial. "Can we split the
+ * difference on the level 1 rails? If they move too accurately to the
+ * art, the feel is messed up. If we retain the original feel,
+ * everything is sitting below the rails. Maybe a happy medium."
+ *
+ * PIT_BLEND is that medium: 0 is the geometry exactly as it was
+ * tuned, 1 is the full compression onto the painting, and everything
+ * the Pit's lower half does is derived from it. Nothing else in the
+ * file needs touching to move it -- turn the dial, re-measure, play.
+ *
+ * At 0.50 the painted drain mouth and the built one meet in the
+ * middle, the rails rise half of their 74 pixels, and every clearance
+ * keeps 90% of what it had instead of 80%. The art is half-wrong
+ * instead of wholly wrong and the floor still plays.
  */
+var PIT_BLEND = 0.50;
+var PIT_ANCHOR = 3.00;
+var PIT_SQUEEZE = 1 - PIT_BLEND * (1 - 0.8014);
+function pitY(y) { return PIT_ANCHOR - (PIT_ANCHOR - y) * PIT_SQUEEZE; }
+/* where the outer wall ends: built 0.08, painted 0.66 */
+var PIT_DRAIN = 0.08 + PIT_BLEND * (0.66 - 0.08);
 
 Table.prototype.buildChassis = function (deck) {
   var CX = T.W / 2, HP = T.PLAY;
@@ -508,8 +529,8 @@ Table.prototype.buildChassis = function (deck) {
    * of it is the inlane and a flipper. One object decides, and the
    * player can see it deciding.
    */
-  this.post(1.18, 2.46, 0.080);
-  this.post(T.W - 1.18, 2.46, 0.080);
+  this.post(1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
+  this.post(T.W - 1.18, deck === 0 ? pitY(2.46) : 2.46, 0.080);
 
   /*
    * THE INLANE FLOOR -- the single most important curve on the table.
@@ -566,7 +587,8 @@ Table.prototype.buildChassis = function (deck) {
    * MAT.metal, not MAT.wall: a real ball guide is polished stainless,
    * and this is a chain the ball RIDES rather than one it hits.
    */
-  this.pair(curveTo(Vec2(1.26, 2.42), -0.78, Vec2(2.18, 1.84), -1.35, 0.28, 22),
+  this.pair(curveTo(Vec2(1.26, deck === 0 ? pitY(2.42) : 2.42), -0.78,
+                    Vec2(2.18, deck === 0 ? pitY(1.84) : 1.84), -1.35, 0.28, 22),
             MAT.metal, 'inlane');
 
   /*
@@ -649,9 +671,18 @@ Table.prototype.buildChassis = function (deck) {
    * whoever regenerates that board next needs the numbers, and they
    * are the part of today that was worth having.
    */
-  this.pair(curveTo(Vec2(1.06, 2.26), -1.38, Vec2(1.98, 1.50), -0.62, 0.62, 28),
+  /*
+   * The Pit's pair are the same CURVES, blended toward the painting
+   * rather than replaced by it. Keeping curveTo and moving only its
+   * ends is the whole point of the halfway version: the shape is what
+   * the feel lives in, and tracing the paint threw the shape away.
+   */
+  var oiA = (deck === 0) ? pitY(2.26) : 2.26;
+  var oiB = (deck === 0) ? pitY(1.50) : 1.50;
+  var ooB = (deck === 0) ? PIT_DRAIN : 0.08;
+  this.pair(curveTo(Vec2(1.06, oiA), -1.38, Vec2(1.98, oiB), -0.62, 0.62, 28),
             MAT.wall, 'outlane-in');
-  this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, 0.08), -0.50, 1.40, 28),
+  this.pair(curveTo(Vec2(0.40, 2.74), -Math.PI / 2, Vec2(2.60, ooB), -0.50, 1.40, 28),
             MAT.wall, 'outlane-out');
 
   /*
@@ -2458,8 +2489,8 @@ function Pinball(opts) {
     this.decks.push({
       index: d,
       y0: y0,
-      flipL: new Flipper(this.world, pivL, y0 + 1.30, -1),
-      flipR: new Flipper(this.world, pivR, y0 + 1.30, 1)
+      flipL: new Flipper(this.world, pivL, y0 + (d === 0 ? pitY(1.30) : 1.30), -1),
+      flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) : 1.30), 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
