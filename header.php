@@ -789,7 +789,7 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           all three Drop Ship themes are one codebase switched by a
 		           session value, so without it the link opens whichever theme
 		           the session was last left on. -->
-		      <a href="dropship/dashboard.php?project_id=5">DHC Drop Ship</a>
+		      <a href="dropship/dashboard.php?project_id=5">DHC Drop Ship<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=5'); ?></a>
 		      <a href="cryptcrawl.php">Crypt Crawl<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'cryptcrawl.php'); ?></a>
 		      <a href="cryptconquest.php">Crypt Conquest<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'cryptconquest.php'); ?></a>
 		      <a href="monstrocity.php">Monstrocity<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'monstrocity.php'); ?></a>
@@ -818,8 +818,14 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           Ids are the ones in dropshipArtThemes(): 1 Drop Ship,
 		           2 Dread City, 3 Filthy Mermaid, 4 Oculus Lounge; only the
 		           first two are listed, see below. -->
-		      <a href="dropship/dashboard.php?project_id=1">Drop Ship</a>
-		      <a href="dropship/dashboard.php?project_id=2">Dread City</a>
+		      <!-- BADGED LIKE EVERY OTHER GAME since Drop Ship joined the trait
+		           rotation: the letter is the category it pays today. It had none
+		           while it was a wildcard, when the mark would only ever have been
+		           a '*'. All five of its boards pay the same category (they carry
+		           rotates_as), so the two listed here and DHC Drop Ship above
+		           always show the same letter -- which is the point, not a bug. -->
+		      <a href="dropship/dashboard.php?project_id=1">Drop Ship<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=1'); ?></a>
+		      <a href="dropship/dashboard.php?project_id=2">Dread City<?php echo dhcf_drops_badge($conn, $sk_glance_uid, 'dropship/dashboard.php?project_id=2'); ?></a>
 		      <!-- Filthy Mermaid (3) and Oculus Lounge (4) are deliberately
 		           absent: both are reached from inside Drop Ship, and the
 		           Lounge is NSFW, so neither belongs in a menu that opens
