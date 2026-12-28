@@ -351,10 +351,39 @@ View.prototype.py = function (y) { return (this.camY + this.viewH - y) * PPU; };
  * deck's own palette instead, which does the same job and does it in
  * five colours.
  */
+/*
+ * AND THE BUFFER SAMPLES SMOOTHLY NOW, which is a reversal and worth
+ * the paragraph.
+ *
+ * "Why does the bat look tweaked. It's as if the angle is slicing the
+ * art in panels... isn't it hi res enough that changing the angle
+ * wouldn't trigger that visual anomaly?"
+ *
+ * It is hi res enough. The resolution was never the problem -- the
+ * SAMPLER was. This line said `false`, and a nearest-neighbour blit
+ * cannot rotate: every output pixel takes the one source pixel nearest
+ * its centre, so a diagonal edge comes out as a staircase and the
+ * tread of that staircase changes with the angle. That is the slicing,
+ * and it gets WORSE the higher the resolution, because a finer source
+ * means more treads per degree of sweep.
+ *
+ * The flag was right when it was written. Every asset on this table
+ * was 192x288 art upscaled four times, and smoothing a 4x upscale is
+ * what turns pixel art into mush. Nothing is upscaled any more: all
+ * three plates are native 768x1152, the bat is cut from a source built
+ * for the blit, and the only transforms left are the bat's rotation,
+ * the ball, and the plate's own 0.97 fit -- every one of which is a
+ * RESAMPLE and wants a filter.
+ *
+ * The crisp pass still exists where it is still wanted: present() blits
+ * the finished buffer to the canvas with smoothing off, so the frame as
+ * a whole is still pixel-doubled rather than blurred.
+ */
 View.prototype.clear = function () {
   var ctx = this.bctx || this.ctx;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
   var P = global.PBPal;
   ctx.fillStyle = P ? P.of('VOID', 0) : '#000000';
   ctx.fillRect(0, 0, this.nw, this.nh);
@@ -1188,8 +1217,34 @@ View.prototype.drawFeatures = function () {
          * frame they were cut from.
          */
         var kh = (qy1 - qy0) * PPU, kw = kh * (ksp.width / ksp.height);
-        ctx.drawImage(ksp, Math.round(this.px((qx0 + qx1) / 2) - kw / 2),
-                      Math.round(this.py(qy1)), Math.round(kw), Math.round(kh));
+        var kcx = this.px((qx0 + qx1) / 2), kcy = this.py(qy1) + kh / 2;
+        /*
+         * AND IT COMES APART ON SCREEN.
+         *
+         * The death is drawn as the painting itself in nine wedges,
+         * thrown outward from the centre and turned a little as they
+         * go -- not a particle system and not a second asset. The
+         * reason is that a boss should be destroyed, not replaced by
+         * an effect: the thing flying apart has to be recognisably
+         * the thing that was standing there, and the only way to
+         * guarantee that is to cut the frame you were already
+         * drawing.
+         *
+         * The resurrection is the same function with the spread
+         * running backwards, which is why it is one number: the
+         * wedges come back to exactly where they left, because they
+         * are the same wedges.
+         */
+        var ph = gg.wphase;
+        if (ph) {
+          var spread = (ph === 'die')
+            ? 1 - Math.max(0, gg.wtime) / (gg.WARDEN_DIE || 1.5)
+            : Math.max(0, gg.wtime) / (gg.WARDEN_RISE || 1.1);
+          this.shatter(ksp, kcx, kcy, kw, kh, spread, ph === 'die');
+          continue;
+        }
+        ctx.drawImage(ksp, Math.round(kcx - kw / 2),
+                      Math.round(kcy - kh / 2), Math.round(kw), Math.round(kh));
         continue;
       }
     }
@@ -2110,6 +2165,69 @@ View.prototype.liftPanel = function (key, pts) {
   c2.fillRect(0, 0, bw, bh);
   this.panels[key] = { cv: cv, x: bx, y: by, w: bw, h: bh };
   return this.panels[key];
+};
+
+/*
+ * NINE WEDGES OF A PAINTING, THROWN OR GATHERED.
+ *
+ * spread 0 is assembled and 1 is fully apart, so death runs 0 -> 1 and
+ * the resurrection runs 1 -> 0 through the same code.
+ *
+ * Each wedge is the WHOLE sprite drawn through a triangular clip from
+ * the centre out past the corners, so the cut edges are the radii of a
+ * pie and the pieces fit back together with no seam -- a grid of
+ * rectangles would read as a grid, and nothing that breaks breaks into
+ * squares. The reach is eased (sqrt out, square in) because debris
+ * leaves fast and slows, and a resurrection that arrives at constant
+ * speed looks mechanical.
+ */
+View.prototype.shatter = function (spr, cx, cy, w, h, spread, dying) {
+  var ctx = this.bctx || this.ctx, N = 9, i;
+  var p = Math.max(0, Math.min(1, spread));
+  var ease = dying ? Math.sqrt(p) : p * p;
+  var reach = ease * Math.max(w, h) * 0.85;
+  var rad = Math.max(w, h);                 /* past every corner */
+  ctx.save();
+  ctx.globalAlpha = dying ? 1 - p * 0.75 : 0.25 + 0.75 * (1 - p);
+  for (i = 0; i < N; i++) {
+    var a0 = (i / N) * Math.PI * 2 - Math.PI / 2;
+    var a1 = ((i + 1) / N) * Math.PI * 2 - Math.PI / 2;
+    var am = (a0 + a1) / 2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(am) * reach, cy + Math.sin(am) * reach);
+    /* alternate the tumble so the field does not rotate as a whole */
+    ctx.rotate(ease * 0.55 * (i % 2 ? 1 : -1));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a0) * rad, Math.sin(a0) * rad);
+    ctx.lineTo(Math.cos(am) * rad * 1.6, Math.sin(am) * rad * 1.6);
+    ctx.lineTo(Math.cos(a1) * rad, Math.sin(a1) * rad);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(spr, -w / 2 - Math.cos(am) * reach, -h / 2 - Math.sin(am) * reach, w, h);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  /*
+   * THE FLASH SITS AT THE BREAK AND AT THE RETURN, not across the
+   * whole sequence -- a light that is on for a second and a half is a
+   * lamp, and a light that is on for a fifth of a second is an impact.
+   */
+  var fl = dying ? 1 - Math.min(1, p / 0.22) : 1 - Math.min(1, (1 - p) / 0.22);
+  if (fl > 0.01) {
+    var P = global.PBPal, hot = P ? P.of('FLIP', 4) : '#ffffff';
+    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad * (dying ? 1.3 : 0.9));
+    g.addColorStop(0, hot);
+    g.addColorStop(0.35, 'rgba(255,240,220,0.55)');
+    g.addColorStop(1, 'rgba(255,240,220,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fl * 0.65;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
 };
 
 View.prototype.hitGlow = function (wx, wy, wr, ramp, k) {

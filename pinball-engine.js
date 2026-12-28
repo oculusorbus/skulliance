@@ -3391,6 +3391,9 @@ Pinball.prototype.newGame = function () {
   this.vaultOpen = false;       /* the reported one */
   this.arena = false;
   this.arenaEnds = 0;
+  this.wphase = '';             /* '' | 'die' | 'rise' */
+  this.wtime = 0;
+  this.wseal = false;
   this.lockLit = false;
   this.superLit = false;
   this.lanes = {};
@@ -3705,6 +3708,10 @@ Pinball.prototype.stepBonus = function (dt) {
 Pinball.prototype.SKULL_HP = 8;
 
 Pinball.prototype.onCore = function () {
+  /* A CORPSE DOES NOT TAKE DAMAGE. The death runs for a second and a
+     half with three balls loose in a sealed floor, so without this the
+     ladder is half spent before the thing is back on its feet. */
+  if (this.wphase) { this.add(PTS.bumper); return; }
   this.wardenHits = (this.wardenHits || 0) + 1;
   var hp = this.SKULL_HP;
 
@@ -3729,7 +3736,93 @@ Pinball.prototype.onCore = function () {
     this.bumpMult(12, 'WARDEN DOWN');
     this.wardenHits = 0;
     this.wardenRage = (this.wardenRage || 0) + 1;
-    this.shake = 20;
+    this.wardenFall(!!this.arena);
+    return;
+  }
+  this.shake = Math.max(this.shake, 6);
+};
+
+/* ------------------------------------------------------------------ *
+ * THE DEATH AND THE RESURRECTION
+ * ------------------------------------------------------------------ *
+ *
+ * "When killing the boss, you don't even notice. There is no grand
+ * destruction of the boss sequence."
+ *
+ * He was right, and he was right about the cause too: the kill paid a
+ * number and opened the seal in the same frame, so the biggest event
+ * on the table was a line of text. A boss has to DIE on screen.
+ *
+ * So the kill is a three-beat sequence now, and the beats are states
+ * rather than a timer the renderer guesses at:
+ *
+ *   DIE   1.5s  it comes apart -- the painting breaks into wedges and
+ *               throws them outward, white-hot, while the floor shakes
+ *   RISE  1.1s  the wedges come back and reassemble, which is the
+ *               resurrection he asked for
+ *   then        the FIRST death seals the crypt and starts multiball;
+ *               the death DURING the raid breaks the seal instead
+ *
+ * THE SECOND KILL IS THE EXIT. That is the piece that was missing --
+ * "maybe the issue is that it's not recognizing the kill of the boss
+ * with the multiballs? Wasn't that the trigger to open things up
+ * again?" It was not; the arena only ever ended on its clock, so a
+ * player who did the thing the mode is for sat through the rest of the
+ * timer anyway with balls piling up around him. Now the clock is a
+ * BACKSTOP and the kill is the door.
+ *
+ * AND THE SECOND DEATH DOES NOT RE-SEAL. It runs the whole sequence
+ * again -- the player earned the spectacle twice -- then rises into an
+ * open floor. One raid per kill, and no way to stack a second.
+ */
+Pinball.prototype.WARDEN_DIE = 1.5;
+Pinball.prototype.WARDEN_RISE = 1.1;
+
+Pinball.prototype.wardenFall = function (final) {
+  this.wphase = 'die';
+  this.wtime = this.WARDEN_DIE;
+  /* wseal: does the resurrection open the crypt, or was this the kill
+     that closes it. One flag, decided here, read nowhere else. */
+  this.wseal = !final;
+  this.shake = 26;
+  this.events.push({ type: 'wardenDie' });
+  this.talk(final ? 'THE WARDEN DIES AGAIN' : 'THE WARDEN COMES APART', 2.2);
+};
+
+/*
+ * Stepped unconditionally, NOT out of stepWarden. stepWarden bails
+ * when there is no ball on the table, and the one moment this machine
+ * must not stall is a death animation -- a drain mid-sequence on the
+ * top floor would have left the Warden in pieces forever.
+ */
+Pinball.prototype.stepFall = function (dt) {
+  if (!this.wphase) return;
+  this.wtime -= dt;
+  if (this.wtime > 0) return;
+
+  if (this.wphase === 'die') {
+    this.wphase = 'rise';
+    this.wtime = this.WARDEN_RISE;
+    this.events.push({ type: 'wardenRise' });
+    this.shake = Math.max(this.shake, 12);
+    if (this.wseal) {
+      this.talk('IT PULLS ITSELF BACK TOGETHER', 2.2);
+    } else {
+      /* The seal breaks on the corpse, before it stands up, so the
+         release reads as a consequence of the kill and not of a
+         clock running out somewhere off screen. */
+      this.endArena();
+    }
+    return;
+  }
+
+  this.wphase = '';
+  this.wtime = 0;
+  if (this.wseal) { this.wseal = false; this.startArena(); }
+};
+
+/* eslint-disable no-unreachable */
+Pinball.prototype.ONCORE_NOTE = function () {
     /*
      * AND THE MOUTH OPENS. The owner's mechanic: the skull swallows
      * the ball and spits three back into a floor nothing can leave.
@@ -3751,10 +3844,8 @@ Pinball.prototype.onCore = function () {
     if (!this.arena && (this.floor || 0) === 2) { this.startArena(); return; }
     this.ballSave = Math.max(this.ballSave, 10);
     this.talk('THE WARDEN FALLS', 4.5);
-    return;
-  }
-  this.shake = Math.max(this.shake, 6);
 };
+/* eslint-enable no-unreachable */
 
 /*
  * AND IT SHOOTS BACK, which is what the bullet layer was built for
@@ -3801,6 +3892,7 @@ Pinball.prototype.stepRing = function (dt) {
 Pinball.prototype.stepWarden = function (dt) {
   if (this.over || this.bonus || !this.balls.length) return;
   if ((this.floor || 0) !== 2) return;
+  if (this.wphase) return;            /* nothing shoots while it is dead */
   /* It fires faster the more it is hurt, from 2.6s down to 1.5s across
      the eight, rather than switching between an armoured phase and an
      open one -- there is no armoured phase any more. */
@@ -4020,6 +4112,21 @@ Pinball.prototype.collect = function (letter) {
  * repeating for its own award, which pays more each time.
  */
 Pinball.prototype.lockBall = function () {
+  /*
+   * NOT WHILE THE CRYPT IS SEALED. "It seems like you're able to
+   * trigger additional multiballs and the balls keep piling up."
+   *
+   * This was the leak, and it is a different one from the kill: the
+   * arena blocks a second ARENA, but nothing blocked the ordinary
+   * three-lock raid, and in a sealed floor nothing drains -- so three
+   * locks landed on top of three balls and startMultiball served two
+   * or three more on top of that. Five, six, eight balls, none of
+   * which can leave, and the player holding both bats down.
+   *
+   * The shot still pays. It just cannot open a door that is already
+   * open, and the lamp waits for the seal to lift.
+   */
+  if (this.arena || this.wphase) { this.add(PTS.lock); this.talk('ALREADY SEALED', 1.6); return; }
   this.locks++;
   if (this.locks >= 3) { this.lockLit = false; this.startMultiball(); return; }
   this.talk('BALL ' + this.locks + ' LOCKED  ' + this.locks + '/3', 2.5);
@@ -4049,7 +4156,25 @@ Pinball.prototype.lockBall = function () {
  * thrown back up the middle at the nest. Nothing is teleported and
  * nothing is parked; the floor simply refuses to accept a ball.
  */
-Pinball.prototype.ARENA_SECS = 25;
+/*
+ * EIGHTEEN, DOWN FROM TWENTY-FIVE, AND IT IS NO LONGER THE EXIT.
+ *
+ * "The whole lockdown sequence feels like it drags on too long and
+ * wears out its welcome... it should be a frenzy of excitement to
+ * finally deal some damage, but it should capitalize on the excitement
+ * not exhaust the player."
+ *
+ * Twenty-five seconds is a long time to hold a frenzy, and this one
+ * had no way to END early: three balls that cannot drain, a kickback
+ * firing under the bats, and a clock the player could do nothing
+ * about. The work the mode asks for -- eight more hits on the core --
+ * bought nothing when it was finished.
+ *
+ * Now the second kill opens the floor, so a player who shoots well is
+ * out in eight or ten seconds with the spectacle twice over, and this
+ * number is only the ceiling for a player who cannot find the skull.
+ */
+Pinball.prototype.ARENA_SECS = 18;
 
 Pinball.prototype.startArena = function () {
   this.arena = true;
@@ -4060,7 +4185,7 @@ Pinball.prototype.startArena = function () {
   this.jackpotPot = 0;
   this.pendingBalls = 2;          /* three on the floor, counting this one */
   this.pendingAt = this.clock - 9;
-  this.talk('THE WARDEN FALLS - THE CRYPT IS SEALED', 4.0);
+  this.talk('THE CRYPT IS SEALED - KILL IT AGAIN', 4.0);
   this.events.push({ type: 'multiball' });
 };
 
@@ -4072,6 +4197,7 @@ Pinball.prototype.endArena = function () {
      three in one breath, which is a punishment for having won. The
      save covers the moment it opens. */
   this.ballSave = Math.max(this.ballSave, 6);
+  this.multiball = this.balls.length > 1;
   this.talk('THE SEAL BREAKS', 2.6);
 };
 
@@ -4243,6 +4369,7 @@ Pinball.prototype.tick = function (dt) {
   this.autoLaunch();
   this.stepSpire(dt);
   this.stepArena(dt);
+  this.stepFall(dt);
   this.stepFeed(dt);
   this.stepRing(dt);
   this.stepWarden(dt);
@@ -4918,19 +5045,19 @@ Pinball.prototype.onDrain = function () {
   if (this.balls.length > 0) {
     /* Multiball drains down to one ball and simply ends. */
     if (this.multiball && this.balls.length === 1) {
-      this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;
+      this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false; this.wphase = '';
       this.talk('RAID OVER', 2.4);
     }
     return;
   }
   if (this.ballSave > 0) {
-    this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;   /* a save must still end the raid */
+    this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false; this.wphase = '';   /* a save must still end the raid */
     this.chainPay(false);                            /* the ball was never really lost */
     this.talk('BALL SAVED', 2);
     this.plunger = 0; this.serve();
     return;
   }
-  this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false;
+  this.multiball = false; this.superLit = false; this.pendingBalls = 0; this.arena = false; this.wphase = '';
   this.chainLose();
 
   /*
