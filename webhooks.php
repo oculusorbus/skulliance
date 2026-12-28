@@ -504,6 +504,14 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
 			// Expected in credentials/webhooks_credentials.php as:
 			//   function getDHCBossesWebhook(){ return "https://discord.com/api/webhooks/..."; }
 			$webhook = function_exists('getDHCBossesWebhook') ? getDHCBossesWebhook() : "";
+		}else if($channel == "sarcophagus"){
+			// UNLIKE the two above, this one IS configured --
+			// getSarcophagusWebhook() exists in
+			// credentials/webhooks_credentials.php. The function_exists()
+			// guard stays anyway, because that file is outside the repo:
+			// a checkout without it must degrade to posting nothing, not
+			// fatal on every finished game.
+			$webhook = function_exists('getSarcophagusWebhook') ? getSarcophagusWebhook() : "";
 		}else if($channel == "skullracer"){
 			// Same not-yet-configured situation as cryptconquest above --
 			// getSkullRacerWebhook() doesn't exist in

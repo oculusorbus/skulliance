@@ -34,10 +34,16 @@ Each game pays one trait category, **and which game pays which changes every
 day.** A Fighter needs a torso, a head and a background at minimum, so no
 single game can dress one on its own.
 
-There are nine rotating games and eight categories, so on any given day two
-games pay the same one - and which two it is moves with the shuffle, rather
-than being the same pair every day. Every category is always covered by at
-least one game; that is the one rule the rotation exists to keep.
+Ten games are in the rotation against eight categories, so on any given day a
+couple of them pay the same one — and which ones that is moves with the
+shuffle, rather than being the same pair every day. Every category is always
+covered by at least one game; that is the one rule the rotation exists to keep.
+
+**Drop Ship counts once, not five times.** Oculus Lounge, Filthy Mermaid,
+Dread City and DHC2 Fighters are themes of it rather than separate games, so
+all five boards pay whatever Drop Ship pays today. Given a slot each they
+would have held half the rotation, and a Drop Ship player could have reached
+five categories on a day when everyone else could reach one.
 
 **Why it rotates.** It used to be fixed - Skull Racer paid heads and nothing
 else did - which meant a category was effectively out of reach for anyone who
@@ -53,8 +59,16 @@ background, and **\*** for the sources that pay any category. Hover it for the
 full word. The same badge appears on the Launchpad tiles.
 
 **The spread is the same for everybody** and cannot be rerolled by reloading.
-And wildcards are unaffected: daily rewards, missions and raids still pay any
-category at all, so you are never waiting on the rotation to make progress.
+And wildcards are unaffected: daily rewards, missions, raids, Boss Battles,
+DHC Arena and DHC Bosses still pay any category at all, so you are never
+waiting on the rotation to make progress.
+
+**Those six are wildcards on purpose, and it is the same reason each time.**
+Each of them needs something before you can play at all — an NFT, a Realm
+and a trained army, or a Crew of assembled Fighters. A category reachable
+only through one of them would be shut to anyone who has not got there yet,
+which is the exact bottleneck the rotation exists to remove. So they pay a
+bonus and never hold a slot.
 
 **If the assembler refuses a Fighter it now tells you where the missing piece
 drops** - the game, and what counts as qualifying - rather than only naming
@@ -64,20 +78,27 @@ of them is what a Crew needs.
 
 | Game | Pays | Earned by |
 |---|---|---|
-| Skull Swap | Torso | a qualifying score |
-| Skull Racer | Head | finishing a race |
-| Obscura | Background | finishing a run with 10 or more solves |
-| Crypt Crawl | Weapon | clearing 12 of the 15 crypts |
-| Crypt Conquest | Headgear | defeating 10 of the 12 court cards |
-| Gauntlets | Effects | sweeping a whole gauntlet |
-| Realm Guardians | Companion | waves held |
-| Monstrocity | Arms | completing all 28 levels |
+| Skull Swap | today's category | a qualifying score |
+| Skull Racer | today's category | finishing a race |
+| Sarcophagus | today's category | finishing a game |
+| Obscura | today's category | finishing a run with 10 or more solves |
+| Crypt Crawl | today's category | clearing 12 of the 15 crypts |
+| Crypt Conquest | today's category | defeating 10 of the 12 court cards |
+| Gauntlets | today's category | sweeping a whole gauntlet |
+| Realm Guardians | today's category | waves held |
+| Monstrocity | today's category | completing all 28 levels |
+| Drop Ship | today's category | taking or tying the lead of the current game, in any theme |
 | Boss Battles | **any trait** | every boss defeat |
 | Maxingo Missions | **any trait** | completing one — deeper levels roll better |
 | Realm Raids | **any trait** | winning a raid, or repelling one |
 | DHC Arena | **any trait** | winning a battle with a Crew of Fighters |
-| Drop Ship | **any trait** | taking or tying the lead of the current game, in any theme |
+| DHC Bosses | **any trait** | sending a Crew in any round of the week |
 | Daily Reward Streak | **any trait** | claiming day 7 of 7 |
+
+"Today's category" means exactly that: it changes daily, and the list on the
+Fighters page and the letter on each game's menu badge both say what it is
+right now. This table used to name a fixed category per game, which stopped
+being true once the rotation came in.
 
 Drop Ship has one row because it is one game. **Oculus Lounge, Filthy Mermaid
 and Dread City are themes of it**, switched between from inside it, and each

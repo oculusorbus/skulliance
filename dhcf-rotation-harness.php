@@ -67,11 +67,25 @@ ok(!$bad,
  * category 400 days out of 400. Nothing was uncovered, so the coverage
  * check above was silent, and one of the two was redundant forever.
  */
+/*
+ * A QUARTER OF THE DAYS, not a fixed count. This read `<= 40`, which was
+ * calibrated when nine games produced exactly one colliding pair a day.
+ * Sixteen games produce eight pairs a day out of 120 possible ones, so
+ * the expected count per pair roughly trebled and an ordinary spread
+ * tripped a check about a PINNED pair. Same stale-constant failure as the
+ * counts in profile-harness and rewards-harness.
+ *
+ * The thing actually worth asserting does not depend on how many games
+ * there are: a pair that shares a category on most days is married, and
+ * one that shares on a minority of them is just the shuffle. The bug this
+ * replaced sat at 400 of 400.
+ */
 $worst = $pairs ? max($pairs) : 0;
-ok($worst <= 40,
-   'ONE PAIR OF GAMES SHARES A CATEGORY ' . $worst . ' DAYS OUT OF 400 ('
- . ($pairs ? array_search($worst, $pairs) : 'none') . ') -- the wrap is pinned to a fixed '
- . 'pair instead of moving, so one of those two games is permanently redundant');
+ok($worst <= 100,
+   'ONE GROUP OF GAMES SHARES A CATEGORY ' . $worst . ' DAYS OUT OF 400 ('
+ . ($pairs ? array_search($worst, $pairs) : 'none') . ', ' . round($worst / 4) . '% of days) '
+ . '-- the wrap is pinned to a fixed group instead of moving, so those games are '
+ . 'permanently redundant with each other');
 
 /* And the same thing read from the other side: no game may be shut out. */
 $thin = array();
@@ -79,6 +93,50 @@ foreach ($reach as $k => $cs) { if (count($cs) < count($cats)) $thin[] = $k . ' 
 ok(!$thin,
    'A GAME NEVER PAYS EVERY CATEGORY across 400 days: ' . implode(', ', $thin)
  . ' -- a player who only plays that game can never reach the categories it skips');
+
+/*
+ * AND NO CATEGORY IS EVER REACHABLE ONLY THROUGH A GATED GAME.
+ *
+ * Three entries carry 'gated' => true: Boss Battles needs an NFT, Realm
+ * Raids needs a Realm and a trained army, DHC Arena costs three assembled
+ * Fighters to enter. The flag is read by no code at all -- it was a design
+ * note, and the design it noted was "these pay wildcards, so being unable
+ * to play them costs you a bonus and never a slot".
+ *
+ * That reasoning is what nearly got lost when the rotation was widened.
+ * Putting those three in alongside everything else looked harmless,
+ * because every category had two or three sources a day and the coverage
+ * check above stayed green -- but on 34 category-days out of 3200, about
+ * one day a month, every source for a category was one of the three. A
+ * player with no NFTs, no Realm and no Fighters could not reach that
+ * category at all that day, which is the exact bottleneck this whole
+ * rotation exists to remove, rebuilt in a form the old check could not
+ * see.
+ *
+ * So the rule is asserted rather than remembered. Anything flagged gated
+ * must stay out of the rotation, AND what remains has to cover all eight
+ * on its own.
+ */
+$gated = array();
+foreach ($GLOBALS['DHCF_GAMES'] as $gk => $gg) if (!empty($gg['gated'])) $gated[$gk] = true;
+ok(count($gated) > 0, 'nothing is flagged gated any more, so the check below proves nothing');
+$in_rot = array_intersect(array_keys($gated), $games);
+ok(!$in_rot,
+   'these gated games are in the rotation: ' . implode(', ', $in_rot)
+ . ' -- a gated game can share a category, but on the days it is the ONLY source '
+ . 'that category is shut to anyone who cannot play it');
+$ungated_bad = array();
+for ($i = 0; $i < 400; $i++) {
+	$day = date('Y-m-d', strtotime("2026-01-01 +$i day"));
+	$free = array();
+	foreach (dhcf_rotation($day) as $k => $v) if (empty($gated[$k])) $free[$v] = true;
+	foreach ($cats as $c) {
+		if (empty($free[$c]) && count($ungated_bad) < 3) $ungated_bad[] = $day . ': ' . $c;
+	}
+}
+ok(!$ungated_bad,
+   'A CATEGORY REACHABLE ONLY THROUGH GATED GAMES: ' . implode(' | ', $ungated_bad)
+ . ' -- a player with no NFTs, no Realm and no Fighters cannot get it that day');
 
 echo "\n-- 2. the same for everyone, and stable --\n";
 ok(dhcf_rotation('2026-06-01') === dhcf_rotation('2026-06-01'),

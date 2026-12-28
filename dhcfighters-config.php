@@ -1298,7 +1298,12 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 * was the second half of the same omission.
 	 */
 	'dhcbosses'      => array('label' => 'DHC Bosses', 'x_tag' => '@skulliance', 'url' => 'dhcbosses.php',
-	                          'category' => 'wildcard', 'trigger' => 'send a Crew in any round of the week',
+	                          'category' => 'wildcard',
+	                          /* GATED, for DHC Arena's reason exactly: a Crew is assembled
+	                             Fighters, so a category this held on its own would be one you
+	                             needed Fighters to earn and Fighters to spend. Measured at 115
+	                             category-days in 400 where it would have been the only source. */
+	                          'gated' => true, 'trigger' => 'send a Crew in any round of the week',
 	                          'base' => 'run',
 	                          'cap' => 0,
 	                          'limit_note' => 'paid when the week closes'),
@@ -1307,7 +1312,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	   player is told that Oculus Lounge, Filthy Mermaid and Dread City pay
 	   the same drop and are reached from inside this one. */
 	'dropship'       => array('label' => 'Drop Ship', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=1',
-	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold, any theme',
+	                          'category' => 'effects', 'trigger' => 'take a lead you did not hold, any theme',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead'),
@@ -1332,7 +1337,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 * else -- they pay, count and cap as they always did.
 	 */
 	'oculuslounge'   => array('label' => 'Oculus Lounge', 'x_tag' => '@oculuslounge', 'url' => 'dropship/dashboard.php?project_id=4',
-	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'companion', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
@@ -1342,14 +1347,14 @@ $GLOBALS['DHCF_GAMES'] = array(
 	// what dropshipDropAward() derives -- 'filthy-mermaid' -> 'filthymermaid'.
 	// Get that wrong and the drop silently posts as Drop Ship instead.
 	'filthymermaid'  => array('label' => 'Filthy Mermaid', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=3',
-	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'background', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
 	                          'unlisted' => true),
 	// Ohh Meed's as well -- same Shorty Verse collection Filthy Mermaid uses.
 	'dreadcity'      => array('label' => 'Dread City', 'x_tag' => '@ohh_meed', 'url' => 'dropship/dashboard.php?project_id=2',
-	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'headgear', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
@@ -1371,7 +1376,7 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 * stranger. Same rule dhc-fighter-modal.php follows for a builder.
 	 */
 	'dhc2fighters'   => array('label' => 'DHC2 Fighters', 'x_tag' => '@MMAXI404', 'url' => 'dropship/dashboard.php?project_id=5',
-	                          'category' => 'wildcard', 'trigger' => 'take a lead you did not hold',
+	                          'category' => 'torso', 'rotates_as' => 'dropship', 'trigger' => 'take a lead you did not hold',
 	                          'base' => 'placement_1',
 	                          'cap' => 0,
 	                          'limit_note' => 'only when you take the lead',
@@ -1439,6 +1444,11 @@ $GLOBALS['DHCF_GAMES'] = array(
 	 */
 	'infiltration'   => array('label' => 'Infiltration', 'earned_from' => 'an infiltration',
 	                          'url' => 'infiltration.php', 'category' => 'wildcard',
+	                          /* GATED in a harder way than the other three: the owner decides
+	                             how many targets exist, so this is not a game a player can go and
+	                             play on demand. A category whose only source that day was an
+	                             infiltration would be shut to everyone whenever no target is live. */
+	                          'gated' => true,
 	                          'trigger' => 'infiltrate a target', 'base' => 'run',
 	                          'bands' => array(
 	                              1 => 'infil_1', 2 => 'infil_2', 3 => 'placement_10',

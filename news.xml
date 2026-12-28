@@ -33,6 +33,26 @@
     <language>en</language>
 
     <item>
+      <title>More games now pay a trait category each day</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-28-trait-rotation-widened</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>The daily trait rotation has gone from nine games to ten: Sarcophagus and Drop Ship have joined it, so on most days there is more than one game paying whichever category you are short of. Boss Battles, Realm Raids, DHC Arena, DHC Bosses, Maxingo missions and the daily reward still pay any trait at all, and that is deliberate.</description>
+      <content:encoded><![CDATA[**Which game pays which trait category changes every day.** That is not new, but the list of games in that rotation just got longer: Sarcophagus joined when it launched, and Drop Ship has been moved in alongside it. Ten games now take turns across the eight categories.
+
+The practical difference is that most days a category is paid by two games rather than one. If you are short of a torso and you do not fancy whichever game is paying torso today, there is a decent chance something else is paying it too.
+
+**Drop Ship counts once, not five times.** Oculus Lounge, Filthy Mermaid, Dread City and DHC2 Fighters are themes of Drop Ship rather than separate games, so all five of its boards pay whatever Drop Ship pays that day. Counting them separately would have let one game hold half the rotation.
+
+**Six things still pay any trait at all, and that is on purpose.** Boss Battles, Realm Raids, DHC Arena, DHC Bosses, Maxingo's own missions and the seven-day reward streak are all wildcards. The first four need something before you can play them: an NFT, a Realm and a trained army, or a Crew of assembled Fighters. If one of those owned a category outright, that category would be shut to anyone who has not got there yet, which is exactly the problem the rotation was built to fix. So they pay a bonus and never hold a slot.
+
+We checked this rather than assumed it. Putting everything in the rotation would have left a category reachable only through games you need assets to play on roughly one day a month. The rule is now written into the tests, so it cannot quietly come back.
+
+You can see today's spread on the Fighters page, and the letter on each game's menu badge is the category it is paying right now.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Sarcophagus: a pinball table, three floors deep</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-28-sarcophagus-soft-launch</guid>

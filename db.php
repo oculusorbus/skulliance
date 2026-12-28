@@ -16770,6 +16770,20 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 	updateBalance($conn, $user_id, 15, $carbon);   /* 15 = CARBON */
 	logCredit($conn, $user_id, $carbon, 15);
 
+	/* AFTER the row and the credit, so the post can say "personal best"
+	   and "#1" about the game it is announcing, and quote the CARBON it
+	   actually paid. sarcophagusAnnounceResult() is silent for anyone
+	   with no Discord linked. */
+	sarcophagusAnnounceResult($conn, array(
+		'id'            => $run_id,
+		'user_id'       => $user_id,
+		'score'         => $score_i,
+		'best_floor'    => $best_floor,
+		'skulls'        => $skulls,
+		'wardens'       => $wardens,
+		'carbon_earned' => $carbon,
+	));
+
 	/*
 	 * NO TRAIT IS AWARDED HERE. ajax/dhc-claim-drop.php is the one
 	 * endpoint that grants one, and it already carries the daily cap of
@@ -16781,6 +16795,108 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 	 */
 
 	return $carbon;
+}
+
+/*
+ * A RANDOM FLOOR, as the embed's image.
+ *
+ * The three images ARE the three playfields: each is that deck's plate
+ * decoded straight out of pinball-plate.js, which is the same data the
+ * game draws from, so what a post shows is the board somebody just
+ * played rather than a piece of promotional art of it.
+ *
+ * Picked fresh per call, the same reason skullRacerRandomBoxArt() does
+ * it: a channel where every post carries one identical picture stops
+ * being looked at.
+ */
+function sarcophagusRandomStageArt() {
+	$options = array(
+		"https://skulliance.io/staking/images/sarcophagus/the-pit.webp",
+		"https://skulliance.io/staking/images/sarcophagus/the-crypt.webp",
+		"https://skulliance.io/staking/images/sarcophagus/the-vault.webp",
+	);
+	return $options[array_rand($options)];
+}
+
+/*
+ * Who currently leads the board, or null. $weekly reads the unpaid rows,
+ * which is what "this week" means here -- see checkSarcophagusLeaderboard().
+ */
+function sarcophagusLeaderboardLeaderUserId($conn, $weekly = false) {
+	$where = $weekly ? "WHERE reward = 0" : "";
+	$r = $conn->query("
+		SELECT user_id
+		FROM sarcophagus_runs
+		$where
+		ORDER BY score DESC, best_floor DESC, id ASC
+		LIMIT 1
+	");
+	if (!$r || !$r->num_rows) return null;
+	return intval($r->fetch_assoc()['user_id']);
+}
+
+/*
+ * "Somebody just finished a game" -- posted to the game's own Discord
+ * channel, the same shape and for the same reasons as
+ * skullRacerAnnounceResult(): a fresh lookup by user_id rather than
+ * $_SESSION, because a mobile Safari session restore can hand this the
+ * wrong player.
+ *
+ * CALLED AFTER THE ROW IS SAVED, so "personal best" and "#1" both
+ * account for the game being announced. A player who just took the
+ * lead should read that they took it, not that they nearly did.
+ *
+ * Silent for anyone with no Discord linked: there is nobody to mention.
+ */
+function sarcophagusAnnounceResult($conn, $run) {
+	$sa_user_id = intval($run['user_id']);
+	if ($sa_user_id <= 0) return;
+	$u = $conn->query("SELECT username, discord_id, avatar FROM users WHERE id = $sa_user_id LIMIT 1");
+	if (!$u || !$u->num_rows) return;
+	$row = $u->fetch_assoc();
+	if (empty($row['discord_id'])) return;
+
+	$sa_username = !empty($row['username']) ? $row['username'] : 'Unknown';
+	$sa_discord  = $row['discord_id'];
+	$sa_avatar   = $row['avatar'] ?? '';
+	$sa_av_url   = ($sa_discord && $sa_avatar) ? avatar_url($sa_discord, $sa_avatar) : "";
+	$sa_profile  = "https://skulliance.io/staking/profile.php?username=" . urlencode($sa_username);
+	$sa_author   = array("name" => $sa_username, "icon_url" => $sa_av_url, "url" => $sa_profile);
+
+	$badges = array();
+	if (sarcophagusIsNewBest($conn, $sa_user_id, intval($run['id']), floatval($run['score']))) {
+		$badges[] = "🏅 **New personal best!**";
+	}
+	if (sarcophagusLeaderboardLeaderUserId($conn, false) === $sa_user_id) {
+		$badges[] = "👑 **#1 All-Time!**";
+	}
+	if (sarcophagusLeaderboardLeaderUserId($conn, true) === $sa_user_id) {
+		$badges[] = "🔥 **#1 This Week!**";
+	}
+	$floors   = array('THE PIT', 'THE CRYPT', 'THE VAULT');
+	$fi       = intval($run['best_floor']);
+	$floor    = isset($floors[$fi]) ? $floors[$fi] : $floors[0];
+	$wardens  = intval($run['wardens']);
+	$skulls   = intval($run['skulls']);
+
+	$desc  = "<@" . $sa_discord . "> finished a game! ⚰️\n\n";
+	$desc .= "💀 **Score:** " . number_format(intval($run['score'])) . "\n";
+	$desc .= "🪜 **Deepest floor:** " . $floor . "\n";
+	if ($skulls > 0)  $desc .= "💀 **SKULLs:** " . number_format($skulls) . "\n";
+	if ($wardens > 0) $desc .= "⚔️ **Wardens felled:** " . number_format($wardens) . "\n";
+	if ($badges) $desc .= "\n" . implode("\n", $badges);
+
+	$carbon = intval($run['carbon_earned'] ?? 0);
+	$footer = array("text" => "+" . number_format($carbon) . " CARBON earned",
+	                "icon_url" => "https://skulliance.io/staking/icons/carbon.png");
+
+	/* c9bca8 is the cabinet's own bone, straight off .pb-title -- the
+	   board is near-monochrome warm charcoal and an accent from outside
+	   that range would be the only colour in the post that is not from
+	   the game. */
+	discordmsg("⚰️ Sarcophagus", $desc, sarcophagusRandomStageArt(),
+	           "https://skulliance.io/staking/pinball.php", "sarcophagus",
+	           $sa_av_url, "C9BCA8", $sa_author, $footer);
 }
 
 /* True if $score beats this player's best among their OTHER runs. */
@@ -16896,7 +17012,15 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 			/* resetSarcophagusRuns() is NOT called here -- rewards.php
 			   closes the period once, after this returns. Same lesson
 			   Skull Racer and Obscura both learned the hard way. */
-			discordmsg("⚰️ Weekly Sarcophagus Leaderboard Results", $description, "", "https://skulliance.io/staking/leaderboards.php");
+			/* NO CHANNEL ARGUMENT, deliberately: the weekly summary goes to
+			   the default notifications webhook while the per-game posts go
+			   to the game's own channel. That is the split Skull Racer and
+			   every other game here uses -- the weekly result is for
+			   everyone, the play-by-play is for the people who went looking
+			   for it. */
+			discordmsg("⚰️ Weekly Sarcophagus Leaderboard Results", $description,
+			           sarcophagusRandomStageArt(),
+			           "https://skulliance.io/staking/leaderboards.php");
 		}
 		renderLeaderboardList($lb_rows);
 		if ($fireworks) fireworks();

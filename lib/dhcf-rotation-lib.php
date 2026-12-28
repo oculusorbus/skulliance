@@ -47,6 +47,9 @@ function dhcf_rotating_games() {
 	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
 	foreach ($games as $key => $g) {
 		if (empty($g['category']) || $g['category'] === 'wildcard') continue;
+		/* A board that follows another one holds no slot of its own --
+		   see dhcf_category_for(). */
+		if (!empty($g['rotates_as'])) continue;
 		$out[] = $key;
 	}
 	sort($out);
@@ -116,9 +119,24 @@ function dhcf_rotation($day = null) {
  * has to remember.
  */
 function dhcf_category_for($game_key, $day = null) {
+	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
+	/*
+	 * ONE GAME, ONE CATEGORY, however many boards it has. Drop Ship is
+	 * five entries here -- Drop Ship, Oculus Lounge, Filthy Mermaid,
+	 * Dread City and DHC2 Fighters -- because each has its own board and
+	 * its own leaderboard, but they are themes of ONE game, switched
+	 * between from inside it.
+	 *
+	 * Given a slot each they would have held five of the twelve, and a
+	 * Drop Ship player could reach five categories on a day when a Skull
+	 * Racer player could reach one. So the four themes follow the parent
+	 * and all five pay whatever Drop Ship pays today.
+	 */
+	if (!empty($games[$game_key]['rotates_as'])) {
+		$game_key = $games[$game_key]['rotates_as'];
+	}
 	$rot = dhcf_rotation($day);
 	if (isset($rot[$game_key])) return $rot[$game_key];
-	$games = isset($GLOBALS['DHCF_GAMES']) ? $GLOBALS['DHCF_GAMES'] : array();
 	return isset($games[$game_key]['category']) ? $games[$game_key]['category'] : 'wildcard';
 }
 

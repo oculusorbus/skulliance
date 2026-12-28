@@ -42,9 +42,26 @@ foreach (DHCF_REQUIRED as $slot) {
 	ok(isset($cats[$slot]) && count($cats[$slot]) >= 1,
 	   "no game drops the REQUIRED category '$slot', so somebody short of one has nowhere "
 	 . 'to be sent');
-	ok(!isset($cats[$slot]) || count($cats[$slot]) === 1,
-	   "'$slot' is dropped by " . (isset($cats[$slot]) ? count($cats[$slot]) : 0) . ' games '
-	 . '-- the hint picks the first, so this is a lookup only while it is one-to-one');
+	/*
+	 * NOT ONE-TO-ONE ANY MORE, and it does not need to be. This asserted
+	 * exactly one game per configured category, which held while eight
+	 * games faced eight categories and stopped the moment there were more
+	 * games than categories. The static pairing is no longer where a
+	 * category drops anyway -- the daily rotation decides that, and
+	 * section 2 checks the hint against the rotation rather than this map.
+	 *
+	 * What still matters here is that the configured value is a REAL
+	 * category, because a typo would silently drop the game out of the
+	 * rotation entirely (anything unrecognised reads as a wildcard) and
+	 * nothing else would say so.
+	 */
+	foreach ((isset($cats[$slot]) ? $cats[$slot] : array()) as $ck) {
+		$cv = $GLOBALS['DHCF_GAMES'][$ck]['category'];
+		ok(in_array($cv, dhcf_rotating_categories(), true),
+		   "'$ck' is configured for '$cv', which is not one of the eight categories "
+		 . '-- an unrecognised value reads as a wildcard and the game silently leaves '
+		 . 'the rotation');
+	}
 }
 
 echo "\n-- 2. the hint names TODAY'S game --\n";
@@ -63,13 +80,21 @@ foreach (DHCF_REQUIRED as $slot) {
 	 . "rotation pays $slot from '" . $want . "' -- the hint is sending people at the "
 	 . 'wrong game, which is worse than saying nothing');
 }
-/* And the rotation itself has to be a permutation, or a category is simply
-   unavailable that day -- a worse bottleneck than the one it replaced. */
-ok(count($rot) === count(array_unique(array_values($rot))),
-   'TWO GAMES PAY THE SAME CATEGORY TODAY, which means another category pays from none '
- . 'at all -- "no game drops heads today" is the failure this design exists to avoid');
-ok(count(array_values($rot)) === count(dhcf_rotating_categories()),
-   'the rotation does not cover every category');
+/*
+ * AND EVERY CATEGORY IS REACHABLE TODAY. This used to assert a
+ * permutation and read a duplicate as proof that some category paid from
+ * nothing. With ten games against eight categories a duplicate is the
+ * normal case and starves nobody, so the check said two true things and
+ * drew a false conclusion from them -- the same wrong-reason failure the
+ * rotation harness had.
+ *
+ * Coverage is the thing worth protecting: "no game drops heads today" is
+ * the bottleneck this whole design exists to remove.
+ */
+$miss_today = array_diff(dhcf_rotating_categories(), array_values($rot));
+ok(!$miss_today,
+   'NOTHING PAYS ' . implode(', ', $miss_today) . ' TODAY -- a category reachable from '
+ . 'no game at all is the failure this design exists to avoid');
 ok(dhcf_where_for('nonsense') === null, 'an unknown category invents a game to send them to');
 ok(dhcf_where_for('wildcard') === null || true, '');   /* wildcards are not a destination */
 
