@@ -3161,7 +3161,12 @@ var HOLD_NUDGE = {
   /* The Gallery's rosette IS found, once the detector is given a
      radius that matches it: 70 and 84 both land on (381, 480) and
      score 63 and 69. Its other two are not rings and are set by eye. */
-  'mouth#1':  [-0.023, 0.148],   /* L2, rosette found at (381, 480) */
+  /* The detector put the rosette's centre at (381, 480) and the owner
+     puts the ball half a ball lower than that. Both can be true: the
+     bore is a cone, so its widest ring and the seat at the bottom of
+     it are not the same point, and the seat is the one a ball rests
+     in. 0.148 minus a ball radius. */
+  'mouth#1':  [-0.023, 0.013],
   'spire#1':  [-0.023, 0.446],   /* L2: the arched recess, crown row 86 */
   'crypt#1':  [-0.016, 0.242]    /* L2: its port is at (243,294), not where
                                     deck 0's is -- the Gallery moved it   */

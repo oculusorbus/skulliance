@@ -397,6 +397,17 @@ var PAGE = [
  * require the pixels to differ.
  */
 '  (function(){',
+/*
+ * SILENCE THE LOCAL RECOIL FIRST. Struck objects jitter on their own
+ * per-frame randomness now, so two "still" frames are not identical
+ * whenever a pop, sling or target happens to be lit in the probe --
+ * which made this check pass, fail and pass again on identical code.
+ * The thing under test is the BOARD-WIDE shake; everything else that
+ * moves by itself is turned off so the measurement has a zero to
+ * compare against.
+ */
+'    if (g.table.bumpers) g.table.bumpers.forEach(function(b){ b.lit = 0; });',
+'    g.slingFlash = []; g.letterFlash = {};',
 '    g.shake = 0; v.draw();',
 '    var a = v.bctx.getImageData(0,0,v.nw,v.nh).data;',
 '    g.shake = 0; v.draw();',
@@ -459,12 +470,30 @@ check(r.probe.vaultBank > 0.15, 'a drop target bank is on screen', 'lit ' + (r.p
 check(r.probe.bumper > 0.15, 'a pop bumper is on screen', 'lit ' + (r.probe.bumper * 100 | 0) + '%  on deck ' + (r.bumperDeck + 1));
 /* The control. If this one lights up, the probe is measuring the
    background and every result above is meaningless. */
+/*
+ * AND IT IS A COMPARISON, NOT AN ABSOLUTE. The first version asserted
+ * that a shaken frame differs from a still one by more than 10% of
+ * pixels, and it went green, then red, then green again on identical
+ * code -- because struck objects now recoil LOCALLY with their own
+ * per-frame randomness, so two "still" frames are not identical
+ * whenever a pop or a sling happens to be lit in the probe. The
+ * baseline moves, so the test has to measure against the baseline
+ * rather than against zero.
+ */
 var shk = r.shake || {};
-check(shk.moved > shk.px * 0.10,
+var mv = shk.moved / (shk.px || 1), st = shk.still / (shk.px || 1);
+/*
+ * ONE PER CENT, and the number is low for a reason worth writing
+ * down: this board is a dark near-monochrome photograph, so sliding
+ * it fifteen pixels leaves most pixels reading the same value as
+ * their neighbour did. A working shake moves 2-3% of them. A dead one
+ * moves exactly 0.0%, which is what this existed to catch, so the
+ * gap between the two is what matters rather than the absolute size.
+ */
+check(mv > 0.01 && st < 0.005,
       'a shake actually moves the picture',
-      'shake 30 changed ' + Math.round((shk.moved / (shk.px || 1)) * 100) +
-      '% of pixels; two still frames differ by ' +
-      Math.round((shk.still / (shk.px || 1)) * 100) + '%');
+      'shake 30 changed ' + Math.round(mv * 100) +
+      '% of pixels; two still frames differ by ' + Math.round(st * 100) + '%');
 
 check(r.probe.emptyMid < 0.12, 'CONTROL: open playfield reads as empty',
       'lit ' + (r.probe.emptyMid * 100 | 0) + '%');
