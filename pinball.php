@@ -778,7 +778,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			body: body.toString()
 		}).then(function (r) { return r.json(); }).then(function (d) {
 			if (!d || !d.ok) return;
-			$carbon.textContent = '+' + Number(d.carbon).toLocaleString() + ' CARBON';
+			$carbon.textContent = (d.best ? 'NEW BEST  ' : '')
+				+ '+' + Number(d.carbon).toLocaleString() + ' CARBON';
+			if (d.best) { $carbon.classList.add('pb-best'); }
+			else        { $carbon.classList.remove('pb-best'); }
 			/*
 			 * AND THE TRAIT, through the platform's own endpoint rather
 			 * than from the game's save. That one call carries the daily
@@ -797,6 +800,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	document.getElementById('pb-again').addEventListener('click', function () {
 		$over.hidden = true;
 		$carbon.textContent = '';
+		$carbon.classList.remove('pb-best');
 		banked = false;                 /* a new game is a new submission */
 		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();

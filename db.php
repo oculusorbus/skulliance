@@ -16713,8 +16713,13 @@ define('SARCOPHAGUS_MAX_SCORE', 2000000000);
  * Returns the CARBON credited, or 0 if the submission was refused or
  * the player is a guest -- the endpoint reports that back so the page
  * can say "signed out" rather than silently paying nothing.
+ *
+ * $run_id comes back by reference because sarcophagusIsNewBest() needs
+ * to exclude the row this call just wrote, and the caller has no other
+ * way to name it. 0 whenever nothing was saved.
  */
-function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $skulls, $raids, $wardens, $secs, $token) {
+function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $skulls, $raids, $wardens, $secs, $token, &$run_id = null) {
+	$run_id = 0;
 	$user_id = intval($user_id);
 	if ($user_id <= 0) return 0;              /* guest -- nothing to save */
 
@@ -16759,7 +16764,7 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 		error_log('sarcophagusFinalizeRun: ' . $conn->error);
 		return 0;
 	}
-	$run_id = $conn->insert_id;
+	$run_id = (int) $conn->insert_id;
 	if ($run_id <= 0) return 0;
 
 	updateBalance($conn, $user_id, 15, $carbon);   /* 15 = CARBON */

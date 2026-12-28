@@ -54,6 +54,7 @@ if ($user_id <= 0) {
 	exit;
 }
 
+$run_id = 0;
 $carbon = sarcophagusFinalizeRun(
 	$conn,
 	$user_id,
@@ -64,12 +65,23 @@ $carbon = sarcophagusFinalizeRun(
 	$_POST['raids']   ?? 0,
 	$_POST['wardens'] ?? 0,
 	$_POST['secs']    ?? 0,
-	$_POST['token']   ?? ''
+	$_POST['token']   ?? '',
+	$run_id
 );
+
+/*
+ * A personal best is worth saying out loud, and it is the one thing the
+ * player cannot work out from the card in front of them -- their own
+ * previous best is not on screen. Asked only when a row was actually
+ * written, and excluding that row, or every game would be its own best.
+ */
+$best = $carbon > 0
+	&& sarcophagusIsNewBest($conn, $user_id, $run_id, (float) ($_POST['score'] ?? 0));
 
 echo json_encode(array(
 	'ok'     => $carbon > 0,
 	'carbon' => (int) $carbon,
+	'best'   => (bool) $best,
 	/* 'refused' rather than an error: a duplicate token and a rejected
 	   submission look identical from here on purpose, and neither is
 	   something the player can act on. */
