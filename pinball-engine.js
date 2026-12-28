@@ -1029,7 +1029,23 @@ Table.prototype.buildUpper = function (deck) {
      * nothing, with no wall involved and nothing new to collide with.
      */
     this.chain([Vec2(W - 0.44, yBot), Vec2(W - 0.44, 2.80)], MAT.wall, 'shooter');
-    this.chain([Vec2(W, yBot), Vec2(W - 0.44, yBot)], MAT.wall, 'lane-floor');
+    /*
+     * THE LANE FLOOR IS NOT THE CABINET FLOOR. "Ball is off center and
+     * needs to move to between the bottom of the pipes."
+     *
+     * It was at yBot, the bottom edge of the whole cabinet, so a ball
+     * waiting on the plunger rested at -0.565 -- buffer row 1121, two
+     * ball-widths below the painted pipe ends at 1070 and sitting in
+     * the apron's shadow instead of in the channel the art draws for
+     * it. The painting puts the shooter's seat right under those two
+     * rounded ends; -0.45 lands the ball's centre on row 1089, which
+     * is in it.
+     *
+     * It costs 0.25 off a 3.5 lane, which the plunge does not notice:
+     * measured after the change the ball still clears the dome and
+     * comes down the far side on a full-power launch.
+     */
+    this.chain([Vec2(W, -0.45), Vec2(W - 0.44, -0.45)], MAT.wall, 'lane-floor');
   }
 
   this.spire(deck, top, S);
@@ -2334,10 +2350,22 @@ function Pinball(opts) {
  * than reaching for a particular deck's bats, so adding a deck does
  * not touch the input code or the renderer.
  */
+/*
+ * THE BATS DO NOT ANSWER WHILE THE WARDEN IS DYING. "Maybe even freeze
+ * the bats too."
+ *
+ * It reads as the machine taking the moment back off the player, which
+ * is the point of a cutscene in a game that otherwise never has one --
+ * and it is also the only way the freeze can be honest. A held bat is
+ * a motor running against a joint; leave it live and the one object
+ * still moving on a frozen table is the one the player is holding.
+ */
 Pinball.prototype.pressLeft = function (on) {
+  if (this.wphase) on = false;
   for (var i = 0; i < this.decks.length; i++) this.decks[i].flipL.press(on);
 };
 Pinball.prototype.pressRight = function (on) {
+  if (this.wphase) on = false;
   for (var i = 0; i < this.decks.length; i++) this.decks[i].flipR.press(on);
 };
 
@@ -2562,7 +2590,7 @@ Pinball.prototype.addBall = function (x, y) {
  * "I don't feel in control."
  */
 Pinball.prototype.serve = function () {
-  this.ball = this.addBall(T.W - 0.22, -0.35);
+  this.ball = this.addBall(T.W - 0.22, -0.28);   /* clear of the lane floor at -0.45 */
   this.ready = true;
 };
 
@@ -2910,13 +2938,21 @@ Pinball.prototype.applyPending = function () {
 var HOLD_NUDGE = {
   /*            dx      dy     read off the painting at 1:1, in world
                                units; +dy is UP the table            */
-  'mouth':    [-0.031, 0.289],   /* L1: the ball sat low in the port  */
+  'mouth':    [ 0.007, 0.215],   /* L1: the ball sat low in the port  */
   'crypt':    [ 0.016, 0.016],   /* L1: all but in register already   */
-  'mouth#1':  [-0.031, 0.094],   /* L2: low-left of the rosette       */
-  'spire#1':  [ 0.000, 0.242]    /* L2: the socket is the dark arch   */
+  'mouth#1':  [ 0.031,-0.094],   /* L2: the rosette's eye is low      */
+  'spire#1':  [ 0.047, 0.141]    /* L2: the socket sits right of stem */
 };
 
 function holdNudge(id) { return HOLD_NUDGE[id] || null; }
+
+/* exposed so the placement harness parks a ball exactly where a
+   capture would, without having to shoot one in */
+Pinball.prototype.HOLD_NUDGE_FOR = holdNudge;
+
+/* The table itself, so the alignment tool writes into the one the
+   game reads rather than keeping a second copy in sync. */
+Pinball.HOLD_NUDGE = HOLD_NUDGE;
 
 
 /* Let a held ball go, kicked the way its scoop points. */
@@ -3478,7 +3514,9 @@ Pinball.prototype.newGame = function () {
   this.arenaEnds = 0;
   this.wphase = '';             /* '' | 'die' | 'rise' */
   this.wtime = 0;
+  this.wfly = 0;                /* 0 assembled .. 1 flung apart */
   this.wseal = false;
+  this.frozen = null;
   this.lockLit = false;
   this.superLit = false;
   this.lanes = {};
@@ -3870,8 +3908,56 @@ Pinball.prototype.wardenFall = function (final) {
      that closes it. One flag, decided here, read nowhere else. */
   this.wseal = !final;
   this.shake = 26;
+  this.freezeTable();
   this.events.push({ type: 'wardenDie' });
   this.talk(final ? 'THE WARDEN DIES AGAIN' : 'THE WARDEN COMES APART', 2.2);
+};
+
+/*
+ * EVERYTHING STOPS. "Maybe even freeze all the balls in place so the
+ * player can focus on the sequence."
+ *
+ * Which is the right call for a reason beyond focus: this sequence
+ * runs with up to three balls loose inside a sealed floor whose pops
+ * are about to leave the table. A pop that flies off is a collider
+ * that vanishes, and a ball travelling through the space where one
+ * used to be either falls into the nest or through the rail. Freezing
+ * the balls makes the spectacle possible rather than merely clearer.
+ *
+ * Velocities are STORED, not re-derived. A ball thawed at rest in the
+ * middle of a sealed floor has had a live shot taken away from it; a
+ * ball thawed at the speed it was doing has had a second and a half
+ * of film run in front of it and lost nothing.
+ */
+Pinball.prototype.freezeTable = function () {
+  if (this.frozen) return;
+  this.frozen = [];
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], v = b.getLinearVelocity();
+    this.frozen.push({ b: b, vx: v.x, vy: v.y, w: b.getAngularVelocity() });
+    b.setLinearVelocity(Vec2(0, 0));
+    b.setAngularVelocity(0);
+    b.setActive(false);
+  }
+  /* and the ring stops dead, because the pops are leaving it */
+  var t = this.table;
+  if (t && t.bumpers) for (i = 0; i < t.bumpers.length; i++) {
+    if (t.bumpers[i].orbit && t.bumpers[i].body) t.bumpers[i].body.setActive(false);
+  }
+};
+
+Pinball.prototype.thawTable = function () {
+  var f = this.frozen, i;
+  this.frozen = null;
+  if (f) for (i = 0; i < f.length; i++) {
+    f[i].b.setActive(true);
+    f[i].b.setLinearVelocity(Vec2(f[i].vx, f[i].vy));
+    f[i].b.setAngularVelocity(f[i].w);
+  }
+  var t = this.table;
+  if (t && t.bumpers) for (i = 0; i < t.bumpers.length; i++) {
+    if (t.bumpers[i].orbit && t.bumpers[i].body) t.bumpers[i].body.setActive(true);
+  }
 };
 
 /*
@@ -3881,7 +3967,30 @@ Pinball.prototype.wardenFall = function (final) {
  * top floor would have left the Warden in pieces forever.
  */
 Pinball.prototype.stepFall = function (dt) {
-  if (!this.wphase) return;
+  if (!this.wphase) { this.wfly = 0; return; }
+
+  /*
+   * wfly is ONE number from 0 (assembled) to 1 (fully flung) and it
+   * drives the skull's wedges and the ring's pops together, so the
+   * board comes apart as one object rather than as two effects that
+   * happen to overlap. Death runs it up, the resurrection runs it
+   * down, and the renderer never has to know which phase it is in.
+   */
+  this.wfly = (this.wphase === 'die')
+    ? 1 - Math.max(0, this.wtime) / this.WARDEN_DIE
+    : Math.max(0, this.wtime) / this.WARDEN_RISE;
+
+  /*
+   * AND THE SHAKE IS SUSTAINED, not a single impulse. "The whole board
+   * shaking." One shake = 26 decays inside a quarter of a second and
+   * the remaining 1.25s of the death played on a still table. It is
+   * written every frame now, hardest at the break and easing off, and
+   * the resurrection shakes too -- rising as the pieces close in,
+   * because something heavy is being reassembled.
+   */
+  var k = (this.wphase === 'die') ? (1 - this.wfly) : (1 - this.wfly);
+  this.shake = Math.max(this.shake, 4 + 20 * k * k);
+
   this.wtime -= dt;
   if (this.wtime > 0) return;
 
@@ -3903,6 +4012,8 @@ Pinball.prototype.stepFall = function (dt) {
 
   this.wphase = '';
   this.wtime = 0;
+  this.wfly = 0;
+  this.thawTable();
   if (this.wseal) { this.wseal = false; this.startArena(); }
 };
 
@@ -3959,6 +4070,7 @@ Pinball.prototype.ONCORE_NOTE = function () {
 Pinball.prototype.stepRing = function (dt) {
   var t = this.table, i;
   if (!t || !t.bumpers) return;
+  if (this.wphase) return;        /* the pops are off the ring */
   this.ringAngle = (this.ringAngle || 0) + dt * (Math.PI * 2 / 18);
   for (i = 0; i < t.bumpers.length; i++) {
     var bm = t.bumpers[i];

@@ -966,6 +966,89 @@ function multiball() {
   tone({ w: 'sine', f: 58, a: 0.01, d: 0.95, g: 0.30, at: 0.92, bus: mechBus, prio: 9 });
 }
 
+/*
+ * THE WARDEN COMES APART. "Audio should be a factor in making the
+ * death and the resurrection more impactful. It needs to feel like an
+ * event."
+ *
+ * Built as a DEMOLITION rather than as a hit, which is the difference
+ * between a bumper and a boss: a hit is one transient, and a thing
+ * being destroyed is a transient followed by a second of consequence.
+ * Four layers, in the order the ear expects them --
+ *
+ *   the shear    a hard band of noise swept down, which is metal
+ *                letting go rather than metal being struck
+ *   the sub      58Hz dropping to 31 over most of a second, the part
+ *                that is felt rather than heard; it is what makes a
+ *                phone speaker sound like a bigger room
+ *   the debris   eight short bandpassed cracks scattered across 0.6s,
+ *                one per pop leaving the ring, pitched up as they get
+ *                further out so they read as travelling
+ *   the groan    a detuned pair an octave down, held, which is the
+ *                thing itself rather than the wreckage
+ *
+ * It ducks hard and for a long time. Everything else on the table is
+ * frozen anyway, so there is nothing for the mix to protect.
+ */
+function wardenDie() {
+  if (!ctx) return;
+  duck(0.5, 1.4, 0.8);
+  noise({ type: 'bandpass', f: 2600, f2: 220, fd: 0.42, q: 0.8, d: 0.46,
+          g: 0.60, a: 0.0006, prio: 10 });
+  noise({ type: 'highpass', f: 6400, q: 0.7, d: 0.030, g: 0.34, a: 0.0004, prio: 10 });
+  tone({ w: 'sine', f: 58, f2: 31, a: 0.002, d: 1.15, pd: 0.85,
+         g: 0.46, bus: mechBus, prio: 10 });
+  tone({ w: 'triangle', f: 132, f2: 44, a: 0.002, d: 0.70, pd: 0.42,
+         g: 0.30, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 8; i++) {
+    var t = 0.04 + i * 0.072;
+    noise({ type: 'bandpass', f: 900 + i * 320, q: 4.5, d: 0.055 + (8 - i) * 0.004,
+            g: 0.17, a: 0.0006, at: t, prio: 8 });
+  }
+  var f = DECK_ROOT[deck];
+  [0, -1].forEach(function (c2, k) {
+    tone({ w: 'organ', f: f * st(-12 + c2 * 0.08), a: 0.05, d: 1.05, g: 0.15,
+           at: 0.10 + k * 0.02, lp: 1400, prio: 9 });
+  });
+}
+
+/*
+ * AND IT PUTS ITSELF BACK TOGETHER. The exact inverse shape: where
+ * the death opens with its loudest moment and decays, this one starts
+ * at nothing and ARRIVES -- a rising sweep under a tightening stutter,
+ * landing on one struck chord at the instant the pieces meet.
+ *
+ * The stutter accelerates, 0.13s between clicks down to 0.04, because
+ * an accelerating rhythm is the oldest way there is to tell an ear
+ * that something is about to happen. The landing is a fifth and an
+ * octave over the deck's own root, so the resurrection resolves into
+ * the key the floor is already playing in rather than announcing a
+ * new one.
+ */
+function wardenRise() {
+  if (!ctx) return;
+  duck(0.45, 1.1, 0.7);
+  noise({ type: 'bandpass', f: 180, f2: 2800, fd: 0.80, q: 1.4, d: 0.85,
+          g: 0.26, a: 0.03, prio: 9 });
+  tone({ w: 'sine', f: 34, f2: 72, a: 0.04, d: 0.86, pd: 0.70,
+         g: 0.34, bus: mechBus, prio: 9 });
+  var t = 0, gap = 0.13;
+  while (t < 0.80) {
+    noise({ type: 'bandpass', f: 1500 + t * 2600, q: 6.0, d: 0.030,
+            g: 0.10 + t * 0.10, a: 0.0005, at: t, prio: 7 });
+    gap *= 0.80; t += gap;
+  }
+  var f = DECK_ROOT[deck] * 2;
+  [0, 7, 12].forEach(function (sm) {
+    tone({ w: 'organ', f: f * st(sm), a: 0.004, d: 0.80, g: 0.19, at: 0.84,
+           lp: 3000, prio: 10 });
+  });
+  tone({ w: 'bell', f: f * st(12), a: 0.002, d: 1.10, g: 0.14, at: 0.85, prio: 9 });
+  noise({ type: 'bandpass', f: 2200, q: 0.9, d: 0.10, g: 0.30, a: 0.0006,
+          at: 0.84, prio: 10 });
+  tone({ w: 'sine', f: 62, a: 0.002, d: 0.70, g: 0.34, at: 0.84, bus: mechBus, prio: 10 });
+}
+
 function modeStart() {
   duck(0.3, 0.5, 0.5);
   noise({ type: 'lowpass', f: 5000, f2: 400, fd: 0.18, q: 1.0, d: 0.22, g: 0.24, a: 0.004, prio: 9 });
@@ -1351,6 +1434,8 @@ PBAudio.event = function (e, game) {
     case 'climb':       climb(e.deck); break;
     case 'fall':        fall(e.deck); break;
     case 'modestart':   modeStart(); break;
+    case 'wardenDie':   wardenDie(); break;
+    case 'wardenRise':  wardenRise(); break;
     case 'multiball':   multiball(); break;
     case 'drain':       drain(); break;
     case 'knock':       knocker(); break;

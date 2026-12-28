@@ -178,23 +178,29 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-stats div { text-align:center; flex:1; }
 .pb-stats b { display:block; font:bold 1.26rem/1 'Courier New',monospace; color:#e8eaed;
   letter-spacing:.04em; font-variant-numeric:tabular-nums; }
-.pb-stats span { display:block; font-size:.54rem; letter-spacing:.2em; color:#6c8899; margin-top:3px; }
+.pb-stats span { display:block; font-size:.54rem; letter-spacing:.2em; color:var(--pb-dim); margin-top:3px; }
 /* The collection reads as a bank of five lamps, which is what it is on
    a real cabinet. A held letter is lit; an owed one is still THERE,
    dim, because a gap would make the word unreadable and the word is
    the point. */
 .pb-skull { margin-top:9px; display:flex; justify-content:center; gap:.42em; }
 .pb-skull b { font:bold .78rem/1 'Courier New',monospace; letter-spacing:.1em;
-  color:#2d4454; transition:color .12s linear; }
-.pb-skull b.on { color:#00c8a0; text-shadow:0 0 6px rgba(0,200,160,.45); }
+  color:#453c32; transition:color .12s linear; }
+.pb-skull b.on { color:#e3d4b4; text-shadow:0 0 7px rgba(216,196,154,.55); }
 .pb-say { margin-top:8px; text-align:center; font:bold .64rem/1.3 'Courier New',monospace;
-  letter-spacing:.14em; color:#f5a623; min-height:1.3em; }
+  letter-spacing:.14em; color:#d8c49a; min-height:1.3em; }
 /* Dimmer and smaller than the say line on purpose: a standing
    instruction should not shout over an award. */
 .pb-goal { margin-top:3px; text-align:center; font:.56rem/1.3 'Courier New',monospace;
-  letter-spacing:.12em; color:#6c8899; min-height:1.3em; }
+  letter-spacing:.12em; color:var(--pb-dim); min-height:1.3em; }
 
-.pb-field { position:relative; background:#05080c; border:1px solid #23394a; border-top:0; }
+/* THE LAST BLUE ON THE PAGE, and the owner found it as a hairline
+   between the playfield and the apron: this border was #23394a, and
+   the only place it still showed was where the two panels no longer
+   covered it. The field sits INSIDE the machined frames now, so what
+   it needs is a seam, not a rule. */
+.pb-field { position:relative; background:#05080c;
+  border:1px solid var(--pb-edge); border-top:0; }
 .pb-field { display:flex; justify-content:center; align-items:stretch; }
 /*
  * THE CANVAS IS THE SHAPE OF THE BUFFER, 192 x 288, and not the shape
@@ -222,19 +228,18 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   background:rgba(5,8,12,.82); }
 .pb-over[hidden] { display:none !important; }
-.pb-over-card { text-align:center; padding:18px 22px; border:1px solid #00c8a0;
-  border-radius:10px; background:#0a141d; }
+/* The plate, its frame and its type colours are pinball-bars.css;
+   what stays here is the card's own spacing. */
+.pb-over-card { text-align:center; padding:4px 10px 8px; }
 .pb-over-card h2 { margin:0 0 6px; font:bold .9rem/1 'Courier New',monospace;
-  letter-spacing:.2em; color:#e0466b; text-transform:none; border:0; padding:0; text-align:center; }
-.pb-over-s b { font:bold 2rem/1 'Courier New',monospace; color:#00c8a0;
+  letter-spacing:.2em; text-transform:none; border:0; padding:0; text-align:center; }
+.pb-over-s b { font:bold 2rem/1 'Courier New',monospace;
   font-variant-numeric:tabular-nums; }
-.pb-over-card button { margin-top:12px; background:transparent; color:#00c8a0;
-  border:1px solid rgba(0,200,160,.5); border-radius:7px; padding:9px 18px;
+.pb-over-card button { margin-top:12px; border-radius:7px; padding:9px 18px;
   font:inherit; font-size:.82rem; cursor:pointer; }
-.pb-over-card button:hover { background:rgba(0,200,160,.12); }
 
 .pb-bottom { padding:2px 2px 4px; }
-.pb-plunge { height:7px; border-radius:4px; overflow:hidden; }
+.pb-plunge { border-radius:4px; overflow:hidden; }   /* height and depth: pinball-bars.css */
 .pb-keys { display:flex; justify-content:space-between; gap:6px; margin-top:8px;
   font-size:.58rem; letter-spacing:.06em; }
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
@@ -412,6 +417,43 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	   tag out in this very comment took the whole file down once --
 	   PHP does not care that it is inside a JavaScript comment.) */
 	if (window.PB_ADMIN) {
+		/*
+		 * THE ALIGNMENT TOOL. [ and ] walk every adjustable element,
+		 * the arrows move the selected one a buffer pixel at a time
+		 * (five with shift), and backslash prints the whole table to
+		 * the console ready to paste into the source.
+		 *
+		 * It exists because this board's art defeats measurement --
+		 * see the comment on PinballAlign. Admin only, and it moves
+		 * only what is DRAWN plus where a captured ball rests; no
+		 * collider is reachable from here.
+		 */
+		/*
+		 * AND IT IS A MODE, not a set of live keys. The arrows are the
+		 * FLIPPERS and the plunger; binding them here would have taken
+		 * the controls off the one account that plays this table most.
+		 * 0 toggles, and nothing is captured until it is on.
+		 */
+		var align = window.PinballAlign ? new PinballAlign(game, view) : null;
+		var aligning = false;
+		if (align) document.addEventListener('keydown', function (e) {
+			if (e.key === '0') {
+				aligning = !aligning;
+				if (aligning) { align.show(); }
+				else { align.dump(); game.talk('ALIGN OFF', 2); }
+				e.preventDefault();
+				return;
+			}
+			if (!aligning) return;
+			var k = e.key, n = e.shiftKey ? 5 : 1;
+			if (k === '[')  { align.step(-1); e.preventDefault(); return; }
+			if (k === ']')  { align.step(1);  e.preventDefault(); return; }
+			if (k === '\\') { align.dump();   e.preventDefault(); return; }
+			if (k === 'ArrowLeft')  { align.nudge(-n, 0); e.preventDefault(); return; }
+			if (k === 'ArrowRight') { align.nudge(n, 0);  e.preventDefault(); return; }
+			if (k === 'ArrowUp')    { align.nudge(0, n);  e.preventDefault(); return; }
+			if (k === 'ArrowDown')  { align.nudge(0, -n); e.preventDefault(); return; }
+		});
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
 			var d = parseInt(e.key, 10) - 1;
@@ -627,6 +669,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			 */
 			wrap.style.removeProperty('--pb-fit');
 			cab.style.marginLeft = ''; cab.style.marginRight = '';
+			cv.style.marginLeft = '';          /* the phone branch centres it */
 			var dpr = Math.min(window.devicePixelRatio || 1, 2);
 			var rd = wrap.getBoundingClientRect();
 			var topd = rd.top + (window.scrollY || window.pageYOffset || 0);
@@ -655,12 +698,45 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		   ratio the integer multiple is within a couple of per cent of
 		   the screen anyway, and the edge-to-edge board was asked for
 		   explicitly. */
-		cab.style.maxWidth = ''; cv.style.width = ''; cv.style.height = '';
+		cab.style.maxWidth = '';
 		wrap.style.removeProperty('--pb-fit');
 		var r = wrap.getBoundingClientRect();
 		var top = r.top + (window.scrollY || window.pageYOffset || 0);
 		var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
 		var avail = Math.max(320, vh - top - 8);
+
+		/*
+		 * THE BOARD YIELDS, NOT THE APRON. "Plunger bar is covered by
+		 * the Safari URL bar in iPhone again."
+		 *
+		 * Again, because the last fix tightened the rows inside the
+		 * backglass and the machined frame then put 34px back. Taking
+		 * it out of the rows a second time would just leave the next
+		 * change to spend it, so this stops being a budget and becomes
+		 * an ORDER: the cabinet's furniture is measured first, and the
+		 * playfield gets whatever is left.
+		 *
+		 * The board is 2:3 and must stay 2:3 -- a squashed board puts
+		 * every one of today's registration measurements out at once
+		 * -- so when the height has to come down the width comes with
+		 * it and the cabinet centres what remains. Full-bleed is kept
+		 * wherever it fits, which on most phones is still everywhere.
+		 *
+		 * Measured off visualViewport, which is the only height on iOS
+		 * that excludes the URL bar, and with 10px of slack because
+		 * that bar animates.
+		 */
+		var cw0 = document.documentElement.clientWidth;
+		var gl = document.querySelector('.pb-glass');
+		var bo = document.querySelector('.pb-bottom');
+		var furniture = (gl ? gl.offsetHeight : 0) + (bo ? bo.offsetHeight : 0);
+		var room = vh - top - furniture - 10;
+		var bw = cw0, bh = cw0 * 1152 / 768;
+		if (room > 160 && bh > room) { bh = room; bw = bh * 768 / 1152; }
+		cv.style.width = Math.round(bw) + 'px';
+		cv.style.height = Math.round(bh) + 'px';
+		cv.style.marginLeft = Math.round((cw0 - bw) / 2) + 'px';
+		cv.style.display = 'block';
 		/* Only ever a FLOOR for the wrap, never a cap on the cabinet:
 		   the table is full width now, so its height is whatever that
 		   width implies, and this just centres it in what is left. */

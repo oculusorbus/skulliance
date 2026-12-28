@@ -78,6 +78,21 @@ var LW = PPU / 32;
    no holes and no drop banks. Deck 1's carries everything; deck 3 is
    a texture and carries nothing, which is what `material` already
    says. Keyed by deck index. */
+/*
+ * WHERE A STANDUP'S PICTURE SITS RELATIVE TO ITS COLLIDER, in world
+ * units. Set live with the alignment tool (see PBAlign) rather than
+ * measured off a crop -- every hole and panel on this table that was
+ * placed by measuring a JPEG has had to be placed again.
+ */
+var PANEL_NUDGE = { lidR: [0.055, 0.070] };
+
+/*
+ * AND WHERE A LETTER SITS ON ITS TARGET. Module scope, not a local in
+ * drawLetters, because the alignment tool writes into this object and
+ * a local would have been a copy it could not reach.
+ */
+var LETTER_NUDGE = { S: [-0.094, 0.336], K: [0.094, 0.336] };
+
 var ART_OMITS = {
   /*
    * THE PIT OMITS NOTHING. It paints all three of its ports, ring AND
@@ -1201,6 +1216,25 @@ View.prototype.drawFeatures = function () {
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     var su = t.standups[i], q = su.pts;
     /*
+     * A DRAWN PANEL MAY SIT OFF ITS COLLIDER, and only the drawing
+     * moves. "The U overlay needs to move... so that the edge is
+     * hugging the edge of the mechanical lung and so the inner edge
+     * lines up with the rail."
+     *
+     * The collider is tuned against the ball and the painting is a
+     * composition; where the two want different places, the painting
+     * gives way last. So the lifted plate is offset here and the
+     * fixture underneath never knows -- a target still catches a ball
+     * exactly where it always did.
+     */
+    var pn = PANEL_NUDGE[Pinball.baseId(su.id)];
+    if (pn) {
+      q = [];
+      for (var qq = 0; qq < su.pts.length; qq++) {
+        q.push({ x: su.pts[qq].x + pn[0], y: su.pts[qq].y + pn[1] });
+      }
+    }
+    /*
      * THE SKULL IS A SPRITE, cut out of the owner's own mockup --
      * "where is the skull? can't you cut it out and render it?" A
      * polygon filled from a ramp was a grey blob; the thing the whole
@@ -1879,8 +1913,6 @@ View.prototype.drawLetters = function () {
    * applied on every deck, because the shoulders are the same shape on
    * all three floors.
    */
-  var LETTER_NUDGE = { S: [-0.141, 0.500], K: [0.141, 0.500] };
-
   var i, c;
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
     /* baseId, because a standup on any floor but the first is built
@@ -1949,8 +1981,43 @@ View.prototype.onGrid = function (g, draw) {
  */
 View.prototype.drawBumpers = function (t, P) {
   var bc = this.ctx, i, Pi = P;
+  /*
+   * THE RING LEAVES THE BOARD WHEN THE WARDEN DOES. "The bumpers
+   * flying off in every direction and the whole board shaking... then
+   * the resurrection triggers the bumpers to come back."
+   *
+   * One number does it, the engine's wfly, which runs 0 to 1 on the
+   * death and 1 to 0 on the resurrection -- so this is not two
+   * animations, it is one journey played in both directions, and the
+   * pops land back exactly on the ring they left because they return
+   * along the radius they went out on.
+   *
+   * They fly OUTWARD FROM THE NEST and not in random directions,
+   * which is the detail that makes it read as the skull doing it
+   * rather than as a physics accident: eight objects leaving one
+   * centre at once is an explosion, eight objects leaving in eight
+   * unrelated directions is noise. The travel is cubed on the way out
+   * so they leave fast and keep going, and the fade is held back
+   * until they are well clear, so the eye follows a pop rather than
+   * losing it in the first frame.
+   */
+  var fly = this.g.wfly || 0;
+  var dying = this.g.wphase === 'die';
     if (t.bumpers && P) for (i = 0; i < t.bumpers.length; i++) {
       var bm = t.bumpers[i], hot = bm.lit > 0;
+      var fx = 0, fy = 0, fa = 1, fr = 1;
+      if (fly > 0 && bm.orbit) {
+        var dx = bm.x - bm.orbit.cx, dy = bm.y - bm.orbit.cy;
+        var dl = Math.sqrt(dx * dx + dy * dy) || 1;
+        /* eased hard: a thrown thing covers most of its distance in
+           the first third of the time it is visible */
+        var e = dying ? Math.pow(fly, 0.6) : Math.pow(fly, 1.7);
+        var reach = e * 5.4;
+        fx = (dx / dl) * reach; fy = (dy / dl) * reach;
+        fa = 1 - Math.min(1, Math.max(0, (fly - 0.45) / 0.55));
+        fr = 1 + e * 0.35;          /* and they tumble toward the eye */
+        if (fa <= 0.02) continue;
+      }
       /* The plate paints the rosette; what it cannot paint is the
          moment one fires. Same rule as every other object. */
       /*
@@ -1961,6 +2028,16 @@ View.prototype.drawBumpers = function (t, P) {
        */
       if (this.plated && !this.omits.bumper) {
         if (hot) this.hitGlow(bm.x, bm.y, bm.r * 1.9, 'EMBER', 1);
+        continue;
+      }
+      if (fly > 0) {
+        /* A pop in flight is lit from the blast behind it, so it is
+           drawn hot whatever it was doing when the skull went. */
+        bc.save();
+        bc.globalAlpha = fa;
+        this.disc(bm.x + fx, bm.y + fy, bm.r * fr, 'EMBER', true);
+        bc.restore();
+        this.hitGlow(bm.x + fx, bm.y + fy, bm.r * 1.6 * fr, 'EMBER', fa);
         continue;
       }
       /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
@@ -2554,6 +2631,129 @@ function run(game, view) {
   global.requestAnimationFrame(frame);
 }
 
+/* ------------------------------------------------------------------ *
+ * THE ALIGNMENT TOOL
+ * ------------------------------------------------------------------ *
+ *
+ * WHY THIS EXISTS, and it is the same reason the render harness does.
+ *
+ * Every element on this table that was placed by measuring the art
+ * has had to be placed again, several of them three times. A ball
+ * "10px below its socket" turned out to be 33px above it; a
+ * seven-landmark fit stretched a whole board; a ring detector found
+ * the wrong ring on two floors out of three. The failure is not
+ * carelessness, it is the art: this is a photographic biomechanical
+ * painting in which a dark recess, a shadow between two pipes and a
+ * ball's own contact shadow are the same pixels, and no threshold
+ * tells them apart.
+ *
+ * A person looking at the screen tells them apart instantly. So the
+ * person gets the controls:
+ *
+ *   [ and ]   step through every adjustable element
+ *   arrows    move the selected one by one buffer pixel
+ *   shift     by five
+ *   \         print the whole table, ready to paste
+ *
+ * It parks a ball in each saucer as you select it, so what you are
+ * aiming is the thing you will actually see in play, and it writes
+ * into the same three tables the game reads -- no second source of
+ * truth and nothing to copy across by hand except the final paste.
+ *
+ * Admin only, bound in the page beside the deck-jump keys.
+ */
+function alignList(g) {
+  var out = [], t = g.table, i, b;
+  if (t && t.scoops) for (i = 0; i < t.scoops.length; i++) {
+    b = Pinball.baseId(t.scoops[i].id);
+    if (b === 'mouth' || b === 'crypt' || b === 'spire') {
+      out.push({ kind: 'hold', id: t.scoops[i].id, sc: t.scoops[i] });
+    }
+  }
+  ['S', 'K', 'U', 'L', 'L2'].forEach(function (k) {
+    out.push({ kind: 'letter', id: k });
+  });
+  if (t && t.standups) for (i = 0; i < t.standups.length; i++) {
+    if (Pinball.STANDUP_LETTER[Pinball.baseId(t.standups[i].id)]) {
+      out.push({ kind: 'panel', id: t.standups[i].id,
+                 base: Pinball.baseId(t.standups[i].id) });
+    }
+  }
+  return out;
+}
+
+function Align(game, view) {
+  this.g = game; this.v = view;
+  this.items = alignList(game);
+  this.i = 0;
+}
+Align.prototype.cur = function () { return this.items[this.i]; };
+Align.prototype.vec = function () {
+  var it = this.cur();
+  if (!it) return [0, 0];
+  if (it.kind === 'hold')   return Pinball.HOLD_NUDGE[it.id] || [0, 0];
+  if (it.kind === 'letter') return LETTER_NUDGE[it.id] || [0, 0];
+  return PANEL_NUDGE[it.base] || [0, 0];
+};
+Align.prototype.put = function (xy) {
+  var it = this.cur();
+  if (!it) return;
+  if (it.kind === 'hold')        Pinball.HOLD_NUDGE[it.id] = xy;
+  else if (it.kind === 'letter') LETTER_NUDGE[it.id] = xy;
+  else                           PANEL_NUDGE[it.base] = xy;
+};
+Align.prototype.say = function () {
+  var it = this.cur(), xy = this.vec();
+  if (!it) return;
+  this.g.talk(it.kind.toUpperCase() + ' ' + it.id + '   ' +
+              (xy[0] >= 0 ? '+' : '') + xy[0].toFixed(3) + '  ' +
+              (xy[1] >= 0 ? '+' : '') + xy[1].toFixed(3), 9);
+};
+/* Selecting a saucer parks a ball in it and jumps the camera to its
+   floor, because an offset you cannot see is an offset you cannot
+   judge. */
+Align.prototype.show = function () {
+  var it = this.cur(); if (!it) return;
+  var g = this.g, d = 0;
+  if (it.kind === 'hold') d = Math.floor(it.sc.y / Pinball.T.PITCH);
+  else if (it.id && /#(\d)/.test(it.id)) d = parseInt(/#(\d)/.exec(it.id)[1], 10);
+  g.floor = d;
+  if (it.kind === 'hold' && g.balls.length) {
+    var b = g.balls[0], xy = this.vec();
+    b.setActive(true);
+    b.setLinearVelocity(planck.Vec2(0, 0));
+    b.setAngularVelocity(0);
+    b.setPosition(planck.Vec2(it.sc.x + xy[0], it.sc.y + xy[1]));
+    b.setActive(false);              /* it must not fall while you aim */
+  }
+  this.say();
+};
+Align.prototype.step = function (n) {
+  this.i = (this.i + n + this.items.length) % this.items.length;
+  this.show();
+};
+Align.prototype.nudge = function (dx, dy) {
+  var xy = this.vec(), k = 1 / 128;      /* one buffer pixel */
+  this.put([ +(xy[0] + dx * k).toFixed(4), +(xy[1] + dy * k).toFixed(4) ]);
+  this.show();
+};
+Align.prototype.dump = function () {
+  var h = [], l = [], p = [], k;
+  for (k in Pinball.HOLD_NUDGE) h.push("  '" + k + "': [" +
+      Pinball.HOLD_NUDGE[k].map(function (n) { return n.toFixed(3); }).join(', ') + "]");
+  for (k in LETTER_NUDGE) l.push('  ' + k + ': [' +
+      LETTER_NUDGE[k].map(function (n) { return n.toFixed(3); }).join(', ') + ']');
+  for (k in PANEL_NUDGE) p.push('  ' + k + ': [' +
+      PANEL_NUDGE[k].map(function (n) { return n.toFixed(3); }).join(', ') + ']');
+  var txt = 'HOLD_NUDGE = {\n' + h.join(',\n') + '\n};\n\n' +
+            'LETTER_NUDGE = {\n' + l.join(',\n') + '\n};\n\n' +
+            'PANEL_NUDGE = {\n' + p.join(',\n') + '\n};';
+  if (global.console) console.log(txt);
+  this.g.talk('PRINTED TO THE CONSOLE', 4);
+  return txt;
+};
+
+global.PinballAlign = Align;
 global.PinballView = View;
 global.pinballBindInput = bindInput;
 global.pinballRun = run;
