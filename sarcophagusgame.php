@@ -135,6 +135,15 @@ a { color: var(--sa-bright); }
 .sa-shot b { display: block; font: bold .62rem/1.4 'Courier New', monospace; letter-spacing: .2em;
   color: var(--sa-bright); margin-top: 10px; text-transform: uppercase; }
 .sa-shot span { display: block; font-size: .78rem; color: var(--sa-dim); }
+/* THE ART DEPLOYS BY FTP AND THE PAGE SHIPS WITH THE CODE, so the two can
+   land apart. An upload that has not arrived yet hides its image and leaves
+   a panel the right shape, rather than a broken-image icon in the hero --
+   the same onerror trick the Launchpad tiles use, and the reason both use
+   an <img> rather than a CSS background. */
+.sa-shot.sa-noart img { display: none; }
+.sa-shot.sa-noart { aspect-ratio: 768 / 1152; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  background: repeating-linear-gradient(135deg, #141210 0 10px, #17140f 10px 20px); }
 
 .sa-sec { padding: 34px 0; border-top: 1px solid var(--sa-edge); }
 .sa-sec h2 { font: bold 1.3rem/1.2 'Courier New', monospace; letter-spacing: .14em;
@@ -173,15 +182,15 @@ a { color: var(--sa-bright); }
 
   <div class="sa-shots">
     <div class="sa-shot">
-      <img src="<?php echo $sa_img; ?>the-pit.webp" width="768" height="1152" alt="The Pit, the bottom playfield of Sarcophagus - biomechanical pipework and ribbed conduit around a central mouth" loading="lazy">
+      <img src="<?php echo $sa_img; ?>the-pit.webp" width="768" height="1152" onerror="this.closest('.sa-shot').classList.add('sa-noart')" alt="The Pit, the bottom playfield of Sarcophagus - biomechanical pipework and ribbed conduit around a central mouth" loading="lazy">
       <b>The Pit</b><span>Where you start, and the only drain that ends a ball.</span>
     </div>
     <div class="sa-shot">
-      <img src="<?php echo $sa_img; ?>the-crypt.webp" width="768" height="1152" alt="The Crypt, the middle playfield of Sarcophagus - a ribbed spine feeding a central spinning hole" loading="lazy">
+      <img src="<?php echo $sa_img; ?>the-crypt.webp" width="768" height="1152" onerror="this.closest('.sa-shot').classList.add('sa-noart')" alt="The Crypt, the middle playfield of Sarcophagus - a ribbed spine feeding a central spinning hole" loading="lazy">
       <b>The Crypt</b><span>The home floor, and where most of a good game is played.</span>
     </div>
     <div class="sa-shot">
-      <img src="<?php echo $sa_img; ?>the-vault.webp" width="768" height="1152" alt="The Vault, the top playfield of Sarcophagus - a symmetrical biomechanical chamber housing the Warden" loading="lazy">
+      <img src="<?php echo $sa_img; ?>the-vault.webp" width="768" height="1152" onerror="this.closest('.sa-shot').classList.add('sa-noart')" alt="The Vault, the top playfield of Sarcophagus - a symmetrical biomechanical chamber housing the Warden" loading="lazy">
       <b>The Vault</b><span>The payoff, the Warden, and nothing that can drain.</span>
     </div>
   </div>
