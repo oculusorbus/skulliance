@@ -2801,7 +2801,19 @@ Pinball.prototype.serve = function () {
  * the painting cut for it. Reading it off the ridges instead put it
  * three pixels left, which was visible.
  */
-  this.ball = this.addBall(5.730, -0.06);
+/*
+ * 5.844, which is column 748. The lane's painted channel used to run
+ * between two pipes at columns 700 and 755 and the ball sat at 730,
+ * dead centre of the shadow between them. The source crop that made
+ * the ports round took the OUTER pipe with it -- profiled on the
+ * rebuilt plate there is one ridge now, at 719, and bare board from
+ * 734 to the cabinet edge.
+ *
+ * So the seat moves out of the one pipe's shadow and into the open
+ * strip beside it, which is where the painting now says a ball
+ * waiting on the plunger belongs.
+ */
+  this.ball = this.addBall(5.844, -0.06);
   this.ready = true;
 };
 
@@ -3233,7 +3245,12 @@ var HOLD_NUDGE = {
    */
   /* Re-measured against the rebuilt plate -- the board moved, so
      every one of these did. Confidence 66, 128 and 116. */
-  'mouth':    [-0.047, 0.094],   /* L1, ring found at (378, 487) */
+  /* Found at five radii and taken from the two that agreed: r=50 and
+     r=54 both land on (381, 494) at confidence 117 and 114, where the
+     smaller radii wander and score half that. A ring detector that
+     gives the same answer twice at different scales has found a ring;
+     one that gives a different answer per radius has found an edge. */
+  'mouth':    [-0.023, 0.039],   /* L1, ring found at (381, 494) */
   'spire':    [ 0.000, 0.016],   /* L1, ring found at (384, 173) */
   'crypt':    [-0.062, 0.031],   /* L1, ring found at (187, 329) */
   /* The Gallery's rosette IS found, once the detector is given a
