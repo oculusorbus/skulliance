@@ -1045,7 +1045,27 @@ Table.prototype.buildUpper = function (deck) {
    * two sloping runs are for. The chutes were doing a job already
    * done, in the busiest part of the board.
    */
-  if (deck > 0 && deck < T.DECKS - 1) this.fallVane(deck);
+  /*
+   * AND THE TOP FLOOR GETS ONE BACK. I had gated it off -- "we don't
+   * need all this scaffolding garbage, just let the ball fall down in
+   * the middle" -- and the garbage was real, but it was VISIBLE
+   * garbage, not structural garbage. The Vault was a flat black board
+   * at the time with every chain drawn as a guide, so the chute and
+   * the vane under its floor were on screen. They are not any more:
+   * that floor is plated, and a plated deck draws no chains at all.
+   *
+   * What the gate actually removed was CONTAINMENT. The cabinet walls
+   * stop at each deck's own springline, so the shaft between two
+   * floors has no sides except the chute. Traced, a ball draining off
+   * the Vault with any sideways speed left the table: x -0.99 and
+   * x 6.99 on a cabinet that runs 0.00 to 6.00. "The ball shoots off
+   * the side of level two and then you lose a ball because of it."
+   *
+   * It is the fall vane that catches it, and the fall vane is the
+   * thing the owner asked for by description: "could we create the
+   * triangles but have them be invisible." They already are.
+   */
+  if (deck > 0) this.fallVane(deck);
   this.content(deck, top);
 };
 
