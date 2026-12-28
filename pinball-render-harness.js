@@ -272,7 +272,11 @@ var PAGE = [
  * player would actually see there.
  */
 '  function onDeck(d){',
-'    v.deck = d; v.camY = d * Pinball.T.PITCH - 0.80; v.camTo = v.camY;',
+/* 8.20 - viewH, not a hardcoded -0.80. The window's floor moved when
+   viewH did, and a reference frame drawn at the old camera differs
+   from the real one EVERYWHERE -- which read as the control probe
+   seeing 96% of bare board as lit. */
+'    v.deck = d; v.camY = d * Pinball.T.PITCH + (8.20 - v.viewH); v.camTo = v.camY;',
 '    v.draw();',
 '    img = bc.getImageData(0,0,W,H).data;',
 '    base = null;',
@@ -377,7 +381,7 @@ var PAGE = [
 '       clamped, so a correct renderer reported as broken. */',
 '    var P2 = Pinball.T.PITCH, PPU2 = v.nw / Pinball.T.W;',
 '    v.deck = 1; v.camTo = null;',
-'    v.camY = Pinball.T.PITCH - 0.80 - P2 * 0.5;',
+'    v.camY = Pinball.T.PITCH + (8.20 - v.viewH) - P2 * 0.5;',
 '    var f1 = frame();',
 '    var step = 8 / PPU2;        /* a known 8 buffer pixels, at any scale */',
 '    v.camY += step;',

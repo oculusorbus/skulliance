@@ -45,10 +45,9 @@ assets, and losing them again costs far more than the few hundred KB.
                           and its painted bats dimmed, both at build
                           time.
 
-    level1-nb5-815x1223.jpg
+    level1-nb6-864x1223.jpg
                           LEVEL 1, REGENERATED AGAINST THE GEOMETRY,
-                          and the first version of that board whose
-                          rails trace their collision chains.
+                          AND USED AT FULL WIDTH.
 
                           Levels 2 and 3 were always right because they
                           were drawn OVER a render of the table. Level
@@ -63,38 +62,43 @@ assets, and losing them again costs far more than the few hundred KB.
                           broke another.
 
                           Generated against pinball-blueprint.js, then
-                          CROPPED TWICE -- never resized.
+                          cropped ONCE: 48 rows off the bottom. The
+                          generator would not leave 864x1152, so the
+                          owner composited its output over the previous
+                          board to recover the height, giving 864x1259.
+                          Measured against the three ports, the board
+                          that file should contain occupies its rows
+                          -12 to 1211 -- twelve short at the top,
+                          forty-eight surplus at the bottom. The twelve
+                          that do not exist are filled by mirroring the
+                          top edge.
 
-                          48 ROWS OFF THE BOTTOM. The generator would
-                          not leave 864x1152, so the owner composited
-                          its output over the previous board to recover
-                          the height, giving 864x1259. Measured against
-                          the three ports, the board that file should
-                          contain occupies its rows -12 to 1211: twelve
-                          short at the top, forty-eight surplus at the
-                          bottom. The twelve that do not exist are
-                          filled by mirroring the top edge.
-
-                          49 COLUMNS OFF THE WIDTH, 24 each side. At
-                          864 across for 6.00 world units the art is
-                          144 px per unit, while 1223 down for 9.00 is
-                          136 -- non-square pixels, which the build's
+                          IT IS NOT CROPPED HORIZONTALLY, and that is
+                          the whole reason the camera window changed.
+                          At 864 across for 6.00 world units this art
+                          is 144 px per unit, and 1223 down for 9.00
+                          would be 136 -- non-square, which the build's
                           resize turns into ports 6% taller than wide.
-                          815 is the width at which the two scales
-                          match. Cropping HEIGHT makes that worse, not
-                          better; every row removed raises the vertical
-                          scale further.
+                          The first fix cropped 49 columns to make the
+                          scales match, and that cost real cabinet
+                          edge: those columns measure p90 74 and 99,
+                          they are board, not padding.
 
-                          CROP, NOT RESIZE, and the owner was right to
-                          insist on both. A stretch resamples every row
-                          and the build resamples them again on the way
-                          to 768x1152 -- two passes of interpolation
-                          for what one pass gets. The finished plate's
-                          mouth bore measures 66 x 68, ratio 0.971.
+                          So the WINDOW gave way instead. It is 8.4922
+                          world units tall now rather than 9.00, and
+                          the 0.5078 came off the bottom, where rows
+                          1087-1152 held no collision geometry on any
+                          floor. At 768x1087 this source maps 0.8889 on
+                          both axes -- square pixels, full width,
+                          nothing cropped sideways. Its finished bore
+                          measures 62 x 64.
 
-                          Every HOLD_NUDGE on this deck was re-measured
-                          afterwards: the board moved, so all three
-                          did.
+    level2-nb2 / level3-nb2
+                          give up 71 rows of outhole apiece to the same
+                          change (see CROP in the build script) and map
+                          0.923 on both axes, exactly as before. The
+                          crop is below their drains and their
+                          alignment is untouched by it.
 
 To rebuild ONE deck, which is what you almost always want:
 

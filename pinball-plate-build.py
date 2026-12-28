@@ -46,7 +46,12 @@ W, H, NCOL = 192, 288, 256
 #     384 x  576    288 KB
 #     576 x  864    648 KB
 #     768 x 1152   1152 KB
-SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
+# 1087, NOT 1152. The camera window is 8.4922 world units tall now,
+# not 9.00 -- see viewH in pinball-game.js. The 0.5078 came off the
+# BOTTOM, where rows 1087-1152 held no collision geometry on any
+# floor, so that level 1's art could be used at full width instead of
+# cropped 49 columns narrower.
+SIZE = {0: (768, 1087), 1: (768, 1087), 2: (768, 1087)}
 
 # WHERE A SOURCE IS NOT 2:3 ALREADY.
 #
@@ -61,13 +66,18 @@ SIZE = {0: (768, 1152), 1: (768, 1152), 2: (768, 1152)}
 # afterwards. The lesson is not that cropping is wrong; it is that
 # cropping only works on margin that was put there to be cropped.
 CROP = {
-    # LEVEL 1 NEEDS NOTHING HERE ANY MORE.
+    # LEVELS 2 AND 3 GIVE UP 71 ROWS OF OUTHOLE EACH.
     #
-    # Its source is corrected before it arrives: see
-    # level1-nb3-864x1259.jpg in art-source and the note in that
-    # folder's README. Measured against the geometry, that file's
-    # spire lands dead on and its crypt within 2px once resized to
-    # the window, so the build resizes it whole like the other two.
+    # Their sources are 832x1248 covering 9.00 world units. The window
+    # is 8.4922 now, so the bottom 0.5078 of each -- 70.4 rows, taken
+    # as 71 -- is outside it. Cropped rather than squashed, so both
+    # still map 0.923 on each axis: square pixels, nothing distorted.
+    #
+    # What is lost is apron below the drain. Measured against the
+    # geometry before doing it, that band contains no rail, post,
+    # saucer or sensor on any floor.
+    1: (0, 0, 832, 1177),
+    2: (0, 0, 832, 1177),
 }
 
 # Regions to erase from a deck's art, in native 192x288 pixels, keyed

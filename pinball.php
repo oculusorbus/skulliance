@@ -850,7 +850,12 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (bo) bo.style.marginTop = '';
 		var furniture = (gl ? gl.offsetHeight : 0) + (bo ? bo.offsetHeight : 0);
 		var room = vh - top - furniture - 6;
-		var bw = cw0, bh = cw0 * 1152 / 768;
+		/* The buffer's own shape, read from the view rather than
+		   written here as 1152/768 -- the camera window shrank from
+		   9.00 world units to 8.4922 and these two numbers were the
+		   last copies of the old one. */
+		var AR = (view.nh && view.nw) ? view.nh / view.nw : 1087 / 768;
+		var bw = cw0, bh = cw0 * AR;
 
 		/*
 		 * THE BOARD IS FULL WIDTH AND THE APRON COVERS WHAT IT HAS TO.
@@ -870,10 +875,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * It is free down there, and that is measured rather than
 		 * hoped: the shooter lane's floor sits at buffer row 1106 and
 		 * a ball waiting on the plunger is centred at 1089, so
-		 * everything below 1106 of 1152 is cabinet edge with no
-		 * geometry and no ball in it. 4% is 46 rows -- exactly that
-		 * strip, and not a pixel of the lane the owner just had moved
-		 * into view.
+		 * everything below the lane floor is cabinet edge with no
+		 * geometry and no ball in it. Since the window tightened to
+		 * 8.4922 units there is far less of it -- the floor sits at
+		 * row 1079 of 1087 -- so the cap earns its keep much less
+		 * often and the rows it takes are the last eight.
 		 *
 		 * Only if 4% is still not enough does the width give way, and
 		 * on any phone that reaches a URL bar it never is.
@@ -904,7 +910,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		   those was enough, does the width give way. */
 		if (room > 160 && bh - lap > room) {
 			bh = room + lap;
-			bw = bh * 768 / 1152;
+			bw = bh / AR;
 			lap = Math.min(lap, bh * 0.04);
 		}
 		if (bo && lap > 0.5) bo.style.marginTop = (-Math.round(lap)) + 'px';
