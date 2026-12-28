@@ -873,6 +873,10 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
              padding: 20px;
              border-radius: 10px;
          }
+         #ss-save-note {
+             margin: 8px auto 0; max-width: 320px;
+             font-size: .82rem; line-height: 1.4; color: #e8b24a;
+         }
          #game-over-buttons {
              display: flex;
              flex-direction: column;
@@ -1140,6 +1144,8 @@ $ss_short     = 'A free browser match 3 puzzle game with bombs, cascades, and a 
          <div id="game-board"></div>
          <div id="game-over-container">
              <div id="game-over">GAME OVER</div>
+             <?php /* Empty and hidden until a save is actually refused. */ ?>
+             <div id="ss-save-note" style="display:none"></div>
              <div id="game-over-buttons">
                  <button id="try-again">TRY AGAIN</button>
                  <!-- Shown to public players too: leaderboards.php's login gate
@@ -2358,6 +2364,20 @@ function closeGuide() { document.getElementById('guide-overlay').style.display =
 	                         this.playSound('highScore');
 	                     } else if (data == "low") {
 	                         this.playSound('lowScore');
+	                     } else if (String(data).indexOf('error') === 0) {
+	                         /* A REFUSED SAVE USED TO SAY NOTHING AT ALL -- no
+	                            sound, no line -- so a run that was thrown away
+	                            looked exactly like one that was kept, and the
+	                            only way to find out was to check the board.
+	                            That is how a ceiling pressed up against real
+	                            play went unnoticed. */
+	                         var note = document.getElementById('ss-save-note');
+	                         if (note) {
+	                             note.textContent = (data == 'error:range')
+	                                 ? 'That score was out of range and was not saved. Please report it.'
+	                                 : 'This run could not be saved.';
+	                             note.style.display = 'block';
+	                         }
 	                     }
 	                 }, 2000); // 2000ms (2 seconds) delay; adjust as needed
 	                 console.log(data);

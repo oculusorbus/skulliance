@@ -36,7 +36,7 @@ include '../skulliance.php';
  * throws away a legitimate record -- save-swap-score.php answers "error"
  * and the run is gone.
  */
-define('SWAP_MAX_SCORE',   30000);
+define('SWAP_MAX_SCORE',   100000);
 define('SWAP_MIN_SECONDS', 60);   // minimum real-time seconds for a full 25-match game
 
 if (!isset($_SESSION['userData']['user_id'])) {
@@ -63,10 +63,31 @@ if ($started === 0 || (time() - $started) < SWAP_MIN_SECONDS) {
     echo "error"; exit;
 }
 
-// Validate score ceiling
+/*
+ * Validate score ceiling.
+ *
+ * 30,000 WAS DERIVED FROM A MODEL AND THE MODEL WAS WRONG. It came from
+ * "an ultra costs about six of the twenty-five matches, so four is the
+ * practical maximum", giving a perfect game of ~22,400. The live weekly
+ * board -- which ranks on MAX, unlike the all-time board's AVG -- has
+ * 29,290 and 28,625 on it, 31% above that ceiling's own idea of perfect,
+ * and a member reported scores over 30,000 simply not registering.
+ *
+ * A cap pressed up against real play does not catch a cheat. It catches
+ * the best game somebody ever played, answers "error", and throws the
+ * record away -- which is exactly what it did, twice, in two different
+ * games on the same day.
+ *
+ * 100,000: more than three times the best score anyone has actually
+ * posted, and still refusing a payload with a nonsense number in it. The
+ * honest check is the token and SWAP_MIN_SECONDS above, not this.
+ */
 if ($score <= 0 || $score > SWAP_MAX_SCORE) {
     error_log('SwapScore: score ' . $score . ' out of range for user ' . $_SESSION['userData']['user_id']);
-    echo "error"; exit;
+    /* NAMED, not a bare "error". The client said nothing at all for this,
+       so a refused save was indistinguishable from a saved one and the
+       player only found out by checking the board. */
+    echo "error:range"; exit;
 }
 
 saveSwapScore($conn, $score);

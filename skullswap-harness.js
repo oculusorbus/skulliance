@@ -158,16 +158,42 @@ function ok(cond, what) { if (!cond) { fails++; console.log('  FAIL  ' + what); 
   ok(five - four > 0, 'the fifth bomb adds more than its bonus alone');
   ok(150 * 3 < 780, 'the combo bonus stays below a single diamond detonation');
 
-  console.log('\nthe ceiling still covers a perfect game');
+  console.log('\nthe ceiling clears what players actually score');
   const php = require('fs').readFileSync('ajax/save-swap-score.php', 'utf8');
   const cap = parseInt((php.match(/SWAP_MAX_SCORE',\s*(\d+)/) || [])[1], 10);
-  /* An ultra costs about six of the twenty-five matches to set up, so four
-     is the practical maximum. */
+  /*
+   * THE MODEL WAS WRONG AND THE CAP INHERITED IT.
+   *
+   * This asserted the cap cleared `4 * five + one4` -- "an ultra costs
+   * about six of the twenty-five matches, so four is the practical
+   * maximum" -- which comes to about 22,400, and the cap was set to
+   * 30,000 on that basis. Both numbers came from reasoning about the
+   * rules rather than from watching anybody play.
+   *
+   * The live weekly board, which ranks on MAX where the all-time board
+   * averages, carries 29,290 and 28,625. That is 31% above this model's
+   * idea of a perfect game, and a member reported scores over 30,000
+   * not registering at all. So the model does not bound real play, and
+   * a check built only on it will keep certifying a cap that throws
+   * away the best game somebody ever had.
+   *
+   * OBSERVED, NOT DERIVED. The number below is what the board actually
+   * held on 2026-12-28, and it is the floor the cap has to clear with
+   * room to spare. Raise it when the board does, rather than trusting
+   * the arithmetic above it.
+   */
   const best = 4 * five + 1 * one4;
-  console.log('  best plausible game  ~ ' + best);
+  const OBSERVED_MAX = 29290;          /* live weekly board, 2026-12-28 */
+  console.log('  model says perfect   ~ ' + best);
+  console.log('  actually observed      ' + OBSERVED_MAX);
   console.log('  SWAP_MAX_SCORE         ' + cap);
-  ok(cap > best, 'the cap is above a perfect game, so a real record is never rejected');
-  ok(cap < best * 3, 'but not so far above that it stops being a check');
+  ok(best < OBSERVED_MAX * 2,
+     'the model is now wildly above observed play, so one of them is stale -- check both');
+  ok(cap > OBSERVED_MAX * 2,
+     'the cap is only ' + (cap / OBSERVED_MAX).toFixed(1) + 'x the best score anyone has '
+   + 'actually posted; a cap pressed against real play rejects records rather than cheats');
+  ok(cap <= 1000000,
+     'the cap is so high it stops being a check at all');
 
   console.log('');
   if (fails) { console.log(fails + ' check(s) FAILED'); process.exit(1); }
