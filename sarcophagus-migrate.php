@@ -41,6 +41,34 @@ $sm_steps = array();
  * honest anyway -- the game really was finished, by whoever was
  * testing it.
  * ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ *
+ * ?drop=<id> -- removes ONE of your own runs, whenever it was played.
+ *
+ * The two-hour purge below was written for a verification run cleaned up
+ * in the same sitting. It is the wrong shape for the thing that actually
+ * went wrong: a test score sitting on a public board under the owner's
+ * name, noticed later, with the window long closed. Scoped to the
+ * signed-in user's own rows and to one id at a time, so it can reach a
+ * mistake without being able to reach anybody else's game.
+ *
+ * IT CANNOT UNSEND THE DISCORD POST. Every saved game announces, and a
+ * webhook message cannot be deleted without the id it returned, which
+ * nothing here stores. Removing the row fixes the board and leaves the
+ * post, which has to go by hand.
+ * ------------------------------------------------------------------ */
+if (isset($_GET['drop'])) {
+	$sm_uid = (int) $_SESSION['userData']['user_id'];
+	$sm_id  = (int) $_GET['drop'];
+	if ($sm_uid > 0 && $sm_id > 0
+	    && $conn->query("DELETE FROM sarcophagus_runs WHERE id = $sm_id AND user_id = $sm_uid")) {
+		$sm_steps[] = $conn->affected_rows > 0
+			? array(true,  'removed run #' . $sm_id . ' from the board')
+			: array(false, 'run #' . $sm_id . ' is not yours, or is already gone');
+	} else {
+		$sm_steps[] = array(false, 'could not remove that run');
+	}
+}
+
 if (isset($_GET['purge'])) {
 	$sm_uid = (int) $_SESSION['userData']['user_id'];
 	if ($sm_uid > 0 && $conn->query("DELETE FROM sarcophagus_runs WHERE user_id = $sm_uid AND created_at >= (NOW() - INTERVAL 2 HOUR)")) {
@@ -158,6 +186,37 @@ foreach ($sm_want as $w) if (!isset($sm_cols[$w])) $sm_ok = false;
 		</ul>
 
 		<p style="opacity:.75">Safe to re-run. Nothing here drops or rewrites anything.</p>
+		<?php
+		/* YOUR OWN RUNS, so a row that should not be on the board can be
+		   found and removed without a terminal or a two-hour deadline. */
+		$sm_mine = array();
+		$sm_uid2 = (int) $_SESSION['userData']['user_id'];
+		if ($sm_uid2 > 0) {
+			$sm_q = $conn->query("SELECT id, score, best_floor, secs, created_at
+			                      FROM sarcophagus_runs WHERE user_id = $sm_uid2
+			                      ORDER BY id DESC LIMIT 20");
+			if ($sm_q) while ($sm_r = $sm_q->fetch_assoc()) $sm_mine[] = $sm_r;
+		}
+		if ($sm_mine):
+			$sm_floors = array('THE PIT', 'THE CRYPT', 'THE VAULT');
+		?>
+		<h3 style="margin-top:22px">Your runs</h3>
+		<table style="width:100%;border-collapse:collapse;font-size:.86rem">
+			<tr style="text-align:left;opacity:.7"><th>#</th><th>Score</th><th>Floor</th><th>Secs</th><th>Played</th><th></th></tr>
+			<?php foreach ($sm_mine as $sm_r): ?>
+			<tr>
+				<td><?php echo (int) $sm_r['id']; ?></td>
+				<td><?php echo number_format((float) $sm_r['score']); ?></td>
+				<td><?php $sm_f = (int) $sm_r['best_floor'];
+				    echo htmlspecialchars(isset($sm_floors[$sm_f]) ? $sm_floors[$sm_f] : $sm_floors[0]); ?></td>
+				<td><?php echo (int) $sm_r['secs']; ?></td>
+				<td><?php echo htmlspecialchars((string) $sm_r['created_at']); ?></td>
+				<td><a href="sarcophagus-migrate.php?drop=<?php echo (int) $sm_r['id']; ?>"
+				       onclick="return confirm('Remove this run from the board? The Discord post it made cannot be removed from here.');">remove</a></td>
+			</tr>
+			<?php endforeach; ?>
+		</table>
+		<?php endif; ?>
 		<p style="opacity:.75"><a href="sarcophagus-migrate.php?purge=1">Purge my test rows</a>
 		   &mdash; deletes only your own games from the last two hours, for clearing
 		   a verification run off the board. It does not refund their CARBON.</p>
