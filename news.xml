@@ -33,6 +33,30 @@
     <language>en</language>
 
     <item>
+      <title>Sarcophagus: a pinball table, three floors deep</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-28-sarcophagus-soft-launch</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Games</category>
+      <description>A new game is in the menu under Play. Sarcophagus is a pinball table with three playfields stacked above each other, and the whole point is to climb: only the bottom floor can lose you a ball, and only the top floor pays what the top floor pays. Three balls a game, 1,000 CARBON for finishing one, a 50,000 CARBON pool on the weekly board, and up to three trait drops a day like every other game here.</description>
+      <content:encoded><![CDATA[**Sarcophagus is in the menu under Play.** It is a pinball table, and it runs entirely in your browser - physics and all - the same way Skull Racer does. Nothing is sent anywhere until the last ball drains.
+
+**Three floors, and the climb is the game.** You start in THE PIT, which is the only floor with a drain that can end a ball. Above it is THE CRYPT, the home floor, where most of a good game gets played. Above that is THE VAULT, which pays the most and cannot lose you anything at all. You get there by shooting the ramp that leaves the floor you are on.
+
+Climbing is not just a bigger number. Each floor raises its own ceiling on your multiplier - ten times in the Pit, twenty-five in the Crypt, forty-nine in the Vault - so the shot that takes you up is worth more than anything you could have hit by staying put. There is a line under the score that always names one thing to shoot at, and it names the best one available rather than listing five.
+
+**SKULL, then three locks, then the raid.** Five lit targets spell the word, scattered across all three floors. Finish it and you are paid, your multiplier jumps, you get six seconds of ball save to actually use it, and the lock lights. From there it is three shots into a small saucer in the top left corner, and the third one starts multiball.
+
+**The Warden** is the table's boss, and killing him is a qualified kill rather than a lucky one: the lock has to be lit and the three locks made. He comes apart, the table shakes, and he gets back up.
+
+**What it pays.** 1,000 CARBON for any finished game, win or lose, paid the moment the last ball drains - and the game-over card tells you so, including when it was your best game yet. Every game feeds a leaderboard ranked on your best single score, with the deepest floor you reached as the tiebreak. There is an All-Time board and a Weekly one, and the weekly pays a 50,000 CARBON pool. Finishing a game is also a trait drop toward a Fighter, up to three a day, whatever you scored.
+
+**Controls.** On a keyboard the arrow keys do everything - left and right for the flippers, up or space for the plunger, and hold it to pull further back, because a soft plunge and a full one land in different places and both are scored. P pauses. On a phone, tap the left or right half of the screen for that flipper and use the bar underneath for the plunger.
+
+**This is a soft launch.** The table plays, it scores, it pays, and the boards are open - but it has had far more hours of building than of playing, so if something feels wrong, say so. A ball that gets stuck somewhere it should not, a shot that does not pay what it looks like it should, a score that reads oddly: all of it is worth reporting.]]></content:encoded>
+    </item>
+
+    <item>
       <title>NFT counts on Robinhood Chain are correct again</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-24-perps-ownership-fix</guid>
