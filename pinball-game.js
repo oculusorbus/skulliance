@@ -126,12 +126,22 @@ var BLANK = {};
  * on the floor that could not have been drawn by the machine the rest
  * of it is pretending to be.
  *
- * 4 is not a taste: PPU is 128 and the renderer's native buffer is 32
- * px to the world unit, so four buffer pixels ARE one native pixel.
- * Drawing furniture on that grid is drawing it at the resolution the
- * game claims to run at.
+ * 2, AND 4 WAS WRONG. Four buffer pixels are exactly one native pixel
+ * -- PPU is 128 and the native buffer is 32 to the world unit -- so 4
+ * is the grid the game nominally runs at and it was the obvious
+ * number. Rendered, it is far coarser than anything beside it: "that
+ * seems too heavily pixelated compared to the skull."
+ *
+ * Measured, he is right and the arithmetic says so. The skull's own
+ * blocks come out about 1.6 buffer pixels -- its art is roughly 12 px
+ * to a block on a 1024 canvas, cut from a 555-wide crop down to 75 --
+ * so a 4-pixel grid is two and a half times chunkier than the thing
+ * it is supposed to match. 2 lands next to 1.6.
+ *
+ * The lesson is that the grid to match is the one the ART is on, not
+ * the one the engine is nominally on.
  */
-var RETRO = { 2: 4 };
+var RETRO = { 2: 2 };
 var EMPTY_OMITS = {};
 
 function View(canvas, game) {
