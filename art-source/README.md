@@ -45,39 +45,56 @@ assets, and losing them again costs far more than the few hundred KB.
                           and its painted bats dimmed, both at build
                           time.
 
-    level1-nb3-864x1259.jpg
+    level1-nb5-815x1223.jpg
                           LEVEL 1, REGENERATED AGAINST THE GEOMETRY,
                           and the first version of that board whose
-                          rails actually trace their collision chains.
+                          rails trace their collision chains.
 
-                          Levels 2 and 3 were always right because
-                          they were drawn OVER a render of the table.
-                          Level 1 was drawn from a description, and
-                          measured, its art was not merely offset from
-                          the table but internally inconsistent with
-                          it: in one region its painted outer wall
-                          needed the art moved DOWN 84px while its
-                          painted inlane needed it moved UP 22px. No
-                          transform satisfies both, which is why four
-                          attempts to move the PHYSICS onto the art
-                          each fixed one rail and broke another.
+                          Levels 2 and 3 were always right because they
+                          were drawn OVER a render of the table. Level
+                          1 was drawn from a description, and measured,
+                          its art was not merely offset but internally
+                          INCONSISTENT with the table: in one region
+                          its painted outer wall needed the art moved
+                          DOWN 84px while its painted inlane needed it
+                          moved UP 22px. No transform satisfies both,
+                          which is why four attempts to move the
+                          PHYSICS onto the art each fixed one rail and
+                          broke another.
 
-                          Generated against pinball-blueprint.js. The
-                          generator would not leave an 864x1152 canvas
-                          and the table is 2:3, so the owner composited
+                          Generated against pinball-blueprint.js, then
+                          CROPPED TWICE -- never resized.
+
+                          48 ROWS OFF THE BOTTOM. The generator would
+                          not leave 864x1152, so the owner composited
                           its output over the previous board to recover
-                          the missing height, giving 864x1259. That
-                          file's content measured 2.8% short vertically
-                          -- spire 16px high, crypt 24, mouth 26 -- so
-                          it carries a 1.0292 vertical stretch and a
-                          12-row shift, fitted by least squares against
-                          those three ports.
+                          the height, giving 864x1259. Measured against
+                          the three ports, the board that file should
+                          contain occupies its rows -12 to 1211: twelve
+                          short at the top, forty-eight surplus at the
+                          bottom. The twelve that do not exist are
+                          filled by mirroring the top edge.
 
-                          After it: spire +0,+0 and crypt +1,-2. The
-                          mouth stays 16px high of its target, which is
-                          one line of HOLD_NUDGE rather than another
-                          regeneration -- the seam of the composite
-                          runs near it.
+                          49 COLUMNS OFF THE WIDTH, 24 each side. At
+                          864 across for 6.00 world units the art is
+                          144 px per unit, while 1223 down for 9.00 is
+                          136 -- non-square pixels, which the build's
+                          resize turns into ports 6% taller than wide.
+                          815 is the width at which the two scales
+                          match. Cropping HEIGHT makes that worse, not
+                          better; every row removed raises the vertical
+                          scale further.
+
+                          CROP, NOT RESIZE, and the owner was right to
+                          insist on both. A stretch resamples every row
+                          and the build resamples them again on the way
+                          to 768x1152 -- two passes of interpolation
+                          for what one pass gets. The finished plate's
+                          mouth bore measures 66 x 68, ratio 0.971.
+
+                          Every HOLD_NUDGE on this deck was re-measured
+                          afterwards: the board moved, so all three
+                          did.
 
 To rebuild ONE deck, which is what you almost always want:
 

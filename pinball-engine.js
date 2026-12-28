@@ -505,7 +505,22 @@ var PIT_DRAIN = 0.08 + PIT_BLEND * (0.66 - 0.08);
  * with it. The bats are their own number because they are their own
  * request.
  */
-var PIT_BAT_LIFT = 0.27;
+var PIT_BAT_LIFT = 0.00;
+/*
+ * ZERO, AND IT WAS 0.27 FOR ONE SESSION. "It's currently playing like
+ * ass. I don't know if that's because the bats moved up or not."
+ *
+ * It is. Raising the bats a whole ball without moving the drain grew
+ * the throat between a resting tip and the mouth from 0.73 to 1.00 --
+ * a third longer, measured and flagged at the time. A ball that gets
+ * past the bats has further to fall and more room to fall through,
+ * which is a table that drains for reasons the player cannot see.
+ *
+ * It is kept as a named constant rather than deleted because the
+ * request behind it was reasonable: the bats sit low on that floor.
+ * The way to grant it is to bring PIT_DRAIN up with them so the
+ * throat holds, not to move the bats alone.
+ */
 
 Table.prototype.buildChassis = function (deck) {
   var CX = T.W / 2, HP = T.PLAY;
@@ -3216,9 +3231,11 @@ var HOLD_NUDGE = {
    * arch and two part-occluded ports, not rings, and a number that
    * low is the detector saying so rather than answering.
    */
-  'mouth':    [ 0.000, 0.234],   /* L1, ring found at (384, 469) */
-  'spire':    [ 0.000, 0.141],   /* L1, ring found at (384, 157) */
-  'crypt':    [ 0.031, 0.219],   /* L1, ring found at (199, 305) */
+  /* Re-measured against the rebuilt plate -- the board moved, so
+     every one of these did. Confidence 66, 128 and 116. */
+  'mouth':    [-0.047, 0.094],   /* L1, ring found at (378, 487) */
+  'spire':    [ 0.000, 0.016],   /* L1, ring found at (384, 173) */
+  'crypt':    [-0.062, 0.031],   /* L1, ring found at (187, 329) */
   /* The Gallery's rosette IS found, once the detector is given a
      radius that matches it: 70 and 84 both land on (381, 480) and
      score 63 and 69. Its other two are not rings and are set by eye. */
