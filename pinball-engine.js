@@ -3515,6 +3515,8 @@ Pinball.prototype.newGame = function () {
   this.vaultOpen = false;       /* the reported one */
   this.arena = false;
   this.arenaEnds = 0;
+  this.wardenLock = false;      /* the crypt must clear before it dies again */
+  this.wardenLockAt = 0;
   this.wphase = '';             /* '' | 'die' | 'rise' */
   this.wtime = 0;
   this.wfly = 0;                /* 0 assembled .. 1 flung apart */
@@ -3850,6 +3852,21 @@ Pinball.prototype.onCore = function () {
     this.bumpMult(4, 'IT BURNS');
     this.talk('ITS EYES CATCH - KEEP HITTING IT', 2.6);
     this.shake = 12;
+    return;
+  }
+
+  /*
+   * IT WILL NOT FALL WHILE THE LOCK IS ON, and the damage is not
+   * thrown away either -- the ladder holds one short of the kill, so
+   * the work already done still counts and the very next hit after
+   * the crypt clears is the one that lands it. Punishing the grind by
+   * deleting progress would also punish a player who simply could not
+   * get the last ball out.
+   */
+  if (this.wardenHits >= hp && this.wardenLock) {
+    this.wardenHits = hp - 1;
+    this.talk('IT WILL NOT FALL WHILE YOU STAND HERE', 2.4);
+    this.shake = Math.max(this.shake, 8);
     return;
   }
 
@@ -4380,6 +4397,10 @@ Pinball.prototype.lockBall = function () {
 Pinball.prototype.ARENA_SECS = 18;
 
 Pinball.prototype.startArena = function () {
+  /* A second guard, independent of the lock: a raid never adds balls
+     to a table that already has a raid's worth on it. If some path I
+     have not thought of reaches here, it cannot pile. */
+  if (this.balls.length >= 3) { this.ballSave = Math.max(this.ballSave, 8); return; }
   this.arena = true;
   this.arenaEnds = this.clock + this.ARENA_SECS;
   this.multiball = true;
@@ -4401,7 +4422,50 @@ Pinball.prototype.endArena = function () {
      save covers the moment it opens. */
   this.ballSave = Math.max(this.ballSave, 6);
   this.multiball = this.balls.length > 1;
-  this.talk('THE SEAL BREAKS', 2.6);
+  /*
+   * AND THE WARDEN WILL NOT DIE AGAIN UNTIL YOU HAVE LEFT ITS CRYPT.
+   *
+   * "The boss is very exploitable. Even tho after resurrecting, the
+   * balls are allowed to fall, if you space the bats you can keep
+   * enough up top to kill the boss again and then have him respawn
+   * multiball. This can go on forever."
+   *
+   * He is right, and the loop is tight: the raid ends, the floor
+   * opens, and three balls are still in the room with a boss whose
+   * damage ladder has just reset. Eight more hits with three balls
+   * loose is a few seconds, and that buys another sealed raid and
+   * another three balls.
+   *
+   * The lock is his own suggestion and it is the right one, because
+   * it is a RULE about the fiction rather than a cooldown bolted onto
+   * it: the Warden does not engage while you are still standing in
+   * its chamber. Clear the floor and it stirs.
+   */
+  this.wardenLock = true;
+  this.wardenLockAt = this.clock;
+  this.talk('THE SEAL BREAKS - CLEAR THE CRYPT', 2.8);
+};
+
+/*
+ * The lock lifts when the top floor is empty, which the player causes
+ * by letting the balls fall -- the one thing a raid spent its whole
+ * length preventing.
+ *
+ * THE TIMEOUT IS NOT THE MECHANIC, it is the guard on it. A ball that
+ * parks somewhere unreachable up there would otherwise lock the boss
+ * out for the rest of the game, and a fight that can become
+ * permanently unwinnable by accident is worse than one that can be
+ * ground. 45s is long enough that nobody reaches it by playing well.
+ */
+Pinball.prototype.stepWardenLock = function () {
+  if (!this.wardenLock) return;
+  var i, clear = true;
+  for (i = 0; i < this.balls.length; i++) {
+    if (deckOf(this.balls[i].getPosition().y) === T.DECKS - 1) { clear = false; break; }
+  }
+  if (!clear && this.clock - this.wardenLockAt < 45) return;
+  this.wardenLock = false;
+  this.talk('THE WARDEN STIRS', 2.2);
 };
 
 /*
@@ -4573,6 +4637,7 @@ Pinball.prototype.tick = function (dt) {
   this.stepSpire(dt);
   this.stepArena(dt);
   this.stepFall(dt);
+  this.stepWardenLock();
   this.stepFeed(dt);
   this.stepRing(dt);
   this.stepWarden(dt);
@@ -5088,6 +5153,10 @@ Pinball.prototype.goal = function () {
     var left = Math.max(0, Math.ceil(this.arenaEnds - this.clock));
     return 'SEALED - BREAK THE SKULL  (' + left + ')';
   }
+  /* The lock has to be VISIBLE or it reads as the skull being broken.
+     A player who does not know why their hits stopped landing assumes
+     a bug, which is the same cost as having one. */
+  if (this.wardenLock) return 'THE WARDEN WAITS - CLEAR THE CRYPT';
   if (this.multiball) {
     /*
      * AND THE VAULT HAS NO CRYPT, so up there it names the skull.
