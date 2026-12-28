@@ -1485,8 +1485,8 @@ View.prototype.drawFeatures = function () {
      */
     /* THE LAMP SITS IN THE PAINTED HOLE, NOT THE PHYSICS ONE --
        "off center!", and measured, it was. The offsets and how they
-       were taken are on SCOOP_ART, which the held ball reads too. */
-    var aoff = (this.plated && SCOOP_ART[Pinball.baseId(sc.id)]) || [0, 0];
+       were taken are HOLD_NUDGE, which is the engine's own table. */
+    var aoff = this.plated ? scoopArt(sc.id) : [0, 0];
     var lid = this.g.litScoop ? this.g.litScoop() : null;
     var live = lid && Pinball.baseId(sc.id) === lid;
     /* The plate paints every hole on this board with its own near
@@ -1832,7 +1832,31 @@ View.prototype.drawFlipper = function (f) {
  * painting being a few pixels out is a drawing problem and gets a
  * drawing fix.
  */
-var SCOOP_ART = { mouth: [-0.078, 0.141], spire: [-0.016, 0.141], crypt: [0.031, 0.141] };
+/*
+ * WHERE A SAUCER'S PAINTED RING SITS RELATIVE TO ITS SENSOR, read
+ * from the engine's own HOLD_NUDGE rather than kept here as a second
+ * copy.
+ *
+ * THE SECOND COPY WAS THE BUG. "Balls are one ball in height above
+ * where they should be for all holes and vestibules now." They were,
+ * by 0.141, because this table and HOLD_NUDGE both existed and both
+ * moved the held ball -- the engine parked it at the measured ring
+ * and then the renderer added this on top. Two offsets doing one job,
+ * and the ball got both.
+ *
+ * It also hid from my own verification: the placement harness sets a
+ * ball's position directly without setting heldBall, so the renderer
+ * never applied this and the screenshots looked right while the game
+ * did not.
+ *
+ * HOLD_NUDGE is the better of the two anyway -- keyed by full id, so
+ * it is per DECK, where this was keyed by baseId and gave all three
+ * floors the Pit's answer.
+ */
+function scoopArt(id) {
+  var H = global.Pinball && Pinball.HOLD_NUDGE;
+  return (H && H[id]) || [0, 0];
+}
 
 /*
  * EVERY LETTER TARGET WEARS ITS LETTER.
@@ -2372,11 +2396,12 @@ View.prototype.drawBall = function (b) {
    * It is the same table and the same reasoning, applied to the other
    * thing that has to agree with the painting.
    */
-  var hb = this.g.heldBall;
-  if (hb && hb.body === b && hb.scoop) {
-    var ha = (this.plated && SCOOP_ART[Pinball.baseId(hb.scoop.id)]) || null;
-    if (ha) p = { x: p.x + ha[0], y: p.y + ha[1] };
-  }
+  /*
+   * AND THE HELD BALL IS DRAWN WHERE THE ENGINE PUT IT, full stop.
+   * This used to add the art offset again on top of the one the
+   * capture already applied, which is the double that put every ball
+   * above its hole.
+   */
   var x = Math.round(this.px(p.x)), y = Math.round(this.py(p.y));
   var r = Math.round(T.BALL_R * PPU);
 
