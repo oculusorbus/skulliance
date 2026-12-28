@@ -1195,6 +1195,32 @@ View.prototype.drawFeatures = function () {
        * outline is all a target needs to read as one.
        */
       var hot = flash || litLetter;
+      /*
+       * AND A TARGET THE ART DOES NOT CONTAIN GETS A BODY UNDER THE
+       * RIM. "The U sling needs a background color. It's just an
+       * outline."
+       *
+       * An outline is right for a target the PAINTING already draws --
+       * the Pit's shoulders are modelled underneath it and the rim is
+       * only there to say the thing was hit. The Gallery's painting
+       * contains no target at all, so a rim on its own is a wire
+       * drawing of an object that is not there, and the floor behind
+       * it shows straight through.
+       *
+       * ONE fill, not the two-tone slab this replaced -- that was the
+       * unpainted-floor treatment and it read as a grey sticker. A
+       * solid step from the deck's own SHELL ramp sits in the board
+       * because it is made of the board's own material, and it lifts a
+       * step when the target is struck.
+       */
+      if (this.omits.standup) {
+        /* SHELL 3 at rest, picked off a pair -- "option 2 works". The
+           darker step sat too close to the Gallery's own shadows and
+           the target read as a hole in the painting rather than a
+           thing standing on it. */
+        ctx.fillStyle = Pi.of('SHELL', hot ? 4 : 3);
+        ctx.fill();
+      }
       ctx.strokeStyle = Pi.of('MARROW', hot ? 4 : 3); ctx.lineWidth = (1) * LW; ctx.stroke();
       ctx.strokeStyle = Pi.of('MARROW', hot ? 2 : 1); ctx.lineWidth = (1) * LW; ctx.stroke();
       continue;
