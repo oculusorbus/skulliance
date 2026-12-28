@@ -1941,10 +1941,14 @@ View.prototype.drawLetters = function () {
      * the only thing holding it apart. On a photographic board the
      * plate underneath is already darker and busier than the glyph,
      * so the outline's job shrinks to breaking the one case where a
-     * stroke of the letter crosses a highlight. 0.9 * LW does that
-     * and stops looking like a sticker.
+     * stroke of the letter crosses a highlight.
+     *
+     * 2.5 to 0.9 overshot -- "now too thin. Make it double what it is
+     * now" -- so 1.8, which is where it settles: a clear edge on a
+     * highlight without the ring of black that made it look like a
+     * sticker laid on the plate.
      */
-    ctx.lineWidth = Math.max(1, 0.9 * LW);
+    ctx.lineWidth = Math.max(1, 1.8 * LW);
     ctx.strokeStyle = P ? P.of('VOID', 0) : '#000';
     ctx.strokeText(key.charAt(0), x, y);
     ctx.fillStyle = P ? P.of('MARROW', 2) : '#5c4e3e';
