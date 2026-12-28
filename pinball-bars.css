@@ -172,6 +172,10 @@
    the card is already four rows deep and the warm bone read is the
    brightest thing the palette has without leaving it. */
 .pb-over-c.pb-best { color: #e8dcc6; text-shadow: 0 0 10px rgba(232,220,198,.35); }
+/* A game that did not count. Dimmer than the CARBON line rather than
+   red -- it is a rule, not a fault, and the card is already the worst
+   news on screen. */
+.pb-over-c.pb-no { color: #6b5f50; text-shadow: none; }
 .pb-over-s b { color: #f1e6d2; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 
 .pb-over-card button {

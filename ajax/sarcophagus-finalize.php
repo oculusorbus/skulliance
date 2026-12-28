@@ -54,7 +54,7 @@ if ($user_id <= 0) {
 	exit;
 }
 
-$run_id = 0;
+$run_id = 0; $why = '';
 $carbon = sarcophagusFinalizeRun(
 	$conn,
 	$user_id,
@@ -66,7 +66,8 @@ $carbon = sarcophagusFinalizeRun(
 	$_POST['wardens'] ?? 0,
 	$_POST['secs']    ?? 0,
 	$_POST['token']   ?? '',
-	$run_id
+	$run_id,
+	$why
 );
 
 /*
@@ -82,8 +83,13 @@ echo json_encode(array(
 	'ok'     => $carbon > 0,
 	'carbon' => (int) $carbon,
 	'best'   => (bool) $best,
-	/* 'refused' rather than an error: a duplicate token and a rejected
-	   submission look identical from here on purpose, and neither is
-	   something the player can act on. */
-	'why'    => $carbon > 0 ? '' : 'refused'
+	/*
+	 * THE REASON, IN WORDS THE CARD CAN PRINT. This used to answer a flat
+	 * 'refused' for every rejection, on the reasoning that none of them
+	 * were a player's to act on. That was wrong about the common one: a
+	 * game under twenty seconds IS the player's to act on, and saying
+	 * nothing turned "my score did not count" into something neither of
+	 * us could diagnose without instrumenting the page.
+	 */
+	'why'    => $carbon > 0 ? '' : ($why !== '' ? $why : 'refused')
 ));

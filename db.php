@@ -16718,14 +16718,14 @@ define('SARCOPHAGUS_MAX_SCORE', 2000000000);
  * to exclude the row this call just wrote, and the caller has no other
  * way to name it. 0 whenever nothing was saved.
  */
-function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $skulls, $raids, $wardens, $secs, $token, &$run_id = null) {
-	$run_id = 0;
+function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $skulls, $raids, $wardens, $secs, $token, &$run_id = null, &$why = null) {
+	$run_id = 0; $why = '';
 	$user_id = intval($user_id);
 	if ($user_id <= 0) return 0;              /* guest -- nothing to save */
 
 	$token = trim(strval($token));
 	if ($token !== '') {
-		if (!empty($_SESSION['sarcophagus_tokens'][$token])) return 0;
+		if (!empty($_SESSION['sarcophagus_tokens'][$token])) { $why = 'already saved'; return 0; }
 		$_SESSION['sarcophagus_tokens'][$token] = true;
 		if (count($_SESSION['sarcophagus_tokens']) > 20) {
 			$_SESSION['sarcophagus_tokens'] = array_slice($_SESSION['sarcophagus_tokens'], -20, null, true);
@@ -16740,9 +16740,18 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 	$wardens    = intval($wardens);
 	$secs       = intval($secs);
 
-	if ($balls !== SARCOPHAGUS_BALLS)   return 0;
-	if ($score < 0 || $score > SARCOPHAGUS_MAX_SCORE) return 0;
-	if ($secs < SARCOPHAGUS_MIN_SECS)   return 0;
+	/*
+	 * EACH REFUSAL NAMES ITSELF NOW. It used to return a bare 0 and the
+	 * card said nothing at all, which is how a report of "I played and I
+	 * am not on the leaderboard" arrived with no way to tell whether the
+	 * game was too short, the player was signed out, or the save was
+	 * broken -- the three look identical from the outside and only one of
+	 * them is a bug. Silence was the right call for a FAILURE; it is the
+	 * wrong call for a RULE the player can do something about.
+	 */
+	if ($balls !== SARCOPHAGUS_BALLS)   { $why = 'a game is ' . SARCOPHAGUS_BALLS . ' balls'; return 0; }
+	if ($score < 0 || $score > SARCOPHAGUS_MAX_SCORE) { $why = 'score out of range'; return 0; }
+	if ($secs < SARCOPHAGUS_MIN_SECS)   { $why = 'too short to count'; return 0; }
 	/* The four stat columns are reported by the client and ranked on
 	   by nothing, but a nonsense value would still print on the board,
 	   so they are clamped to what the table can actually produce. */
@@ -16762,6 +16771,7 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 		$user_id, $score_i, $best_floor, $skulls, $raids, $wardens, $secs, $carbon);
 	if (!$conn->query($sql)) {
 		error_log('sarcophagusFinalizeRun: ' . $conn->error);
+		$why = 'could not be saved';
 		return 0;
 	}
 	$run_id = (int) $conn->insert_id;

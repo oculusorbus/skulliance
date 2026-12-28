@@ -777,7 +777,25 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 			body: body.toString()
 		}).then(function (r) { return r.json(); }).then(function (d) {
-			if (!d || !d.ok) return;
+			/*
+			 * A GAME THAT DID NOT COUNT SAYS SO. It used to return here in
+			 * silence, which is right for a server that fell over and wrong
+			 * for a rule the player can do something about -- and it is how
+			 * "I played and I am not on the leaderboard" became a report
+			 * neither of us could explain without instrumenting the page.
+			 * Still quiet in tone: one dim line, no apology, no error.
+			 */
+			if (!d || !d.ok) {
+				if (d && d.why === 'signed out') {
+					$carbon.textContent = 'SIGNED OUT - NOT COUNTED';
+					$carbon.classList.add('pb-no');
+				} else if (d && d.why && d.why !== 'already saved') {
+					$carbon.textContent = 'NOT COUNTED - ' + String(d.why).toUpperCase();
+					$carbon.classList.add('pb-no');
+				}
+				return;
+			}
+			$carbon.classList.remove('pb-no');
 			$carbon.textContent = (d.best ? 'NEW BEST  ' : '')
 				+ '+' + Number(d.carbon).toLocaleString() + ' CARBON';
 			if (d.best) { $carbon.classList.add('pb-best'); }
@@ -801,6 +819,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		$over.hidden = true;
 		$carbon.textContent = '';
 		$carbon.classList.remove('pb-best');
+		$carbon.classList.remove('pb-no');
 		banked = false;                 /* a new game is a new submission */
 		lastScore = -1; lastBall = -1; lastMult = -1; lastDeck = -1;
 		game.newGame();
