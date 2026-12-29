@@ -127,7 +127,27 @@ echo "\nnothing that loads a credential dumps a variable\n";
  */
 $dumpers = '~\\b(print_r|var_dump|var_export)\\s*\\([^;]*\\)\\s*;~';
 $secrets = '~\b(echo|print)\s+\$(\w*(token|secret|password|passwd|payload|credential|client_id|api_key)\w*)~i';
-$checked = 0; $hits = array();
+/*
+ * NAMED EXEMPTIONS, WITH THE REASON, because the alternative is worse.
+ *
+ * $dp_secret_set is a BOOLEAN -- `(dep_hook_secret() !== '')` -- and
+ * admin-deploy.php prints it to show whether a secret exists, which is
+ * that page's whole job. The pattern cannot tell that from a real leak,
+ * and a check that is permanently red is a check nobody reads: this
+ * harness exists because two real leaks went unnoticed, so its credibility
+ * is the thing being protected.
+ *
+ * Exemptions are per file AND per variable, so a new echo in the same
+ * file still trips, and they are PRINTED on every run rather than
+ * silently skipped -- an exemption nobody can see is a skip list, and
+ * the note above explains why there isn't one.
+ */
+$exempt = array(
+	'admin-deploy.php:dp_secret_set' =>
+		'a boolean saying whether a secret is set, which is what the page reports',
+);
+
+$checked = 0; $hits = array(); $waived = array();
 $files = array_merge(glob(__DIR__ . '/*.php'), glob(__DIR__ . '/ajax/*.php'),
                      glob(__DIR__ . '/lib/*.php'), glob(__DIR__ . '/dropship/*.php'));
 foreach ($files as $f) {
@@ -149,11 +169,26 @@ foreach ($files as $f) {
 			break;
 		}
 	}
-	if (preg_match($secrets, $clean, $m2))    $hits[] = $rel . ': echo $' . $m2[2];
+	if (preg_match($secrets, $clean, $m2)) {
+		$key = $rel . ':' . $m2[2];
+		if (isset($exempt[$key])) $waived[] = $key . ' -- ' . $exempt[$key];
+		else                      $hits[] = $rel . ': echo $' . $m2[2];
+	}
 }
 ok($checked >= 10, "only $checked files load a credential, which looks like the sweep stopped finding them");
 ok(!$hits, 'a file holding a credential dumps a variable: ' . implode(' | ', array_slice($hits, 0, 4)));
 printf("  %d file(s) swept\n", $checked);
+foreach ($waived as $w) echo "  waived  $w\n";
+
+/* An exemption for a file or a variable that no longer exists is stale,
+   and a stale exemption is how a real one gets added without anyone
+   noticing. */
+foreach (array_keys($exempt) as $key) {
+	list($ef, $ev) = explode(':', $key, 2);
+	$src = @file_get_contents(__DIR__ . '/' . $ef);
+	ok($src !== false && strpos($src, '$' . $ev) !== false,
+	   "the exemption for $key still describes something real");
+}
 
 /* ---------------------------------------------------------------- *
  * The directory itself.

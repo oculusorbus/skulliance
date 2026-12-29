@@ -98,7 +98,38 @@ match history.
 | `lib/dhcmint-lib.php` | asset names, CIP-68 metadata, the full-resolution render, the state machine |
 | `lib/ipfs-lib.php` | pinning, provider-agnostic |
 | `admin-mint.php` | whether it is ready, and what a mint will say |
+| `ajax/mint-*.php` | the player's three steps |
 | `dhcmint-harness.php` | the checks that need no key and no network |
+
+### The player's three steps
+
+```
+prepare   render 2500px -> pin -> verify the pin -> build metadata    state: pinned
+build     wallet's UTxOs + change address -> Anvil -> unsigned CBOR   state: built
+submit    wallet's witness + ours -> submitted                        state: submitted
+status    poll the chain                                              state: confirmed
+```
+
+Only the last one is irreversible. Prepare costs an upload and can be repeated
+for free — a Fighter already pinned returns the CID it has rather than pinning
+twice. Build costs nothing and is expected to be repeated, because UTxOs go
+stale and people close tabs.
+
+Three rules the endpoints enforce, and the harness asserts:
+
+- **`mint-submit` takes a witness, never a transaction.** The CBOR it signs
+  comes from our own row. A client that could supply both could get the policy
+  key to sign anything it liked, which is the entire collection.
+- **The destination is the wallet's own change address**, not a field the caller
+  chooses, so a tampered request cannot redirect someone else's mint.
+- **`submitted` is written before the network call**, because a timeout is not a
+  failure and a retry could mint twice.
+
+Plus a **kill switch per network, closed by default** — `dhc_mint_settings`
+must contain `open_<network> = yes` before anything mints. Readiness says the
+machinery works; the switch says we meant it. The day mainnet finally has a key
+is not automatically the day the public may start minting, and the gap between
+those two is exactly where an accident lives.
 
 ### The Anvil API is tRPC, not REST
 
@@ -212,10 +243,13 @@ minted for real.
    generated there — it is throwaway.
 3. **Upload the credentials files to the server.** `credentials/` is gitignored,
    so pushing does not deploy them.
-4. **The player-facing flow.** The server builds and signs; the browser supplies
-   UTxOs and the change address via CIP-30 and signs with `partialSign: true`.
-   The platform already talks CIP-30 for wallet linking, so the plumbing exists.
-5. Then `admin-mint.php` goes green for preprod and the first rehearsal can run.
+4. **The browser half.** The four endpoints exist; what is missing is the page
+   that calls them. It needs CIP-30 `getUtxos()` and `getChangeAddress()` for
+   build, and `signTx(tx, true)` for submit. The platform already talks CIP-30
+   for wallet linking, so the plumbing exists.
+5. **Open the switch**: `INSERT INTO dhc_mint_settings (k,v) VALUES
+   ('open_preprod','yes')`.
+6. Then `admin-mint.php` goes green for preprod and the first rehearsal can run.
 
 **Mainnet is deliberately not configured.** The seed is empty because generating
 it is a one-way decision: the moment a token exists under it, that policy id is

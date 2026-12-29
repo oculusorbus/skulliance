@@ -148,6 +148,45 @@ if (defined('DHCF_POLICY')) {
 }
 
 /* ---------------------------------------------------------------- */
+echo "\nthe mint endpoints keep their guarantees\n";
+$eps = array('mint-prepare', 'mint-build', 'mint-submit', 'mint-status');
+foreach ($eps as $e) {
+	$src = @file_get_contents(__DIR__ . "/ajax/$e.php");
+	ok($src !== false, "ajax/$e.php exists");
+	if ($src === false) continue;
+	ok(strpos($src, "\$_SESSION['userData']['user_id']") !== false,
+	   "$e checks who is asking");
+}
+
+/*
+ * THE ONE THAT MATTERS MOST. mint-submit must take a WITNESS from the
+ * client and never a transaction: the CBOR it signs comes from our own
+ * row. A client that could supply both could get the policy key to
+ * sign anything at all, which is the whole collection.
+ */
+$sub = (string) @file_get_contents(__DIR__ . '/ajax/mint-submit.php');
+ok(strpos($sub, "\$_POST['witness']") !== false, 'mint-submit takes a witness from the client');
+ok(!preg_match('~\$_(POST|GET|REQUEST)\[.(transaction|tx_body|tx).\]~', $sub),
+   'mint-submit NEVER takes a transaction from the client');
+ok(strpos($sub, "\$row['tx_body']") !== false, 'mint-submit signs the transaction it stored');
+
+/* Prepare and build must both refuse a Fighter that is already gone. */
+foreach (array('mint-prepare', 'mint-build', 'mint-submit') as $e) {
+	$src = (string) @file_get_contents(__DIR__ . "/ajax/$e.php");
+	ok(strpos($src, 'dhcmint_gate(') !== false, "$e goes through the one gate");
+}
+
+echo "\nthe gate is closed by default\n";
+$lib = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
+ok(preg_match("~open_\\\$network.*===\s*'yes'~", $lib),
+   'minting is open only when a row explicitly says yes');
+ok(strpos($lib, "invalid = 0 AND disassembled_at IS NULL") !== false,
+   'a disassembled or invalid Fighter can never be minted');
+ok(dhcmint_already_done(array('state' => 'submitted')) && dhcmint_already_done(array('state' => 'confirmed')),
+   'submitted and confirmed are terminal');
+ok(!dhcmint_already_done(array('state' => 'built')) && !dhcmint_already_done(array('state' => 'failed')),
+   'built and failed are not');
+
 echo "\nnothing in the mint libraries prints\n";
 foreach (array('lib/anvil-lib.php', 'lib/cardano-lib.php',
                'lib/dhcmint-lib.php', 'lib/ipfs-lib.php') as $f) {

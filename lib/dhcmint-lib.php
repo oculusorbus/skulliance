@@ -527,6 +527,88 @@ function dhcmint_submit($txHex, $playerWitness, $network) {
 }
 
 /* ------------------------------------------------------------------ *
+ * Gates.
+ * ------------------------------------------------------------------ */
+
+/*
+ * A KILL SWITCH PER NETWORK, DEFAULT CLOSED.
+ *
+ * Readiness says the machinery works. This says we meant it. They are
+ * separate on purpose: the day mainnet finally has a key and an address
+ * is not automatically the day the public may start minting, and the
+ * gap between those two is exactly where an accident lives.
+ *
+ * Opened from the database (dhc_mint_settings), never from code, so
+ * opening it is a deliberate act that leaves a row behind.
+ */
+function dhcmint_is_open($conn, $network) {
+	anvil_network_guard($network);
+	return dhcmint_setting($conn, "open_$network") === 'yes';
+}
+
+/**
+ * The Fighter, if this user owns it and it is mintable at all.
+ *
+ * Ownership is the WHERE clause, as everywhere else that touches
+ * dhc_fighters. A disassembled or invalid Fighter is not a thing that
+ * exists any more and must never reach a chain.
+ */
+function dhcmint_fighter_for_user($conn, $userId, $fighterId) {
+	$r = @$conn->query(sprintf(
+		"SELECT id, serial, name, traits, user_id FROM dhc_fighters
+		  WHERE id = %d AND user_id = %d AND invalid = 0 AND disassembled_at IS NULL",
+		(int) $fighterId, (int) $userId));
+	return $r ? $r->fetch_assoc() : null;
+}
+
+/**
+ * Everything every mint endpoint has to agree on before doing anything.
+ *
+ * One function so three endpoints cannot drift about what "allowed"
+ * means. Returns array('ok','error','fighter','traits').
+ */
+function dhcmint_gate($conn, $userId, $fighterId, $network) {
+	$no = function ($why) { return array('ok' => false, 'error' => $why,
+	                                     'fighter' => null, 'traits' => array()); };
+	if ($userId <= 0)                     return $no('not signed in');
+	try { anvil_network_guard($network); } catch (Exception $e) { return $no('unknown network'); }
+	if (!dhcmint_is_open($conn, $network)) return $no('minting is not open on ' . $network);
+	if (!dhcmint_ready($conn, $network))   return $no('the mint is not configured on ' . $network);
+
+	$f = dhcmint_fighter_for_user($conn, $userId, $fighterId);
+	if (!$f) return $no('no such Fighter, or it is not yours');
+
+	$traits = json_decode((string) $f['traits'], true);
+	if (!is_array($traits) || !$traits) return $no('that Fighter has no traits');
+
+	return array('ok' => true, 'error' => '', 'fighter' => $f, 'traits' => $traits);
+}
+
+/**
+ * The row for a Fighter on a network, created if this is the first
+ * time. The UNIQUE key is what makes this safe against two presses:
+ * the second INSERT loses and we read back the winner.
+ */
+function dhcmint_ensure_row($conn, $fighter, $network, $userId) {
+	dhcmint_install($conn);
+	@$conn->query(sprintf(
+		"INSERT IGNORE INTO dhc_mints (fighter_id, serial, user_id, network, state, created_at, updated_at)
+		 VALUES (%d, %d, %d, '%s', 'draft', NOW(), NOW())",
+		(int) $fighter['id'], (int) $fighter['serial'], (int) $userId,
+		$conn->real_escape_string($network)));
+	return dhcmint_row($conn, $fighter['id'], $network);
+}
+
+/*
+ * A row that has gone past a point of no return must not be redone.
+ * Submitted and confirmed are terminal for the mint path -- a second
+ * mint of the same Fighter would be a second asset with the same name.
+ */
+function dhcmint_already_done($row) {
+	return $row && in_array($row['state'], array('submitted', 'confirmed'), true);
+}
+
+/* ------------------------------------------------------------------ *
  * Readiness.
  * ------------------------------------------------------------------ */
 
