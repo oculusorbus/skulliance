@@ -204,9 +204,56 @@ nobody notices until it is immutable.
 
 ### Pinning
 
-`ipfs-lib.php` is a seam, not a provider. Which company pins is a billing
-decision, still open, and shipping two implementations behind one interface
-costs nothing.
+**Decided: start on a free tier, track the file count, move when it fills.**
+
+Space is never the constraint — a 5 GB tier holds thousands of Fighters. The
+limit that actually arrives is the **500 pinned-file cap** on Pinata's and
+Filebase's free plans.
+
+Running out is not an emergency, and that is the whole reason this is a safe
+place to start: `ipfs://<CID>` is the file's **fingerprint, not an address at a
+company**. Moving to another provider changes nothing in any token already
+minted — old files keep their addresses, new files go elsewhere, everything
+resolves the same. No migration, no metadata update, invisible to holders.
+`admin-mint.php` shows the headroom and warns at four fifths, which on a 500 cap
+is a hundred files of notice.
+
+Counted as **distinct CIDs, not mints**: two Fighters with identical traits
+produce the same file and cost one, and a Fighter reverting to an earlier look
+reuses the file it already had. Content addressing paying rent back.
+
+The known weakness of chaining free tiers for capacity is that each file ends up
+in exactly one place, so a provider dropping its free plan would take those files
+with it. That is what `dhc/mint/images/` is for: every pinned file kept by CID,
+so a provider disappearing costs an **upload**, not the artwork. The vault is the
+insurance; the provider is the convenience.
+
+`ipfs-lib.php` is a seam rather than a provider, so switching is a credentials
+file rather than a rewrite.
+
+#### Arweave, and what it would and would not buy
+
+Considered and **not done yet**. The attraction is that an 800px WebP of a
+Fighter measures **90 KB**, under ArDrive Turbo's free-upload threshold — so the
+`image` field, the one thing a token's identity depends on, could be permanent
+at no cost.
+
+Two assumptions sit underneath that, and they are not the same assumption:
+
+- **"Free under 100 KB" is ArDrive the company**, subsidising small uploads. Same
+  class of risk as any free tier. If it ends, it costs a cent or two per image —
+  which fits inside a mint fee many times over.
+- **Permanence is Arweave's endowment economics** — a token-economic mechanism,
+  which is more than IPFS has (IPFS has no permanence model at all, only someone
+  still choosing to host), but not a physical guarantee.
+
+So the honest framing is not "Arweave is permanent" but **several independent
+copies, none of them load-bearing alone**, with the metadata free to carry more
+than one locator because the bytes are content-addressed either way.
+
+The figures above come from research in an earlier session and move with the AR
+token. **Re-check the threshold and the per-GiB rate before committing**, along
+with whether the wallets and marketplaces that matter resolve `ar://` at all.
 
 What actually matters is **keeping the bytes**, not keeping the account. The
 metadata says `ipfs://<cid>` and that string is immutable once minted; if the

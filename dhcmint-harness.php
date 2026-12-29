@@ -237,6 +237,12 @@ foreach (array('mint-prepare', 'mint-build', 'mint-submit') as $e) {
 	ok(strpos($src, 'dhcmint_gate(') !== false, "$e goes through the one gate");
 }
 
+echo "\nthe pinning cap is known before it arrives\n";
+ok(ipfs_file_cap('pinata') === 500 && ipfs_file_cap('filebase') === 500,
+   'the 500-file free-tier caps are written down');
+ok(ipfs_file_cap('nftstorage') === 0, 'a provider with no published cap reads as 0');
+ok(ipfs_file_cap('nonesuch') === 0, 'an unknown provider does not invent a cap');
+
 echo "\nthe rehearsal page cannot reach mainnet\n";
 $rh = (string) @file_get_contents(__DIR__ . '/admin-mint-rehearsal.php');
 ok($rh !== '', 'admin-mint-rehearsal.php exists');

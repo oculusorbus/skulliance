@@ -88,6 +88,7 @@ try {
 
 dhcmint_set_state($conn, $row['id'], 'pinned', array(
 	'image_cid'  => $pin['cid'],
+	'pinned_by'  => (string) ($pin['provider'] ?? ipfs_provider()),
 	'asset_name' => dhcmint_asset_plain($fighter['serial']),
 	'policy_id'  => dhcmint_policy_id($conn, $network),
 	'metadata'   => json_encode($meta),

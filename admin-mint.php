@@ -165,6 +165,40 @@ signs or submits anything.</p>
 </div>
 <?php endif; ?>
 
+<?php $mx_head = dhcmint_pin_headroom($conn); $mx_use = dhcmint_pin_usage($conn); ?>
+<div class="adm-card">
+  <h4>Pinning headroom</h4>
+  <p class="adm-note">
+    <?php if (!ipfs_provider()): ?>
+      No IPFS provider chosen yet.
+    <?php elseif ($mx_head['cap'] === 0): ?>
+      <b><?php echo htmlspecialchars(ipfs_provider()); ?></b> publishes no file cap.
+      <?php echo (int) $mx_use['total']; ?> distinct image<?php echo $mx_use['total'] === 1 ? '' : 's'; ?> pinned so far.
+    <?php else: ?>
+      <b><?php echo (int) $mx_head['used']; ?> of <?php echo (int) $mx_head['cap']; ?></b>
+      files used on <b><?php echo htmlspecialchars(ipfs_provider()); ?></b>'s free tier
+      &mdash; <?php echo (int) $mx_head['left']; ?> left.
+      <?php if ($mx_head['warn']): ?>
+        <br><b class="warn">Approaching the cap.</b>
+      <?php endif; ?>
+    <?php endif; ?>
+  </p>
+  <p class="adm-note"><small>
+    Counted as DISTINCT images, not mints: two Fighters with identical traits produce the same
+    file and cost one, and a Fighter reverting to an earlier look reuses the file it already had.
+    <br><b>Running out is not an emergency.</b> <code>ipfs://</code> is the file's fingerprint,
+    not an address at a company, so moving to another provider changes nothing in any token
+    already minted &mdash; old files keep their addresses, new files go elsewhere, everything
+    resolves the same. Every pinned file is also kept in <code>dhc/mint/images/</code> named by
+    CID, so a provider disappearing costs an upload rather than the artwork.
+  </small></p>
+  <?php if (count($mx_use['by_provider']) > 1): ?>
+    <p class="adm-note">Pinned across:
+      <?php $bits = array(); foreach ($mx_use['by_provider'] as $pv => $n) $bits[] = "$n at $pv";
+            echo htmlspecialchars(implode(', ', $bits)); ?></p>
+  <?php endif; ?>
+</div>
+
 <div class="adm-card">
   <h4>Rehearsal</h4>
   <p class="adm-note">

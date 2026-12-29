@@ -54,6 +54,27 @@ function ipfs_config() {
 
 function ipfs_provider() { return ipfs_config()['provider']; }
 
+/*
+ * FREE-TIER FILE CAPS, which is what actually runs out.
+ *
+ * Space is never the constraint -- a 5 GB tier holds thousands of
+ * Fighters -- but both Pinata and Filebase cap the free plan at 500
+ * PINNED FILES, and that is the number the mint walks towards. Written
+ * down so the admin page can warn before it arrives rather than after.
+ *
+ * Running out is not an emergency: ipfs:// is a fingerprint, not an
+ * address at a company, so moving to another provider changes nothing
+ * in any token already minted. Old files keep their addresses, new
+ * files go elsewhere, every NFT resolves the same.
+ *
+ * 0 means no published file cap.
+ */
+function ipfs_file_cap($provider = null) {
+	$caps = array('pinata' => 500, 'filebase' => 500, 'nftstorage' => 0, 'lighthouse' => 0);
+	$p = $provider === null ? ipfs_provider() : $provider;
+	return $caps[$p] ?? 0;
+}
+
 function ipfs_configured() {
 	$c = ipfs_config();
 	if ($c['provider'] === 'pinata')      return $c['pinata_jwt'] !== '';
@@ -98,8 +119,15 @@ function ipfs_pin($path, $name = '') {
 		return array('ok' => false, 'cid' => '', 'error' => 'provider returned a malformed CID');
 	}
 
+	/*
+	 * THE VAULT IS THE INSURANCE. Every pinned file is kept here named
+	 * by its CID, so a provider going away costs an upload rather than
+	 * the artwork. Without it, "we can just switch providers" is only
+	 * true for files we still happen to have.
+	 */
 	@mkdir(ipfs_vault(), 0775, true);
 	@copy($path, ipfs_vault() . '/' . $r['cid'] . '.png');
+	$r['provider'] = $c['provider'];
 	return $r;
 }
 

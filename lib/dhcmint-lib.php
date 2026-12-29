@@ -174,6 +174,7 @@ function dhcmint_install($conn) {
 			policy_id   CHAR(56)     NOT NULL DEFAULT '',
 			asset_name  VARCHAR(64)  NOT NULL DEFAULT '',
 			image_cid   VARCHAR(128) NOT NULL DEFAULT '',
+			pinned_by   VARCHAR(24)  NOT NULL DEFAULT '',
 			metadata    MEDIUMTEXT   NULL,
 			dest_addr   VARCHAR(140) NOT NULL DEFAULT '',
 			tx_body     MEDIUMTEXT   NULL,
@@ -536,6 +537,45 @@ function dhcmint_submit($txHex, $playerWitness, $network) {
 	$hash = (string) ($r['data']['transactionHash'] ?? '');
 	if ($hash === '') return array('ok' => false, 'error' => 'no transaction hash returned');
 	return array('ok' => true, 'tx_hash' => $hash);
+}
+
+/*
+ * HOW CLOSE THE PINNING TIER IS TO ITS LIMIT.
+ *
+ * Counts DISTINCT CIDs rather than rows, because that is what a
+ * provider counts. Two Fighters with identical traits produce an
+ * identical image and therefore the same CID -- pinning it twice costs
+ * one file, and a Fighter reverting to an earlier look reuses the file
+ * it had before, for free. Content addressing paying rent back.
+ */
+function dhcmint_pin_usage($conn) {
+	dhcmint_install($conn);
+	$out = array('total' => 0, 'by_provider' => array());
+	$r = @$conn->query("SELECT pinned_by, COUNT(DISTINCT image_cid) n
+	                      FROM dhc_mints WHERE image_cid <> '' GROUP BY pinned_by");
+	if ($r) while ($row = $r->fetch_assoc()) {
+		$p = $row['pinned_by'] !== '' ? $row['pinned_by'] : '(unrecorded)';
+		$out['by_provider'][$p] = (int) $row['n'];
+		$out['total'] += (int) $row['n'];
+	}
+	return $out;
+}
+
+/**
+ * Is the current provider close to its cap? Returns array('cap','used',
+ * 'left','warn'), with cap 0 meaning there is no published limit.
+ */
+function dhcmint_pin_headroom($conn) {
+	$cap  = function_exists('ipfs_file_cap') ? ipfs_file_cap() : 0;
+	$use  = dhcmint_pin_usage($conn);
+	$used = $use['by_provider'][ipfs_provider()] ?? 0;
+	return array(
+		'cap'  => $cap,
+		'used' => $used,
+		'left' => $cap > 0 ? max(0, $cap - $used) : 0,
+		/* Warn at four fifths, which on a 500 cap is 100 files of notice. */
+		'warn' => $cap > 0 && $used >= (int) ($cap * 0.8),
+	);
 }
 
 /* ------------------------------------------------------------------ *
