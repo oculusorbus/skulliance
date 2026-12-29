@@ -153,6 +153,7 @@ flip.</b> Space serves a ball.</p>
           <option value="play" selected>play - tap to flip</option>
           <option value="draw">draw a rail</option>
           <option value="erase">erase a rail</option>
+          <option value="spawn">set the drop point</option>
         </select></label>
       <label>Rail thickness <output id="o-rth"></output>
         <input type="range" id="rth" min="0.02" max="0.20" step="0.01" value="0.07"></label>
@@ -161,6 +162,7 @@ flip.</b> Space serves a ball.</p>
       <button type="button" id="d-undo">Undo last</button>
       <button type="button" id="d-clear">Clear all</button>
       <button type="button" id="d-copy">Copy points</button>
+      <button type="button" id="d-nospawn">Clear drop point</button>
       <p class="sx-note" id="d-count">No rails drawn.</p>
     </details>
 
@@ -388,6 +390,14 @@ flip.</b> Space serves a ball.</p>
    */
   var rails = [];        /* { pts: [[x,y],..], body } */
   var drawing = null;    /* the rail being drawn right now */
+  /*
+   * WHERE THE BALL COMES IN. Null means the ordinary feed -- up the
+   * middle, the way every other floor does it. Set it and the ball is
+   * DROPPED there instead, which is what testing a rail wants: a shot
+   * that arrives from the shooter lane tells you nothing about whether
+   * a guide two thirds up the board catches a ball falling into it.
+   */
+  var spawnPt = null;
 
   function wall(x1, y1, x2, y2) {
     var b = world.createBody();
@@ -529,9 +539,15 @@ flip.</b> Space serves a ball.</p>
      * and 13 tops out at 8.17 -- past the head with enough left to
      * strike it rather than die on the way up.
      */
-    ball = world.createDynamicBody({ position: Vec2(CX, 0.56), bullet: true });
+    var at = spawnPt ? Vec2(spawnPt[0], spawnPt[1]) : Vec2(CX, 0.56);
+    ball = world.createDynamicBody({ position: at, bullet: true });
     ball.createFixture(pl.Circle(BALL_R), { density: 1, friction: 0.04, restitution: 0.42 });
-    ball.setLinearVelocity(Vec2((Math.random() - 0.5) * 1.4, 13.0));
+    /* Dropped from a set point, fed from the floor otherwise. A drop
+       with no velocity is the honest test of a guide: it arrives with
+       nothing but gravity, which is the hardest case for a rail to
+       catch. */
+    ball.setLinearVelocity(spawnPt ? Vec2(0, 0)
+                                   : Vec2((Math.random() - 0.5) * 1.4, 13.0));
     if (!started) started = performance.now();
   }
 
@@ -782,6 +798,18 @@ flip.</b> Space serves a ball.</p>
     rails.forEach(function (r) { stroke(r.pts, false); });
     if (drawing) stroke(drawing.pts, true);
 
+    /* The drop point, as a ring with a cross in it -- a filled dot is
+       indistinguishable from the ball sitting on it. */
+    if (spawnPt) {
+      var px0 = sx(spawnPt[0]), py0 = sy(spawnPt[1]), rr = PPU * 0.22;
+      ctx.strokeStyle = '#8fbf7f'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px0, py0, rr, 0, 7); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px0 - rr, py0); ctx.lineTo(px0 + rr, py0);
+      ctx.moveTo(px0, py0 - rr); ctx.lineTo(px0, py0 + rr);
+      ctx.stroke();
+    }
+
     /* Flippers and ball on top of everything. */
     [flipL, flipR].forEach(function (f) {
       var p = f.body.getWorldPoint(Vec2(0, 0));
@@ -855,6 +883,12 @@ flip.</b> Space serves a ball.</p>
     var m = mode();
     if (m === 'draw')  { drawing = { pts: [worldAt(e)], body: null }; return; }
     if (m === 'erase') { erasing = true; eraseAt(worldAt(e)); return; }
+    if (m === 'spawn') {
+      spawnPt = worldAt(e);
+      tell = 'Drop point set at ' + spawnPt[0].toFixed(2) + ', ' + spawnPt[1].toFixed(2) + '.';
+      serve();
+      return;
+    }
     at(e).up = true;
   }
   function move(e) {
@@ -966,7 +1000,13 @@ flip.</b> Space serves a ball.</p>
     drawing = null; erasing = false;
     tell = this.value === 'draw'  ? 'Drag on the board to lay a rail.'
          : this.value === 'erase' ? 'Rub over a rail to remove it.'
+         : this.value === 'spawn' ? 'Tap the board to drop a ball there.'
          : '';
+  });
+
+  document.getElementById('d-nospawn').addEventListener('click', function () {
+    spawnPt = null;
+    tell = 'Drop point cleared - back to the feed up the middle.';
   });
 
   document.getElementById('sx-serve').addEventListener('click', serve);
