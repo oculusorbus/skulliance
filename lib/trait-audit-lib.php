@@ -16,6 +16,15 @@
  * EVERY FINDING CARRIES TWO EXPLANATIONS. `why` is the short one for the
  * admin table; `plain` is written for somebody who did not build this
  * and does not care what a slug is. The artist's page shows `plain`.
+ *
+ * THIS IS A ONE-SHOT PASS AND THE RULES MUST NOT PRETEND OTHERWISE.
+ * These names are going on a mint. Once a trait is minted its name is
+ * part of the collection: it cannot be corrected later, and changing one
+ * partway through a mint splits a trait in two and ruins the rarity of
+ * both halves. So nothing here may be justified by "a later pass will
+ * tidy it up" -- there is no later pass. Where a rule asks for a choice
+ * that cannot be taken back, notably `lone`, the finding says so rather
+ * than presenting it as routine formatting.
  */
 
 /** "a", "a and b", "a, b and c" -- for a sentence a person has to read. */
@@ -265,7 +274,8 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 			$f[] = array('lone', 'Numbered, but nothing else is in the set',
 				'This carries a number but it is the only trait with this name - there is no second one'
 					. ($ser['missing'] ? ', and nothing holds the numbers below it either' : '')
-					. '. A number on a lone piece promises a set that does not exist, so unless the rest of it is coming, the number should simply come off.',
+					. '. A number on a lone piece promises a set that does not exist, so unless the rest of it is coming, the number should come off.'
+					. ' This one is worth a moment: it cannot be revisited. Drop the number and a later piece has to live beside an unnumbered original; keep it and the gap below it is permanent. Either is fine, but the choice is made once.',
 				$base);
 			return $f;
 		}
