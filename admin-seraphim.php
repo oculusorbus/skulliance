@@ -116,6 +116,10 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="ros" min="0.60" max="2.00" step="0.01" value="1.15"></label>
       <label>Inner ring scale <output id="o-ris"></output>
         <input type="range" id="ris" min="0.60" max="2.00" step="0.01" value="1.15"></label>
+      <label>Outer turns
+        <select id="dro"><option value="-1" selected>clockwise</option><option value="1">counter-clockwise</option></select></label>
+      <label>Inner turns
+        <select id="dri"><option value="-1">clockwise</option><option value="1" selected>counter-clockwise</option></select></label>
       <label>Outer start angle <output id="o-rot"></output>
         <input type="range" id="rot" min="-180" max="180" step="5" value="0"></label>
       <label>Inner start angle <output id="o-rit"></output>
@@ -156,6 +160,9 @@ flip.</b> Space serves a ball.</p>
 .sx-card label { display:block; font:.66rem/1.6 'Courier New',monospace;
   letter-spacing:.08em; color:#9c8f7c; margin-bottom:9px; }
 .sx-card input[type=range] { width:100%; accent-color:#c9bca8; margin:2px 0 0; }
+.sx-card select { width:100%; margin:2px 0 0; padding:5px 6px; font:inherit; font-size:.72rem;
+  background:#0b0a09; color:#c9bca8; border:1px solid #2a251e; border-radius:4px; }
+.sx-card input[type=file] { width:100%; font-size:.66rem; color:#9c8f7c; margin:3px 0 0; }
 .sx-card output { color:#e8dcc6; font-weight:bold; }
 .sx-card button { margin:4px 6px 0 0; padding:8px 12px; font:inherit; font-size:.72rem;
   cursor:pointer; border-radius:5px; }
@@ -189,6 +196,18 @@ flip.</b> Space serves a ball.</p>
   var PPU = cv.width / W;
 
   function val(id) { return parseFloat(document.getElementById(id).value); }
+
+  /*
+   * WHICH WAY A RING TURNS. +1 is counter-clockwise and -1 clockwise, in
+   * both the world and on screen -- the draw converts world y-up to
+   * screen y-down, so "visually counter-clockwise" and "mathematically
+   * positive" are the same thing here and there is no sign to remember.
+   *
+   * Default is clockwise outer against counter-clockwise inner, which is
+   * the owner's: two rings turning the same way read as one thick ring,
+   * and the shear between them is the whole look.
+   */
+  function dirOf(id) { return parseFloat(document.getElementById(id).value) || 1; }
 
   /*
    * THE ART, STRAIGHT OFF THE DISK.
@@ -437,7 +456,14 @@ flip.</b> Space serves a ball.</p>
 
     function place(list, radius, dir) {
       for (var i = 0; i < list.length; i++) {
-        var b = list[i], a = b.sxA + dir * ang * spin;
+        /*
+         * ang IS ALREADY THE ACCUMULATED ANGLE, spin included -- it is
+         * built as ringAng += spin * dt. Multiplying by spin again here
+         * made the BODIES turn at the square of the rate the ART turns
+         * at, so the hitboxes drifted away from the blades on screen
+         * and faster the quicker it span. Both read the same number now.
+         */
+        var b = list[i], a = b.sxA + dir * ang;
         var x = HEAD.x + Math.cos(a) * radius, y = HEAD.y + Math.sin(a) * radius;
         var p = b.getPosition();
         /* Kinematic: give it the velocity that carries it there, so the
@@ -445,7 +471,7 @@ flip.</b> Space serves a ball.</p>
         b.setLinearVelocity(Vec2((x - p.x) / dt, (y - p.y) / dt));
       }
     }
-    if (ringR > 0.01) { place(outer, ro, 1); place(inner, ri, -1); }
+    if (ringR > 0.01) { place(outer, ro, dirOf('dro')); place(inner, ri, dirOf('dri')); }
     else { outer.concat(inner).forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); }); }
 
     /*
@@ -604,8 +630,8 @@ flip.</b> Space serves a ball.</p>
           talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), dr);
         });
       }
-      ring(ART.ro, val('ro') * ringR, val('ros'), val('rot'),  1, outer,  1);
-      ring(ART.ri, val('ri') * ringR, val('ris'), val('rit'), -1, inner, -1);
+      ring(ART.ro, val('ro') * ringR, val('ros'), val('rot'), dirOf('dro'), outer, dirOf('dro'));
+      ring(ART.ri, val('ri') * ringR, val('ris'), val('rit'), dirOf('dri'), inner, dirOf('dri'));
     }
 
     if (phase === 'core') {
