@@ -724,6 +724,21 @@ function ta_onchain_key($n) {
 	return preg_replace_callback('/0*(\d+)/', function ($m) { return $m[1]; }, $n);
 }
 
+/*
+ * DEPARTURES FROM THE MINTED ORIGINAL THAT WERE ACTUALLY CHOSEN.
+ *
+ * The point of the comparison is "chosen, not overlooked", so a decision
+ * once made has to stop reading as an open question. Keyed
+ * "category/slug" or, for a decision that covers a whole family, the
+ * kind of difference.
+ */
+function ta_onchain_settled() {
+	return array(
+		'weapon/bioweapon'        => 'Decided: Bioweapon and Bioweapon Strap, one word for both halves.',
+		'weapon/bio-weapon-strap' => 'Decided: Bioweapon and Bioweapon Strap, one word for both halves.',
+	);
+}
+
 function ta_onchain_diffs() {
 	static $cache = null;
 	if ($cache !== null) return $cache;
@@ -753,10 +768,12 @@ function ta_onchain_diffs() {
 			if (ta_num($now) !== null && ta_num($was) !== null
 			    && ta_base($now) === ta_base($was) && ta_num($now) !== ta_num($was))   $kind = 'padding';
 
+			$settled = ta_onchain_settled();
 			$cache[] = array(
 				'cat' => $cat, 'slug' => $slug, 'now' => $now, 'was' => $was,
 				'pieces' => (int) $pieces, 'kind' => $kind,
 				'fix' => $fix[$cat . '/' . $slug] ?? '',
+				'settled' => $settled[$cat . '/' . $slug] ?? '',
 			);
 		}
 	}

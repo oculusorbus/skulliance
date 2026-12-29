@@ -119,10 +119,13 @@ $ta_on_label = array(
 <?php if ($ta_on): ?>
 <div class="adm-card">
   <h4>Written differently from the original 226</h4>
+  <?php $ta_on_open = count(array_filter($ta_on, function ($r) { return $r['settled'] === ''; })); ?>
   <p class="adm-note"><b><?php echo count($ta_on); ?></b> traits that the minted collection
   already named, spelled another way here. <b>The new set is not bound by any of it</b> &mdash;
   nothing has minted and the names are ours. But where the two disagree it should be because
-  somebody chose to, not because nobody looked.</p>
+  somebody chose to, not because nobody looked.
+  <?php if ($ta_on_open !== count($ta_on)): ?><br><b><?php echo (int) $ta_on_open; ?></b>
+  still unconfirmed; the rest are marked as chosen.<?php endif; ?></p>
   <div class="adm-tablewrap">
   <table class="adm-table ta-tbl">
     <tr><th></th><th>Trait</th><th>Here</th><th>Minted as</th><th>Audit says</th></tr>
@@ -139,9 +142,12 @@ $ta_on_label = array(
         <td><?php echo htmlspecialchars($r['now']); ?></td>
         <td><?php echo htmlspecialchars($r['was']); ?>
             <br><small><?php echo (int) $r['pieces']; ?> minted</small></td>
-        <td><?php echo $r['fix'] !== ''
+        <td><?php if ($r['settled'] !== ''): ?>
+              <span class="ok-dot">chosen</span>
+              <small><?php echo htmlspecialchars($r['settled']); ?></small>
+            <?php else: echo $r['fix'] !== ''
               ? '<b>' . htmlspecialchars($r['fix']) . '</b>'
-              : '<small class="adm-note">nothing &mdash; not flagged</small>'; ?></td>
+              : '<small class="adm-note">nothing &mdash; not flagged</small>'; endif; ?></td>
       </tr>
       <?php endforeach; ?>
     <?php endforeach; ?>
