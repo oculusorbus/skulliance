@@ -420,7 +420,7 @@ flip.</b> Space serves a ball.</p>
    * THE WORLD
    * ---------------------------------------------------------------- */
   var world, ball = null, flipL = null, flipR = null, head = null, outer = [], inner = [];
-  var phase = 'head', hits = 0, spin = 0, started = 0, tell = '';
+  var phase = 'head', hits = 0, started = 0, tell = '';
   /*
    * TWO RINGS, BROKEN IN ORDER, AND NEITHER VANISHES MID-FIGHT.
    *
@@ -576,13 +576,31 @@ flip.</b> Space serves a ball.</p>
   }
 
   function resetFight() {
-    phase = 'head'; hits = 0; spin = 0; started = 0;
+    phase = 'head'; hits = 0; started = 0;
     stage = 'outer'; hitO = 0; hitI = 0; rO = 0; rI = 0;
     tell = 'Hit the head. ' + val('hp') + ' to crack it.';
   }
-  /* What each ring is doing right now, as a fraction of the base speed. */
-  function spinO() { return spin * Math.max(0, 1 - hitO / Math.max(1, val('ohp'))); }
-  function spinI() { return spin * Math.max(0, 1 - hitI / Math.max(1, val('ihp'))); }
+  /*
+   * READ LIVE FROM THE SLIDER, never latched.
+   *
+   * spin used to be copied into a variable when the shield came up, so
+   * dragging the speed did nothing until the fight was restarted --
+   * which is the one slider whose whole purpose is to be judged by eye
+   * while it moves. Every other control here is read at the point it is
+   * used; this one was the exception and had no reason to be.
+   *
+   * Zero outside the shield rather than a separate flag: nothing is
+   * turning when there is no ring out, and carrying a latched speed
+   * through the other phases is what created the staleness.
+   */
+  function spinO() {
+    if (phase !== 'shield') return 0;
+    return val('spin') * Math.max(0, 1 - hitO / Math.max(1, val('ohp')));
+  }
+  function spinI() {
+    if (phase !== 'shield') return 0;
+    return val('spin') * Math.max(0, 1 - hitI / Math.max(1, val('ihp')));
+  }
 
   function railBody(pts) {
     if (pts.length < 2) return null;
@@ -646,7 +664,7 @@ flip.</b> Space serves a ball.</p>
     if (phase !== 'head') return;
     hits++;
     if (hits >= val('hp')) {
-      phase = 'shield'; spin = val('spin');
+      phase = 'shield';
       stage = 'outer'; hitO = 0; hitI = 0;
       tell = 'The second head is open. The blades are up - hit them.';
     } else {
@@ -1055,9 +1073,9 @@ flip.</b> Space serves a ball.</p>
     b.addEventListener('click', function () {
       var g = b.getAttribute('data-go');
       phase = g; hits = 0; started = performance.now();
-      if (g === 'shield') { spin = val('spin'); stage = 'outer'; hitO = 0; hitI = 0; }
-      else if (g === 'open') { spin = 0; hitO = val('ohp'); hitI = val('ihp'); }
-      else { spin = 0; rO = 0; rI = 0; hitO = 0; hitI = 0; stage = 'outer'; }
+      if (g === 'shield') { stage = 'outer'; hitO = 0; hitI = 0; }
+      else if (g === 'open') { hitO = val('ohp'); hitI = val('ihp'); }
+      else { rO = 0; rI = 0; hitO = 0; hitI = 0; stage = 'outer'; }
       tell = 'Previewing: ' + g;
     });
   });
