@@ -60,6 +60,13 @@ $tr_rules = ta_blanket_rules();
 $tr_done_rules = ta_settled($conn);
 $tr_summary    = ta_rule_summary($conn);
 
+/*
+ * WHO IS ANSWERING is not worth asking. The link has gone to one person
+ * and anyone else opening it is the owner, signed in. A name field on a
+ * page with two possible readers is a box to tab past.
+ */
+$tr_who = $tr_admin ? 'Jeremiah' : 'Maxi';
+
 /* How many cards the bulk decisions have already taken off the list. */
 $tr_cleared = 0;
 foreach ($tr_state as $r) if ($r['state'] !== 'open') $tr_cleared++;
@@ -184,11 +191,6 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 .saved { font-size:.78rem; color:var(--ok); margin-top:8px; min-height:1em; }
 .saved.bad { color:#ff9d9d; }
 
-.who { background:var(--card); border:1px solid var(--edge); border-radius:12px;
-  padding:14px; margin:16px 0; }
-.who input { width:100%; padding:11px 12px; border-radius:9px; border:1px solid var(--edge);
-  background:#0e1726; color:var(--ink); font:inherit; font-size:1rem; margin-top:8px;
-  -webkit-appearance:none; appearance:none; }
 .done-note { text-align:center; color:var(--dim); padding:26px 0; }
 @media (max-width:420px) {
   .art { width:70px; height:70px; flex-basis:70px; }
@@ -248,11 +250,6 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
   <?php endforeach; ?>
 </section>
 <?php endif; ?>
-
-<div class="who">
-  <label for="who">Your name <span style="color:var(--dim);font-size:.85rem">(so we know whose answers these are)</span></label>
-  <input id="who" type="text" placeholder="e.g. Maxingo" autocomplete="name">
-</div>
 
 <div class="bar">
   <span><b id="count"><?php echo (int) $tr_done; ?></b> of <?php echo count($tr_rows); ?> reviewed</span>
@@ -434,11 +431,7 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 <script>
 (function () {
   var total = <?php echo count($tr_rows) + count($tr_conv); ?>;
-  var who = document.getElementById('who');
-  try { who.value = localStorage.getItem('tr-who') || ''; } catch (e) {}
-  who.addEventListener('input', function () {
-    try { localStorage.setItem('tr-who', who.value); } catch (e) {}
-  });
+  var WHO = <?php echo json_encode($tr_who); ?>;
 
   function paint() {
     var n = document.querySelectorAll('.card.is-done').length;
@@ -463,7 +456,7 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
       decision: dec.dataset.dec,
       suggested: card.querySelector('.sug').value,
       note:      card.querySelector('.note').value,
-      who:       who.value
+      who:       WHO
     });
     tell.className = 'saved'; tell.textContent = 'Saving...';
     fetch('ajax/trait-review-save.php', {
