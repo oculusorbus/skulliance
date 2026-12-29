@@ -97,6 +97,22 @@ flip.</b> Space serves a ball.</p>
     </div>
 
     <div class="sx-card">
+      <h4>Art</h4>
+      <p class="sx-note">Pick the files straight off your phone or disk - nothing is
+      uploaded and nothing needs FTP. The room draws them immediately.</p>
+      <label>Background (the headless body)
+        <input type="file" id="a-bg" accept="image/*"></label>
+      <label>Head, intact
+        <input type="file" id="a-h1" accept="image/*"></label>
+      <label>Head, open core
+        <input type="file" id="a-h2" accept="image/*"></label>
+      <label>Head size <output id="o-hs"></output>
+        <input type="range" id="hs" min="0.80" max="3.20" step="0.02" value="2.16"></label>
+      <label>Head centre, up/down <output id="o-hy"></output>
+        <input type="range" id="hy" min="5.60" max="8.20" step="0.02" value="6.84"></label>
+    </div>
+
+    <div class="sx-card">
       <h4>State</h4>
       <p class="sx-state"><b id="sx-phase">-</b></p>
       <p class="sx-note" id="sx-tell">-</p>
@@ -149,10 +165,31 @@ flip.</b> Space serves a ball.</p>
    * the core hole in Nano's placement reads at about 24% down from the
    * top on the centreline -- so y = 9.00 * 0.76.
    */
-  var CX = W / 2, HEAD = Vec2(CX, 6.84);
+  var CX = W / 2, HEAD = Vec2(CX, 6.84);   /* the hy slider moves this to fit the art */
   var PPU = cv.width / W;
 
   function val(id) { return parseFloat(document.getElementById(id).value); }
+
+  /*
+   * THE ART, STRAIGHT OFF THE DISK.
+   *
+   * createObjectURL rather than an upload: the whole point is to look at
+   * whatever Nano produced two minutes ago without an FTP round trip in
+   * between. Nothing leaves the browser and nothing is stored, so a
+   * reload asks again -- which is the right trade while the art changes
+   * every few minutes.
+   */
+  var ART = { bg: null, h1: null, h2: null };
+  function pick(inputId, key) {
+    document.getElementById(inputId).addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) { ART[key] = null; return; }
+      var img = new Image();
+      img.onload = function () { ART[key] = img; };
+      img.src = URL.createObjectURL(f);
+    });
+  }
+  pick('a-bg', 'bg'); pick('a-h1', 'h1'); pick('a-h2', 'h2');
 
   /* ---------------------------------------------------------------- *
    * THE CLEARANCE, computed rather than played for.
@@ -293,6 +330,10 @@ flip.</b> Space serves a ball.</p>
   }
 
   function step(dt) {
+    /* The head sits where the art wants it, which is a slider because
+       the art keeps changing and nobody should be editing a constant to
+       line a picture up. */
+    HEAD = Vec2(CX, val('hy'));
     /* The rings: out in shield, away in open. */
     var want = (phase === 'shield') ? 1 : (phase === 'open' ? 0 : 0);
     ringR += (want - ringR) * Math.min(1, dt * 2.2);
@@ -312,8 +353,20 @@ flip.</b> Space serves a ball.</p>
     if (ringR > 0.01) { place(outer, ro, 1); place(inner, ri, -1); }
     else { outer.concat(inner).forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); }); }
 
+    /*
+     * THE MOTOR SIGNS WERE BOTH INVERTED, which is why these sat raised
+     * and flapped DOWNWARD -- "flapping like bird wings".
+     *
+     * Work it from the tip. The left bat's tip is at local (-1.24, 0),
+     * so its height is -1.24*sin(a): the tip hangs BELOW the pivot at
+     * POSITIVE angle, and rises as the angle goes negative. The right
+     * bat's tip is at +1.24, so every sign is the other way round.
+     *
+     * Resting therefore wants -side, and flipping wants +side. It was
+     * the other way round on both.
+     */
     [flipL, flipR].forEach(function (f) {
-      f.joint.setMotorSpeed(f.up ? f.side * -26 : f.side * 11);
+      f.joint.setMotorSpeed(f.up ? f.side * 26 : f.side * -11);
     });
 
     world.step(dt, 8, 3);
@@ -361,43 +414,101 @@ flip.</b> Space serves a ball.</p>
    * DRAWING -- geometry only. No art: this is about whether it plays.
    * ---------------------------------------------------------------- */
   function px(v) { return v * PPU; }
+  /*
+   * A TALON, not a dot.
+   *
+   * Collision is still a circle -- that is what the clearance maths is
+   * about and what the solver likes -- but a ring of circles reads as a
+   * string of beads, and the question on the table is whether this
+   * LOOKS like the Seraphim. So the body drawn is a hooked claw along
+   * the tangent, in the cabinet's bone, over a circle nobody sees.
+   */
+  function talon(cx, cy, r, ang, dir) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2));
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.75, -r * 0.55);
+    ctx.quadraticCurveTo(r * 1.5, -r * 0.5, r * 1.9, r * 0.95);
+    ctx.quadraticCurveTo(r * 0.55, r * 0.15, -r * 0.7, r * 0.6);
+    ctx.closePath();
+    var g = ctx.createLinearGradient(-r, 0, r * 1.9, 0);
+    g.addColorStop(0, '#6b5f50'); g.addColorStop(0.5, '#c9bca8'); g.addColorStop(1, '#f1e6d2');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = '#2a251e'; ctx.lineWidth = Math.max(1, r * 0.12); ctx.stroke();
+    ctx.restore();
+  }
+
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b0a09'; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.save();
-    ctx.translate(0, cv.height); ctx.scale(1, -1);
 
-    ctx.strokeStyle = '#2a251e'; ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, px(W), px(H));
+    /*
+     * DRAWN IN SCREEN SPACE, not the flipped world space the physics
+     * uses. An image drawn under scale(1,-1) comes out upside down, and
+     * flipping it back per draw is two transforms fighting -- so world
+     * points are converted once, here, and everything is drawn the right
+     * way up.
+     */
+    function sx(x) { return x * PPU; }
+    function sy(y) { return cv.height - y * PPU; }
 
-    /* the head / hole */
-    ctx.beginPath(); ctx.arc(px(HEAD.x), px(HEAD.y), px(phase === 'head' ? 0.55 : 0.30), 0, 7);
-    ctx.fillStyle = phase === 'head' ? '#4a4136' : (phase === 'core' ? '#8fbf7f' : '#17140f');
-    ctx.fill(); ctx.strokeStyle = '#6b5f50'; ctx.lineWidth = 2; ctx.stroke();
+    if (ART.bg) ctx.drawImage(ART.bg, 0, 0, sx(W), cv.height);
+    else {
+      ctx.strokeStyle = '#2a251e'; ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, sx(W) - 2, cv.height - 2);
+      ctx.fillStyle = '#6b5f50';
+      ctx.font = '12px Courier New'; ctx.textAlign = 'center';
+      ctx.fillText('load a background', sx(W) / 2, cv.height / 2);
+      ctx.textAlign = 'left';
+    }
 
-    /* the rings */
-    ctx.fillStyle = '#c9bca8';
-    outer.concat(inner).forEach(function (b) {
-      if (ringR <= 0.01) return;
-      var p = b.getPosition();
-      ctx.beginPath(); ctx.arc(px(p.x), px(p.y), px(val('br')), 0, 7); ctx.fill();
-    });
+    /* The head, over the core, at the size and height the sliders say.
+       Gone entirely once it is dead -- which is what the headless plate
+       is for: the core is simply exposed underneath. */
+    var hImg = (phase === 'head') ? ART.h1 : ART.h2;
+    if (hImg && phase !== 'core' && phase !== 'out') {
+      var hw = val('hs') * PPU, hh = hw * (hImg.height / hImg.width);
+      ctx.drawImage(hImg, sx(HEAD.x) - hw / 2, sy(HEAD.y) - hh / 2, hw, hh);
+    }
 
-    /* flippers */
-    ctx.strokeStyle = '#9c8f7c'; ctx.lineWidth = px(0.15);
+    /* The rings, over the head. */
+    if (ringR > 0.01) {
+      var br = val('br') * PPU;
+      outer.forEach(function (b) {
+        var p = b.getPosition();
+        talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), 1);
+      });
+      inner.forEach(function (b) {
+        var p = b.getPosition();
+        talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), -1);
+      });
+    }
+
+    if (phase === 'core') {
+      ctx.beginPath(); ctx.arc(sx(HEAD.x), sy(HEAD.y), PPU * 0.34, 0, 7);
+      ctx.strokeStyle = '#8fbf7f'; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    /* Flippers and ball on top of everything. */
     [flipL, flipR].forEach(function (f) {
-      var p = f.body.getPosition(), a = f.body.getAngle();
-      ctx.beginPath(); ctx.moveTo(px(p.x), px(p.y));
-      ctx.lineTo(px(p.x + Math.cos(a) * f.side * 1.24), px(p.y + Math.sin(a) * f.side * 1.24));
-      ctx.stroke();
+      var p = f.body.getWorldPoint(Vec2(0, 0));
+      var t = f.body.getWorldPoint(Vec2(f.side * 1.24, 0));
+      ctx.beginPath();
+      ctx.moveTo(sx(p.x), sy(p.y)); ctx.lineTo(sx(t.x), sy(t.y));
+      ctx.lineCap = 'round'; ctx.lineWidth = PPU * 0.17;
+      ctx.strokeStyle = '#c9bca8'; ctx.stroke();
+      ctx.lineWidth = PPU * 0.09; ctx.strokeStyle = '#2a251e'; ctx.stroke();
     });
 
     if (ball) {
       var bp = ball.getPosition();
-      ctx.beginPath(); ctx.arc(px(bp.x), px(bp.y), px(BALL_R), 0, 7);
-      ctx.fillStyle = '#e8dcc6'; ctx.fill();
+      var g = ctx.createRadialGradient(sx(bp.x) - PPU * 0.04, sy(bp.y) - PPU * 0.05, PPU * 0.02,
+                                       sx(bp.x), sy(bp.y), PPU * BALL_R);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#cfc6b6'); g.addColorStop(1, '#6b5f50');
+      ctx.beginPath(); ctx.arc(sx(bp.x), sy(bp.y), PPU * BALL_R, 0, 7);
+      ctx.fillStyle = g; ctx.fill();
     }
-    ctx.restore();
 
     document.getElementById('sx-phase').textContent = phase.toUpperCase();
     document.getElementById('sx-tell').textContent = tell;
@@ -429,11 +540,12 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs')
         ? el.value : parseFloat(el.value).toFixed(2);
+      if (id === 'hs' || id === 'hy') return;   /* art placement, not clearance */
       showGaps();
     }
     el.addEventListener('input', function () {
