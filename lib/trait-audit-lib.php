@@ -594,13 +594,9 @@ function ta_creative() {
 		'Deteriorated where the collection says Damaged',
 		'Two other traits use "Damaged" for this same idea - Damaged DH Cop and Damaged MK100 Scuba Headgear - and this is the only "Deteriorated". It is the same state, so it should read the same way. "Broken" is deliberately left alone: a broken thing is smashed, not worn, which is a different idea and the XLON Repeater is the one that earns it.',
 		'Damaged MK100 Blaster Arms'),
-	'arms/influenza-blaster-3k' => array(
-		'3K, where the collection\'s other blaster is 3X',
-		'The only other numbered blaster is "Bone Blaster 3X". One K and one X reads as a typo rather than two models. If 3K is right - 3000, the ordinary way to number a weapon - then it is the Bone Blaster that moves, and the card for it is right here.',
-		'Influenza Blaster 3X'),
 	'weapon/bone-blaster-3x' => array(
 		'3X, where the collection\'s other blaster is 3K',
-		'The only other numbered blaster is "Influenza Blaster 3K". One X and one K reads as a typo rather than two models. If 3K is right - 3000, the ordinary way to number a weapon - this is the one that changes.',
+		'The collection has exactly two numbered blasters and they disagree: this one and "Influenza Blaster 3K". One X and one K reads as a typo rather than two models. 3K is the one to keep - it reads as 3000, which is an ordinary way to number a weapon, where 3X reads as a mark - so this is the one that moves. If you think 3X is the right house style instead, say so and the Influenza Blaster changes to match rather than this one.',
 		'Bone Blaster 3K'),
 	'companion/mk100-insekt' => array(
 		'Same creature as the two Isopunks, named outside their set',
@@ -818,10 +814,10 @@ function ta_fix_map() {
  * the list or the reviewer can only move it one way.
  */
 function ta_pairs() {
-	$note = 'Two weapons, two suffixes. Only one of these can be the house style, and '
-	      . 'whichever wins, the other changes - so this is one decision, not two. 3K most '
-	      . 'likely reads as 3000, which is an ordinary way to number a weapon; 3X reads as a '
-	      . 'mark or a model. Pick the one that means what it was drawn to mean.';
+	$note = 'The collection has two numbered blasters and they disagree about the suffix. '
+	      . 'It is one decision, not two: whichever is the house style, the other one moves to '
+	      . 'match. 3K is the recommendation, since it reads as 3000 - an ordinary way to '
+	      . 'number a weapon - where 3X reads as a mark.';
 	return array(
 		'arms/influenza-blaster-3k' => array('id' => 'blaster-suffix', 'note' => $note),
 		'weapon/bone-blaster-3x'    => array('id' => 'blaster-suffix', 'note' => $note),
