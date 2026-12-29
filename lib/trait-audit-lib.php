@@ -80,6 +80,26 @@ function ta_num($name)  { return preg_match('/\s#?(\d+)$/', trim($name), $m) ? $
  * Tethered weapon halves are left out entirely. A weapon and its strap
  * are two parts of one thing, not members one and two of a set.
  */
+/*
+ * BASES THAT LOOK LIKE A SERIES AND ARE NOT.
+ *
+ * ta_series() groups by what is left after stripping a trailing number,
+ * which is right nearly always and wrong when the shared words are a
+ * description rather than a family name. "Broken XLON Repeater" and
+ * "Broken XLON Repeater 1" look like members one and two of a set. They
+ * are not: one is an intact screen with static on it and the other has
+ * the glass smashed. The adjective belongs to only one of them, which is
+ * why the original collection minted them as two separate traits --
+ * XLON Repeater and Broken XLON Repeater -- with no numbers at all.
+ *
+ * Keyed "category|base".
+ */
+function ta_not_a_series() {
+	return array(
+		'head|Broken XLON Repeater' => 'Two different states of the screen, not two of the same thing.',
+	);
+}
+
 function ta_series() {
 	static $cache = null;
 	if ($cache !== null) return $cache;
@@ -103,7 +123,9 @@ function ta_series() {
 				'num' => ta_num($name) === null ? null : (int) ta_num($name));
 		}
 
+		$notSeries = ta_not_a_series();
 		foreach ($groups as $base => $rows) {
+			if (isset($notSeries[$cat . '|' . $base])) continue;
 			$taken = array();
 			foreach ($rows as $r) if ($r['num'] !== null) $taken[$r['num']] = true;
 			if (!$taken) continue;            /* nothing numbered: not a series */
@@ -610,8 +632,12 @@ function ta_creative() {
 	/* --- which member of a pair carries the adjective --- */
 	'head/broken-xlon-repeater' => array(
 		'The intact screen is the one called Broken',
-		'There are two of these. This one is a working screen with static on it; the other one has the glass smashed and a black crack across it. The adjective is on the wrong one, so whichever ends up numbered first, it is worth deciding which of the two is actually the broken one.',
-		''),
+		'There are two of these and only one of them is broken. This is the working screen with static on it; the other has the glass smashed and a black crack across it. So this one is simply the XLON Repeater - which is also exactly how the original collection minted the pair, as two separate traits rather than a numbered set.',
+		'XLON Repeater'),
+	'head/broken-xlon-repeater-1' => array(
+		'The broken one, carrying a number it does not need',
+		'This is the one with the glass actually smashed, so "Broken XLON Repeater" is its name - the trailing 1 only exists because the intact screen was using that name too. Once that one goes back to being the XLON Repeater, these are two separate traits and neither needs a number. The original collection minted them exactly that way.',
+		'Broken XLON Repeater'),
 	'headgear/cyber-voodoo' => array(
 		'The voodoo-looking one is the second, not the first',
 		'This one is an insectoid respirator with a tube. The other is a white-haired tribal mask with red horns, which is what anyone would point at if you said "voodoo". Worth deciding which deserves the plain name before the numbering is settled.',
@@ -1043,6 +1069,11 @@ function ta_rule_summary($conn) {
 		if (!isset($says[$rule])) continue;
 		$examples = array(); $n = 0;
 		foreach ($state as $r) {
+			/* An individually answered trait was not decided by this rule,
+			   and listing it here advertises a rename that is not
+			   happening -- Broken XLON Repeater was answered by hand and
+			   still appeared as an example of the series rule numbering it. */
+			if ($r['state'] === 'answered') continue;
 			$hit = false;
 			foreach ($r['issues'] as $i) if ($i['rule'] === $rule) { $hit = true; break; }
 			if (!$hit) continue;
