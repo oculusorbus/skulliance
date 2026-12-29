@@ -92,6 +92,11 @@ flip.</b> Space serves a ball.</p>
       a counter they read.</p>
       <label>Spin speed <output id="o-spin"></output>
         <input type="range" id="spin" min="0.05" max="12.0" step="0.05" value="1.20"></label>
+      <label>Open head hits before the rings <output id="o-hp2"></output>
+        <input type="range" id="hp2" min="0" max="16" step="1" value="4"></label>
+      <p class="sx-note">The rings do not arrive the instant the first head cracks.
+      The open head takes its own beating first, so the shield reads as something the
+      Seraphim calls up once it is actually hurt. Zero deploys them immediately.</p>
       <label>Hits to break the outer ring <output id="o-ohp"></output>
         <input type="range" id="ohp" min="1" max="30" step="1" value="8"></label>
       <label>Hits to break the inner ring <output id="o-ihp"></output>
@@ -186,6 +191,7 @@ flip.</b> Space serves a ball.</p>
       <p class="sx-note" style="margin-top:10px">Jump straight to a state to look at it.
       Judging how something looks should not require surviving to it.</p>
       <button type="button" class="sx-go" data-go="head">Head</button>
+      <button type="button" class="sx-go" data-go="exposed">Open head</button>
       <button type="button" class="sx-go" data-go="shield">Shield</button>
       <button type="button" class="sx-go" data-go="open">Open</button>
       <button type="button" class="sx-go" data-go="core">Killed</button>
@@ -439,6 +445,7 @@ flip.</b> Space serves a ball.</p>
    * and a threshold that had to be kept in agreement with each other.
    */
   var stage = 'outer';          /* which ring is taking hits */
+  var hits2 = 0;                /* hits on the OPEN head, before the rings */
   var hitO = 0, hitI = 0;       /* hits landed on each */
   var rO = 0, rI = 0;           /* how far each ring is extended, 0..1 */
   /*
@@ -580,7 +587,7 @@ flip.</b> Space serves a ball.</p>
   }
 
   function resetFight() {
-    phase = 'head'; hits = 0; started = 0;
+    phase = 'head'; hits = 0; hits2 = 0; started = 0;
     stage = 'outer'; hitO = 0; hitI = 0; rO = 0; rI = 0;
     tell = 'Hit the head. ' + val('hp') + ' to crack it.';
   }
@@ -664,15 +671,40 @@ flip.</b> Space serves a ball.</p>
    * is bad at it rather than a fixed number -- the owner's call and
    * the right one. A timer with nothing to do in it is not pinball.
    * ---------------------------------------------------------------- */
+  /*
+   * THREE BEATS BEFORE THE SHIELD, not one.
+   *
+   *   head     the first head, closed, takes hp hits and cracks
+   *   exposed  the second head is open and takes hp2 hits of its own
+   *   shield   only now do the rings deploy
+   *
+   * The rings used to arrive the instant the first head cracked, which
+   * made them the Seraphim's opening move. Put a beating on the open
+   * head first and they read as something it calls up once it is
+   * actually hurt -- the owner's, and it gives the art its moment
+   * before anything covers it.
+   */
   function hitHead() {
-    if (phase !== 'head') return;
-    hits++;
-    if (hits >= val('hp')) {
-      phase = 'shield';
-      stage = 'outer'; hitO = 0; hitI = 0;
-      tell = 'The second head is open. The blades are up - hit them.';
-    } else {
-      tell = 'Head: ' + hits + ' of ' + val('hp') + '.';
+    if (phase === 'head') {
+      hits++;
+      if (hits >= val('hp')) {
+        phase = 'exposed'; hits2 = 0;
+        if (val('hp2') <= 0) { phase = 'shield'; stage = 'outer'; hitO = 0; hitI = 0;
+          tell = 'The head cracks and the rings come straight up.'; return; }
+        tell = 'The head cracks - the core is exposed. Keep hitting it.';
+      } else {
+        tell = 'Head: ' + hits + ' of ' + val('hp') + '.';
+      }
+      return;
+    }
+    if (phase === 'exposed') {
+      hits2++;
+      if (hits2 >= val('hp2')) {
+        phase = 'shield'; stage = 'outer'; hitO = 0; hitI = 0;
+        tell = 'It throws up the rings. Outer first.';
+      } else {
+        tell = 'Open head: ' + hits2 + ' of ' + val('hp2') + '.';
+      }
     }
   }
   /*
@@ -779,7 +811,7 @@ flip.</b> Space serves a ball.</p>
        * rather than the whole painted head -- the horns and the halo are
        * not meant to be hittable.
        */
-      if (phase === 'head' && d < val('hs') * 0.26) {
+      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * 0.26) {
         var v = ball.getLinearVelocity();
         ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
         hitHead();
@@ -877,6 +909,8 @@ flip.</b> Space serves a ball.</p>
     /* The head, over the core, at the size and height the sliders say.
        Gone entirely once it is dead -- which is what the headless plate
        is for: the core is simply exposed underneath. */
+    /* h1 only while the first head is whole; everything after it is the
+       open-core head, right up until the kill removes it entirely. */
     var hImg = (phase === 'head') ? ART.h1 : ART.h2;
     if (hImg && phase !== 'core' && phase !== 'out') {
       var hw = val('hs') * PPU, hh = hw * (hImg.height / hImg.width);
@@ -1091,9 +1125,10 @@ flip.</b> Space serves a ball.</p>
     b.addEventListener('click', function () {
       var g = b.getAttribute('data-go');
       phase = g; hits = 0; started = performance.now();
-      if (g === 'shield') { stage = 'outer'; hitO = 0; hitI = 0; }
-      else if (g === 'open') { hitO = val('ohp'); hitI = val('ihp'); }
-      else { rO = 0; rI = 0; hitO = 0; hitI = 0; stage = 'outer'; }
+      if (g === 'shield')       { stage = 'outer'; hitO = 0; hitI = 0; hits2 = val('hp2'); }
+      else if (g === 'exposed') { rO = 0; rI = 0; hits = val('hp'); hits2 = 0; }
+      else if (g === 'open')    { hitO = val('ohp'); hitI = val('ihp'); }
+      else { rO = 0; rI = 0; hits = 0; hits2 = 0; hitO = 0; hitI = 0; stage = 'outer'; }
       tell = 'Previewing: ' + g;
     });
   });
@@ -1164,7 +1199,7 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','ohp','ihp','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','hp2','spin','ohp','ihp','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       /*
@@ -1179,7 +1214,7 @@ flip.</b> Space serves a ball.</p>
         var r = parseFloat(el.value);
         out.textContent = r.toFixed(2) + ' (' + (r / (2 * Math.PI)).toFixed(2) + ' rev/s)';
       } else {
-        out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs'
+        out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'hp2' || id === 'secs'
                            || id === 'ohp' || id === 'ihp'
                            || id === 'rot' || id === 'rit')
           ? el.value : parseFloat(el.value).toFixed(2);
@@ -1206,7 +1241,7 @@ flip.</b> Space serves a ball.</p>
    * because dragging a slider fires input every frame and writing
    * localStorage sixty times a second is a stutter nobody can explain.
    * ---------------------------------------------------------------- */
-  var CTRLS = ['ro','ri','br','no','ni','hp','spin','ohp','ihp','secs','hs','hy',
+  var CTRLS = ['ro','ri','br','no','ni','hp','hp2','spin','ohp','ihp','secs','hs','hy',
                'ros','ris','rot','rit','rth','ers','bty','btg'];
   var SELS  = ['cmode','dro','dri'];
   var CHKS  = ['bthold'];
