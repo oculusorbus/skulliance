@@ -1321,6 +1321,13 @@ function admin_tab_groups() {
 			   surfaces that might carry the four facts are undocumented, so
 			   they get asked rather than assumed. Fetches, stores nothing. */
 			'xprobe'   => array('admin-xprobe.php',   'X Probe'),
+			/* The Sarcophagus bonus room, as an experiment rather than a
+			   feature. Standalone: its own one-room world, no fourth deck,
+			   and it cannot reach a live game. It is here because the one
+			   thing that can kill the idea -- two counter-rotating rings
+			   leaving a gap in the wedge band -- is cheaper to see than to
+			   argue about. */
+			'seraphim' => array('admin-seraphim.php', 'Seraphim Room'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is

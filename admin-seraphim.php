@@ -1,0 +1,460 @@
+<?php
+/*
+ * admin-seraphim.php -- the Sarcophagus bonus room, as an experiment.
+ *
+ * STANDALONE ON PURPOSE. It loads planck and builds its own one-room
+ * world; it does not touch pinball-engine.js, does not add a fourth
+ * deck, and cannot affect a live game. The owner's call: play with it
+ * first, decide whether it earns a place afterwards.
+ *
+ * WHAT IT IS FOR, in order:
+ *
+ *   1. THE CLEARANCE, which is the only thing that can kill the idea.
+ *      The ball is 0.27 across and this table's hard rule is no gap
+ *      between 0.27 and 0.42 -- a ball that fits into a gap it cannot
+ *      pass through is a stall. Two counter-rotating rings have three
+ *      such gaps, and the readout below computes all three live as the
+ *      sliders move, so an illegal ring is visible before it is drawn
+ *      to a size.
+ *
+ *      WORTH SAYING BECAUSE I GOT IT WRONG FIRST: these gaps are NOT
+ *      phase-dependent. Both rings are evenly spaced circles, so the
+ *      annulus between them and the spacing within each are fixed by
+ *      radii and counts alone -- counter-rotation changes which blade
+ *      is where, never how much room there is. The geometry is static
+ *      and can simply be computed.
+ *
+ *   2. THE FEEL of the shield slowing under fire, which is the one
+ *      part no arithmetic settles.
+ *
+ * The numbers are the real table's: 6.00 wide, ball radius 0.135,
+ * gravity -11.1. Anything tuned here transfers.
+ */
+include 'db.php';
+include 'skulliance.php';
+require_once __DIR__ . '/admin-lib.php';
+admin_require();
+
+$page_title_override = 'Seraphim experiment';
+include 'header.php';
+?>
+<div class="row"><div class="main">
+
+<h1 class="sx-h">SERAPHIM — BONUS ROOM EXPERIMENT</h1>
+<p class="sx-lead">Not wired to the game. One room, the real table's units, and the
+clearance maths live. <b>Tap or click the left and right halves of the board to
+flip.</b> Space serves a ball.</p>
+
+<div class="sx-wrap">
+  <canvas id="sx-cv" width="432" height="648"></canvas>
+
+  <div class="sx-side">
+    <div class="sx-card">
+      <h4>Clearance</h4>
+      <p class="sx-note">Ball is 0.270 across. A gap between <b>0.270</b> and <b>0.420</b>
+      is the wedge band: wide enough to enter, too narrow to pass.</p>
+      <table class="sx-tbl">
+        <tr><th>Gap</th><th>Units</th><th></th></tr>
+        <tr><td>Outer blade to blade</td><td id="sx-g1">-</td><td id="sx-v1"></td></tr>
+        <tr><td>Inner blade to blade</td><td id="sx-g2">-</td><td id="sx-v2"></td></tr>
+        <tr><td>Between the rings</td><td id="sx-g3">-</td><td id="sx-v3"></td></tr>
+      </table>
+      <p id="sx-verdict" class="sx-verdict">-</p>
+      <p class="sx-note">The defaults are a legal shield: every gap shut, none in the
+      band. My first guess was not -- 14 outer blades at 1.25 leaves 0.276, which is
+      inside it by six thousandths. That is the whole reason this readout exists.</p>
+    </div>
+
+    <div class="sx-card">
+      <h4>Rings</h4>
+      <label>Outer radius <output id="o-ro"></output>
+        <input type="range" id="ro" min="0.80" max="2.00" step="0.01" value="1.20"></label>
+      <label>Inner radius <output id="o-ri"></output>
+        <input type="range" id="ri" min="0.35" max="1.60" step="0.01" value="0.78"></label>
+      <label>Blade size <output id="o-br"></output>
+        <input type="range" id="br" min="0.06" max="0.30" step="0.005" value="0.15"></label>
+      <label>Outer blades <output id="o-no"></output>
+        <input type="range" id="no" min="6" max="24" step="1" value="16"></label>
+      <label>Inner blades <output id="o-ni"></output>
+        <input type="range" id="ni" min="5" max="20" step="1" value="11"></label>
+    </div>
+
+    <div class="sx-card">
+      <h4>The fight</h4>
+      <label>Head hits to crack <output id="o-hp"></output>
+        <input type="range" id="hp" min="1" max="12" step="1" value="5"></label>
+      <label>Spin speed <output id="o-spin"></output>
+        <input type="range" id="spin" min="1.0" max="12.0" step="0.1" value="5.0"></label>
+      <label>Slowed per blade hit <output id="o-slow"></output>
+        <input type="range" id="slow" min="0.02" max="1.00" step="0.01" value="0.28"></label>
+      <label>Retracts below <output id="o-stop"></output>
+        <input type="range" id="stop" min="0.2" max="4.0" step="0.1" value="1.2"></label>
+      <label>Room timeout <output id="o-secs"></output>
+        <input type="range" id="secs" min="20" max="180" step="5" value="75"></label>
+    </div>
+
+    <div class="sx-card">
+      <h4>State</h4>
+      <p class="sx-state"><b id="sx-phase">-</b></p>
+      <p class="sx-note" id="sx-tell">-</p>
+      <button type="button" id="sx-serve">Serve a ball</button>
+      <button type="button" id="sx-reset">Reset the fight</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.sx-h { font:bold 1rem/1 'Courier New',monospace; letter-spacing:.3em; color:#c9bca8;
+  border:0; padding:0; margin:4px 0 8px; }
+.sx-lead { font-size:.84rem; color:#9c8f7c; margin:0 0 14px; }
+.sx-wrap { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+#sx-cv { background:#0b0a09; border:1px solid #2a251e; border-radius:4px;
+  touch-action:none; max-width:100%; height:auto; }
+.sx-side { flex:1 1 300px; min-width:270px; display:flex; flex-direction:column; gap:12px; }
+.sx-card { background:#141210; border:1px solid #2a251e; border-radius:4px; padding:12px; }
+.sx-card h4 { margin:0 0 8px; font:bold .68rem/1 'Courier New',monospace;
+  letter-spacing:.2em; color:#c9bca8; text-transform:uppercase; border:0; padding:0; }
+.sx-card label { display:block; font:.66rem/1.6 'Courier New',monospace;
+  letter-spacing:.08em; color:#9c8f7c; margin-bottom:9px; }
+.sx-card input[type=range] { width:100%; accent-color:#c9bca8; margin:2px 0 0; }
+.sx-card output { color:#e8dcc6; font-weight:bold; }
+.sx-card button { margin:4px 6px 0 0; padding:8px 12px; font:inherit; font-size:.72rem;
+  cursor:pointer; border-radius:5px; }
+.sx-note { font-size:.72rem; color:#6b5f50; margin:0 0 8px; }
+.sx-tbl { width:100%; border-collapse:collapse; font:.72rem/1.6 'Courier New',monospace; }
+.sx-tbl th { text-align:left; color:#6b5f50; font-weight:normal; }
+.sx-tbl td { color:#c9bca8; }
+.sx-verdict { margin:8px 0 0; font:bold .74rem/1.4 'Courier New',monospace; }
+.sx-ok   { color:#8fbf7f; }
+.sx-bad  { color:#e06c6c; }
+.sx-state b { font:bold .9rem/1 'Courier New',monospace; letter-spacing:.14em; color:#e8dcc6; }
+@media (max-width:820px) { .sx-wrap { flex-direction:column; } #sx-cv { width:100%; } }
+</style>
+
+<script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script>
+(function () {
+  var pl = window.planck, Vec2 = pl.Vec2;
+  var cv = document.getElementById('sx-cv'), ctx = cv.getContext('2d');
+
+  /* The real table's units, so anything tuned here transfers. */
+  var W = 6.00, H = 9.00, BALL_R = 0.135, BALL_D = BALL_R * 2, GRAV = -11.1;
+  var WEDGE_LO = 0.27, WEDGE_HI = 0.42;
+  /*
+   * WHERE THE HEAD SITS, measured off the art rather than guessed.
+   * The background is 832x1248, which is the same 2:3 as this room, and
+   * the core hole in Nano's placement reads at about 24% down from the
+   * top on the centreline -- so y = 9.00 * 0.76.
+   */
+  var CX = W / 2, HEAD = Vec2(CX, 6.84);
+  var PPU = cv.width / W;
+
+  function val(id) { return parseFloat(document.getElementById(id).value); }
+
+  /* ---------------------------------------------------------------- *
+   * THE CLEARANCE, computed rather than played for.
+   *
+   * Three gaps matter and none of them moves with phase:
+   *   g1  between neighbouring blades on the outer ring
+   *   g2  the same on the inner ring
+   *   g3  the annulus between the two rings
+   *
+   * Each must sit OUTSIDE [0.270, 0.420]. Below the band the ball
+   * cannot enter, which is what a shield wants. Above it the ball
+   * passes cleanly. Inside it, the ball fits in and cannot get out,
+   * and a gap that closes on it between two counter-rotating bodies is
+   * the worst version of that.
+   * ---------------------------------------------------------------- */
+  function gaps() {
+    var ro = val('ro'), ri = val('ri'), br = val('br'), no = val('no'), ni = val('ni');
+    return {
+      g1: 2 * ro * Math.sin(Math.PI / no) - 2 * br,
+      g2: 2 * ri * Math.sin(Math.PI / ni) - 2 * br,
+      g3: (ro - br) - (ri + br)
+    };
+  }
+  function band(g) { return (g > WEDGE_LO && g < WEDGE_HI) ? 'wedge' : (g <= WEDGE_LO ? 'shut' : 'open'); }
+
+  function showGaps() {
+    var g = gaps(), bad = 0;
+    [['g1','v1',g.g1], ['g2','v2',g.g2], ['g3','v3',g.g3]].forEach(function (r) {
+      var b = band(r[2]);
+      if (b === 'wedge') bad++;
+      document.getElementById('sx-' + r[0]).textContent = r[2].toFixed(3);
+      var el = document.getElementById('sx-' + r[1]);
+      el.textContent = b === 'wedge' ? 'WEDGE' : (b === 'shut' ? 'shut' : 'passes');
+      el.className = b === 'wedge' ? 'sx-bad' : 'sx-ok';
+    });
+    var v = document.getElementById('sx-verdict');
+    if (bad) { v.textContent = bad + ' gap' + (bad === 1 ? '' : 's') + ' in the wedge band - a ball will stick'; v.className = 'sx-verdict sx-bad'; }
+    else     { v.textContent = 'Legal. No gap can trap the ball.'; v.className = 'sx-verdict sx-ok'; }
+  }
+
+  /* ---------------------------------------------------------------- *
+   * THE WORLD
+   * ---------------------------------------------------------------- */
+  var world, ball = null, flipL, flipR, head = null, outer = [], inner = [];
+  var phase = 'head', hits = 0, spin = 0, ringR = 0, started = 0, tell = '';
+
+  function wall(x1, y1, x2, y2) {
+    var b = world.createBody();
+    b.createFixture(pl.Edge(Vec2(x1, y1), Vec2(x2, y2)), { friction: 0.08, restitution: 0.30 });
+    return b;
+  }
+
+  function flipper(x, y, side) {
+    /* A motorised revolute, the ordinary way: the solver sees the swing
+       so a flipped ball is struck rather than teleported through. */
+    var b = world.createDynamicBody({ position: Vec2(x, y) });
+    b.createFixture(pl.Box(0.62, 0.075, Vec2(side * 0.62, 0), 0),
+                    { density: 24, friction: 0.10, restitution: 0.05 });
+    var j = world.createJoint(pl.RevoluteJoint({
+      enableMotor: true, maxMotorTorque: 950, motorSpeed: 0,
+      enableLimit: true,
+      lowerAngle: side > 0 ? -0.46 : -0.52,
+      upperAngle: side > 0 ?  0.52 :  0.46
+    }, world.createBody({ position: Vec2(x, y) }), b, Vec2(x, y)));
+    return { body: b, joint: j, side: side, up: false };
+  }
+
+  function buildRings() {
+    outer.forEach(function (b) { world.destroyBody(b); });
+    inner.forEach(function (b) { world.destroyBody(b); });
+    outer = []; inner = [];
+    var br = val('br'), no = val('no'), ni = val('ni');
+    function ring(n, into) {
+      for (var i = 0; i < n; i++) {
+        var b = world.createKinematicBody({ position: Vec2(HEAD.x, HEAD.y) });
+        b.createFixture(pl.Circle(br), { friction: 0.05, restitution: 0.92 });
+        b.sxA = (i / n) * Math.PI * 2;
+        into.push(b);
+      }
+    }
+    ring(no, outer); ring(ni, inner);
+  }
+
+  function build() {
+    world = pl.World(Vec2(0, GRAV));
+    wall(0, 0, 0, H); wall(W, 0, W, H); wall(0, H, W, H);
+    /* The apron: a drain mouth in the middle, which is the exit back to
+       the Vault. A sealed room is how the Warden pile-up happened. */
+    wall(0, 0, 2.10, 0.9); wall(W, 0, W - 2.10, 0.9);
+    flipL = flipper(2.02, 1.02, -1);
+    flipR = flipper(W - 2.02, 1.02, 1);
+    buildRings();
+    resetFight();
+  }
+
+  function resetFight() {
+    phase = 'head'; hits = 0; spin = 0; ringR = 0; started = 0;
+    tell = 'Hit the head. ' + val('hp') + ' to crack it.';
+  }
+
+  function serve() {
+    if (ball) { world.destroyBody(ball); ball = null; }
+    ball = world.createDynamicBody({ position: Vec2(CX + 1.6, 7.8), bullet: true });
+    ball.createFixture(pl.Circle(BALL_R), { density: 1, friction: 0.04, restitution: 0.42 });
+    ball.setLinearVelocity(Vec2(-2.2, -1.0));
+    if (!started) started = performance.now();
+  }
+
+  /* ---------------------------------------------------------------- *
+   * THE FIGHT
+   *
+   *   head    the first head is over the hole; hit it to crack it
+   *   shield  the second head is open, the rings are out and spinning
+   *   open    the rings have retracted, the hole is live
+   *   core    the ball went through the core: killed, by the paying exit
+   *   out     the timeout or the drain sent the ball back to the Vault
+   *
+   * THE SHIELD IS A TARGET, NOT A TIMER. Every hit on an outer blade
+   * takes a bite out of the spin, so the wait is as long as the player
+   * is bad at it rather than a fixed number -- the owner's call and
+   * the right one. A timer with nothing to do in it is not pinball.
+   * ---------------------------------------------------------------- */
+  function hitHead() {
+    if (phase !== 'head') return;
+    hits++;
+    if (hits >= val('hp')) {
+      phase = 'shield'; spin = val('spin'); ringR = 0;
+      tell = 'The second head is open. The blades are up - hit them.';
+    } else {
+      tell = 'Head: ' + hits + ' of ' + val('hp') + '.';
+    }
+  }
+  function hitBlade() {
+    if (phase !== 'shield') return;
+    spin = Math.max(0, spin - val('slow'));
+    tell = 'Spin ' + spin.toFixed(1) + ', retracts below ' + val('stop').toFixed(1) + '.';
+    if (spin <= val('stop')) { phase = 'open'; tell = 'The blades are retracting. The hole is open.'; }
+  }
+
+  function step(dt) {
+    /* The rings: out in shield, away in open. */
+    var want = (phase === 'shield') ? 1 : (phase === 'open' ? 0 : 0);
+    ringR += (want - ringR) * Math.min(1, dt * 2.2);
+    var ang = (performance.now() / 1000);
+    var ro = val('ro') * ringR, ri = val('ri') * ringR;
+
+    function place(list, radius, dir) {
+      for (var i = 0; i < list.length; i++) {
+        var b = list[i], a = b.sxA + dir * ang * spin;
+        var x = HEAD.x + Math.cos(a) * radius, y = HEAD.y + Math.sin(a) * radius;
+        var p = b.getPosition();
+        /* Kinematic: give it the velocity that carries it there, so the
+           solver sees a moving blade rather than a teleport. */
+        b.setLinearVelocity(Vec2((x - p.x) / dt, (y - p.y) / dt));
+      }
+    }
+    if (ringR > 0.01) { place(outer, ro, 1); place(inner, ri, -1); }
+    else { outer.concat(inner).forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); }); }
+
+    [flipL, flipR].forEach(function (f) {
+      f.joint.setMotorSpeed(f.up ? f.side * -26 : f.side * 11);
+    });
+
+    world.step(dt, 8, 3);
+
+    if (ball) {
+      var p = ball.getPosition(), d = Vec2.distance(p, HEAD);
+      /* The head, as a collision: a simple radial test rather than a
+         body, because what is being tested here is the rings. */
+      if (phase === 'head' && d < 0.55) {
+        var v = ball.getLinearVelocity();
+        ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
+        hitHead();
+      }
+      if (phase === 'shield' && d < val('ro') * ringR + val('br') + BALL_R + 0.02) hitBlade();
+      /*
+       * TWO WAYS BACK TO THE VAULT, AND THEY ARE NOT WORTH THE SAME.
+       *
+       * The core is the only thing in the room to aim at and the only
+       * exit that has to be earned, so it pays; the bottom is where you
+       * end up when you stop. Making both merely "return to the Vault"
+       * would mean the room's whole fight changed nothing but a number
+       * on the way out.
+       */
+      if (phase === 'open' && d < 0.30) {
+        phase = 'core';
+        tell = 'Through the core. Killed it AND took the earned exit - this is the one that pays.';
+        world.destroyBody(ball); ball = null;
+      }
+      if (ball && p.y < -0.4) {
+        world.destroyBody(ball); ball = null;
+        tell = (phase === 'open')
+          ? 'Killed it, then fell out the bottom. Back to the Vault, but the core was the paying exit.'
+          : 'Out of the bottom - back to the Vault with nothing. Serve another.';
+      }
+    }
+
+    if (started && phase !== 'core' && (performance.now() - started) / 1000 > val('secs')) {
+      phase = 'out';
+      tell = 'Timed out - the room returns you to the Vault. This is the guard that stops a sealed room.';
+      if (ball) { world.destroyBody(ball); ball = null; }
+    }
+  }
+
+  /* ---------------------------------------------------------------- *
+   * DRAWING -- geometry only. No art: this is about whether it plays.
+   * ---------------------------------------------------------------- */
+  function px(v) { return v * PPU; }
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0b0a09'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.translate(0, cv.height); ctx.scale(1, -1);
+
+    ctx.strokeStyle = '#2a251e'; ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, px(W), px(H));
+
+    /* the head / hole */
+    ctx.beginPath(); ctx.arc(px(HEAD.x), px(HEAD.y), px(phase === 'head' ? 0.55 : 0.30), 0, 7);
+    ctx.fillStyle = phase === 'head' ? '#4a4136' : (phase === 'core' ? '#8fbf7f' : '#17140f');
+    ctx.fill(); ctx.strokeStyle = '#6b5f50'; ctx.lineWidth = 2; ctx.stroke();
+
+    /* the rings */
+    ctx.fillStyle = '#c9bca8';
+    outer.concat(inner).forEach(function (b) {
+      if (ringR <= 0.01) return;
+      var p = b.getPosition();
+      ctx.beginPath(); ctx.arc(px(p.x), px(p.y), px(val('br')), 0, 7); ctx.fill();
+    });
+
+    /* flippers */
+    ctx.strokeStyle = '#9c8f7c'; ctx.lineWidth = px(0.15);
+    [flipL, flipR].forEach(function (f) {
+      var p = f.body.getPosition(), a = f.body.getAngle();
+      ctx.beginPath(); ctx.moveTo(px(p.x), px(p.y));
+      ctx.lineTo(px(p.x + Math.cos(a) * f.side * 1.24), px(p.y + Math.sin(a) * f.side * 1.24));
+      ctx.stroke();
+    });
+
+    if (ball) {
+      var bp = ball.getPosition();
+      ctx.beginPath(); ctx.arc(px(bp.x), px(bp.y), px(BALL_R), 0, 7);
+      ctx.fillStyle = '#e8dcc6'; ctx.fill();
+    }
+    ctx.restore();
+
+    document.getElementById('sx-phase').textContent = phase.toUpperCase();
+    document.getElementById('sx-tell').textContent = tell;
+  }
+
+  /* ---- input: halves of the board, so it works on a phone ---- */
+  function at(e) {
+    var r = cv.getBoundingClientRect();
+    var t = (e.touches && e.touches[0]) || e;
+    return (t.clientX - r.left) < r.width / 2 ? flipL : flipR;
+  }
+  function down(e) { e.preventDefault(); at(e).up = true; }
+  function up(e)   { e.preventDefault(); flipL.up = flipR.up = false; }
+  cv.addEventListener('mousedown', down); cv.addEventListener('mouseup', up);
+  cv.addEventListener('touchstart', down, { passive: false });
+  cv.addEventListener('touchend', up, { passive: false });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft')  flipL.up = true;
+    if (e.key === 'ArrowRight') flipR.up = true;
+    if (e.key === ' ') { e.preventDefault(); serve(); }
+  });
+  document.addEventListener('keyup', function (e) {
+    if (e.key === 'ArrowLeft')  flipL.up = false;
+    if (e.key === 'ArrowRight') flipR.up = false;
+  });
+
+  document.getElementById('sx-serve').addEventListener('click', serve);
+  document.getElementById('sx-reset').addEventListener('click', function () {
+    buildRings(); resetFight();
+  });
+
+  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs'].forEach(function (id) {
+    var el = document.getElementById(id), out = document.getElementById('o-' + id);
+    function sync() {
+      out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs')
+        ? el.value : parseFloat(el.value).toFixed(2);
+      showGaps();
+    }
+    el.addEventListener('input', function () {
+      sync();
+      if (id === 'br' || id === 'no' || id === 'ni') buildRings();
+    });
+    sync();
+  });
+
+  build();
+  var last = 0;
+  (function frame(now) {
+    requestAnimationFrame(frame);
+    if (!last) last = now;
+    var dt = (now - last) / 1000; last = now;
+    if (!(dt > 0)) return;
+    if (dt > 0.05) dt = 0.05;
+    /* Fixed 240Hz inside a variable frame, the same as the real loop. */
+    var acc = dt;
+    while (acc > 0) { var s = Math.min(1 / 240, acc); step(s); acc -= s; }
+    draw();
+  })(0);
+}());
+</script>
+
+</div></div>
+</html>
