@@ -565,9 +565,9 @@ function ta_creative() {
 		'The art is a dark gas mask with tentacles hanging off it. "Destroyer" is doing no work - it could sit on any trait in the set. The mask and the tentacles are the memorable part.',
 		''),
 	'headgear/dm-mask' => array(
-		'An initialism that is never expanded anywhere in the set',
-		'"DM" appears nowhere else. DH, MK, XLON and U.E. all recur often enough to read as part of the world; a one-off pair of letters just looks like a filename that got shipped.',
-		''),
+		'What is left of DOOM Mask after the slashed Os were stripped',
+		'The original collection minted this as "DØØM Mask". The slashed Os did not survive whatever wrote the filename, and "DM" is what was left - which is why the letters stand for nothing and appear nowhere else in the set. Worth restoring, either as DOOM Mask or with the slashed Os if they can be carried through the pipeline this time.',
+		'DOOM Mask'),
 	'weapon/axe' => array(
 		'The plainest name in the collection, on distinctive art',
 		'It is a bone-white double-bladed poleaxe and the only trait in the set named with one ordinary noun. Every weapon around it has a world attached - Soul Harvester, Electric Morning Star, Skull Krusher.',
@@ -703,6 +703,68 @@ function ta_conventions() {
 				array('torso', 'c-4589-mechanic'), array('torso', 'c38'), array('torso', 'c73'),
 				array('torso', 'zx350-centinel'), array('head', 'mk100'))),
 	);
+}
+
+/*
+ * WHAT THE ORIGINAL 226-PIECE COLLECTION CALLED THE SAME TRAIT.
+ *
+ * The new set is not bound by it -- nothing has minted and the names are
+ * ours to choose. But where the two disagree it should be because
+ * somebody chose to, not because nobody looked. Three of the decisions
+ * already made in this audit are breaks from the minted original, and
+ * one of them turned out to be a corruption worth catching: DM Mask is
+ * what is left of DOOM Mask after the slashed Os were stripped.
+ *
+ * Matched on a key that ignores exactly what we want to report -- case,
+ * punctuation, spacing and leading zeros -- so a pair only shows up here
+ * when the two spellings mean the same trait.
+ */
+function ta_onchain_key($n) {
+	$n = preg_replace('/[^a-z0-9]+/', '', strtolower($n));
+	return preg_replace_callback('/0*(\d+)/', function ($m) { return $m[1]; }, $n);
+}
+
+function ta_onchain_diffs() {
+	static $cache = null;
+	if ($cache !== null) return $cache;
+
+	$f = dirname(__DIR__) . '/dhc/onchain-counts.json';
+	$on = is_file($f) ? (json_decode(file_get_contents($f), true) ?: array()) : array();
+	$fix = ta_fix_map();
+	$cache = array();
+
+	foreach (ta_index() as $cat => $items) {
+		$ck = array();
+		foreach (($on[$cat] ?? array()) as $n => $c) $ck[ta_onchain_key($n)] = array($n, $c);
+		foreach ($items as $slug => $v) {
+			$now = trim((string) ($v['name'] ?? ''));
+			if ($now === '') continue;
+			$k = ta_onchain_key($now);
+			if (!isset($ck[$k]) || $ck[$k][0] === $now) continue;
+			list($was, $pieces) = $ck[$k];
+
+			/* What kind of disagreement, so they can be read in groups
+			   rather than one at a time. */
+			$kind = 'wording';
+			if (preg_replace('/\s+/', '', $now) === preg_replace('/\s+/', '', $was)) $kind = 'spacing';
+			if (strtolower($now) === strtolower($was))                                $kind = 'case';
+			if (preg_replace('/[^a-z0-9]/', '', strtolower($now))
+			    === preg_replace('/[^a-z0-9]/', '', strtolower($was)))                $kind = 'punctuation';
+			if (ta_num($now) !== null && ta_num($was) !== null
+			    && ta_base($now) === ta_base($was) && ta_num($now) !== ta_num($was))   $kind = 'padding';
+
+			$cache[] = array(
+				'cat' => $cat, 'slug' => $slug, 'now' => $now, 'was' => $was,
+				'pieces' => (int) $pieces, 'kind' => $kind,
+				'fix' => $fix[$cat . '/' . $slug] ?? '',
+			);
+		}
+	}
+	usort($cache, function ($a, $b) {
+		if ($a['kind'] !== $b['kind']) return strcmp($a['kind'], $b['kind']);
+		return strcmp($a['now'], $b['now']);
+	});
+	return $cache;
 }
 
 /** What each trait is being told to call itself, keyed category/slug. */

@@ -106,6 +106,53 @@ of them. Nothing here is changed by this page &mdash; names live in
 <?php endif; ?>
 
 <?php
+$ta_on = ta_onchain_diffs();
+$ta_on_by = array();
+foreach ($ta_on as $r) $ta_on_by[$r['kind']][] = $r;
+$ta_on_label = array(
+	'padding'     => 'Numbered differently',
+	'punctuation' => 'Punctuated or spaced differently',
+	'case'        => 'Capitalised differently',
+	'wording'     => 'Different words',
+);
+?>
+<?php if ($ta_on): ?>
+<div class="adm-card">
+  <h4>Written differently from the original 226</h4>
+  <p class="adm-note"><b><?php echo count($ta_on); ?></b> traits that the minted collection
+  already named, spelled another way here. <b>The new set is not bound by any of it</b> &mdash;
+  nothing has minted and the names are ours. But where the two disagree it should be because
+  somebody chose to, not because nobody looked.</p>
+  <div class="adm-tablewrap">
+  <table class="adm-table ta-tbl">
+    <tr><th></th><th>Trait</th><th>Here</th><th>Minted as</th><th>Audit says</th></tr>
+    <?php foreach ($ta_on_label as $kind => $label): if (empty($ta_on_by[$kind])) continue; ?>
+      <tr><td colspan="5"><b><?php echo htmlspecialchars($label); ?></b>
+        <small>(<?php echo count($ta_on_by[$kind]); ?>)</small></td></tr>
+      <?php foreach ($ta_on_by[$kind] as $r): ?>
+      <tr>
+        <td><img class="ta-art" loading="lazy"
+                 src="dhc/web/250/<?php echo htmlspecialchars($r['cat'] . '/' . $r['slug']); ?>.png"
+                 alt="" onerror="this.style.visibility='hidden'"></td>
+        <td><small><?php echo htmlspecialchars($r['cat']); ?></small><br>
+            <code><?php echo htmlspecialchars($r['slug']); ?></code></td>
+        <td><?php echo htmlspecialchars($r['now']); ?></td>
+        <td><?php echo htmlspecialchars($r['was']); ?>
+            <br><small><?php echo (int) $r['pieces']; ?> minted</small></td>
+        <td><?php echo $r['fix'] !== ''
+              ? '<b>' . htmlspecialchars($r['fix']) . '</b>'
+              : '<small class="adm-note">nothing &mdash; not flagged</small>'; ?></td>
+      </tr>
+      <?php endforeach; ?>
+    <?php endforeach; ?>
+  </table>
+  </div>
+  <p class="adm-note"><small>Matched on a key that ignores case, punctuation, spacing and leading
+  zeros, so a row only appears when both spellings mean the same trait.</small></p>
+</div>
+<?php endif; ?>
+
+<?php
 $ta_ser = ta_series();
 $ta_gaps = array_filter($ta_ser, function ($s) { return !empty($s['missing']); });
 ?>
