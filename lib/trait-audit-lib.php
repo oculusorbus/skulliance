@@ -159,6 +159,7 @@ function ta_rule_labels() {
 		'lone'       => 'Numbered but has no set',
 		'double'     => 'Numbered twice',
 		'apostrophe' => 'Lost apostrophe',
+		'periods'    => 'Periods in an initialism',
 		'padding'    => 'Number not padded to two digits',
 		'series'     => 'First of a series has no number',
 		'number'     => 'Number written without a #',
@@ -176,7 +177,7 @@ function ta_rule_labels() {
  */
 function ta_rule_order() {
 	return array('creative', 'tether', 'category', 'double', 'raw', 'mismatch', 'gap', 'lone', 'spelling',
-	             'apostrophe', 'series', 'padding', 'number', 'case');
+	             'apostrophe', 'periods', 'series', 'padding', 'number', 'case');
 }
 
 function ta_check($cat, $slug, $name, $names, $tether) {
@@ -241,11 +242,33 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 	 * all that is left here is to say why the name does not match it.
 	 * One format across the whole collection: #01, two digits, always.
 	 */
+	$canon = $name;
 	$ser = $isTether ? null : ta_series_of($cat, $slug);
 	if ($ser) {
 		$want = null;
 		foreach ($ser['rows'] as $r) if ($r['slug'] === $slug) $want = $r['want'];
 		$target = ta_numbered($base, $want);
+		$canon  = $target;
+
+		/*
+		 * A NUMBER ON THE ONLY PIECE IN ITS SET. It promises siblings that
+		 * do not exist, so the number comes off rather than getting tidied
+		 * into #03 -- padding it just makes a better-formatted promise.
+		 * Superbug 3 is the case: there is no Superbug 1 or 2 anywhere in
+		 * the collection or in the originals.
+		 *
+		 * This OWNS the trait's whole numbering verdict. Without the early
+		 * return the gap rule also fires ("this set skips #01 and #02"),
+		 * which is true and useless: there is no set.
+		 */
+		if (count($ser['rows']) === 1 && $num !== null) {
+			$f[] = array('lone', 'Numbered, but nothing else is in the set',
+				'This carries a number but it is the only trait with this name - there is no second one'
+					. ($ser['missing'] ? ', and nothing holds the numbers below it either' : '')
+					. '. A number on a lone piece promises a set that does not exist, so unless the rest of it is coming, the number should simply come off.',
+				$base);
+			return $f;
+		}
 
 		if ($name !== $target) {
 			if ($num === null) {
@@ -266,16 +289,6 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 		}
 
 		/*
-		 * A NUMBER ON SOMETHING THAT IS NOT A SET. A trait called #01 with
-		 * no #02 anywhere promises a second piece that does not exist.
-		 */
-		if (count($ser['rows']) === 1 && !$ser['missing'] && $num !== null) {
-			$f[] = array('lone', 'Numbered, but nothing else is in the set',
-				'This carries a number but it is the only trait with this name - there is no second one. A number on a lone piece reads as a set somebody started and abandoned, so either the rest of the set is missing from the collection or the number should simply come off.',
-				$base);
-		}
-
-		/*
 		 * A HOLE IN THE SEQUENCE. Reported against the LOWEST member so it
 		 * is raised once per series rather than once per member, and with
 		 * no suggestion: a missing number is either a trait that is not in
@@ -288,6 +301,22 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 				'This set skips ' . ta_list(array_map(function ($n) { return '#' . sprintf('%02d', $n); }, $ser['missing']))
 					. '. Either those pieces exist and are not in the collection, or the numbering jumped and should close up. Worth settling before anything is minted - in a numbered set, a skipped number reads as a piece somebody is missing.',
 				'');
+		}
+	}
+
+	/*
+	 * PERIODS IN AN INITIALISM, where the collection uses none anywhere
+	 * else. DH appears in 32 names and XLON in 15, and neither takes a
+	 * period; nor do DHC2, DM, VR, TF, WW2, MK100 or ZX350. Four traits
+	 * break it, and all four start with U.
+	 */
+	if (preg_match('/\b[A-Z]\.(?:[A-Z]\.)*/', $canon)) {
+		$fix = preg_replace_callback('/\b([A-Z]\.(?:[A-Z]\.)*)/',
+			function ($m) { return str_replace('.', '', $m[1]); }, $canon);
+		if ($fix !== $canon) {
+			$f[] = array('periods', 'Periods in an initialism, which nothing else uses',
+				'No other initialism in the collection takes periods - DH is in 32 names and XLON in 15, and neither has one. Dropping them matches everything else. If the letters stand for something, spelling that out would be better still, but it needs somebody who knows what they stand for.',
+				$fix);
 		}
 	}
 
@@ -551,6 +580,10 @@ function ta_creative() {
 		'One word, while its own strap is two',
 		'This is "Bioweapon" but the strap that carries it is "Bio Weapon Strap". They are halves of one weapon and always drawn together, so the pair should be spelled the same way.',
 		'Bio Weapon'),
+	'arms/deteriorated-mk100-blaster-arms' => array(
+		'Deteriorated where the collection says Damaged',
+		'Two other traits use "Damaged" for this same idea - Damaged DH Cop and Damaged MK100 Scuba Headgear - and this is the only "Deteriorated". It is the same state, so it should read the same way. "Broken" is deliberately left alone: a broken thing is smashed, not worn, which is a different idea and the XLON Repeater is the one that earns it.',
+		'Damaged MK100 Blaster Arms'),
 	'arms/influenza-blaster-3k' => array(
 		'3K where the collection\'s other blaster is 3X',
 		'The only other numbered blaster is "Bone Blaster 3X". One K and one X looks like a typo rather than two models.',
@@ -619,14 +652,6 @@ function ta_conventions() {
 				array('weapon', 'bio-weapon-strap'), array('weapon', 'bone-blaster-3x-strap'),
 				array('weapon', 'soul-harvester-strap'), array('weapon', 'scythe-sash'),
 				array('weapon', 'skull-krusher-sash'), array('weapon', 'annihilation-belt'))),
-
-		array('key' => 'damaged-word',
-			'question' => 'One word for a damaged version: Damaged, Deteriorated or Broken?',
-			'plain' => 'Three words are in use for the same idea - a worn or wrecked version of a trait that also exists intact. Picking one makes those pairs findable.',
-			'options' => array('Damaged', 'Deteriorated', 'Broken'),
-			'examples' => array(
-				array('torso', 'damaged-dh-cop-1'), array('headgear', 'damaged-mk100-scuba-headgear'),
-				array('arms', 'deteriorated-mk100-blaster-arms'), array('head', 'broken-xlon-repeater-1'))),
 
 		array('key' => 'digi-or-digital',
 			'question' => 'Digi or Digital?',
@@ -785,6 +810,8 @@ function ta_blanket_rules() {
 		                   'Leave the weapon halves named as they are.'),
 		'apostrophe' => array('Restore every possessive apostrophe the slug pipeline dropped - "XLON s" becomes "XLON\'s".',
 		                      'Leave the names without apostrophes.'),
+		'periods' => array('Drop the periods from every initialism, matching DH, XLON and the rest.',
+		                   'Leave the periods where they are.'),
 		'spelling' => array('Apply every spelling correction.',
 		                    'Leave the spellings as they are - they are deliberate.'),
 		'case'    => array('Capitalise every name the same way.',
@@ -873,8 +900,31 @@ function ta_install($conn) {
 			note        VARCHAR(500) NOT NULL DEFAULT '',
 			who         VARCHAR(64)  NOT NULL DEFAULT '',
 			updated_at  DATETIME     NOT NULL,
+			agreed_to   VARCHAR(160) NOT NULL DEFAULT '',
 			PRIMARY KEY (category, slug)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+		&& ta_install_agreed($conn);
+}
+
+/*
+ * WHAT "AGREE" ACTUALLY MEANT, written down at the time.
+ *
+ * It used to store only the decision and read the suggestion back live,
+ * so changing a rule silently changed what somebody had already agreed
+ * to. Superbug 3 is how that surfaced: it was answered while the
+ * suggestion read "Superbug #03", the rule was then corrected to drop
+ * the number from a lone piece, and the stored answer quietly became
+ * "Superbug". Right answer, but nobody chose it.
+ *
+ * These names are going on a mint. An agreement has to mean the thing
+ * that was on screen when it was given, and a later change has to show
+ * as a change rather than rewrite the record.
+ */
+function ta_install_agreed($conn) {
+	$r = @$conn->query("SHOW COLUMNS FROM dhc_trait_review LIKE 'agreed_to'");
+	if ($r && $r->num_rows) return true;
+	return (bool) @$conn->query(
+		"ALTER TABLE dhc_trait_review ADD COLUMN agreed_to VARCHAR(160) NOT NULL DEFAULT ''");
 }
 
 /** Everything answered so far, keyed category/slug. */

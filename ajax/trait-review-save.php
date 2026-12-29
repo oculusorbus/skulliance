@@ -86,18 +86,28 @@ $who  = mb_substr($who, 0, 64);
 
 ta_install($conn);
 
+/* Pin down what the page was offering when they pressed Agree. */
+$agreed = '';
+if ($dec === 'agree') {
+	foreach (ta_traits_to_review() as $r) {
+		if ($r['cat'] === $cat && $r['slug'] === $slug) { $agreed = (string) $r['fix']; break; }
+	}
+}
+
 $sql = sprintf(
-	"INSERT INTO dhc_trait_review (category, slug, decision, suggested, note, who, updated_at)
-	 VALUES ('%s','%s','%s','%s','%s','%s', NOW())
+	"INSERT INTO dhc_trait_review (category, slug, decision, suggested, note, who, agreed_to, updated_at)
+	 VALUES ('%s','%s','%s','%s','%s','%s','%s', NOW())
 	 ON DUPLICATE KEY UPDATE
 	   decision = VALUES(decision), suggested = VALUES(suggested),
-	   note = VALUES(note), who = VALUES(who), updated_at = NOW()",
+	   note = VALUES(note), who = VALUES(who), agreed_to = VALUES(agreed_to),
+	   updated_at = NOW()",
 	$conn->real_escape_string($cat),
 	$conn->real_escape_string($slug),
 	$conn->real_escape_string($dec),
 	$conn->real_escape_string($sug),
 	$conn->real_escape_string($note),
-	$conn->real_escape_string($who));
+	$conn->real_escape_string($who),
+	$conn->real_escape_string($agreed));
 
 if (!$conn->query($sql)) {
 	error_log('trait-review-save: ' . $conn->error);
