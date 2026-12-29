@@ -552,16 +552,28 @@ function ta_traits_to_review() {
 		$out[$k] = $r;
 	}
 
-	/* A group is placed by its worst member, then its cards stay side by
-	   side in numbered order. */
-	$best = array();
+	/*
+	 * HARDEST FIRST. A card with no suggestion on it is one where nobody
+	 * here could work out what the trait should be called -- MK100 Torso,
+	 * a head named after a torso whose art is neither. That is the one
+	 * question only the artist can answer, and it should not be sitting
+	 * underneath a pile of "we think this should be #01, yes?".
+	 *
+	 * A group inherits the hardest of its members so a pair or a set is
+	 * still placed as one thing and its cards stay side by side.
+	 */
+	$best = array(); $hard = array();
 	foreach ($out as $r) {
 		$g = $r['group'];
+		$needsEye = ($r['fix'] === '') ? 0 : 1;
 		if (!isset($best[$g]) || $r['worst'] < $best[$g]) $best[$g] = $r['worst'];
+		if (!isset($hard[$g]) || $needsEye < $hard[$g])   $hard[$g] = $needsEye;
 	}
-	uasort($out, function ($a, $b) use ($best) {
+	uasort($out, function ($a, $b) use ($best, $hard) {
+		if ($hard[$a['group']] !== $hard[$b['group']]) return $hard[$a['group']] - $hard[$b['group']];
 		if ($best[$a['group']] !== $best[$b['group']]) return $best[$a['group']] - $best[$b['group']];
 		if ($a['group'] !== $b['group']) return strcmp($a['group'], $b['group']);
+		if (($a['fix'] === '') !== ($b['fix'] === '')) return $a['fix'] === '' ? -1 : 1;
 		if ($a['worst'] !== $b['worst']) return $a['worst'] - $b['worst'];
 		return strcmp($a['name'], $b['name']);
 	});

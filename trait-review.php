@@ -249,45 +249,6 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 </section>
 <?php endif; ?>
 
-<?php if ($tr_summary): ?>
-<section class="settled">
-  <h2>Already decided across the whole collection</h2>
-  <p class="lede">These were applied in one go rather than trait by trait, which is why the
-  list below is short. <b>Nothing here needs an answer</b> &mdash; but you know this art better
-  than anyone, so if one of them looks wrong, say so. Saying so does not undo it; it puts it
-  in front of Jeremiah before the names are locked.</p>
-
-  <?php foreach ($tr_summary as $c): $ck = '_ruleack/' . $c['rule'];
-        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null; ?>
-  <div class="card scard<?php echo $ca ? ' is-done' : ''; ?>"
-       data-cat="_ruleack" data-slug="<?php echo htmlspecialchars($c['rule']); ?>">
-    <p class="now"><?php echo htmlspecialchars($c['label']); ?>
-      <span class="tally"><?php echo (int) $c['count']; ?>
-        trait<?php echo $c['count'] === 1 ? '' : 's'; ?></span></p>
-    <div class="why"><?php echo htmlspecialchars($c['does']); ?></div>
-    <?php if ($c['examples']): ?>
-      <ul class="eg">
-        <?php foreach ($c['examples'] as $e): ?>
-          <li><s><?php echo htmlspecialchars($e['from']); ?></s>
-              <b><?php echo htmlspecialchars($e['to']); ?></b></li>
-        <?php endforeach; ?>
-      </ul>
-    <?php endif; ?>
-    <div class="acts">
-      <button type="button" data-dec="agree" class="<?php echo ($ca && $ca['decision'] === 'agree') ? 'on' : ''; ?>">Looks right</button>
-      <button type="button" data-dec="keep" class="<?php echo ($ca && $ca['decision'] === 'keep') ? 'on' : ''; ?>">I'd do it differently</button>
-    </div>
-    <div class="own show">
-      <input class="sug" type="hidden" value="">
-      <textarea class="note" placeholder="If you'd do it differently, what would you do?"><?php
-        echo htmlspecialchars($ca['note'] ?? ''); ?></textarea>
-    </div>
-    <div class="saved"><?php echo $ca ? 'Saved' : ''; ?></div>
-  </div>
-  <?php endforeach; ?>
-</section>
-<?php endif; ?>
-
 <div class="who">
   <label for="who">Your name <span style="color:var(--dim);font-size:.85rem">(so we know whose answers these are)</span></label>
   <input id="who" type="text" placeholder="e.g. Maxingo" autocomplete="name">
@@ -426,6 +387,46 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
   </div>
   <?php endforeach; ?>
 </section>
+
+<?php if ($tr_summary): ?>
+<section class="settled">
+  <h2>For reference: what was already decided</h2>
+  <p class="lede">These were applied across the whole collection in one go rather than trait by
+  trait, which is why the list above was short. <b>None of it needs an answer</b> &mdash; it is
+  here so you can see what happened to the traits you were not asked about. If one looks wrong,
+  say so: it does not undo anything, it puts it in front of Jeremiah before the names are
+  locked.</p>
+
+  <?php foreach ($tr_summary as $c): $ck = '_ruleack/' . $c['rule'];
+        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null; ?>
+  <div class="card scard<?php echo $ca ? ' is-done' : ''; ?>"
+       data-cat="_ruleack" data-slug="<?php echo htmlspecialchars($c['rule']); ?>">
+    <p class="now"><?php echo htmlspecialchars($c['label']); ?>
+      <span class="tally"><?php echo (int) $c['count']; ?>
+        trait<?php echo $c['count'] === 1 ? '' : 's'; ?></span></p>
+    <div class="why"><?php echo htmlspecialchars($c['does']); ?></div>
+    <?php if ($c['examples']): ?>
+      <ul class="eg">
+        <?php foreach ($c['examples'] as $e): ?>
+          <li><s><?php echo htmlspecialchars($e['from']); ?></s>
+              <b><?php echo htmlspecialchars($e['to']); ?></b></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+    <div class="acts">
+      <button type="button" data-dec="agree" class="<?php echo ($ca && $ca['decision'] === 'agree') ? 'on' : ''; ?>">Looks right</button>
+      <button type="button" data-dec="keep" class="<?php echo ($ca && $ca['decision'] === 'keep') ? 'on' : ''; ?>">I'd do it differently</button>
+    </div>
+    <div class="own show">
+      <input class="sug" type="hidden" value="">
+      <textarea class="note" placeholder="If you'd do it differently, what would you do?"><?php
+        echo htmlspecialchars($ca['note'] ?? ''); ?></textarea>
+    </div>
+    <div class="saved"><?php echo $ca ? 'Saved' : ''; ?></div>
+  </div>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>
 
 <p class="done-note">That is the whole list. Thank you.</p>
 
