@@ -264,19 +264,60 @@ flip.</b> Space serves a ball.</p>
     return b;
   }
 
+  /*
+   * THE BATS, COPIED FROM THE REAL TABLE RATHER THAN INVENTED.
+   *
+   * Mine pointed OUTWARD -- pivot inboard, tip toward the side wall --
+   * which is not how any of the three decks are built and not how a
+   * pinball table works. The engine's Flipper has it as `reach = -side
+   * * len`, so the LEFT bat (side -1) reaches to the RIGHT, inward
+   * toward the drain, and the right bat mirrors it. Every number below
+   * is lifted from there:
+   *
+   *   len 0.78 pivot to tip, thickness 0.112
+   *   pivots at (W - 1.920) / 2 and its mirror, y 1.30
+   *   REST 0.497 rad -- 28.5 degrees below horizontal, the Williams
+   *   standard; a shallower rest turns the gap into a funnel and a
+   *   steeper one rolls every ball off the tip
+   *   SWEEP 0.933, so the lift is -side * (SWEEP - REST)
+   *
+   * AND referenceAngle MUST BE PASSED AND MUST BE ZERO. Planck derives
+   * it from the body's current angle when it is left out, and the angle
+   * is set to rest first -- so every absolute limit below would be
+   * applied relative to rest instead. The engine carries a long note
+   * about the day that cost it; this is the same joint.
+   *
+   * MY EARLIER "FIX" TREATED THE SYMPTOM. The bats rested raised and
+   * flapped down, and I inverted the motor signs, which made them rest
+   * down while still pointing the wrong way. With the reach corrected
+   * the original signs are the right ones.
+   */
+  var BAT_LEN = 0.78, BAT_TIP = 0.112 / 2, BAT_REST = 0.497, BAT_SWEEP = 0.933;
+
   function flipper(x, y, side) {
-    /* A motorised revolute, the ordinary way: the solver sees the swing
-       so a flipped ball is struck rather than teleported through. */
+    var reach = -side * BAT_LEN;
+    var rest  =  side * BAT_REST;
+    var lift  = -side * (BAT_SWEEP - BAT_REST);
+
     var b = world.createDynamicBody({ position: Vec2(x, y) });
-    b.createFixture(pl.Box(0.62, 0.075, Vec2(side * 0.62, 0), 0),
-                    { density: 24, friction: 0.10, restitution: 0.05 });
+    b.setAngle(rest);
+    var fd = { density: 24, friction: 0.72, restitution: 0.10 };
+    b.createFixture(pl.Polygon([Vec2(0, BAT_TIP), Vec2(0, -BAT_TIP),
+                                Vec2(reach, -BAT_TIP), Vec2(reach, BAT_TIP)]), fd);
+    /* A rubber round on the end, not a flat chamfer: two corners make a
+       shallow wedge that guides the ball down the middle, which is the
+       dead-space complaint the real table already answered. */
+    b.createFixture(pl.Circle(Vec2(reach, 0), BAT_TIP), fd);
+
+    var anchor = world.createBody({ position: Vec2(x, y) });
     var j = world.createJoint(pl.RevoluteJoint({
-      enableMotor: true, maxMotorTorque: 950, motorSpeed: 0,
+      referenceAngle: 0,
+      enableMotor: true, maxMotorTorque: 1100, motorSpeed: 0,
       enableLimit: true,
-      lowerAngle: side > 0 ? -0.46 : -0.52,
-      upperAngle: side > 0 ?  0.52 :  0.46
-    }, world.createBody({ position: Vec2(x, y) }), b, Vec2(x, y)));
-    return { body: b, joint: j, side: side, up: false };
+      lowerAngle: Math.min(rest, lift),
+      upperAngle: Math.max(rest, lift)
+    }, anchor, b, Vec2(x, y)));
+    return { body: b, joint: j, side: side, reach: reach, up: false };
   }
 
   function buildRings() {
@@ -301,8 +342,10 @@ flip.</b> Space serves a ball.</p>
     /* The apron: a drain mouth in the middle, which is the exit back to
        the Vault. A sealed room is how the Warden pile-up happened. */
     wall(0, 0, 2.10, 0.9); wall(W, 0, W - 2.10, 0.9);
-    flipL = flipper(2.02, 1.02, -1);
-    flipR = flipper(W - 2.02, 1.02, 1);
+    /* The real table's pivots, so the drain gap is the one players know. */
+    var pivL = (W - 1.920) / 2;
+    flipL = flipper(pivL, 1.30, -1);
+    flipR = flipper(W - pivL, 1.30, 1);
     buildRings();
     resetFight();
   }
@@ -391,8 +434,10 @@ flip.</b> Space serves a ball.</p>
      * Resting therefore wants -side, and flipping wants +side. It was
      * the other way round on both.
      */
+    /* Toward lift when pressed, toward rest when not. With reach the
+       right way round these are the signs the real table uses. */
     [flipL, flipR].forEach(function (f) {
-      f.joint.setMotorSpeed(f.up ? f.side * 26 : f.side * -11);
+      f.joint.setMotorSpeed(f.up ? f.side * -26 : f.side * 11);
     });
 
     world.step(dt, 8, 3);
@@ -519,7 +564,7 @@ flip.</b> Space serves a ball.</p>
     /* Flippers and ball on top of everything. */
     [flipL, flipR].forEach(function (f) {
       var p = f.body.getWorldPoint(Vec2(0, 0));
-      var t = f.body.getWorldPoint(Vec2(f.side * 1.24, 0));
+      var t = f.body.getWorldPoint(Vec2(f.reach, 0));
       ctx.beginPath();
       ctx.moveTo(sx(p.x), sy(p.y)); ctx.lineTo(sx(t.x), sy(t.y));
       ctx.lineCap = 'round'; ctx.lineWidth = PPU * 0.17;
