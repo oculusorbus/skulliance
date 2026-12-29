@@ -130,15 +130,34 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="hy" min="5.60" max="8.20" step="0.02" value="6.84"></label>
     </details>
 
+    <details class="sx-card" data-k="bats">
+      <summary>Bats</summary>
+      <p class="sx-note">Where the flippers sit, so they can be lined up with whatever
+      the art puts at the bottom of the board - the same reason the Pit carries its own
+      bat lift. Hold them up to check the gap against the picture.</p>
+      <label>Height up the board <output id="o-bty"></output>
+        <input type="range" id="bty" min="0.60" max="3.20" step="0.02" value="1.30"></label>
+      <label>Gap between pivots <output id="o-btg"></output>
+        <input type="range" id="btg" min="1.00" max="3.00" step="0.02" value="1.92"></label>
+      <label><input type="checkbox" id="bthold"> Hold both up</label>
+    </details>
+
     <details class="sx-card" data-k="draw">
       <summary>Draw rails</summary>
       <p class="sx-note">Drag on the board to draw a rail straight over the art. The
       ball collides with it immediately, so a guess can be tried in the time it takes
       to draw it. Nothing here is saved to the game - copy the points out when one
       works.</p>
-      <label><input type="checkbox" id="dmode"> Drawing (flippers off)</label>
+      <label>What the board does
+        <select id="cmode">
+          <option value="play" selected>play - tap to flip</option>
+          <option value="draw">draw a rail</option>
+          <option value="erase">erase a rail</option>
+        </select></label>
       <label>Rail thickness <output id="o-rth"></output>
         <input type="range" id="rth" min="0.02" max="0.20" step="0.01" value="0.07"></label>
+      <label>Eraser size <output id="o-ers"></output>
+        <input type="range" id="ers" min="0.10" max="1.20" step="0.05" value="0.40"></label>
       <button type="button" id="d-undo">Undo last</button>
       <button type="button" id="d-clear">Clear all</button>
       <button type="button" id="d-copy">Copy points</button>
@@ -341,7 +360,7 @@ flip.</b> Space serves a ball.</p>
   /* ---------------------------------------------------------------- *
    * THE WORLD
    * ---------------------------------------------------------------- */
-  var world, ball = null, flipL, flipR, head = null, outer = [], inner = [];
+  var world, ball = null, flipL = null, flipR = null, head = null, outer = [], inner = [];
   var phase = 'head', hits = 0, spin = 0, ringR = 0, started = 0, tell = '';
   /*
    * THE RING ANGLE IS ACCUMULATED, not derived from the clock.
@@ -429,7 +448,21 @@ flip.</b> Space serves a ball.</p>
       lowerAngle: Math.min(rest, lift),
       upperAngle: Math.max(rest, lift)
     }, anchor, b, Vec2(x, y)));
-    return { body: b, joint: j, side: side, reach: reach, up: false };
+    return { body: b, joint: j, anchor: anchor, side: side, reach: reach, up: false };
+  }
+
+  /*
+   * The real table's pivots are (W - 1.920) / 2 and its mirror at y 1.30,
+   * which is where these start. They are sliders because the art at the
+   * bottom of this room is not the art at the bottom of the other three,
+   * and the Pit already carries its own bat lift for exactly that reason.
+   */
+  function buildBats() {
+    if (flipL && flipL.body) { world.destroyBody(flipL.body); world.destroyBody(flipL.anchor); }
+    if (flipR && flipR.body) { world.destroyBody(flipR.body); world.destroyBody(flipR.anchor); }
+    var y = val('bty'), pivL = (W - val('btg')) / 2;
+    flipL = flipper(pivL, y, -1);
+    flipR = flipper(W - pivL, y, 1);
   }
 
   function buildRings() {
@@ -454,10 +487,7 @@ flip.</b> Space serves a ball.</p>
     /* The apron: a drain mouth in the middle, which is the exit back to
        the Vault. A sealed room is how the Warden pile-up happened. */
     wall(0, 0, 2.10, 0.9); wall(W, 0, W - 2.10, 0.9);
-    /* The real table's pivots, so the drain gap is the one players know. */
-    var pivL = (W - 1.920) / 2;
-    flipL = flipper(pivL, 1.30, -1);
-    flipR = flipper(W - pivL, 1.30, 1);
+    buildBats();
     buildRings();
     resetFight();
   }
@@ -571,8 +601,9 @@ flip.</b> Space serves a ball.</p>
      */
     /* Toward lift when pressed, toward rest when not. With reach the
        right way round these are the signs the real table uses. */
+    var hold = document.getElementById('bthold').checked;
     [flipL, flipR].forEach(function (f) {
-      f.joint.setMotorSpeed(f.up ? f.side * -26 : f.side * 11);
+      f.joint.setMotorSpeed((f.up || hold) ? f.side * -26 : f.side * 11);
     });
 
     world.step(dt, 8, 3);
@@ -780,14 +811,43 @@ flip.</b> Space serves a ball.</p>
     var y = (1 - (t.clientY - r.top) / r.height) * H;
     return [x, y];
   }
-  function drawMode() { return document.getElementById('dmode').checked; }
+  function mode() { return document.getElementById('cmode').value; }
 
+  /*
+   * THE ERASER. Distance from the pointer to each SEGMENT of a rail,
+   * not to its points -- a long straight rail has two points metres
+   * apart and rubbing the middle of it would find neither.
+   */
+  function eraseAt(wp) {
+    var r2 = val('ers'), hit = false;
+    for (var i = rails.length - 1; i >= 0; i--) {
+      var pts = rails[i].pts, near = false;
+      for (var j = 1; j < pts.length && !near; j++) {
+        var ax = pts[j - 1][0], ay = pts[j - 1][1], bx = pts[j][0], by = pts[j][1];
+        var dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+        var t = L2 ? Math.max(0, Math.min(1, ((wp[0] - ax) * dx + (wp[1] - ay) * dy) / L2)) : 0;
+        var qx = ax + t * dx, qy = ay + t * dy;
+        if (Math.hypot(wp[0] - qx, wp[1] - qy) <= r2) near = true;
+      }
+      if (near) {
+        if (rails[i].body) world.destroyBody(rails[i].body);
+        rails.splice(i, 1); hit = true;
+      }
+    }
+    if (hit) railCount();
+    return hit;
+  }
+
+  var erasing = false;
   function down(e) {
     e.preventDefault();
-    if (drawMode()) { drawing = { pts: [worldAt(e)], body: null }; return; }
+    var m = mode();
+    if (m === 'draw')  { drawing = { pts: [worldAt(e)], body: null }; return; }
+    if (m === 'erase') { erasing = true; eraseAt(worldAt(e)); return; }
     at(e).up = true;
   }
   function move(e) {
+    if (erasing) { e.preventDefault(); eraseAt(worldAt(e)); return; }
     if (!drawing) return;
     e.preventDefault();
     var p = worldAt(e), last = drawing.pts[drawing.pts.length - 1];
@@ -799,6 +859,7 @@ flip.</b> Space serves a ball.</p>
   }
   function up(e) {
     e.preventDefault();
+    if (erasing) { erasing = false; return; }
     if (drawing) {
       if (drawing.pts.length >= 2) {
         drawing.body = railBody(drawing.pts);
@@ -889,9 +950,12 @@ flip.</b> Space serves a ball.</p>
   /* Flippers must not fire while a rail is being drawn, and the two
      share a canvas. Releasing the checkbox also releases the bats, or
      one stays held from the press that turned drawing on. */
-  document.getElementById('dmode').addEventListener('change', function () {
+  document.getElementById('cmode').addEventListener('change', function () {
     flipL.up = flipR.up = false;
-    tell = this.checked ? 'Drawing: drag on the board to lay a rail.' : '';
+    drawing = null; erasing = false;
+    tell = this.value === 'draw'  ? 'Drag on the board to lay a rail.'
+         : this.value === 'erase' ? 'Rub over a rail to remove it.'
+         : '';
   });
 
   document.getElementById('sx-serve').addEventListener('click', serve);
@@ -899,7 +963,7 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit','rth'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       /*
@@ -920,12 +984,14 @@ flip.</b> Space serves a ball.</p>
       }
       /* Art placement, not clearance -- these never change the geometry. */
       if (id === 'hs' || id === 'hy' || id === 'ros' || id === 'ris'
-          || id === 'rot' || id === 'rit' || id === 'rth') return;
+          || id === 'rot' || id === 'rit' || id === 'rth'
+          || id === 'ers' || id === 'bty' || id === 'btg') return;
       showGaps();
     }
     el.addEventListener('input', function () {
       sync();
       if (id === 'br' || id === 'no' || id === 'ni') buildRings();
+      if (id === 'bty' || id === 'btg') buildBats();
     });
     sync();
   });
