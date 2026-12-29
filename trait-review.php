@@ -25,11 +25,43 @@
 include 'db.php';
 require_once __DIR__ . '/dhcfighters-config.php';
 require_once __DIR__ . '/lib/trait-audit-lib.php';
+/* Functions and constants only -- admin-lib gates nothing on its own, and
+   the one function this page calls reads the session without touching it. */
+require_once __DIR__ . '/admin-lib.php';
 
 ta_install($conn);
-$tr_rows  = ta_traits_to_review();
+/*
+ * TWO PASSES OVER ONE LIST.
+ *
+ * The owner goes first. Most of what the audit finds is formulaic -- a
+ * missing apostrophe, a number written #1 instead of #01 -- and those
+ * are his call, not the artist's, and they are ONE call each rather than
+ * twenty. So an admin sees the whole list plus a panel that settles a
+ * whole rule at a stroke.
+ *
+ * What is left after that pass is what the artist opens: the names that
+ * need somebody who can look at the picture and say what it is. They
+ * never see the forty cards that were already dealt with, because a
+ * reviewer who has to scroll past settled work to find the real question
+ * stops reviewing.
+ *
+ * THE ADMIN CHECK IS READ-ONLY AND NEVER GATES. If it comes back false
+ * -- a different host, an evicted session -- the page is simply the
+ * artist's page, which is what it is for. Nothing is written to the
+ * session from here.
+ */
+$tr_admin = function_exists('adminIsSuper') && adminIsSuper();
+
+$tr_state = ta_review_state($conn);
+$tr_rows  = $tr_admin ? $tr_state : ta_open_traits($conn);
 $tr_conv  = ta_conventions();
 $tr_idx   = ta_index();
+$tr_rules = ta_blanket_rules();
+$tr_done_rules = ta_settled($conn);
+
+/* How many cards the bulk decisions have already taken off the list. */
+$tr_cleared = 0;
+foreach ($tr_state as $r) if ($r['state'] !== 'open') $tr_cleared++;
 $tr_ans   = ta_answers($conn);
 $tr_done  = 0;
 foreach ($tr_rows as $r) if (isset($tr_ans[$r['cat'] . '/' . $r['slug']])) $tr_done++;
@@ -93,6 +125,16 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 .run-strip em.fine { color:var(--dim); }
 
 /* The collection-wide questions, which are not about one trait. */
+.rules { margin:18px 0 8px; }
+.rules h2, .house h2 { font-size:1.15rem; margin:0 0 8px; }
+.rcard .now { margin:0 0 10px; font-size:1rem; }
+.tally { display:block; font-size:.8rem; color:var(--dim); font-weight:400; font-variant-numeric:tabular-nums; }
+.rcard .why { font-size:.84rem; }
+.card.is-settled { opacity:.55; border-style:dashed; }
+.settled-by { margin:0 0 10px; font-size:.82rem; color:var(--ok);
+  border-left:2px solid var(--ok); padding-left:9px; }
+.settled-by b { color:var(--ink); }
+
 .house { margin-top:38px; border-top:1px solid var(--edge); padding-top:22px; }
 .house h2 { font-size:1.15rem; margin:0 0 8px; }
 .hcard .now { margin-top:0; }
@@ -148,11 +190,53 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 
 <header>
   <h1>Trait names to review</h1>
-  <p class="lede">These are the trait names that look inconsistent with the rest of the
-  collection, ahead of minting. Each one has the artwork, what looks off, and a suggested
-  name. <b>You have the final say</b> &mdash; agree, write your own, or say leave it alone.</p>
-  <p class="lede">Nothing is renamed by this page. It collects your answers for review.</p>
+  <?php if ($tr_admin): ?>
+    <p class="lede"><b>Admin view.</b> You are seeing all
+    <?php echo count($tr_state); ?> traits, including the
+    <?php echo (int) $tr_cleared; ?> already settled. The artist sees only the
+    <?php echo count($tr_state) - $tr_cleared; ?> still open.</p>
+  <?php else: ?>
+    <p class="lede">These are the trait names that look inconsistent with the rest of the
+    collection, ahead of minting. Each one has the artwork, what looks off, and a suggested
+    name. <b>You have the final say</b> &mdash; agree, write your own, or say leave it alone.</p>
+    <p class="lede">Nothing is renamed by this page. It collects your answers for review.</p>
+  <?php endif; ?>
 </header>
+
+<?php if ($tr_admin): ?>
+<section class="rules">
+  <h2>Settle a whole rule at once</h2>
+  <p class="lede">Each of these decides every trait it touches. A trait disappears from the
+  artist's list once <b>all</b> of its issues are covered here &mdash; anything with a
+  judgement call left on it stays open however many of these you answer.</p>
+
+  <?php foreach ($tr_rules as $rule => $says):
+    $n = 0; $still = 0;
+    foreach ($tr_state as $r) foreach ($r['issues'] as $is) if ($is['rule'] === $rule) { $n++; break; }
+    foreach ($tr_state as $r) {
+      if ($r['state'] !== 'open') continue;
+      foreach ($r['issues'] as $is) if ($is['rule'] === $rule) { $still++; break; }
+    }
+    $rd = $tr_done_rules[$rule] ?? '';
+  ?>
+  <div class="card rcard<?php echo $rd ? ' is-done' : ''; ?>"
+       data-cat="_rule" data-slug="<?php echo htmlspecialchars($rule); ?>">
+    <p class="now"><?php echo htmlspecialchars($tr_labels[$rule] ?? $rule); ?>
+      <span class="tally"><?php echo (int) $n; ?> trait<?php echo $n === 1 ? '' : 's'; ?><?php
+        echo $still !== $n ? ', ' . (int) $still . ' still open' : ''; ?></span></p>
+    <div class="acts">
+      <button type="button" data-dec="agree" class="<?php echo $rd === 'agree' ? 'on' : ''; ?>">Apply to all</button>
+      <button type="button" data-dec="keep" class="<?php echo $rd === 'keep' ? 'on' : ''; ?>">Leave all as is</button>
+    </div>
+    <div class="why"><b>Apply to all</b> <?php echo htmlspecialchars($says[0]); ?></div>
+    <div class="why"><b>Leave all</b> <?php echo htmlspecialchars($says[1]); ?></div>
+    <div class="own"><input class="sug" type="hidden" value=""><textarea class="note"
+      placeholder="Why, for the record (optional)"></textarea></div>
+    <div class="saved"><?php echo $rd ? 'Saved' : ''; ?></div>
+  </div>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>
 
 <div class="who">
   <label for="who">Your name <span style="color:var(--dim);font-size:.85rem">(so we know whose answers these are)</span></label>
@@ -200,8 +284,15 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 <?php elseif ($r['group_first']): ?>
 <div class="run run-bare">
 <?php endif; ?>
-<div class="card<?php echo $a ? ' is-done' : ''; ?>" data-cat="<?php echo htmlspecialchars($r['cat']); ?>"
+<div class="card<?php echo $a ? ' is-done' : ''; ?><?php echo ($r['state'] ?? '') === 'settled' ? ' is-settled' : ''; ?>"
+     data-cat="<?php echo htmlspecialchars($r['cat']); ?>"
      data-slug="<?php echo htmlspecialchars($r['slug']); ?>">
+  <?php if (($r['state'] ?? '') === 'settled'): ?>
+    <p class="settled-by">Settled by rule &mdash;
+      <?php echo htmlspecialchars(implode(', ', array_map(function ($k) use ($tr_labels) {
+        return strtolower($tr_labels[$k] ?? $k); }, array_keys($r['by'])))); ?>.
+      Becomes <b><?php echo htmlspecialchars($r['outcome']); ?></b>. The artist does not see this one.</p>
+  <?php endif; ?>
   <div class="top">
     <img class="art" loading="lazy" alt=""
          src="dhc/web/250/<?php echo htmlspecialchars($key); ?>.png"
@@ -244,13 +335,16 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 <?php endforeach; ?>
 
 <section class="house">
-  <h2>Eight questions about the whole collection</h2>
+  <h2><?php echo count(array_filter($tr_conv, function ($c) use ($tr_ans, $tr_admin) {
+        return $tr_admin || !isset($tr_ans['_house/' . $c['key']]); })); ?>
+      questions about the whole collection</h2>
   <p class="lede">These are not about one trait. Each one is a house rule that decides
   several names at once, so it is asked once here rather than on every card. The traits
   it affects are shown underneath it.</p>
 
   <?php foreach ($tr_conv as $c): $ck = '_house/' . $c['key'];
-        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null; ?>
+        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null;
+        if ($ca && !$tr_admin) continue; ?>
   <div class="card hcard<?php echo $ca ? ' is-done' : ''; ?>"
        data-cat="_house" data-slug="<?php echo htmlspecialchars($c['key']); ?>">
     <p class="now"><?php echo htmlspecialchars($c['question']); ?></p>
@@ -325,7 +419,12 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString()
     }).then(function (r) { return r.json(); }).then(function (d) {
-      if (d && d.ok) { tell.textContent = 'Saved'; card.classList.add('is-done'); paint(); }
+      if (d && d.ok) {
+        tell.textContent = 'Saved'; card.classList.add('is-done'); paint();
+        /* A rule decides other cards too, so the page has to be re-read
+           rather than patched in forty places. */
+        if (card.dataset.cat === '_rule') { tell.textContent = 'Saved - reloading'; location.reload(); }
+      }
       else { tell.className = 'saved bad'; tell.textContent = (d && d.why) || 'Could not save'; }
     }).catch(function () {
       tell.className = 'saved bad';

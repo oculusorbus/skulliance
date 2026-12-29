@@ -19,6 +19,7 @@
 include_once '../db.php';
 require_once __DIR__ . '/../dhcfighters-config.php';
 require_once __DIR__ . '/../lib/trait-audit-lib.php';
+require_once __DIR__ . '/../admin-lib.php';
 
 header('Content-Type: application/json');
 
@@ -43,6 +44,12 @@ if (!in_array($dec, array('agree', 'rename', 'keep'), true)) tr_out(false, 'unkn
 $ok = false;
 if ($cat === '_house') {
 	foreach (ta_conventions() as $c) if ($c['key'] === $slug) { $ok = true; break; }
+} else if ($cat === '_rule') {
+	/* A blanket decision over one rule. Only the owner gets to make these:
+	   they clear traits off the artist's list without the artist seeing
+	   them, which is the owner's first pass, not a reviewer's. */
+	if (!function_exists('adminIsSuper') || !adminIsSuper()) tr_out(false, 'not yours to decide');
+	$ok = isset(ta_blanket_rules()[$slug]);
 } else {
 	foreach (ta_traits_to_review() as $r) {
 		if ($r['cat'] === $cat && $r['slug'] === $slug) { $ok = true; break; }

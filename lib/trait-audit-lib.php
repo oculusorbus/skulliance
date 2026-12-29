@@ -743,6 +743,107 @@ function ta_group_key($cat, $slug, $name) {
 	return 'one|' . $cat . '/' . $slug;
 }
 
+/*
+ * RULES THAT CAN BE SETTLED IN ONE DECISION.
+ *
+ * Twenty traits are numbered "#1" instead of "#01". That is not twenty
+ * decisions, it is one, and asking it twenty times buries the four or
+ * five findings that genuinely need somebody to look at a picture. So a
+ * rule whose fix is formulaic can be answered once and every trait it
+ * covers goes with it.
+ *
+ * WHAT IS DELIBERATELY NOT HERE: creative, category, gap, mismatch and
+ * double. Each of those needs a person with the art in front of them,
+ * and none of them has a fix that is the same shape twice -- "this is a
+ * picture of a hole in a wall" cannot be applied in bulk.
+ *
+ * rule => array(what agreeing does, what leaving it does)
+ */
+function ta_blanket_rules() {
+	return array(
+		'padding' => array('Pad every number to two digits - #1 becomes #01.',
+		                   'Leave every number written the way it is now.'),
+		'number'  => array('Put a # before every bare trailing number, padded to two digits.',
+		                   'Leave bare numbers as they are.'),
+		'series'  => array('Give every unnumbered member of a numbered set its slot.',
+		                   'Leave the unnumbered members unnumbered.'),
+		'lone'    => array('Take the number off anything that is the only piece in its set.',
+		                   'Leave lone numbers alone.'),
+		'tether'  => array('Name every front half of a two-part weapon as its strap, and every back half as the weapon.',
+		                   'Leave the weapon halves named as they are.'),
+		'apostrophe' => array('Restore every possessive apostrophe the slug pipeline dropped - "XLON s" becomes "XLON\'s".',
+		                      'Leave the names without apostrophes.'),
+		'spelling' => array('Apply every spelling correction.',
+		                    'Leave the spellings as they are - they are deliberate.'),
+		'case'    => array('Capitalise every name the same way.',
+		                   'Leave the capitalisation as it is.'),
+		'raw'     => array('Turn any name that is still a slug into words.',
+		                   'Leave it as a slug.'),
+	);
+}
+
+/** Blanket decisions made so far: rule => 'agree' | 'keep'. */
+function ta_settled($conn) {
+	$out = array();
+	foreach (ta_answers($conn) as $k => $row) {
+		if (strpos($k, '_rule/') !== 0) continue;
+		$out[substr($k, 6)] = $row['decision'];
+	}
+	return $out;
+}
+
+/*
+ * WHO STILL HAS TO DECIDE EACH TRAIT.
+ *
+ * Returns the review rows with a 'state' on each:
+ *
+ *   answered  somebody made a call on this exact trait
+ *   settled   every issue on it belongs to a rule that was decided in
+ *             bulk, so there is nothing left to ask
+ *   open      still needs a person
+ *
+ * A trait is only settled when ALL of its issues are covered. One
+ * creative finding beside three formulaic ones keeps the whole card
+ * open, which is right -- the name still has to be chosen by somebody.
+ */
+function ta_review_state($conn) {
+	$ans  = ta_answers($conn);
+	$done = ta_settled($conn);
+	$rows = ta_traits_to_review();
+
+	foreach ($rows as $i => $r) {
+		$k = $r['cat'] . '/' . $r['slug'];
+		if (isset($ans[$k])) {
+			$a = $ans[$k];
+			$rows[$i]['state'] = 'answered';
+			$rows[$i]['answer'] = $a;
+			$rows[$i]['outcome'] = $a['decision'] === 'agree' ? $r['fix']
+				: ($a['decision'] === 'rename' ? $a['suggested'] : $r['name']);
+			continue;
+		}
+
+		$all = true; $agreed = false; $by = array();
+		foreach ($r['issues'] as $is) {
+			if (!isset($done[$is['rule']])) { $all = false; break; }
+			$by[$is['rule']] = $done[$is['rule']];
+			if ($done[$is['rule']] === 'agree') $agreed = true;
+		}
+		if ($all && $by) {
+			$rows[$i]['state']   = 'settled';
+			$rows[$i]['by']      = $by;
+			$rows[$i]['outcome'] = $agreed && $r['fix'] !== '' ? $r['fix'] : $r['name'];
+		} else {
+			$rows[$i]['state'] = 'open';
+		}
+	}
+	return $rows;
+}
+
+/** Just the ones still needing a person. */
+function ta_open_traits($conn) {
+	return array_values(array_filter(ta_review_state($conn), function ($r) { return $r['state'] === 'open'; }));
+}
+
 /** The table the artist's answers live in. Safe to call repeatedly. */
 function ta_install($conn) {
 	return (bool) @$conn->query(
