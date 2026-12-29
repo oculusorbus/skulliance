@@ -50,7 +50,7 @@ Any mode can also be ended at the Crypt scoop. That is the mercy rule and not th
 
 **Desktop:** left flipper is **←**, **A** or **Z**; right flipper is **→**, **D** or **/**; the plunger is **Space**, **↑**, **↓**, **W** or **Enter** - so the whole table is playable one-handed from the arrow cluster without reaching across the keyboard. Both buttons drive every floor's flippers at once, whichever floor the ball is on.
 
-**Pause** sits under the table next to the volume sliders, and **P** does the same thing on a keyboard. It stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer.
+**Pause** sits under the table between the two volume sliders, and **P** does the same thing on a keyboard. It stops the simulation while still drawing, so a frozen frame is the real game and not a stale buffer, and it stops the soundtrack with it.
 
 **Two volumes, not one.** FX and MUSIC have a slider each, because the usual reason to reach for the sound in a pinball game is to keep the table and lose the soundtrack, or the other way round. Dragging FX to zero mutes the game the same way the mute does everywhere else on the platform; the music level is this game's own and says nothing about any other. Both are remembered.
 

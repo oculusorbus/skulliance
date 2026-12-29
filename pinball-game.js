@@ -2830,6 +2830,23 @@ function run(game, view) {
     held = on;
     if (!held) last = 0;          /* so the first frame back is not a multi-second dt */
     if (game.talk) game.talk(held ? 'PAUSED' : '', held ? 999 : 0.01);
+    /*
+     * AND WHATEVER ELSE IS MAKING NOISE.
+     *
+     * Freezing the simulation stops every sound that comes FROM the
+     * simulation, because nothing fires while nothing steps -- but the
+     * soundtrack is a media element with its own clock and the rolling
+     * loop is a sustained voice, and neither of them cares that the
+     * table stopped. A paused game that keeps playing its music is not
+     * paused, it is muted in one direction.
+     *
+     * The hook rather than a direct call, because the music belongs to
+     * the page and this file has no business knowing it exists -- and
+     * because the P key and the button both arrive here, so one hook
+     * covers both.
+     */
+    if (global.PBAudio && PBAudio.roll && held) PBAudio.roll(0);
+    if (typeof global.pbOnPause === 'function') global.pbOnPause(held);
     return held;
   }
   game.setPaused  = setPaused;

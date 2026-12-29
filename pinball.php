@@ -903,11 +903,38 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			   playing at zero still holds the audio session, which is the
 			   thing iOS kills a backgrounded game for. */
 			if (pbMusicVol === 0) { el.pause(); }
-			else if (el.paused && window.PBAudio && !PBAudio.muted() && el.src) {
+			else if (el.paused && !pausedByGame && window.PBAudio && !PBAudio.muted() && el.src) {
 				el.play().catch(function () {});
 			}
 		};
 		window.pbGetMusicVol = function () { return pbMusicVol; };
+
+		/*
+		 * PAUSE STOPS THE SOUNDTRACK TOO.
+		 *
+		 * The element has its own clock and knows nothing about the
+		 * simulation, so freezing the table left the music running --
+		 * which is not a paused game, it is a game that went quiet in one
+		 * direction while the bed carried on.
+		 *
+		 * PAUSED, NOT SILENCED. The same reasoning the mute already
+		 * follows: a track dropped to zero still holds the audio session,
+		 * and a volume that something else later restores is how a track
+		 * comes back at full blast in the wrong moment.
+		 *
+		 * Coming back checks the two things that legitimately keep it
+		 * quiet -- the platform mute and a music slider at zero -- so
+		 * resuming never overrides a choice the player made.
+		 */
+		var pausedByGame = false;
+		window.pbOnPause = function (on) {
+			pausedByGame = !!on;
+			if (pausedByGame) { el.pause(); return; }
+			if (window.PBAudio && PBAudio.muted()) return;
+			if (pbMusicVol <= 0) return;
+			if (!el.src) el.src = TRACKS[i];
+			el.play().catch(function () {});
+		};
 		el.volume = musicLevel();
 		el.addEventListener('ended', function () {
 			i = 1 - i;                          /* and strict alternation after */
@@ -973,6 +1000,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				   zero that something else later restores is how a
 				   track comes back at full blast. */
 				if (m) { el.pause(); return; }
+				/* NOT WHILE THE GAME IS PAUSED. Unmuting during a pause
+				   would start the bed over a frozen table, and this
+				   watcher runs on a timer that knows nothing about it. */
+				if (pausedByGame) return;
 				if (!el.src) el.src = TRACKS[i];
 				el.play().catch(function () {});
 			}, 400);
