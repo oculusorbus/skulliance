@@ -469,16 +469,28 @@ function ta_traits_to_review() {
 		return strcmp($a['name'], $b['name']);
 	});
 
-	/* Tell each card whether it is part of a run, so the page can draw the
-	   run as one thing rather than as neighbours that happen to be alike. */
-	$vals = array_values($out);
-	foreach ($vals as $i => $r) {
-		$vals[$i]['group_first'] = ($i === 0 || $vals[$i - 1]['group'] !== $r['group']);
-		$vals[$i]['group_last']  = (!isset($vals[$i + 1]) || $vals[$i + 1]['group'] !== $r['group']);
-		$n = 0; foreach ($vals as $o) if ($o['group'] === $r['group']) $n++;
-		$vals[$i]['group_size'] = $n;
+	return ta_mark_groups(array_values($out));
+}
+
+/*
+ * WHERE EACH RUN STARTS AND STOPS, over whatever list it is given.
+ *
+ * It has to be recomputed after any filtering, not carried over. The
+ * artist's page drops the traits that are already settled, and the first
+ * time it did that it dropped the last card of a run -- so the <div> the
+ * run opened was never closed and the rest of the page rendered inside
+ * it. The flags belong to the list being drawn, not to the audit.
+ */
+function ta_mark_groups($rows) {
+	$rows = array_values($rows);
+	$size = array();
+	foreach ($rows as $r) $size[$r['group']] = ($size[$r['group']] ?? 0) + 1;
+	foreach ($rows as $i => $r) {
+		$rows[$i]['group_first'] = ($i === 0 || $rows[$i - 1]['group'] !== $r['group']);
+		$rows[$i]['group_last']  = (!isset($rows[$i + 1]) || $rows[$i + 1]['group'] !== $r['group']);
+		$rows[$i]['group_size']  = $size[$r['group']];
 	}
-	return $vals;
+	return $rows;
 }
 
 /*
@@ -839,9 +851,10 @@ function ta_review_state($conn) {
 	return $rows;
 }
 
-/** Just the ones still needing a person. */
+/** Just the ones still needing a person, with the runs re-drawn around them. */
 function ta_open_traits($conn) {
-	return array_values(array_filter(ta_review_state($conn), function ($r) { return $r['state'] === 'open'; }));
+	return ta_mark_groups(array_filter(ta_review_state($conn),
+		function ($r) { return $r['state'] === 'open'; }));
 }
 
 /** The table the artist's answers live in. Safe to call repeatedly. */
