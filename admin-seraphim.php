@@ -106,19 +106,19 @@ flip.</b> Space serves a ball.</p>
         <input type="file" id="a-h1" accept="image/*"></label>
       <label>Head, open core
         <input type="file" id="a-h2" accept="image/*"></label>
-      <label>Outer blade (one blade, isolated)
+      <label>Outer ring (the whole ring)
         <input type="file" id="a-ro" accept="image/*"></label>
-      <label>Inner blade (one blade, isolated)
+      <label>Inner ring (the whole ring)
         <input type="file" id="a-ri" accept="image/*"></label>
-      <p class="sx-note">One blade each, not the whole ring - it gets copied around
-      the circle so every drawn blade sits on its own collision circle.</p>
-      <label>Outer blade scale <output id="o-ros"></output>
-        <input type="range" id="ros" min="0.60" max="4.00" step="0.02" value="2.40"></label>
-      <label>Inner blade scale <output id="o-ris"></output>
-        <input type="range" id="ris" min="0.60" max="4.00" step="0.02" value="2.40"></label>
-      <label>Outer blade turn <output id="o-rot"></output>
+      <p class="sx-note">Each image is a complete ring. It is drawn once and spun as
+      a whole - outer one way, inner the other.</p>
+      <label>Outer ring scale <output id="o-ros"></output>
+        <input type="range" id="ros" min="0.60" max="2.00" step="0.01" value="1.15"></label>
+      <label>Inner ring scale <output id="o-ris"></output>
+        <input type="range" id="ris" min="0.60" max="2.00" step="0.01" value="1.15"></label>
+      <label>Outer start angle <output id="o-rot"></output>
         <input type="range" id="rot" min="-180" max="180" step="5" value="0"></label>
-      <label>Inner blade turn <output id="o-rit"></output>
+      <label>Inner start angle <output id="o-rit"></output>
         <input type="range" id="rit" min="-180" max="180" step="5" value="0"></label>
       <label>Head size <output id="o-hs"></output>
         <input type="range" id="hs" min="0.80" max="3.20" step="0.02" value="2.16"></label>
@@ -570,32 +570,42 @@ flip.</b> Space serves a ball.</p>
     }
 
     /*
-     * THE BLADES. One isolated blade per ring, copied around the circle
-     * so each drawn blade sits exactly on the collision circle it
-     * represents -- which a single whole-ring image could not do.
+     * EACH RING IS ONE IMAGE, DRAWN ONCE AND SPUN AS A WHOLE.
      *
-     * Rotated to the RADIAL angle, with a turn slider because no art
-     * arrives pointing the way the maths assumes and editing a constant
-     * to find out is the level 1 mistake again. Falls back to the drawn
-     * talon when no art is loaded, so the room is never empty.
+     * I had this tiling a single blade around the circle, because
+     * "isolated blade" read as one blade rather than one ring. Copying
+     * a complete ring N times around a circle produces a ring of rings,
+     * which is exactly what it produced.
+     *
+     * So: one drawImage per ring, rotated about the core, outer one way
+     * and inner the other. Sized off the SAME radius the collision
+     * circles use, times a scale, because the painted blades overhang
+     * the centre line the bodies sit on.
+     *
+     * The collision is still N circles underneath. It has to be -- the
+     * clearance rule is about gaps between bodies, and a single rotating
+     * image has no gaps to measure.
      */
     if (ringR > 0.01) {
-      var br = val('br') * PPU;
-      function blades(list, img, scale, turn, dir) {
-        list.forEach(function (b) {
-          var p = b.getPosition();
-          var rad = -Math.atan2(p.y - HEAD.y, p.x - HEAD.x);
-          if (!img) { talon(sx(p.x), sy(p.y), br, rad, dir); return; }
-          var w = br * scale, h = w * (img.height / img.width);
+      function ring(img, radius, scale, turn, dir, n, dr) {
+        if (img) {
+          var w = 2 * radius * PPU * scale, h = w * (img.height / img.width);
           ctx.save();
-          ctx.translate(sx(p.x), sy(p.y));
-          ctx.rotate(rad + turn * Math.PI / 180);
+          ctx.translate(sx(HEAD.x), sy(HEAD.y));
+          ctx.rotate(dir * -ringAng + turn * Math.PI / 180);
           ctx.drawImage(img, -w / 2, -h / 2, w, h);
           ctx.restore();
+          return;
+        }
+        /* No art yet: the drawn talons, one per collision body. */
+        var br = val('br') * PPU;
+        n.forEach(function (b) {
+          var p = b.getPosition();
+          talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), dr);
         });
       }
-      blades(outer, ART.ro, val('ros'), val('rot'),  1);
-      blades(inner, ART.ri, val('ris'), val('rit'), -1);
+      ring(ART.ro, val('ro') * ringR, val('ros'), val('rot'),  1, outer,  1);
+      ring(ART.ri, val('ri') * ringR, val('ris'), val('rit'), -1, inner, -1);
     }
 
     if (phase === 'core') {
