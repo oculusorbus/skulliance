@@ -175,12 +175,27 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				 * that exists on one size and not the other is the kind of
 				 * thing that gets reported as broken.
 				 */ ?>
+				<?php /*
+				 * PAUSE IN THE MIDDLE, BETWEEN THE TWO SLIDERS.
+				 *
+				 * It was bottom left, which on a phone is exactly where the
+				 * left thumb lives -- this row sits directly under the
+				 * canvas, so a flipper tap that lands a few pixels low hits
+				 * PAUSE in the middle of a ball. The owner described it as
+				 * making him anxious to play over, which is the right
+				 * instinct about a control you can hit by accident.
+				 *
+				 * The centre is the one part of this row neither thumb
+				 * reaches, and the sliders are safe on the outside because
+				 * a stray graze moves a volume rather than stopping the
+				 * game.
+				 */ ?>
 				<div class="pb-ctl">
-					<button type="button" id="pb-pause" aria-pressed="false">PAUSE</button>
 					<label class="pb-vol"><span>FX</span>
 						<input type="range" id="pb-vol-fx" min="0" max="100" step="5"
 						       aria-label="Sound effects volume">
 					</label>
+					<button type="button" id="pb-pause" aria-pressed="false">PAUSE</button>
 					<label class="pb-vol"><span>MUSIC</span>
 						<input type="range" id="pb-vol-music" min="0" max="100" step="5"
 						       aria-label="Music volume">
