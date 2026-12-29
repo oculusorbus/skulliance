@@ -49,11 +49,11 @@ clearance maths live. <b>Tap or click the left and right halves of the board to
 flip.</b> Space serves a ball.</p>
 
 <div class="sx-wrap">
-  <canvas id="sx-cv" width="432" height="648"></canvas>
+  <div class="sx-stage"><canvas id="sx-cv" width="432" height="648"></canvas></div>
 
   <div class="sx-side">
-    <div class="sx-card">
-      <h4>Clearance</h4>
+    <details class="sx-card" data-k="clear" open>
+      <summary>Clearance</summary>
       <p class="sx-note">Ball is 0.270 across. A gap between <b>0.270</b> and <b>0.420</b>
       is the wedge band: wide enough to enter, too narrow to pass.</p>
       <table class="sx-tbl">
@@ -66,10 +66,10 @@ flip.</b> Space serves a ball.</p>
       <p class="sx-note">The defaults are a legal shield: every gap shut, none in the
       band. My first guess was not -- 14 outer blades at 1.25 leaves 0.276, which is
       inside it by six thousandths. That is the whole reason this readout exists.</p>
-    </div>
+    </details>
 
-    <div class="sx-card">
-      <h4>Rings</h4>
+    <details class="sx-card" data-k="rings">
+      <summary>Rings</summary>
       <label>Outer radius <output id="o-ro"></output>
         <input type="range" id="ro" min="0.80" max="2.00" step="0.01" value="1.20"></label>
       <label>Inner radius <output id="o-ri"></output>
@@ -80,10 +80,10 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="no" min="6" max="24" step="1" value="16"></label>
       <label>Inner blades <output id="o-ni"></output>
         <input type="range" id="ni" min="5" max="20" step="1" value="11"></label>
-    </div>
+    </details>
 
-    <div class="sx-card">
-      <h4>The fight</h4>
+    <details class="sx-card" data-k="fight">
+      <summary>The fight</summary>
       <label>Head hits to crack <output id="o-hp"></output>
         <input type="range" id="hp" min="1" max="12" step="1" value="5"></label>
       <label>Spin speed <output id="o-spin"></output>
@@ -94,10 +94,10 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="stop" min="0.02" max="4.0" step="0.02" value="0.30"></label>
       <label>Room timeout <output id="o-secs"></output>
         <input type="range" id="secs" min="20" max="180" step="5" value="75"></label>
-    </div>
+    </details>
 
-    <div class="sx-card">
-      <h4>Art</h4>
+    <details class="sx-card" data-k="art" open>
+      <summary>Art</summary>
       <p class="sx-note">Pick the files straight off your phone or disk - nothing is
       uploaded and nothing needs FTP. The room draws them immediately.</p>
       <label>Background (the headless body)
@@ -128,10 +128,10 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="hs" min="0.80" max="3.20" step="0.02" value="2.16"></label>
       <label>Head centre, up/down <output id="o-hy"></output>
         <input type="range" id="hy" min="5.60" max="8.20" step="0.02" value="6.84"></label>
-    </div>
+    </details>
 
-    <div class="sx-card">
-      <h4>State</h4>
+    <details class="sx-card" data-k="state" open>
+      <summary>State</summary>
       <p class="sx-state"><b id="sx-phase">-</b></p>
       <p class="sx-note" id="sx-tell">-</p>
       <button type="button" id="sx-serve">Serve a ball</button>
@@ -142,7 +142,7 @@ flip.</b> Space serves a ball.</p>
       <button type="button" class="sx-go" data-go="shield">Shield</button>
       <button type="button" class="sx-go" data-go="open">Open</button>
       <button type="button" class="sx-go" data-go="core">Killed</button>
-    </div>
+    </details>
   </div>
 </div>
 
@@ -155,8 +155,28 @@ flip.</b> Space serves a ball.</p>
   touch-action:none; max-width:100%; height:auto; }
 .sx-side { flex:1 1 300px; min-width:270px; display:flex; flex-direction:column; gap:12px; }
 .sx-card { background:#141210; border:1px solid #2a251e; border-radius:4px; padding:12px; }
-.sx-card h4 { margin:0 0 8px; font:bold .68rem/1 'Courier New',monospace;
-  letter-spacing:.2em; color:#c9bca8; text-transform:uppercase; border:0; padding:0; }
+/*
+ * THE PANELS COLLAPSE, and the board stays on screen while they do.
+ *
+ * Five stacks of sliders push the canvas off the top the moment you
+ * reach for one, which makes tuning a picture you cannot see. <details>
+ * rather than a scripted accordion: it opens and closes without any
+ * JavaScript at all, the browser remembers nothing so the choice is
+ * stored below, and it still works if a script fails.
+ */
+.sx-card > summary { cursor:pointer; list-style:none; user-select:none;
+  font:bold .68rem/1 'Courier New',monospace; letter-spacing:.2em; color:#c9bca8;
+  text-transform:uppercase; padding:1px 0 1px 15px; position:relative; }
+.sx-card > summary::-webkit-details-marker { display:none; }
+.sx-card > summary::before { content:'+'; position:absolute; left:0; top:0;
+  color:#6b5f50; font-weight:bold; }
+.sx-card[open] > summary::before { content:'-'; }
+.sx-card[open] > summary { margin-bottom:9px; }
+.sx-card > summary:hover { color:#f1e6d2; }
+/* Sticky, so the board is still there to look at while a slider moves.
+   align-self keeps it from stretching to the full column height, which
+   is what stops position:sticky having anything to stick to. */
+.sx-stage { position:sticky; top:8px; align-self:flex-start; z-index:2; }
 .sx-card label { display:block; font:.66rem/1.6 'Courier New',monospace;
   letter-spacing:.08em; color:#9c8f7c; margin-bottom:9px; }
 .sx-card input[type=range] { width:100%; accent-color:#c9bca8; margin:2px 0 0; }
@@ -174,7 +194,15 @@ flip.</b> Space serves a ball.</p>
 .sx-ok   { color:#8fbf7f; }
 .sx-bad  { color:#e06c6c; }
 .sx-state b { font:bold .9rem/1 'Courier New',monospace; letter-spacing:.14em; color:#e8dcc6; }
-@media (max-width:820px) { .sx-wrap { flex-direction:column; } #sx-cv { width:100%; } }
+@media (max-width:820px) {
+  .sx-wrap { flex-direction:column; }
+  /* On a phone the controls sit UNDER the board, so a full-height canvas
+     would be the whole screen and nothing could be reached. Capped, and
+     the sticky stage carries a backdrop so panels scrolling behind it
+     do not show through. */
+  .sx-stage { top:0; width:100%; background:#0b0a09; padding:4px 0 6px; }
+  #sx-cv { width:auto; max-width:100%; max-height:46vh; display:block; margin:0 auto; }
+}
 </style>
 
 <script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
@@ -698,6 +726,22 @@ flip.</b> Space serves a ball.</p>
       else if (g === 'head') { spin = 0; ringR = 0; }
       else if (g === 'core') { spin = 0; ringR = 0; }
       tell = 'Previewing: ' + g;
+    });
+  });
+
+  /*
+   * REMEMBER WHICH PANELS ARE OPEN. <details> does not survive a reload
+   * on its own, and re-opening the same three every visit is the kind of
+   * small tax that stops a tool being used.
+   */
+  Array.prototype.forEach.call(document.querySelectorAll('.sx-card[data-k]'), function (d) {
+    var k = 'sx-open-' + d.getAttribute('data-k');
+    try {
+      var v = localStorage.getItem(k);
+      if (v !== null) d.open = (v === '1');
+    } catch (e) {}
+    d.addEventListener('toggle', function () {
+      try { localStorage.setItem(k, d.open ? '1' : '0'); } catch (e) {}
     });
   });
 
