@@ -394,13 +394,25 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 		)),
 	);
 
-	/* Traits as attributes, using the trait NAMES rather than the slugs --
-	   the slug is an implementation detail and the name is what the
-	   trait audit has been settling. */
+	/*
+	 * Traits as attributes, using the trait NAMES rather than the slugs.
+	 * The slug is an implementation detail; the name is the thing the
+	 * trait audit has been settling and the thing a marketplace shows.
+	 *
+	 * SLOTS ARE NOT CATEGORIES. A Fighter wears two effects, in slots
+	 * called effects1 and effects2, but the trait index only has
+	 * "effects" -- so looking the name up by slot silently found nothing
+	 * and fell back to printing the slug. That was live on the admin
+	 * preview as "Effects1": "digital-fire" and would have minted that
+	 * way.
+	 */
 	$idx = json_decode(@file_get_contents(dirname(__DIR__) . '/dhc/web/trait-index.json'), true) ?: array();
-	foreach ($traits as $cat => $slug) {
+	foreach ($traits as $slot => $slug) {
 		if ($slug === '' || $slug === null) continue;
-		$label = ucwords(str_replace('-', ' ', $cat));
+		$cat = rtrim($slot, '0123456789');
+		if ($cat === '' || !isset($idx[$cat])) $cat = $slot;
+		$n   = substr($slot, strlen($cat));
+		$label = ucwords(str_replace('-', ' ', $cat)) . ($n !== '' && $n !== '1' ? ' ' . $n : '');
 		$meta[$label] = (string) ($idx[$cat][$slug]['name'] ?? $slug);
 	}
 	return $meta;
@@ -618,6 +630,32 @@ function dhcmint_already_done($row) {
  * harness asserts it. One function so the two cannot disagree about
  * what "ready" means.
  */
+/**
+ * Are the 2500px masters here at all?
+ *
+ * Counts rather than verifies: a full check would stat 250 files on
+ * every page load. The question being answered is "did anyone upload
+ * the art", which a directory that does not exist answers on its own.
+ */
+function dhcmint_masters_present() {
+	$root = dirname(__DIR__) . '/dhc';
+	$dirs = array('_originals/Torsos', '_originals/Heads', '_originals/Headpieces',
+	              '_originals/Augmented Arms', '_originals/Weapons', '_originals/Pets',
+	              '_originals/Effects', '_originals/Backgrounds', 'mint/torso-noarms');
+	$files = 0; $absent = array();
+	foreach ($dirs as $d) {
+		$g = @glob("$root/$d/*.{png,PNG,jpg,JPG,jpeg}", GLOB_BRACE);
+		if (!$g) { $absent[] = $d; continue; }
+		$files += count($g);
+	}
+	if ($absent) {
+		return array('ok' => false, 'files' => $files,
+		             'detail' => 'missing: ' . implode(', ', $absent)
+		                       . ' -- dhc/ is gitignored, so these are uploaded, not pushed');
+	}
+	return array('ok' => true, 'files' => $files, 'detail' => '');
+}
+
 function dhcmint_readiness($conn, $network) {
 	$out = array();
 	$add = function ($label, $ok, $detail = '') use (&$out) {
@@ -648,6 +686,19 @@ function dhcmint_readiness($conn, $network) {
 		$add('Policy id still matches the key', $liveId !== '' && strcasecmp($liveId, $pid) === 0,
 		     $liveId === '' ? 'could not re-derive' : ($liveId === $pid ? 'yes' : "STORED $pid vs LIVE $liveId"));
 	}
+
+	/*
+	 * THE FULL-RESOLUTION ART HAS TO BE ON THIS MACHINE.
+	 *
+	 * dhc/ is gitignored -- the masters have never been in the repo and
+	 * do not arrive by pushing. Found by loading the admin page on the
+	 * live server, where every layer of the preview Fighter reported
+	 * missing while the same render worked locally. Without them the
+	 * mint cannot produce the picture at all.
+	 */
+	$have = dhcmint_masters_present();
+	$add('Full-resolution masters on this server', $have['ok'],
+	     $have['ok'] ? $have['files'] . ' files' : $have['detail']);
 
 	$add('IPFS pinning', function_exists('ipfs_configured') && ipfs_configured(),
 	     function_exists('ipfs_configured') ? (ipfs_configured() ? 'configured' : 'no provider configured') : 'lib/ipfs-lib.php not loaded');

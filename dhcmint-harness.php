@@ -138,6 +138,39 @@ try { dhcmint_asset_plain(0); } catch (Exception $e) { $threw = true; }
 ok($threw, 'serial 0 is refused');
 
 /* ---------------------------------------------------------------- */
+echo "\ntrait attributes carry names, not slugs\n";
+/*
+ * A Fighter wears two effects, in slots called effects1 and effects2,
+ * but the trait index only has "effects". Looking the name up by SLOT
+ * found nothing and silently fell back to printing the slug -- which
+ * was live on the admin preview as "Effects1": "digital-fire" and
+ * would have minted that way.
+ */
+$idx = json_decode((string) @file_get_contents(__DIR__ . '/dhc/web/trait-index.json'), true);
+if (!is_array($idx) || empty($idx['effects'])) {
+	echo "  (no trait index here, skipping)\n";
+} else {
+	$fx = array_keys($idx['effects']);
+	$bg = array_keys($idx['background']);
+	$meta = dhcmint_metadata(array('serial' => 1, 'name' => 'T'),
+		array('background' => $bg[0], 'effects1' => $fx[0], 'effects2' => $fx[1]),
+		'bafyTEST', 'preprod');
+
+	ok(isset($meta['Effects']) && isset($meta['Effects 2']),
+	   'the two effects slots become Effects and Effects 2');
+	ok(($meta['Effects'] ?? '') === $idx['effects'][$fx[0]]['name'],
+	   'and carry the trait NAME, not the slug');
+	ok(($meta['Background'] ?? '') === $idx['background'][$bg[0]]['name'],
+	   'an unnumbered slot still resolves');
+	$slugLike = 0;
+	foreach ($meta as $k => $v) {
+		if (in_array($k, array('name','image','mediaType','description','collection','serial','files'), true)) continue;
+		if (is_string($v) && preg_match('/^[a-z0-9]+(-[a-z0-9]+)+$/', $v)) $slugLike++;
+	}
+	ok($slugLike === 0, 'no attribute value is still a slug');
+}
+
+/* ---------------------------------------------------------------- */
 echo "\nthe new policy is not the old collection's\n";
 ok(defined('DHCF_POLICY'), 'DHCF_POLICY (the existing 226) is defined');
 if (defined('DHCF_POLICY')) {
