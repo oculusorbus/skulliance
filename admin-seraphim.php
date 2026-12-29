@@ -35,10 +35,13 @@ include 'skulliance.php';
 require_once __DIR__ . '/admin-lib.php';
 admin_require();
 
-$page_title_override = 'Seraphim experiment';
 include 'header.php';
+/* The admin nav and its tab, the same as every other page under
+   Diagnostics -- admin-harness.php checks for both, and it caught this
+   one missing them within a minute of the page shipping. */
+admin_chrome('seraphim');
 ?>
-<div class="row"><div class="main">
+<?php include 'admin-css.php'; ?>
 
 <h1 class="sx-h">SERAPHIM — BONUS ROOM EXPERIMENT</h1>
 <p class="sx-lead">Not wired to the game. One room, the real table's units, and the
@@ -456,5 +459,4 @@ flip.</b> Space serves a ball.</p>
 }());
 </script>
 
-</div></div>
 </html>
