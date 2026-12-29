@@ -130,6 +130,21 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="hy" min="5.60" max="8.20" step="0.02" value="6.84"></label>
     </details>
 
+    <details class="sx-card" data-k="draw">
+      <summary>Draw rails</summary>
+      <p class="sx-note">Drag on the board to draw a rail straight over the art. The
+      ball collides with it immediately, so a guess can be tried in the time it takes
+      to draw it. Nothing here is saved to the game - copy the points out when one
+      works.</p>
+      <label><input type="checkbox" id="dmode"> Drawing (flippers off)</label>
+      <label>Rail thickness <output id="o-rth"></output>
+        <input type="range" id="rth" min="0.02" max="0.20" step="0.01" value="0.07"></label>
+      <button type="button" id="d-undo">Undo last</button>
+      <button type="button" id="d-clear">Clear all</button>
+      <button type="button" id="d-copy">Copy points</button>
+      <p class="sx-note" id="d-count">No rails drawn.</p>
+    </details>
+
     <details class="sx-card" data-k="state" open>
       <summary>State</summary>
       <p class="sx-state"><b id="sx-phase">-</b></p>
@@ -150,10 +165,17 @@ flip.</b> Space serves a ball.</p>
 .sx-h { font:bold 1rem/1 'Courier New',monospace; letter-spacing:.3em; color:#c9bca8;
   border:0; padding:0; margin:4px 0 8px; }
 .sx-lead { font-size:.84rem; color:#9c8f7c; margin:0 0 14px; }
-.sx-wrap { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+/* Half the width each: the board on the left, every panel on the right.
+   The canvas is sized by HEIGHT rather than width, because width:100% of
+   a half column makes a 2:3 board taller than the screen -- and a
+   preview you have to scroll is the thing the sticky stage exists to
+   prevent. 70vw is about what half a column gives it. */
+.sx-wrap { display:flex; gap:16px; align-items:flex-start; }
+.sx-stage { flex:0 0 calc(50% - 8px); max-width:calc(50% - 8px); }
 #sx-cv { background:#0b0a09; border:1px solid #2a251e; border-radius:4px;
-  touch-action:none; max-width:100%; height:auto; }
-.sx-side { flex:1 1 300px; min-width:270px; display:flex; flex-direction:column; gap:12px; }
+  touch-action:none; display:block; margin:0 auto;
+  height:min(86vh, 70vw); width:auto; max-width:100%; }
+.sx-side { flex:1 1 calc(50% - 8px); min-width:0; display:flex; flex-direction:column; gap:12px; }
 .sx-card { background:#141210; border:1px solid #2a251e; border-radius:4px; padding:12px; }
 /*
  * THE PANELS COLLAPSE, and the board stays on screen while they do.
@@ -200,8 +222,10 @@ flip.</b> Space serves a ball.</p>
      would be the whole screen and nothing could be reached. Capped, and
      the sticky stage carries a backdrop so panels scrolling behind it
      do not show through. */
-  .sx-stage { top:0; width:100%; background:#0b0a09; padding:4px 0 6px; }
-  #sx-cv { width:auto; max-width:100%; max-height:46vh; display:block; margin:0 auto; }
+  .sx-stage { top:0; flex:0 0 auto; max-width:100%; width:100%;
+    background:#0b0a09; padding:4px 0 6px; }
+  .sx-side { flex:1 1 auto; }
+  #sx-cv { height:46vh; width:auto; max-width:100%; }
 }
 </style>
 
@@ -330,6 +354,22 @@ flip.</b> Space serves a ball.</p>
    */
   var ringAng = 0;
 
+  /*
+   * DRAWN RAILS.
+   *
+   * Every alignment fight on this table has been the same shape: the
+   * geometry is authored as numbers, the art is painted separately, and
+   * the two are reconciled by guessing an offset and looking. Drawing
+   * the rail ON the art inverts that -- the picture is the reference and
+   * the numbers come out at the end.
+   *
+   * Each rail is a list of world points plus a planck chain. Kept
+   * together so undo can drop both, and so the points can be copied out
+   * when a shape turns out to be worth keeping.
+   */
+  var rails = [];        /* { pts: [[x,y],..], body } */
+  var drawing = null;    /* the rail being drawn right now */
+
   function wall(x1, y1, x2, y2) {
     var b = world.createBody();
     b.createFixture(pl.Edge(Vec2(x1, y1), Vec2(x2, y2)), { friction: 0.08, restitution: 0.30 });
@@ -425,6 +465,21 @@ flip.</b> Space serves a ball.</p>
   function resetFight() {
     phase = 'head'; hits = 0; spin = 0; ringR = 0; started = 0;
     tell = 'Hit the head. ' + val('hp') + ' to crack it.';
+  }
+
+  function railBody(pts) {
+    if (pts.length < 2) return null;
+    var b = world.createBody();
+    for (var i = 1; i < pts.length; i++) {
+      b.createFixture(pl.Edge(Vec2(pts[i - 1][0], pts[i - 1][1]), Vec2(pts[i][0], pts[i][1])),
+                      { friction: 0.08, restitution: 0.30 });
+    }
+    return b;
+  }
+  function railCount() {
+    var el = document.getElementById('d-count');
+    var n = rails.length, p = rails.reduce(function (a, r) { return a + r.pts.length; }, 0);
+    el.textContent = n ? (n + ' rail' + (n === 1 ? '' : 's') + ', ' + p + ' points.') : 'No rails drawn.';
   }
 
   function serve() {
@@ -667,6 +722,24 @@ flip.</b> Space serves a ball.</p>
       ctx.strokeStyle = '#8fbf7f'; ctx.lineWidth = 3; ctx.stroke();
     }
 
+    /*
+     * THE DRAWN RAILS, over the art they were drawn on. The one still
+     * under the cursor is drawn dimmer, so it reads as not-yet-a-rail.
+     */
+    function stroke(pts, live) {
+      if (pts.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(sx(pts[0][0]), sy(pts[0][1]));
+      for (var i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineWidth = val('rth') * PPU + 2;
+      ctx.strokeStyle = '#17140f'; ctx.stroke();
+      ctx.lineWidth = val('rth') * PPU;
+      ctx.strokeStyle = live ? '#8fbf7f' : '#c9bca8'; ctx.stroke();
+    }
+    rails.forEach(function (r) { stroke(r.pts, false); });
+    if (drawing) stroke(drawing.pts, true);
+
     /* Flippers and ball on top of everything. */
     [flipL, flipR].forEach(function (f) {
       var p = f.body.getWorldPoint(Vec2(0, 0));
@@ -697,10 +770,50 @@ flip.</b> Space serves a ball.</p>
     var t = (e.touches && e.touches[0]) || e;
     return (t.clientX - r.left) < r.width / 2 ? flipL : flipR;
   }
-  function down(e) { e.preventDefault(); at(e).up = true; }
-  function up(e)   { e.preventDefault(); flipL.up = flipR.up = false; }
+  /* World coordinates from a pointer, which is the whole trick: the
+     canvas is drawn in screen space but the bodies live in world space,
+     and the stage is scaled by CSS on a phone. */
+  function worldAt(e) {
+    var r = cv.getBoundingClientRect();
+    var t = (e.touches && e.touches[0]) || e;
+    var x = (t.clientX - r.left) / r.width * W;
+    var y = (1 - (t.clientY - r.top) / r.height) * H;
+    return [x, y];
+  }
+  function drawMode() { return document.getElementById('dmode').checked; }
+
+  function down(e) {
+    e.preventDefault();
+    if (drawMode()) { drawing = { pts: [worldAt(e)], body: null }; return; }
+    at(e).up = true;
+  }
+  function move(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    var p = worldAt(e), last = drawing.pts[drawing.pts.length - 1];
+    /* One point every 0.12 units: freehand at frame rate makes hundreds
+       of them, and a chain of hundreds is a chain nobody can read or
+       paste anywhere useful. */
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.12) return;
+    drawing.pts.push(p);
+  }
+  function up(e) {
+    e.preventDefault();
+    if (drawing) {
+      if (drawing.pts.length >= 2) {
+        drawing.body = railBody(drawing.pts);
+        rails.push(drawing);
+        railCount();
+      }
+      drawing = null;
+      return;
+    }
+    flipL.up = flipR.up = false;
+  }
   cv.addEventListener('mousedown', down); cv.addEventListener('mouseup', up);
+  cv.addEventListener('mousemove', move);
   cv.addEventListener('touchstart', down, { passive: false });
+  cv.addEventListener('touchmove', move, { passive: false });
   cv.addEventListener('touchend', up, { passive: false });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowLeft')  flipL.up = true;
@@ -745,12 +858,48 @@ flip.</b> Space serves a ball.</p>
     });
   });
 
+  document.getElementById('d-undo').addEventListener('click', function () {
+    var r = rails.pop();
+    if (r && r.body) world.destroyBody(r.body);
+    railCount();
+  });
+  document.getElementById('d-clear').addEventListener('click', function () {
+    rails.forEach(function (r) { if (r.body) world.destroyBody(r.body); });
+    rails = []; railCount();
+  });
+  document.getElementById('d-copy').addEventListener('click', function () {
+    /*
+     * OUT AS CODE, NOT AS A PICTURE. The point of drawing on the art is
+     * to end up with numbers that can be pasted into the table, so the
+     * copy is a chain() call per rail in the engine's own shape, rounded
+     * to three places -- which is finer than the ball by two orders of
+     * magnitude and still readable.
+     */
+    var out = rails.map(function (r, i) {
+      return '/* rail ' + (i + 1) + ' */\nthis.chain([' +
+        r.pts.map(function (p) { return 'Vec2(' + p[0].toFixed(3) + ', ' + p[1].toFixed(3) + ')'; }).join(', ') +
+        '], MAT.metal, \'rail\');';
+    }).join('\n\n');
+    if (!out) { tell = 'Nothing drawn to copy.'; return; }
+    if (navigator.clipboard) navigator.clipboard.writeText(out).then(
+      function () { tell = rails.length + ' rail(s) copied as chain() calls.'; },
+      function () { console.log(out); tell = 'Clipboard refused - points are in the console.'; });
+    else { console.log(out); tell = 'Points are in the console.'; }
+  });
+  /* Flippers must not fire while a rail is being drawn, and the two
+     share a canvas. Releasing the checkbox also releases the bats, or
+     one stays held from the press that turned drawing on. */
+  document.getElementById('dmode').addEventListener('change', function () {
+    flipL.up = flipR.up = false;
+    tell = this.checked ? 'Drawing: drag on the board to lay a rail.' : '';
+  });
+
   document.getElementById('sx-serve').addEventListener('click', serve);
   document.getElementById('sx-reset').addEventListener('click', function () {
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit','rth'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       /*
@@ -771,7 +920,7 @@ flip.</b> Space serves a ball.</p>
       }
       /* Art placement, not clearance -- these never change the geometry. */
       if (id === 'hs' || id === 'hy' || id === 'ros' || id === 'ris'
-          || id === 'rot' || id === 'rit') return;
+          || id === 'rot' || id === 'rit' || id === 'rth') return;
       showGaps();
     }
     el.addEventListener('input', function () {
