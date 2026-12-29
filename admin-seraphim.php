@@ -175,6 +175,7 @@ flip.</b> Space serves a ball.</p>
       <p class="sx-note" style="margin-top:10px">Everything below is kept across a
       refresh - sliders, rails, the drop point and the loaded art. This throws all
       of it away.</p>
+      <button type="button" id="sx-defaults">Controls to defaults</button>
       <button type="button" id="sx-wipe">Reset everything</button>
       <p class="sx-note" style="margin-top:10px">Jump straight to a state to look at it.
       Judging how something looks should not require surviving to it.</p>
@@ -1164,6 +1165,39 @@ flip.</b> Space serves a ball.</p>
       });
     });
   }
+
+  /*
+   * BACK TO DEFAULTS WITHOUT LOSING THE WORK.
+   *
+   * "Reset everything" throws away the art and the rails, which is far
+   * too blunt when the only thing wrong is that a session restored a
+   * direction you were experimenting with. The markup IS the record of
+   * what the defaults are -- the selects carry `selected` and the ranges
+   * carry `value` -- so they are read back off the DOM rather than
+   * duplicated into a table that would then have two truths to keep in
+   * step.
+   */
+  document.getElementById('sx-defaults').addEventListener('click', function () {
+    CTRLS.forEach(function (id) {
+      var el = document.getElementById(id);
+      el.value = el.getAttribute('value');
+    });
+    SELS.forEach(function (id) {
+      var el = document.getElementById(id);
+      var d = el.querySelector('option[selected]');
+      if (d) el.value = d.value;
+    });
+    CHKS.forEach(function (id) {
+      var el = document.getElementById(id);
+      el.checked = el.hasAttribute('checked');
+    });
+    buildBats(); buildRings();
+    CTRLS.concat(SELS).forEach(function (id) {
+      document.getElementById(id).dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    saveSoon();
+    tell = 'Controls back to defaults - outer clockwise, inner counter. Art and rails kept.';
+  });
 
   document.getElementById('sx-wipe').addEventListener('click', function () {
     if (!confirm('Clear every setting, every rail and all the loaded art, and start over?')) return;
