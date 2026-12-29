@@ -69,6 +69,13 @@ dhc/web/*
 !dhc/TRAIT-RECONCILIATION.md
 !dhc/MAXINGO-QUESTIONS.md
 !dhc/armless-stamp.php
+!dhc/collect-masters.php
+# The masters themselves are art and never committed, but the rule that
+# keeps them off the public web must deploy with the code -- a protection
+# that has to be remembered is one that gets forgotten.
+!dhc/mint/
+dhc/mint/*
+!dhc/mint/.htaccess
 
 # Generated Fighter composites -- rebuilt on demand, never source.
 dhcrenders/

@@ -27,26 +27,46 @@
  */
 
 /*
- * credentials/ipfs_credentials.php defines whichever of these applies:
+ * TWO FILES, ONE JOB EACH, which is how the rest of credentials/ is
+ * arranged -- koios, deploy and anvil each have their own.
  *
- *   $ipfs_provider = 'pinata';          // or 'nftstorage', or '' for none
- *   $ipfs_pinata_jwt = '...';           // Pinata: a JWT, not the api key pair
- *   $ipfs_nftstorage_key = '...';       // NFT.Storage / Storacha API token
+ *   credentials/ipfs_credentials.php   WHICH provider is in use
+ *       $ipfs_provider = 'pinata';     // or 'nftstorage', or '' for none
  *
- * Nothing here has a default provider on purpose. An unconfigured
- * pipeline must refuse to mint, not quietly pick one.
+ *   credentials/pinata_credentials.php  Pinata's own secrets
+ *       $pinata_jwt        = '...';     // the only one this code sends
+ *       $pinata_api_key    = '...';     // the older auth pair -- see below
+ *       $pinata_api_secret = '...';
+ *
+ * ONLY THE JWT IS USED. Pinata issues three values with a key and they
+ * are not three parts of one credential: the api key and secret are the
+ * OLDER way to authenticate the same endpoints, an alternative to the
+ * JWT rather than an addition to it. They are read here so the file can
+ * hold everything Pinata handed over, and then not sent.
+ *
+ * Nothing has a default provider on purpose. An unconfigured pipeline
+ * must refuse to mint, not quietly pick one.
  */
 function ipfs_config() {
 	static $c = null;
 	if ($c === null) {
 		$c = array('provider' => '', 'pinata_jwt' => '', 'nftstorage_key' => '');
-		$f = dirname(__DIR__) . '/credentials/ipfs_credentials.php';
-		if (is_file($f)) {
+		$dir = dirname(__DIR__) . '/credentials/';
+
+		if (is_file($dir . 'ipfs_credentials.php')) {
 			$ipfs_provider = ''; $ipfs_pinata_jwt = ''; $ipfs_nftstorage_key = '';
-			include $f;
+			include $dir . 'ipfs_credentials.php';
 			$c['provider']       = (string) $ipfs_provider;
 			$c['pinata_jwt']     = (string) $ipfs_pinata_jwt;
 			$c['nftstorage_key'] = (string) $ipfs_nftstorage_key;
+		}
+
+		/* Pinata's own file wins where both define a JWT, so moving the
+		   secret out of the shared file is enough on its own. */
+		if (is_file($dir . 'pinata_credentials.php')) {
+			$pinata_jwt = ''; $pinata_api_key = ''; $pinata_api_secret = '';
+			include $dir . 'pinata_credentials.php';
+			if ((string) $pinata_jwt !== '') $c['pinata_jwt'] = (string) $pinata_jwt;
 		}
 	}
 	return $c;

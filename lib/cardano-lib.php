@@ -430,3 +430,19 @@ function cardano_bech32_decode($s) {
 	if ($bytes === null) return null;
 	return array('hrp' => $hrp, 'bytes' => implode('', array_map('chr', $bytes)));
 }
+
+/**
+ * An ENTERPRISE address for a key hash: a payment credential and no
+ * staking part. Type 6 in CIP-19, so the header is 0x6<network>.
+ *
+ * Enterprise rather than a base address because this is for holding
+ * tokens, not ADA that anyone wants to stake, and a base address would
+ * mean a second key to keep for no benefit.
+ */
+function cardano_enterprise_address($keyHashHex, $network) {
+	if (!preg_match('/^[0-9a-f]{56}$/i', $keyHashHex)) return '';
+	$net    = ($network === 'mainnet') ? 1 : 0;
+	$header = chr((6 << 4) | $net);
+	$hrp    = $net === 1 ? 'addr' : 'addr_test';
+	return cardano_bech32_encode($hrp, $header . hex2bin(strtolower($keyHashHex)));
+}

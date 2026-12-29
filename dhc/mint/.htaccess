@@ -1,0 +1,20 @@
+# The full-resolution masters are NOT public.
+#
+# dhc/ is served over HTTP -- dhc/web/1000/... is how the platform draws
+# Fighters -- so anything dropped in here would be publicly downloadable
+# by default. That is 200MB of Maxi's trait art at 2500px, every layer
+# separately, which is his call to make and not a side effect of where a
+# folder happened to go.
+#
+# Nothing needs web access to it. The mint renders by reading these off
+# disk, so denying the web server costs exactly nothing.
+#
+# Both syntaxes: 2.4 uses Require, 2.2 used Allow/Deny, and a server
+# with the wrong one silently ignores the directive it does not know.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

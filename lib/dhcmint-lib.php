@@ -114,6 +114,42 @@ function dhcmint_policy_script($network) {
 }
 
 /*
+ * WHERE THE REFERENCE TOKENS LIVE.
+ *
+ * DERIVED FROM THE POLICY KEY by default, rather than being an address
+ * from somebody's wallet. That is not a shortcut -- it is the only
+ * version that can actually perform an update.
+ *
+ * A CIP-68 metadata update SPENDS the reference token, so the
+ * transaction needs a witness from whatever controls the address it
+ * sits at. If that address belonged to a wallet, every re-snapshot
+ * would need that wallet to sign, and the whole point of holding the
+ * reference token ourselves is that it does not. Deriving the address
+ * from the policy key means the ONE signature we already produce
+ * covers minting and updating both, and there is one secret to keep
+ * instead of two.
+ *
+ * A configured address still wins if one is set, for anyone who wants
+ * the reference tokens somewhere specific -- but then updates need
+ * that key, and nothing here can sign for it.
+ */
+function dhcmint_ref_address($network) {
+	$cfg = dhcmint_config($network);
+	if ($cfg['ref'] !== '') return $cfg['ref'];
+	$k = dhcmint_policy_key($network);
+	if (!$k) return '';
+	return cardano_enterprise_address($k['keyHash'], $network);
+}
+
+/** Can we sign a spend from the reference address? Only if we derived it. */
+function dhcmint_ref_is_ours($network) {
+	$cfg = dhcmint_config($network);
+	if ($cfg['ref'] === '') return true;
+	$k = dhcmint_policy_key($network);
+	return $k && strcasecmp($cfg['ref'], cardano_enterprise_address($k['keyHash'], $network)) === 0;
+}
+
+/*
  * The policy id, asked of Anvil and then CACHED IN THE DATABASE.
  *
  * It is a pure hash of the script, so it can be recomputed forever
@@ -286,6 +322,16 @@ function dhcmint_render($traits, $serial, $outPath, $size = 2500) {
 
 	$idx = json_decode(@file_get_contents($root . '/web/trait-index.json'), true) ?: array();
 
+	/*
+	 * THE WEBROOT MATTERS. dhcf_layers() only emits the neckfill layer
+	 * when it is given one and can see the file -- and without it a
+	 * minted Fighter has a HOLE AT THE NECK with the background showing
+	 * through, because the neck socket is a gap that one flat shape
+	 * behind the torso closes. Calling it with no webroot silently
+	 * dropped that layer.
+	 */
+	$webroot = $root . '/web';
+
 	/* Where a 2500px source lives, by category. Torso-noarms comes from
 	   the mint folder armless-stamp.php writes; everything else from the
 	   original delivery folders, category first (Heads and Torsos share
@@ -315,18 +361,36 @@ function dhcmint_render($traits, $serial, $outPath, $size = 2500) {
 	imagealphablending($im, true);
 
 	$missing = array();
-	foreach (dhcf_layers($traits) as $L) {
+	foreach (dhcf_layers($traits, $webroot) as $L) {
 		$cat = $L['cat']; $slug = $L['slug'];
 		/* The source filename comes from the index for a real slot; the
 		   derived directories reuse the filename of the trait they mirror. */
-		$lookupCat = ($cat === 'torso-noarms') ? 'torso'
-		           : (($cat === 'companion-front') ? 'companion' : $cat);
-		$src = (string) ($idx[$lookupCat][$slug]['source'] ?? '');
+		/*
+		 * ONE FLAT FOLDER FIRST. dhc/collect-masters.php consolidates
+		 * every master into mint/masters/<category>/<slug>.<ext>, which
+		 * is the same shape as web/1000 and puts the CATEGORY IN THE
+		 * PATH -- so C73.png being both a head and a torso stops being a
+		 * trap instead of being worked around. It is also the one folder
+		 * that gets uploaded to the server.
+		 *
+		 * The old five-directory search stays as a fallback so a working
+		 * copy that has not run the collector still renders.
+		 */
 		$file = '';
-		if ($src !== '') {
-			foreach ($dirsFor($cat) as $d) {
-				if (!is_dir($d)) continue;
-				foreach (scandir($d) as $f) if (strcasecmp($f, $src) === 0) { $file = "$d/$f"; break 2; }
+		foreach (array('png', 'PNG', 'jpg', 'JPG', 'jpeg', 'webp') as $ext) {
+			$try = "$root/mint/masters/$cat/$slug.$ext";
+			if (is_file($try)) { $file = $try; break; }
+		}
+
+		if ($file === '') {
+			$lookupCat = ($cat === 'torso-noarms') ? 'torso'
+			           : (($cat === 'companion-front') ? 'companion' : $cat);
+			$src = (string) ($idx[$lookupCat][$slug]['source'] ?? '');
+			if ($src !== '') {
+				foreach ($dirsFor($cat) as $d) {
+					if (!is_dir($d)) continue;
+					foreach (scandir($d) as $f) if (strcasecmp($f, $src) === 0) { $file = "$d/$f"; break 2; }
+				}
 			}
 		}
 		if ($file === '') { $missing[] = "$cat/$slug"; continue; }
@@ -441,8 +505,9 @@ function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $play
 	$policyId = dhcmint_policy_id($conn, $network);
 	$script   = dhcmint_policy_script($network);
 	$cfg      = dhcmint_config($network);
+	$ref = dhcmint_ref_address($network);
 	if ($policyId === '' || !$script) return array('ok' => false, 'error' => 'policy not configured');
-	if ($cfg['ref'] === '')           return array('ok' => false, 'error' => 'no reference address configured');
+	if ($ref === '')                  return array('ok' => false, 'error' => 'no reference address');
 
 	$plain = dhcmint_asset_plain($fighter['serial']);
 	$meta  = dhcmint_metadata($fighter, $traits, $imageCid, $network);
@@ -460,7 +525,7 @@ function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $play
 					'policyId'    => $policyId,
 					'quantity'    => 1,
 					'metadata'    => $meta,
-					'destAddress' => $cfg['ref'],
+					'destAddress' => $ref,
 				),
 				array(
 					'version'     => 'cip68',
@@ -506,7 +571,7 @@ function dhcmint_build_update($conn, $fighter, $traits, $imageCid, $network, $ut
 			'unit'        => $unit,
 			'action'      => 'update',
 			'metadata'    => $meta,
-			'destAddress' => $cfg['ref'],
+			'destAddress' => dhcmint_ref_address($network),
 		)),
 	), $network);
 
@@ -703,21 +768,21 @@ function dhcmint_already_done($row) {
  */
 function dhcmint_masters_present() {
 	$root = dirname(__DIR__) . '/dhc';
-	$dirs = array('_originals/Torsos', '_originals/Heads', '_originals/Headpieces',
-	              '_originals/Augmented Arms', '_originals/Weapons', '_originals/Pets',
-	              '_originals/Effects', '_originals/Backgrounds', 'mint/torso-noarms');
+	$dirs = array('background', 'torso', 'torso-noarms', 'arms', 'head',
+	              'headgear', 'weapon', 'companion', 'effects', 'neckfill');
 	$files = 0; $absent = array();
 	foreach ($dirs as $d) {
-		$g = @glob("$root/$d/*.{png,PNG,jpg,JPG,jpeg}", GLOB_BRACE);
+		$g = @glob("$root/mint/masters/$d/*.{png,PNG,jpg,JPG,jpeg,webp}", GLOB_BRACE);
 		if (!$g) { $absent[] = $d; continue; }
 		$files += count($g);
 	}
 	if ($absent) {
 		return array('ok' => false, 'files' => $files,
-		             'detail' => 'missing: ' . implode(', ', $absent)
-		                       . ' -- dhc/ is gitignored, so these are uploaded, not pushed');
+		             'detail' => 'dhc/mint/masters/ is missing ' . implode(', ', $absent)
+		                       . ' -- build it with `php dhc/collect-masters.php` and upload it;'
+		                       . ' dhc/ is gitignored, so it does not arrive by pushing');
 	}
-	return array('ok' => true, 'files' => $files, 'detail' => '');
+	return array('ok' => true, 'files' => $files, 'detail' => $files . ' files in dhc/mint/masters/');
 }
 
 function dhcmint_readiness($conn, $network) {
@@ -738,15 +803,27 @@ function dhcmint_readiness($conn, $network) {
 	 * carries a checksum precisely so this can be answered properly.
 	 */
 	$cfg   = dhcmint_config($network);
-	$refOk = false; $refWhy = 'missing';
-	if ($cfg['ref'] !== '') {
-		$d = cardano_bech32_decode($cfg['ref']);
+	$ref   = dhcmint_ref_address($network);
+	$refOk = false; $refWhy = 'needs a policy key first';
+	if ($ref !== '') {
+		$d = cardano_bech32_decode($ref);
 		if (!$d)                                             $refWhy = 'not a valid address (checksum failed)';
 		else if (cardano_addr_network(bin2hex($d['bytes'])) !== $network)
 		                                                     $refWhy = 'a ' . cardano_addr_network(bin2hex($d['bytes'])) . ' address, on ' . $network;
-		else { $refOk = true; $refWhy = substr($cfg['ref'], 0, 20) . '...'; }
+		else {
+			$refOk  = true;
+			$refWhy = ($cfg['ref'] === '' ? 'derived from the policy key: ' : 'configured: ')
+			        . substr($ref, 0, 24) . '...';
+		}
 	}
 	$add('Reference-token address', $refOk, $refWhy);
+
+	/* A configured address we cannot sign for mints fine and can never
+	   be updated, which is the whole reason for CIP-68. */
+	$add('Metadata can be updated later', dhcmint_ref_is_ours($network),
+	     dhcmint_ref_is_ours($network)
+	       ? 'the policy key can spend the reference token'
+	       : 'the configured address is not ours, so re-snapshots cannot be signed here');
 
 	$pid = $k ? dhcmint_policy_id($conn, $network) : '';
 	$add('Policy id', $pid !== '', $pid !== '' ? $pid : 'not resolved');
