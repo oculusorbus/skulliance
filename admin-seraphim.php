@@ -88,10 +88,12 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="hp" min="1" max="12" step="1" value="5"></label>
       <label>Spin speed <output id="o-spin"></output>
         <input type="range" id="spin" min="0.05" max="12.0" step="0.05" value="1.20"></label>
-      <label>Slowed per blade hit <output id="o-slow"></output>
-        <input type="range" id="slow" min="0.01" max="1.00" step="0.01" value="0.10"></label>
-      <label>Retracts below <output id="o-stop"></output>
-        <input type="range" id="stop" min="0.02" max="4.0" step="0.02" value="0.30"></label>
+      <label>Hits to break the outer ring <output id="o-ohp"></output>
+        <input type="range" id="ohp" min="1" max="30" step="1" value="8"></label>
+      <label>Hits to break the inner ring <output id="o-ihp"></output>
+        <input type="range" id="ihp" min="1" max="30" step="1" value="6"></label>
+      <p class="sx-note">A ring slows evenly across its hits and only retracts on the
+      last one - the outer first, then the inner. Blades never vanish mid-fight.</p>
       <label>Room timeout <output id="o-secs"></output>
         <input type="range" id="secs" min="20" max="180" step="5" value="75"></label>
     </details>
@@ -418,7 +420,23 @@ flip.</b> Space serves a ball.</p>
    * THE WORLD
    * ---------------------------------------------------------------- */
   var world, ball = null, flipL = null, flipR = null, head = null, outer = [], inner = [];
-  var phase = 'head', hits = 0, spin = 0, ringR = 0, started = 0, tell = '';
+  var phase = 'head', hits = 0, spin = 0, started = 0, tell = '';
+  /*
+   * TWO RINGS, BROKEN IN ORDER, AND NEITHER VANISHES MID-FIGHT.
+   *
+   * It used to be one spin that every hit chipped at until a threshold
+   * retracted both rings together. The owner's version is better and is
+   * what a shield should be: the OUTER ring takes every hit until it is
+   * spent and withdraws, and only then is the inner one reachable.
+   *
+   * A ring slows EVENLY across its own hit count -- spin * (1 - hits/hp)
+   * -- so it is visibly winding down from the first hit and stops dead
+   * on the last. One number to tune per ring instead of a speed, a decay
+   * and a threshold that had to be kept in agreement with each other.
+   */
+  var stage = 'outer';          /* which ring is taking hits */
+  var hitO = 0, hitI = 0;       /* hits landed on each */
+  var rO = 0, rI = 0;           /* how far each ring is extended, 0..1 */
   /*
    * THE RING ANGLE IS ACCUMULATED, not derived from the clock.
    *
@@ -428,7 +446,7 @@ flip.</b> Space serves a ball.</p>
    * put it. Slowing the shield is the entire mechanic, so the one
    * moment it mattered was the one moment it teleported.
    */
-  var ringAng = 0;
+  var angO = 0, angI = 0;   /* each ring keeps its own, since they slow apart */
 
   /*
    * DRAWN RAILS.
@@ -558,9 +576,13 @@ flip.</b> Space serves a ball.</p>
   }
 
   function resetFight() {
-    phase = 'head'; hits = 0; spin = 0; ringR = 0; started = 0;
+    phase = 'head'; hits = 0; spin = 0; started = 0;
+    stage = 'outer'; hitO = 0; hitI = 0; rO = 0; rI = 0;
     tell = 'Hit the head. ' + val('hp') + ' to crack it.';
   }
+  /* What each ring is doing right now, as a fraction of the base speed. */
+  function spinO() { return spin * Math.max(0, 1 - hitO / Math.max(1, val('ohp'))); }
+  function spinI() { return spin * Math.max(0, 1 - hitI / Math.max(1, val('ihp'))); }
 
   function railBody(pts) {
     if (pts.length < 2) return null;
@@ -624,17 +646,37 @@ flip.</b> Space serves a ball.</p>
     if (phase !== 'head') return;
     hits++;
     if (hits >= val('hp')) {
-      phase = 'shield'; spin = val('spin'); ringR = 0;
+      phase = 'shield'; spin = val('spin');
+      stage = 'outer'; hitO = 0; hitI = 0;
       tell = 'The second head is open. The blades are up - hit them.';
     } else {
       tell = 'Head: ' + hits + ' of ' + val('hp') + '.';
     }
   }
-  function hitBlade() {
-    if (phase !== 'shield') return;
-    spin = Math.max(0, spin - val('slow'));
-    tell = 'Spin ' + spin.toFixed(1) + ', retracts below ' + val('stop').toFixed(1) + '.';
-    if (spin <= val('stop')) { phase = 'open'; tell = 'The blades are retracting. The hole is open.'; }
+  /*
+   * A HIT ON WHICHEVER RING IS CURRENTLY THE TARGET. The other one is
+   * still there and still turning -- it simply does not take damage yet,
+   * which is what makes the outer ring a wall rather than a queue.
+   */
+  function hitBlade(which) {
+    if (phase !== 'shield' || which !== stage) return;
+    if (which === 'outer') {
+      hitO++;
+      if (hitO >= val('ohp')) {
+        stage = 'inner';
+        tell = 'The outer ring is spent. The inner one is still up.';
+      } else {
+        tell = 'Outer ' + hitO + ' of ' + val('ohp') + ' - ' + (spinO() / (2 * Math.PI)).toFixed(2) + ' rev/s.';
+      }
+    } else {
+      hitI++;
+      if (hitI >= val('ihp')) {
+        phase = 'open';
+        tell = 'Both rings are down. The core is open.';
+      } else {
+        tell = 'Inner ' + hitI + ' of ' + val('ihp') + ' - ' + (spinI() / (2 * Math.PI)).toFixed(2) + ' rev/s.';
+      }
+    }
   }
 
   function step(dt) {
@@ -642,14 +684,19 @@ flip.</b> Space serves a ball.</p>
        the art keeps changing and nobody should be editing a constant to
        line a picture up. */
     HEAD = Vec2(CX, val('hy'));
-    /* The rings: out in shield, away in open. */
-    var want = (phase === 'shield') ? 1 : (phase === 'open' ? 0 : 0);
-    ringR += (want - ringR) * Math.min(1, dt * 2.2);
-    ringAng += spin * dt;
-    var ang = ringAng;
-    var ro = val('ro') * ringR, ri = val('ri') * ringR;
+    /* Each ring extends while it still matters and withdraws when it is
+       spent -- the outer one leaves the moment the inner becomes the
+       target, which is the whole shape of the fight. */
+    var wantO = (phase === 'shield' && stage === 'outer') ? 1 : 0;
+    var wantI = (phase === 'shield') ? 1 : 0;
+    rO += (wantO - rO) * Math.min(1, dt * 2.2);
+    rI += (wantI - rI) * Math.min(1, dt * 2.2);
+    /* Two angles now, because the rings no longer share a speed. */
+    angO += spinO() * dt;
+    angI += spinI() * dt;
+    var ro = val('ro') * rO, ri = val('ri') * rI;
 
-    function place(list, radius, dir) {
+    function place(list, radius, dir, ang) {
       for (var i = 0; i < list.length; i++) {
         /*
          * ang IS ALREADY THE ACCUMULATED ANGLE, spin included -- it is
@@ -666,8 +713,10 @@ flip.</b> Space serves a ball.</p>
         b.setLinearVelocity(Vec2((x - p.x) / dt, (y - p.y) / dt));
       }
     }
-    if (ringR > 0.01) { place(outer, ro, dirOf('dro')); place(inner, ri, dirOf('dri')); }
-    else { outer.concat(inner).forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); }); }
+    if (rO > 0.01) place(outer, ro, dirOf('dro'), angO);
+    else outer.forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); });
+    if (rI > 0.01) place(inner, ri, dirOf('dri'), angI);
+    else inner.forEach(function (b) { b.setLinearVelocity(Vec2(0, 0)); b.setPosition(HEAD); });
 
     /*
      * THE MOTOR SIGNS WERE BOTH INVERTED, which is why these sat raised
@@ -699,7 +748,14 @@ flip.</b> Space serves a ball.</p>
         ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
         hitHead();
       }
-      if (phase === 'shield' && d < val('ro') * ringR + val('br') + BALL_R + 0.02) hitBlade();
+      if (phase === 'shield') {
+        var bandO = val('ro') * rO, bandI = val('ri') * rI, pad = val('br') + BALL_R + 0.02;
+        /* Outer first: a ball that reaches the inner ring has already
+           passed the outer one, so testing outer first cannot misread
+           a grazing hit as an inner one. */
+        if (rO > 0.01 && Math.abs(d - bandO) < pad) hitBlade('outer');
+        else if (rI > 0.01 && Math.abs(d - bandI) < pad) hitBlade('inner');
+      }
       /*
        * TWO WAYS BACK TO THE VAULT, AND THEY ARE NOT WORTH THE SAME.
        *
@@ -808,13 +864,13 @@ flip.</b> Space serves a ball.</p>
      * clearance rule is about gaps between bodies, and a single rotating
      * image has no gaps to measure.
      */
-    if (ringR > 0.01) {
-      function ring(img, radius, scale, turn, dir, n, dr) {
+    if (rO > 0.01 || rI > 0.01) {
+      function ring(img, radius, scale, turn, dir, n, dr, ang) {
         if (img) {
           var w = 2 * radius * PPU * scale, h = w * (img.height / img.width);
           ctx.save();
           ctx.translate(sx(HEAD.x), sy(HEAD.y));
-          ctx.rotate(dir * -ringAng + turn * Math.PI / 180);
+          ctx.rotate(dir * -ang + turn * Math.PI / 180);
           ctx.drawImage(img, -w / 2, -h / 2, w, h);
           ctx.restore();
           return;
@@ -826,8 +882,11 @@ flip.</b> Space serves a ball.</p>
           talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), dr);
         });
       }
-      ring(ART.ro, val('ro') * ringR, val('ros'), val('rot'), dirOf('dro'), outer, dirOf('dro'));
-      ring(ART.ri, val('ri') * ringR, val('ris'), val('rit'), dirOf('dri'), inner, dirOf('dri'));
+      /* Each ring is drawn only while it is still out, and at its own
+         angle -- they slow apart now, so one shared angle would show the
+         spent ring still keeping pace with the live one. */
+      if (rO > 0.01) ring(ART.ro, val('ro') * rO, val('ros'), val('rot'), dirOf('dro'), outer, dirOf('dro'), angO);
+      if (rI > 0.01) ring(ART.ri, val('ri') * rI, val('ris'), val('rit'), dirOf('dri'), inner, dirOf('dri'), angI);
     }
 
     if (phase === 'core') {
@@ -996,10 +1055,9 @@ flip.</b> Space serves a ball.</p>
     b.addEventListener('click', function () {
       var g = b.getAttribute('data-go');
       phase = g; hits = 0; started = performance.now();
-      if (g === 'shield') { spin = val('spin'); }
-      else if (g === 'open') { spin = 0; }
-      else if (g === 'head') { spin = 0; ringR = 0; }
-      else if (g === 'core') { spin = 0; ringR = 0; }
+      if (g === 'shield') { spin = val('spin'); stage = 'outer'; hitO = 0; hitI = 0; }
+      else if (g === 'open') { spin = 0; hitO = val('ohp'); hitI = val('ihp'); }
+      else { spin = 0; rO = 0; rI = 0; hitO = 0; hitI = 0; stage = 'outer'; }
       tell = 'Previewing: ' + g;
     });
   });
@@ -1070,7 +1128,7 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','spin','ohp','ihp','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       /*
@@ -1081,11 +1139,12 @@ flip.</b> Space serves a ball.</p>
        * number nobody can picture is a number nobody can tune, so the
        * readout says what the ring is actually doing.
        */
-      if (id === 'spin' || id === 'stop') {
+      if (id === 'spin') {
         var r = parseFloat(el.value);
         out.textContent = r.toFixed(2) + ' (' + (r / (2 * Math.PI)).toFixed(2) + ' rev/s)';
       } else {
         out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs'
+                           || id === 'ohp' || id === 'ihp'
                            || id === 'rot' || id === 'rit')
           ? el.value : parseFloat(el.value).toFixed(2);
       }
@@ -1111,7 +1170,7 @@ flip.</b> Space serves a ball.</p>
    * because dragging a slider fires input every frame and writing
    * localStorage sixty times a second is a stutter nobody can explain.
    * ---------------------------------------------------------------- */
-  var CTRLS = ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy',
+  var CTRLS = ['ro','ri','br','no','ni','hp','spin','ohp','ihp','secs','hs','hy',
                'ros','ris','rot','rit','rth','ers','bty','btg'];
   var SELS  = ['cmode','dro','dri'];
   var CHKS  = ['bthold'];
