@@ -172,6 +172,10 @@ flip.</b> Space serves a ball.</p>
       <p class="sx-note" id="sx-tell">-</p>
       <button type="button" id="sx-serve">Serve a ball</button>
       <button type="button" id="sx-reset">Reset the fight</button>
+      <p class="sx-note" style="margin-top:10px">Everything below is kept across a
+      refresh - sliders, rails, the drop point and the loaded art. This throws all
+      of it away.</p>
+      <button type="button" id="sx-wipe">Reset everything</button>
       <p class="sx-note" style="margin-top:10px">Jump straight to a state to look at it.
       Judging how something looks should not require surviving to it.</p>
       <button type="button" class="sx-go" data-go="head">Head</button>
@@ -292,6 +296,55 @@ flip.</b> Space serves a ball.</p>
    * every few minutes.
    */
   var ART = { bg: null, h1: null, h2: null, ro: null, ri: null };
+
+  /* ---------------------------------------------------------------- *
+   * KEEPING THE WORK ACROSS A REFRESH
+   *
+   * Two stores, because the two kinds of thing are nothing alike.
+   *
+   * SETTINGS go in localStorage: a dozen numbers and a few strings,
+   * trivially small, and wanted synchronously at boot so the sliders
+   * are never briefly wrong.
+   *
+   * ART GOES IN INDEXEDDB, as the original Blob. localStorage holds
+   * about 5MB of STRING, and a base64 data URL is a third bigger than
+   * the file it encodes -- so two plates at the size these are painted
+   * would either blow the quota or force a downscale, and downscaling
+   * the art to save it defeats looking at the art. IndexedDB stores
+   * binary and has no practical ceiling here.
+   * ---------------------------------------------------------------- */
+  var SKEY = 'sx-settings-v1';
+
+  function idb(cb) {
+    try {
+      var r = indexedDB.open('sx-art', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('img'); };
+      r.onsuccess = function () { cb(r.result); };
+      r.onerror   = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function idbPut(key, blob) {
+    idb(function (db) {
+      if (!db) return;
+      try { db.transaction('img', 'readwrite').objectStore('img').put(blob, key); } catch (e) {}
+    });
+  }
+  function idbGet(key, cb) {
+    idb(function (db) {
+      if (!db) return cb(null);
+      try {
+        var q = db.transaction('img').objectStore('img').get(key);
+        q.onsuccess = function () { cb(q.result || null); };
+        q.onerror   = function () { cb(null); };
+      } catch (e) { cb(null); }
+    });
+  }
+  function idbClear() {
+    idb(function (db) {
+      if (!db) return;
+      try { db.transaction('img', 'readwrite').objectStore('img').clear(); } catch (e) {}
+    });
+  }
   function pick(inputId, key) {
     document.getElementById(inputId).addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
@@ -299,6 +352,7 @@ flip.</b> Space serves a ball.</p>
       var img = new Image();
       img.onload = function () { ART[key] = img; };
       img.src = URL.createObjectURL(f);
+      idbPut(key, f);          /* the file itself, so a refresh keeps it */
     });
   }
   pick('a-bg', 'bg'); pick('a-h1', 'h1'); pick('a-h2', 'h2');
@@ -873,7 +927,7 @@ flip.</b> Space serves a ball.</p>
         rails.splice(i, 1); hit = true;
       }
     }
-    if (hit) railCount();
+    if (hit) { railCount(); saveSoon(); }
     return hit;
   }
 
@@ -886,6 +940,7 @@ flip.</b> Space serves a ball.</p>
     if (m === 'spawn') {
       spawnPt = worldAt(e);
       tell = 'Drop point set at ' + spawnPt[0].toFixed(2) + ', ' + spawnPt[1].toFixed(2) + '.';
+      saveSoon();
       serve();
       return;
     }
@@ -909,7 +964,7 @@ flip.</b> Space serves a ball.</p>
       if (drawing.pts.length >= 2) {
         drawing.body = railBody(drawing.pts);
         rails.push(drawing);
-        railCount();
+        railCount(); saveSoon();
       }
       drawing = null;
       return;
@@ -967,11 +1022,11 @@ flip.</b> Space serves a ball.</p>
   document.getElementById('d-undo').addEventListener('click', function () {
     var r = rails.pop();
     if (r && r.body) world.destroyBody(r.body);
-    railCount();
+    railCount(); saveSoon();
   });
   document.getElementById('d-clear').addEventListener('click', function () {
     rails.forEach(function (r) { if (r.body) world.destroyBody(r.body); });
-    rails = []; railCount();
+    rails = []; railCount(); saveSoon();
   });
   document.getElementById('d-copy').addEventListener('click', function () {
     /*
@@ -1005,7 +1060,7 @@ flip.</b> Space serves a ball.</p>
   });
 
   document.getElementById('d-nospawn').addEventListener('click', function () {
-    spawnPt = null;
+    spawnPt = null; saveSoon();
     tell = 'Drop point cleared - back to the feed up the middle.';
   });
 
@@ -1047,7 +1102,91 @@ flip.</b> Space serves a ball.</p>
     sync();
   });
 
+  /* ---------------------------------------------------------------- *
+   * SAVE AND RESTORE
+   *
+   * Everything a session is: every control, the rails that were drawn,
+   * and where the ball is dropped. Saved on any change, debounced,
+   * because dragging a slider fires input every frame and writing
+   * localStorage sixty times a second is a stutter nobody can explain.
+   * ---------------------------------------------------------------- */
+  var CTRLS = ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy',
+               'ros','ris','rot','rit','rth','ers','bty','btg'];
+  var SELS  = ['cmode','dro','dri'];
+  var CHKS  = ['bthold'];
+  var saveT = 0;
+
+  function saveSoon() {
+    clearTimeout(saveT);
+    saveT = setTimeout(function () {
+      var d = { v: 1, n: {}, s: {}, c: {}, rails: [], spawn: spawnPt };
+      CTRLS.forEach(function (id) { d.n[id] = document.getElementById(id).value; });
+      SELS.forEach(function (id)  { d.s[id] = document.getElementById(id).value; });
+      CHKS.forEach(function (id)  { d.c[id] = document.getElementById(id).checked; });
+      d.rails = rails.map(function (r) { return r.pts; });
+      try { localStorage.setItem(SKEY, JSON.stringify(d)); } catch (e) {}
+    }, 250);
+  }
+
+  function restore() {
+    var raw = null;
+    try { raw = localStorage.getItem(SKEY); } catch (e) { return; }
+    if (!raw) return;
+    var d; try { d = JSON.parse(raw); } catch (e) { return; }
+    if (!d || d.v !== 1) return;
+
+    CTRLS.forEach(function (id) {
+      if (d.n && d.n[id] !== undefined) document.getElementById(id).value = d.n[id];
+    });
+    SELS.forEach(function (id) {
+      if (d.s && d.s[id] !== undefined) document.getElementById(id).value = d.s[id];
+    });
+    CHKS.forEach(function (id) {
+      if (d.c && d.c[id] !== undefined) document.getElementById(id).checked = !!d.c[id];
+    });
+    /* The geometry has to be rebuilt from the restored numbers, not left
+       at whatever the markup defaulted to. */
+    buildBats(); buildRings();
+    if (d.spawn && d.spawn.length === 2) spawnPt = d.spawn;
+    (d.rails || []).forEach(function (pts) {
+      if (!pts || pts.length < 2) return;
+      rails.push({ pts: pts, body: railBody(pts) });
+    });
+    railCount();
+
+    /* And the art, which lives in the other store. */
+    ['bg','h1','h2','ro','ri'].forEach(function (k) {
+      idbGet(k, function (blob) {
+        if (!blob) return;
+        var img = new Image();
+        img.onload = function () { ART[k] = img; };
+        img.src = URL.createObjectURL(blob);
+      });
+    });
+  }
+
+  document.getElementById('sx-wipe').addEventListener('click', function () {
+    if (!confirm('Clear every setting, every rail and all the loaded art, and start over?')) return;
+    try {
+      localStorage.removeItem(SKEY);
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf('sx-open-') === 0) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+    idbClear();
+    /* A beat, so the clear is in flight before the page goes. */
+    setTimeout(function () { location.reload(); }, 150);
+  });
+
   build();
+  restore();
+  /* Anything that can change a setting also saves it. */
+  CTRLS.concat(SELS).forEach(function (id) {
+    document.getElementById(id).addEventListener('input', saveSoon);
+    document.getElementById(id).addEventListener('change', saveSoon);
+  });
+  CHKS.forEach(function (id) { document.getElementById(id).addEventListener('change', saveSoon); });
+
   var last = 0;
   (function frame(now) {
     requestAnimationFrame(frame);
