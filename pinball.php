@@ -176,7 +176,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				 * thing that gets reported as broken.
 				 */ ?>
 				<div class="pb-ctl">
-					<button type="button" id="pb-pause" aria-pressed="false">&#9208; Pause</button>
+					<button type="button" id="pb-pause" aria-pressed="false">PAUSE</button>
 					<label class="pb-vol"><span>FX</span>
 						<input type="range" id="pb-vol-fx" min="0" max="100" step="5"
 						       aria-label="Sound effects volume">
@@ -297,20 +297,67 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
 .pb-ctl { display:flex; align-items:center; gap:10px; margin-top:8px; }
-.pb-ctl #pb-pause { flex:0 0 auto; border-radius:7px; padding:8px 12px; font:inherit;
-  font-size:.7rem; letter-spacing:.06em; cursor:pointer; }
+/*
+ * THE CONTROLS ARE PART OF THE CABINET, NOT THE PHONE.
+ *
+ * Left to themselves iOS draws its own: a white pill with blue text for
+ * the button, white tracks with white pucks for the sliders, and the
+ * pause glyph as a COLOUR EMOJI -- U+23F8 has emoji presentation, so the
+ * one blue thing on the machine was a character, not CSS. appearance:
+ * none on all three, and the glyph is gone in favour of a word, which
+ * is what every other label on this cabinet is.
+ *
+ * accent-color was not enough on its own: it tints what Safari draws,
+ * and what Safari draws is still a Safari slider.
+ */
+.pb-ctl #pb-pause {
+  -webkit-appearance:none; appearance:none;
+  flex:0 0 auto; cursor:pointer; border-radius:5px; padding:9px 15px;
+  font:bold .64rem/1 'Courier New',monospace; letter-spacing:.2em;
+  color:#c9bca8; background:linear-gradient(#1f1a15,#141110);
+  border:1px solid #4a4136;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 1px 2px rgba(0,0,0,.5);
+}
+.pb-ctl #pb-pause:hover { color:#f1e6d2; border-color:#6b5f50; }
+.pb-ctl #pb-pause:active,
+.pb-ctl #pb-pause[aria-pressed="true"] {
+  color:#f1e6d2; border-color:#6b5f50;
+  background:linear-gradient(#141110,#1f1a15);
+  box-shadow:inset 0 2px 3px rgba(0,0,0,.6);
+}
 .pb-vol { flex:1 1 0; display:flex; align-items:center; gap:6px; min-width:0;
   font:bold .54rem/1 'Courier New',monospace; letter-spacing:.14em; }
 .pb-vol span { flex:0 0 auto; }
 /* A range needs an explicit width inside a flex row or Safari gives it
    its intrinsic one and the two sliders stop being the same size. */
-.pb-vol input { flex:1 1 0; width:100%; min-width:0; margin:0;
-  /* The cabinet is warm charcoal and bone throughout, and a default
-     range control is bright system blue -- the only colour on the
-     machine that came from the browser rather than the board.
-     accent-color does track and thumb in one line everywhere that
-     matters; the height keeps the thumb inside the apron. */
-  accent-color:#c9bca8; height:18px; }
+.pb-vol input[type=range] {
+  -webkit-appearance:none; appearance:none;
+  flex:1 1 0; width:100%; min-width:0; margin:0; height:20px;
+  background:transparent; cursor:pointer;
+}
+/* A slot milled into the apron, and a bone puck riding in it. */
+.pb-vol input[type=range]::-webkit-slider-runnable-track {
+  height:5px; border-radius:3px;
+  background:linear-gradient(#17140f,#241f19);
+  border:1px solid #3a332a;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.7);
+}
+.pb-vol input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; appearance:none;
+  width:15px; height:15px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #f1e6d2, #9c8f7c 70%, #6b5f50);
+  border:1px solid #4a4136;
+  /* Centre the puck on a 5px track with a 1px border: (15 - 7) / 2. */
+  margin-top:-5px;
+  box-shadow:0 1px 3px rgba(0,0,0,.7);
+}
+.pb-vol input[type=range]::-moz-range-track {
+  height:5px; border-radius:3px; background:#1d1915; border:1px solid #3a332a;
+}
+.pb-vol input[type=range]::-moz-range-thumb {
+  width:15px; height:15px; border:1px solid #4a4136; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #f1e6d2, #9c8f7c 70%, #6b5f50);
+}
 
 /*
  * ON A PHONE THE WHOLE CABINET FITS THE SCREEN AND SITS IN THE MIDDLE
@@ -527,7 +574,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				if (!game.togglePause) return;
 				var on = game.togglePause();
 				pb.setAttribute('aria-pressed', on ? 'true' : 'false');
-				pb.innerHTML = on ? '&#9654; Resume' : '&#9208; Pause';
+				pb.textContent = on ? 'RESUME' : 'PAUSE';
 				/* The keyboard can toggle it too, so the label is corrected
 				   on every press rather than tracked independently. */
 			});
@@ -538,7 +585,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				var on = game.paused();
 				if ((pb.getAttribute('aria-pressed') === 'true') === on) return;
 				pb.setAttribute('aria-pressed', on ? 'true' : 'false');
-				pb.innerHTML = on ? '&#9654; Resume' : '&#9208; Pause';
+				pb.textContent = on ? 'RESUME' : 'PAUSE';
 			}, 300);
 		}
 
