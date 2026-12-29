@@ -39,6 +39,7 @@ dhc/*
 !dhc/web/
 dhc/web/*
 !dhc/web/trait-index.json
+!dhc/web/ARMLESS-TORSOS.md
 
 # THE FIVE FILES THAT DECIDE WHAT A TRAIT IS WORTH, which were ignored along
 # with the art they sit beside and should not have been. dhcrarity.php is
@@ -67,6 +68,7 @@ dhc/web/*
 !dhc/LAYER-MANIFEST.json
 !dhc/TRAIT-RECONCILIATION.md
 !dhc/MAXINGO-QUESTIONS.md
+!dhc/armless-stamp.php
 
 # Generated Fighter composites -- rebuilt on demand, never source.
 dhcrenders/
