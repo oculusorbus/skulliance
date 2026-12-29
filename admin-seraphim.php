@@ -514,13 +514,24 @@ flip.</b> Space serves a ball.</p>
 
   function serve() {
     if (ball) { world.destroyBody(ball); ball = null; }
-    ball = world.createDynamicBody({ position: Vec2(W - 0.42, 3.4), bullet: true });
+    /*
+     * JETTISONED UP THE MIDDLE, the way every other floor feeds a ball.
+     *
+     * It was dropped in on the right at 3.4 and arrived about a third of
+     * the way down, nowhere near the head -- which made the fight
+     * unreachable without luck. stepArena does this properly on the
+     * Vault: from the deck floor, hard up the centre, with a little
+     * sideways so three balls do not stack into one column.
+     *
+     * 13.0 RATHER THAN THE ARENA'S 19.0, and the number is solved rather
+     * than copied. Apex is start + v^2/2g, so in this room 11.81 exactly
+     * reaches the core at 6.84, 14 is already into the ceiling at 9.00,
+     * and 13 tops out at 8.17 -- past the head with enough left to
+     * strike it rather than die on the way up.
+     */
+    ball = world.createDynamicBody({ position: Vec2(CX, 0.56), bullet: true });
     ball.createFixture(pl.Circle(BALL_R), { density: 1, friction: 0.04, restitution: 0.42 });
-    /* Up the right-hand side and over, the way a plunger would feed it,
-       so the ball arrives AT the head instead of falling past it. The
-       old serve dropped from 7.8 moving down and was two metres below
-       the core by the time it got there. */
-    ball.setLinearVelocity(Vec2(-1.1, 6.4));
+    ball.setLinearVelocity(Vec2((Math.random() - 0.5) * 1.4, 13.0));
     if (!started) started = performance.now();
   }
 
