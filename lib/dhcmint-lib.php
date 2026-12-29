@@ -668,12 +668,21 @@ function dhcmint_readiness($conn, $network) {
 	$k = dhcmint_policy_key($network);
 	$add('Policy key', (bool) $k, $k ? 'keyHash ' . substr($k['keyHash'], 0, 12) . '...' : 'missing or malformed seed');
 
-	$cfg = dhcmint_config($network);
-	$refOk = $cfg['ref'] !== '' && (
-		($network === 'preprod' && strpos($cfg['ref'], 'addr_test1') === 0) ||
-		($network === 'mainnet' && strpos($cfg['ref'], 'addr1') === 0));
-	$add('Reference-token address', $refOk,
-	     $cfg['ref'] === '' ? 'missing' : ($refOk ? 'set' : 'set, but not an address for this network'));
+	/*
+	 * CHECKSUM, NOT PREFIX. "Starts with addr_test1" passes for a
+	 * mistyped address and fails for a perfectly good hex one. Bech32
+	 * carries a checksum precisely so this can be answered properly.
+	 */
+	$cfg   = dhcmint_config($network);
+	$refOk = false; $refWhy = 'missing';
+	if ($cfg['ref'] !== '') {
+		$d = cardano_bech32_decode($cfg['ref']);
+		if (!$d)                                             $refWhy = 'not a valid address (checksum failed)';
+		else if (cardano_addr_network(bin2hex($d['bytes'])) !== $network)
+		                                                     $refWhy = 'a ' . cardano_addr_network(bin2hex($d['bytes'])) . ' address, on ' . $network;
+		else { $refOk = true; $refWhy = substr($cfg['ref'], 0, 20) . '...'; }
+	}
+	$add('Reference-token address', $refOk, $refWhy);
 
 	$pid = $k ? dhcmint_policy_id($conn, $network) : '';
 	$add('Policy id', $pid !== '', $pid !== '' ? $pid : 'not resolved');

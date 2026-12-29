@@ -138,6 +138,34 @@ try { dhcmint_asset_plain(0); } catch (Exception $e) { $threw = true; }
 ok($threw, 'serial 0 is refused');
 
 /* ---------------------------------------------------------------- */
+echo "\naddresses are checked, not pattern-matched\n";
+/*
+ * Real address strings. Their checksums only hold under a correct
+ * bech32 implementation, so accepting them is the proof -- and the
+ * reason this is here rather than a round-trip against ourselves,
+ * which a mirrored bug would pass.
+ */
+$addrs = array(
+	'addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgs68faae' => 'preprod',
+	'addr1qx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgse35a3x'      => 'mainnet',
+);
+foreach ($addrs as $a => $net) {
+	$d = cardano_bech32_decode($a);
+	ok($d !== null, "a real $net address passes its checksum");
+	if (!$d) continue;
+	ok(cardano_bech32_encode($d['hrp'], $d['bytes']) === $a, "and re-encodes to exactly itself");
+	ok(cardano_addr_network(bin2hex($d['bytes'])) === $net, "and reports network $net from its header byte");
+	ok(cardano_addr_bech32(bin2hex($d['bytes'])) === $a, 'hex from a CIP-30 wallet converts back to it');
+}
+$corrupt = substr_replace(array_keys($addrs)[0], 'q', 20, 1);
+ok(cardano_bech32_decode($corrupt) === null, 'one changed character is refused');
+ok(cardano_addr_bech32('hello') === '' && cardano_addr_bech32('') === '', 'nonsense is refused');
+
+$sub = (string) @file_get_contents(__DIR__ . '/ajax/mint-build.php');
+ok(strpos($sub, 'cardano_addr_network') !== false,
+   'mint-build checks the network from the address header, not a string prefix');
+
+/* ---------------------------------------------------------------- */
 echo "\ntrait attributes carry names, not slugs\n";
 /*
  * A Fighter wears two effects, in slots called effects1 and effects2,
@@ -208,6 +236,16 @@ foreach (array('mint-prepare', 'mint-build', 'mint-submit') as $e) {
 	$src = (string) @file_get_contents(__DIR__ . "/ajax/$e.php");
 	ok(strpos($src, 'dhcmint_gate(') !== false, "$e goes through the one gate");
 }
+
+echo "\nthe rehearsal page cannot reach mainnet\n";
+$rh = (string) @file_get_contents(__DIR__ . '/admin-mint-rehearsal.php');
+ok($rh !== '', 'admin-mint-rehearsal.php exists');
+ok(strpos($rh, "'mainnet'") === false && strpos($rh, '"mainnet"') === false
+   || !preg_match('~network[^\n]*mainnet~i', $rh),
+   'it never names mainnet as a network to act on');
+ok(preg_match("~\\\$rh_net\s*=\s*'preprod'~", $rh), 'the server half is pinned to preprod');
+ok(preg_match("~var NET = 'preprod'~", $rh), 'the browser half is pinned to preprod');
+ok(strpos($rh, 'admin_require()') !== false, 'and it is admin-only');
 
 echo "\nthe gate is closed by default\n";
 $lib = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');

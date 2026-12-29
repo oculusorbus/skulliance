@@ -99,6 +99,7 @@ match history.
 | `lib/ipfs-lib.php` | pinning, provider-agnostic |
 | `admin-mint.php` | whether it is ready, and what a mint will say |
 | `ajax/mint-*.php` | the player's three steps |
+| `admin-mint-rehearsal.php` | doing it once by hand, on preprod only |
 | `dhcmint-harness.php` | the checks that need no key and no network |
 
 ### The player's three steps
@@ -243,13 +244,17 @@ minted for real.
    generated there — it is throwaway.
 3. **Upload the credentials files to the server.** `credentials/` is gitignored,
    so pushing does not deploy them.
-4. **The browser half.** The four endpoints exist; what is missing is the page
-   that calls them. It needs CIP-30 `getUtxos()` and `getChangeAddress()` for
-   build, and `signTx(tx, true)` for submit. The platform already talks CIP-30
-   for wallet linking, so the plumbing exists.
+4. **Upload the 2500px masters.** `dhc/` is gitignored, so they have never been
+   on the server — 211MB across `_originals`, the three delivery folders and
+   `mint/torso-noarms`. Without them the mint cannot produce a picture at all.
+   This is a readiness row on `admin-mint.php`.
 5. **Open the switch**: `INSERT INTO dhc_mint_settings (k,v) VALUES
-   ('open_preprod','yes')`.
-6. Then `admin-mint.php` goes green for preprod and the first rehearsal can run.
+   ('open_preprod','yes') ON DUPLICATE KEY UPDATE v='yes';`
+6. Then `admin-mint.php` goes green for preprod and
+   **`admin-mint-rehearsal.php`** walks one Fighter through all three steps with
+   a real wallet. That page is hard-coded to preprod — not a dropdown, not a
+   parameter — because a rehearsal page that could be pointed at mainnet is one
+   that will be.
 
 **Mainnet is deliberately not configured.** The seed is empty because generating
 it is a one-way decision: the moment a token exists under it, that policy id is

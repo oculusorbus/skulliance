@@ -47,11 +47,21 @@ $utxos = array_values(array_filter(array_map('strval', (array) $utxos), function
 if (!$utxos)        dhc_json(array('ok' => false, 'error' => 'your wallet reported nothing to spend'));
 if ($change === '') dhc_json(array('ok' => false, 'error' => 'your wallet reported no change address'));
 
-/* The address must belong to the network being minted on. Getting this
-   wrong is how a preprod rehearsal sends a token into the void. */
-$looksRight = ($network === 'preprod' && strpos($change, 'addr_test1') === 0)
-           || ($network === 'mainnet' && strpos($change, 'addr1') === 0);
-if (!$looksRight) {
+/*
+ * THE WALLET MUST BE ON THE NETWORK BEING MINTED ON.
+ *
+ * CIP-30 returns the change address as hex-encoded bytes, not bech32,
+ * so a "starts with addr_test1" test would never fire at all -- the
+ * guard that is supposed to stop a mainnet wallet minting on preprod
+ * would silently pass everything. The network id is the low nibble of
+ * the address's first byte; that is what gets checked, and the address
+ * is normalised to bech32 before it goes anywhere near Anvil.
+ */
+$change = cardano_addr_bech32($change);
+if ($change === '') dhc_json(array('ok' => false, 'error' => 'your wallet returned an address we could not read'));
+
+$d = cardano_bech32_decode($change);
+if (!$d || cardano_addr_network(bin2hex($d['bytes'])) !== $network) {
 	dhc_json(array('ok' => false,
 	               'error' => 'your wallet is on a different network from the one being minted'));
 }

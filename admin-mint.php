@@ -166,6 +166,18 @@ signs or submits anything.</p>
 <?php endif; ?>
 
 <div class="adm-card">
+  <h4>Rehearsal</h4>
+  <p class="adm-note">
+    <a href="admin-mint-rehearsal.php"><b>Mint one Fighter on preprod</b></a> &mdash; walks a
+    Fighter of yours through prepare, build and submit with a real wallet paying testnet ADA.
+    That page is locked to preprod and cannot be pointed at mainnet.
+    <br><small>The preprod gate also has to be open:
+    <code>INSERT INTO dhc_mint_settings (k,v) VALUES ('open_preprod','yes')
+    ON DUPLICATE KEY UPDATE v='yes';</code></small>
+  </p>
+</div>
+
+<div class="adm-card">
   <h4>Where the pieces are</h4>
   <p class="adm-note">
     <code>lib/anvil-lib.php</code> &mdash; the Anvil API. It is tRPC, not REST, which is

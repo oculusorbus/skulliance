@@ -288,3 +288,145 @@ function cardano_cip68_asset_name($label, $plainName) {
 
 /** policyId + assetNameHex, which is how a token is addressed everywhere. */
 function cardano_unit($policyId, $assetNameHex) { return strtolower($policyId . $assetNameHex); }
+
+/* ------------------------------------------------------------------ *
+ * Addresses.
+ * ------------------------------------------------------------------ */
+
+/*
+ * CIP-30 HANDS BACK HEX, NOT BECH32.
+ *
+ * getChangeAddress() returns the raw address bytes hex-encoded, which
+ * is not what an API or a human expects to see. Worse, a string test
+ * like "does it start with addr_test1" silently passes nothing at all
+ * on hex input -- so the network guard that is supposed to stop a
+ * mainnet wallet minting on preprod would just never fire.
+ *
+ * The network is in the FIRST BYTE: the low nibble of the header is
+ * the network id, 0 for every testnet and 1 for mainnet. That is the
+ * authoritative check and it needs no decoding at all.
+ */
+function cardano_addr_network($addrHex) {
+	$b = @hex2bin(trim($addrHex));
+	if ($b === false || $b === '') return '';
+	$net = ord($b[0]) & 0x0f;
+	if ($net === 1) return 'mainnet';
+	if ($net === 0) return 'preprod';   /* every testnet shares network id 0 */
+	return '';
+}
+
+/** The human-readable prefix an address of this kind should carry. */
+function cardano_addr_prefix($addrHex) {
+	$b = @hex2bin(trim($addrHex));
+	if ($b === false || $b === '') return '';
+	$header = ord($b[0]);
+	$type   = $header >> 4;
+	$net    = $header & 0x0f;
+	/* Types 14 and 15 are stake addresses; everything else is a payment one. */
+	$base = ($type === 14 || $type === 15) ? 'stake' : 'addr';
+	return $net === 1 ? $base : $base . '_test';
+}
+
+/*
+ * BECH32 (BIP-173), which is what Cardano addresses are written in.
+ *
+ * Implemented here rather than pulled in because it is sixty lines of
+ * fully specified arithmetic with published test vectors, and because
+ * the alternative is passing hex to an API and hoping.
+ */
+function cardano_bech32_polymod($values) {
+	$gen = array(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3);
+	$chk = 1;
+	foreach ($values as $v) {
+		$top = $chk >> 25;
+		$chk = (($chk & 0x1ffffff) << 5) ^ $v;
+		for ($i = 0; $i < 5; $i++) if (($top >> $i) & 1) $chk ^= $gen[$i];
+	}
+	return $chk;
+}
+
+function cardano_bech32_hrp_expand($hrp) {
+	$out = array();
+	for ($i = 0; $i < strlen($hrp); $i++) $out[] = ord($hrp[$i]) >> 5;
+	$out[] = 0;
+	for ($i = 0; $i < strlen($hrp); $i++) $out[] = ord($hrp[$i]) & 31;
+	return $out;
+}
+
+/** 8-bit bytes to 5-bit groups, as bech32 payloads are written. */
+function cardano_convert_bits($data, $from, $to, $pad = true) {
+	$acc = 0; $bits = 0; $ret = array();
+	$maxv = (1 << $to) - 1;
+	foreach ($data as $value) {
+		if ($value < 0 || ($value >> $from) !== 0) return null;
+		$acc = ($acc << $from) | $value;
+		$bits += $from;
+		while ($bits >= $to) { $bits -= $to; $ret[] = ($acc >> $bits) & $maxv; }
+	}
+	if ($pad) { if ($bits > 0) $ret[] = ($acc << ($to - $bits)) & $maxv; }
+	else if ($bits >= $from || (($acc << ($to - $bits)) & $maxv)) return null;
+	return $ret;
+}
+
+function cardano_bech32_encode($hrp, $bytes) {
+	$charset = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+	$data = cardano_convert_bits(array_values(unpack('C*', $bytes)), 8, 5, true);
+	if ($data === null) return '';
+	$values = array_merge(cardano_bech32_hrp_expand($hrp), $data);
+	$polymod = cardano_bech32_polymod(array_merge($values, array(0, 0, 0, 0, 0, 0))) ^ 1;
+	$checksum = array();
+	for ($i = 0; $i < 6; $i++) $checksum[] = ($polymod >> (5 * (5 - $i))) & 31;
+	$out = $hrp . '1';
+	foreach (array_merge($data, $checksum) as $d) $out .= $charset[$d];
+	return $out;
+}
+
+/**
+ * A CIP-30 hex address as bech32, or '' if it is not an address.
+ *
+ * Already-bech32 input is returned untouched, so callers can take
+ * whatever a wallet or a person gives them.
+ */
+function cardano_addr_bech32($addr) {
+	$addr = trim($addr);
+	if ($addr === '') return '';
+	if (preg_match('/^(addr|addr_test|stake|stake_test)1[0-9a-z]+$/', $addr)) return $addr;
+	if (!preg_match('/^[0-9a-fA-F]+$/', $addr) || strlen($addr) % 2) return '';
+	$prefix = cardano_addr_prefix($addr);
+	if ($prefix === '') return '';
+	return cardano_bech32_encode($prefix, hex2bin($addr));
+}
+
+/**
+ * Bech32 back to bytes, or null if the checksum does not hold.
+ *
+ * Mostly here so an address can be CHECKED rather than assumed -- a
+ * mistyped address that still decodes is impossible, which is the
+ * whole point of the checksum. It also lets the harness prove the
+ * encoder against a real address string rather than against itself.
+ */
+function cardano_bech32_decode($s) {
+	$s = trim($s);
+	if ($s === '' || strlen($s) > 200) return null;
+	if (strtolower($s) !== $s && strtoupper($s) !== $s) return null;   /* no mixed case */
+	$s = strtolower($s);
+	$pos = strrpos($s, '1');
+	if ($pos === false || $pos < 1 || $pos + 7 > strlen($s)) return null;
+
+	$hrp  = substr($s, 0, $pos);
+	$data = substr($s, $pos + 1);
+	$charset = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+
+	$values = array();
+	for ($i = 0; $i < strlen($data); $i++) {
+		$v = strpos($charset, $data[$i]);
+		if ($v === false) return null;
+		$values[] = $v;
+	}
+	if (cardano_bech32_polymod(array_merge(cardano_bech32_hrp_expand($hrp), $values)) !== 1) return null;
+
+	$payload = array_slice($values, 0, -6);
+	$bytes   = cardano_convert_bits($payload, 5, 8, false);
+	if ($bytes === null) return null;
+	return array('hrp' => $hrp, 'bytes' => implode('', array_map('chr', $bytes)));
+}
