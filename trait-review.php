@@ -431,6 +431,19 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
       tell.textContent = 'Could not save - check your connection and tap again';
     });
   }
+  function clear(card) {
+    var tell = card.querySelector('.saved');
+    tell.className = 'saved'; tell.textContent = 'Clearing...';
+    fetch('ajax/trait-review-save.php', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ category: card.dataset.cat, slug: card.dataset.slug,
+                                  decision: 'clear' }).toString()
+    }).then(function (r) { return r.json(); }).then(function () {
+      tell.textContent = ''; paint();
+      if (card.dataset.cat === '_rule') location.reload();
+    }).catch(function () { tell.className = 'saved bad'; tell.textContent = 'Could not clear'; });
+  }
+
   function queue(card, wait) {
     var k = card.dataset.cat + '/' + card.dataset.slug;
     clearTimeout(timers[k]);
@@ -440,6 +453,14 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
   document.querySelectorAll('.card').forEach(function (card) {
     card.querySelectorAll('.acts button').forEach(function (b) {
       b.addEventListener('click', function () {
+        /* Pressing the chosen one again withdraws the answer. */
+        if (b.classList.contains('on')) {
+          b.classList.remove('on');
+          card.classList.remove('is-done');
+          card.querySelector('.own').classList.remove('show');
+          clear(card);
+          return;
+        }
         card.querySelectorAll('.acts button').forEach(function (o) { o.classList.remove('on'); });
         b.classList.add('on');
         var own = card.querySelector('.own');
@@ -454,6 +475,7 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
         own.classList.toggle('show', mine);
         if (mine) {
           card.querySelector('.sug').focus();
+          card.classList.remove('is-done');
           /* Not saved yet: a rename with no name in it is not an answer. */
           card.querySelector('.saved').textContent = 'Type a name below';
           return;

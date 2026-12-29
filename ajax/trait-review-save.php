@@ -34,7 +34,7 @@ $cat  = isset($_POST['category']) ? (string) $_POST['category'] : '';
 $slug = isset($_POST['slug'])     ? (string) $_POST['slug']     : '';
 $dec  = isset($_POST['decision']) ? (string) $_POST['decision'] : '';
 
-if (!in_array($dec, array('agree', 'rename', 'keep'), true)) tr_out(false, 'unknown decision');
+if (!in_array($dec, array('agree', 'rename', 'keep', 'clear'), true)) tr_out(false, 'unknown decision');
 
 /*
  * THE ALLOW-LIST IS THE AUDIT ITSELF, plus the handful of collection-wide
@@ -56,6 +56,19 @@ if ($cat === '_house') {
 	}
 }
 if (!$ok) tr_out(false, 'not a trait on the list');
+
+/*
+ * CLEARING ONE BACK OUT. Pressing the chosen button again un-chooses it.
+ * Changing your mind is the normal case here, and an answer that cannot
+ * be withdrawn turns a mis-tap into a decision somebody has to notice
+ * and undo by hand in the database.
+ */
+if ($dec === 'clear') {
+	ta_install($conn);
+	$conn->query(sprintf("DELETE FROM dhc_trait_review WHERE category='%s' AND slug='%s'",
+		$conn->real_escape_string($cat), $conn->real_escape_string($slug)));
+	tr_out(true);
+}
 
 $sug  = trim((string) ($_POST['suggested'] ?? ''));
 $note = trim((string) ($_POST['note'] ?? ''));
