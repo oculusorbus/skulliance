@@ -1,0 +1,182 @@
+<?php
+/*
+ * admin-mint.php -- is the mint ready, and what is it about to do.
+ *
+ * A PAGE AND NOT A SCRIPT because the owner is usually on a phone, and
+ * because every question here ("is the key loaded", "does the policy id
+ * still match", "can Anvil hear us") is one whose answer changes with
+ * the server rather than with the code. A CLI probe cannot answer what
+ * the WEB SAPI has -- that is written down in multichain.md about
+ * ext/sodium and it is exactly as true here.
+ *
+ * IT IS READ-ONLY ABOUT MONEY. Nothing on this page builds, signs or
+ * submits a transaction. The only thing it writes is the cached policy
+ * id, the first time one is resolved. Minting happens from the player's
+ * own flow with the player's own wallet paying; an admin page that
+ * could mint would be an admin page that could mint by accident.
+ *
+ * THE PREPROD/MAINNET SPLIT IS SHOWN, NOT CHOSEN. Both are rendered
+ * side by side on purpose. The failure this guards against is doing a
+ * rehearsal and believing it was preprod.
+ */
+include 'db.php';
+include 'skulliance.php';
+require_once __DIR__ . '/admin-lib.php';
+require_once __DIR__ . '/dhcfighters-config.php';
+require_once __DIR__ . '/lib/ipfs-lib.php';
+require_once __DIR__ . '/lib/dhcmint-lib.php';
+admin_require();
+
+include 'header.php';
+admin_chrome('mint');
+?>
+<?php include 'admin-css.php'; ?>
+
+<?php
+dhcmint_install($conn);
+
+/* Counts per network, so the page says what has actually happened. */
+$mx_counts = array();
+$r = @$conn->query("SELECT network, state, COUNT(*) n FROM dhc_mints GROUP BY network, state");
+if ($r) while ($row = $r->fetch_assoc()) $mx_counts[$row['network']][$row['state']] = (int) $row['n'];
+
+/* The most recent rows, whatever network. */
+$mx_recent = array();
+$r = @$conn->query("SELECT * FROM dhc_mints ORDER BY updated_at DESC LIMIT 25");
+if ($r) while ($row = $r->fetch_assoc()) $mx_recent[] = $row;
+?>
+
+<h1 class="adm-h1">MINT</h1>
+<p class="adm-note"><b><?php echo htmlspecialchars(dhcmint_collection_name()); ?></b> &mdash;
+CIP-68 on a native-script policy. The reference token (100) holds the metadata and lives at an
+address we control; the user token (222) is what the player holds. Nothing on this page builds,
+signs or submits anything.</p>
+
+<?php foreach (anvil_networks() as $net):
+	$ready = dhcmint_readiness($conn, $net);
+	$allOk = true; foreach ($ready as $x) if (!$x['ok']) $allOk = false;
+	$c = $mx_counts[$net] ?? array();
+?>
+<div class="adm-card">
+  <h4><?php echo strtoupper($net); ?>
+    <?php if ($net === 'mainnet'): ?><span class="warn">&mdash; real money</span><?php endif; ?></h4>
+  <p class="adm-note">
+    <?php if ($allOk): ?>
+      <span class="ok-dot">ready</span> every precondition met.
+    <?php else: ?>
+      <b class="warn">not ready</b> &mdash; the unticked rows below are what is missing.
+    <?php endif; ?>
+    <?php if ($c): ?>
+      <br><?php $bits = array(); foreach ($c as $s => $n) $bits[] = "$n $s";
+            echo htmlspecialchars(implode(', ', $bits)); ?>
+    <?php else: ?>
+      <br>nothing minted on this network yet.
+    <?php endif; ?>
+  </p>
+  <div class="adm-tablewrap">
+  <table class="adm-table">
+    <?php foreach ($ready as $x): ?>
+    <tr>
+      <td style="width:1.6rem"><?php echo $x['ok'] ? '<span class="ok-dot">&#10003;</span>' : '<b class="warn">&#10007;</b>'; ?></td>
+      <td><?php echo htmlspecialchars($x['label']); ?></td>
+      <td><small><?php echo htmlspecialchars($x['detail']); ?></small></td>
+    </tr>
+    <?php endforeach; ?>
+  </table>
+  </div>
+</div>
+<?php endforeach; ?>
+
+<div class="adm-card">
+  <h4>What a mint will say</h4>
+  <?php
+  /* A real Fighter if there is one, so the preview is not a fiction. */
+  $mx_f = null;
+  $r = @$conn->query("SELECT id, serial, name, traits FROM dhc_fighters
+                       WHERE invalid = 0 AND disassembled_at IS NULL
+                       ORDER BY serial ASC LIMIT 1");
+  if ($r) $mx_f = $r->fetch_assoc();
+  if (!$mx_f) {
+	  echo '<p class="adm-note">No Fighter to preview against yet.</p>';
+  } else {
+	  $mx_tr = json_decode((string) $mx_f['traits'], true) ?: array();
+	  $mx_plain = dhcmint_asset_plain($mx_f['serial']);
+	  try {
+		  $mx_meta = dhcmint_metadata($mx_f, $mx_tr, 'bafybeieXAMPLEcidNOTpinnedYET0000000000000000000000000', 'preprod');
+	  } catch (Exception $e) { $mx_meta = array('error' => $e->getMessage()); }
+  ?>
+  <p class="adm-note">Fighter #<?php echo (int) $mx_f['serial']; ?>
+    &mdash; asset name <code><?php echo htmlspecialchars($mx_plain); ?></code>,
+    reference <code>(100) <?php echo htmlspecialchars(cardano_cip68_asset_name(100, $mx_plain)); ?></code>,
+    user <code>(222) <?php echo htmlspecialchars(cardano_cip68_asset_name(222, $mx_plain)); ?></code>.
+    <br><small>The CID below is a placeholder &mdash; metadata is only ever built from a real pin.</small></p>
+  <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-word"><?php
+    echo htmlspecialchars(json_encode($mx_meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); ?></pre>
+  <?php } ?>
+</div>
+
+<div class="adm-card">
+  <h4>Full-resolution art</h4>
+  <?php
+  /* The mint renders from the 2500px masters, not the 1000px web art.
+     This reports whether every master a Fighter needs is actually on
+     disk, because that is the failure that would otherwise be found
+     halfway through a mint. */
+  $mx_miss = array();
+  if ($mx_f) {
+	  $tmp = sys_get_temp_dir() . '/dhcmint-preview-' . (int) $mx_f['id'] . '.png';
+	  $rr = dhcmint_render($mx_tr, (int) $mx_f['serial'], $tmp, 500);
+	  $mx_miss = $rr['missing'];
+	  @unlink($tmp);
+  }
+  ?>
+  <p class="adm-note">
+    <?php if (!$mx_f): ?>Nothing to check.
+    <?php elseif (!$mx_miss): ?>
+      <span class="ok-dot">&#10003;</span> every layer Fighter #<?php echo (int) $mx_f['serial']; ?>
+      needs has a 2500px master.
+    <?php else: ?>
+      <b class="warn">missing masters:</b>
+      <?php echo htmlspecialchars(implode(', ', $mx_miss)); ?>
+    <?php endif; ?>
+    <br><small>Armless torsos come from <code>dhc/mint/torso-noarms/</code>, which
+    <code>dhc/armless-stamp.php</code> writes. Backgrounds are full-resolution JPEG; everything
+    with transparency is PNG.</small></p>
+</div>
+
+<?php if ($mx_recent): ?>
+<div class="adm-card">
+  <h4>Recent</h4>
+  <div class="adm-tablewrap">
+  <table class="adm-table">
+    <tr><th>Serial</th><th>Network</th><th>State</th><th>Tx</th><th>When</th><th>Error</th></tr>
+    <?php foreach ($mx_recent as $m): ?>
+    <tr>
+      <td><?php echo (int) $m['serial']; ?></td>
+      <td><?php echo htmlspecialchars($m['network']); ?></td>
+      <td><?php echo htmlspecialchars($m['state']); ?></td>
+      <td><small><?php echo $m['tx_hash'] !== '' ? htmlspecialchars(substr($m['tx_hash'], 0, 16)) . '&hellip;' : '&mdash;'; ?></small></td>
+      <td><small><?php echo htmlspecialchars($m['updated_at']); ?></small></td>
+      <td><small class="warn"><?php echo htmlspecialchars($m['error']); ?></small></td>
+    </tr>
+    <?php endforeach; ?>
+  </table>
+  </div>
+</div>
+<?php endif; ?>
+
+<div class="adm-card">
+  <h4>Where the pieces are</h4>
+  <p class="adm-note">
+    <code>lib/anvil-lib.php</code> &mdash; the Anvil API. It is tRPC, not REST, which is
+    documented nowhere public; the wire format is in that file's header.<br>
+    <code>lib/cardano-lib.php</code> &mdash; CBOR walking, the transaction body hash and the
+    policy witness. Uses <?php echo htmlspecialchars(cardano_sodium_kind()); ?>.<br>
+    <code>lib/dhcmint-lib.php</code> &mdash; the Fighter half: asset names, CIP-68 metadata,
+    the 2500px render, and the state machine.<br>
+    <code>lib/ipfs-lib.php</code> &mdash; pinning, with the provider still to be chosen.<br>
+    <code>dhc2-mint-design.md</code> &mdash; why any of it is shaped this way.<br>
+    <code>php dhcmint-harness.php</code> &mdash; the checks that do not need a key.
+  </p>
+</div>
+</html>

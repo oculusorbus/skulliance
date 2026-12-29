@@ -1332,6 +1332,10 @@ function admin_tab_groups() {
 			   with the art beside it. Reports and proposes; it never
 			   writes trait-index.json, which the art pipeline owns. */
 			'traitaudit' => array('admin-trait-audit.php', 'Trait Names'),
+			/* Whether the Fighter mint can run: keys, policy, IPFS and
+			   full-resolution art. Read-only about money -- it never
+			   builds, signs or submits anything. */
+			'mint'       => array('admin-mint.php', 'Mint'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is

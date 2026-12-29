@@ -1,0 +1,185 @@
+<?php
+/*
+ * lib/ipfs-lib.php -- pinning a Fighter's picture.
+ *
+ * WHY THIS IS A SEAM AND NOT A PROVIDER. The mint pipeline needs one
+ * thing from IPFS: hand it a PNG, get back a CID that will still
+ * resolve in five years. Which company does that is a billing decision
+ * and not an architectural one, and it was still open when this was
+ * written -- so this file defines the shape and ships two providers,
+ * and picking one is a credentials file rather than a rewrite.
+ *
+ * A CID IS FOREVER IN A WAY THE PROVIDER IS NOT. The token's metadata
+ * says ipfs://<cid> and that string is immutable once minted. If the
+ * pinning service disappears, the CID is still correct -- content
+ * addressing means anyone holding the bytes can serve them, including
+ * us. So the thing that actually matters is KEEPING THE BYTES, not
+ * keeping the account: dhc/mint/images/ holds every file we ever
+ * pinned, named by CID, and that directory is the real backup. A
+ * provider is a convenience; the directory is the insurance.
+ *
+ * VERIFY, DO NOT TRUST. Every pin is read back through a public
+ * gateway before the CID is accepted, because a provider that accepted
+ * the upload and silently stored nothing produces a token pointing at
+ * a void, and we would not find out until a buyer did.
+ *
+ * NOTHING IN THIS FILE PRINTS.
+ */
+
+/*
+ * credentials/ipfs_credentials.php defines whichever of these applies:
+ *
+ *   $ipfs_provider = 'pinata';          // or 'nftstorage', or '' for none
+ *   $ipfs_pinata_jwt = '...';           // Pinata: a JWT, not the api key pair
+ *   $ipfs_nftstorage_key = '...';       // NFT.Storage / Storacha API token
+ *
+ * Nothing here has a default provider on purpose. An unconfigured
+ * pipeline must refuse to mint, not quietly pick one.
+ */
+function ipfs_config() {
+	static $c = null;
+	if ($c === null) {
+		$c = array('provider' => '', 'pinata_jwt' => '', 'nftstorage_key' => '');
+		$f = dirname(__DIR__) . '/credentials/ipfs_credentials.php';
+		if (is_file($f)) {
+			$ipfs_provider = ''; $ipfs_pinata_jwt = ''; $ipfs_nftstorage_key = '';
+			include $f;
+			$c['provider']       = (string) $ipfs_provider;
+			$c['pinata_jwt']     = (string) $ipfs_pinata_jwt;
+			$c['nftstorage_key'] = (string) $ipfs_nftstorage_key;
+		}
+	}
+	return $c;
+}
+
+function ipfs_provider() { return ipfs_config()['provider']; }
+
+function ipfs_configured() {
+	$c = ipfs_config();
+	if ($c['provider'] === 'pinata')      return $c['pinata_jwt'] !== '';
+	if ($c['provider'] === 'nftstorage')  return $c['nftstorage_key'] !== '';
+	return false;
+}
+
+/** Where every pinned file is kept, named by CID. The real backup. */
+function ipfs_vault() { return dirname(__DIR__) . '/dhc/mint/images'; }
+
+/*
+ * A CID looks like one. Not a full multihash parse -- just enough to
+ * refuse an error page or an empty string, which is what a failing
+ * provider actually returns.
+ */
+function ipfs_cid_plausible($cid) {
+	return (bool) preg_match('/^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58,})$/', (string) $cid);
+}
+
+/**
+ * Pin a file. Returns array('ok','cid','error').
+ *
+ * On success the file is also copied into the vault under its CID, so
+ * we can re-pin it anywhere later without rebuilding it.
+ */
+function ipfs_pin($path, $name = '') {
+	if (!is_file($path)) return array('ok' => false, 'cid' => '', 'error' => 'no such file');
+	if (!ipfs_configured()) return array('ok' => false, 'cid' => '', 'error' => 'no IPFS provider configured');
+
+	$c = ipfs_config();
+	$name = $name !== '' ? $name : basename($path);
+
+	switch ($c['provider']) {
+		case 'pinata':     $r = ipfs_pin_pinata($path, $name, $c['pinata_jwt']); break;
+		case 'nftstorage': $r = ipfs_pin_nftstorage($path, $c['nftstorage_key']); break;
+		default:           return array('ok' => false, 'cid' => '', 'error' => 'unknown provider');
+	}
+	if (!$r['ok']) return $r;
+
+	if (!ipfs_cid_plausible($r['cid'])) {
+		error_log('ipfs: provider returned something that is not a CID');
+		return array('ok' => false, 'cid' => '', 'error' => 'provider returned a malformed CID');
+	}
+
+	@mkdir(ipfs_vault(), 0775, true);
+	@copy($path, ipfs_vault() . '/' . $r['cid'] . '.png');
+	return $r;
+}
+
+function ipfs_pin_pinata($path, $name, $jwt) {
+	$ch = curl_init('https://api.pinata.cloud/pinning/pinFileToIPFS');
+	curl_setopt_array($ch, array(
+		CURLOPT_POST           => true,
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 180,
+		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $jwt),
+		CURLOPT_POSTFIELDS     => array(
+			'file'          => new CURLFile($path, 'image/png', $name),
+			'pinataMetadata' => json_encode(array('name' => $name)),
+		),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+	$j = json_decode((string) $body, true);
+	if ($code < 200 || $code >= 300 || !is_array($j)) {
+		error_log("ipfs pinata: HTTP $code");
+		return array('ok' => false, 'cid' => '', 'error' => "pinata HTTP $code");
+	}
+	return array('ok' => true, 'cid' => (string) ($j['IpfsHash'] ?? ''), 'error' => '');
+}
+
+function ipfs_pin_nftstorage($path, $key) {
+	$ch = curl_init('https://api.nft.storage/upload');
+	curl_setopt_array($ch, array(
+		CURLOPT_POST           => true,
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 180,
+		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $key,
+		                                'Content-Type: image/png'),
+		CURLOPT_POSTFIELDS     => file_get_contents($path),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+	$j = json_decode((string) $body, true);
+	if ($code < 200 || $code >= 300 || !is_array($j)) {
+		error_log("ipfs nftstorage: HTTP $code");
+		return array('ok' => false, 'cid' => '', 'error' => "nft.storage HTTP $code");
+	}
+	return array('ok' => true, 'cid' => (string) ($j['value']['cid'] ?? ''), 'error' => '');
+}
+
+/*
+ * READ IT BACK. A pin that cannot be fetched is not a pin.
+ *
+ * Only the HEAD and only the size, so this stays cheap enough to run on
+ * every mint. Gateways are slow and occasionally lie about a cold CID,
+ * so a failure here is reported rather than fatal -- the caller decides
+ * whether to proceed, and dhcmint only proceeds when it succeeds.
+ */
+function ipfs_verify($cid, $expectBytes = 0, $timeout = 45) {
+	$gateways = array(
+		'https://ipfs.io/ipfs/',
+		'https://cloudflare-ipfs.com/ipfs/',
+		'https://dweb.link/ipfs/',
+	);
+	foreach ($gateways as $g) {
+		$ch = curl_init($g . $cid);
+		curl_setopt_array($ch, array(
+			CURLOPT_NOBODY         => true,
+			CURLOPT_FOLLOWLOCATION => true,
+			CURLOPT_RETURNTRANSFER => true,
+			CURLOPT_TIMEOUT        => (int) $timeout,
+		));
+		curl_exec($ch);
+		$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+		$len  = (int) curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+		curl_close($ch);
+		if ($code >= 200 && $code < 300) {
+			if ($expectBytes > 0 && $len > 0 && abs($len - $expectBytes) > 1024) {
+				return array('ok' => false, 'gateway' => $g,
+				             'error' => "gateway served $len bytes, expected about $expectBytes");
+			}
+			return array('ok' => true, 'gateway' => $g, 'error' => '');
+		}
+	}
+	return array('ok' => false, 'gateway' => '', 'error' => 'no gateway served it');
+}

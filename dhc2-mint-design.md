@@ -1,0 +1,233 @@
+# Digital Hell Citizens 2: Skulliance Fighters — mint design
+
+The platform lets a player assemble a Fighter from traits they own. This puts
+that Fighter on chain. It is the first time anything built *on* the platform
+becomes an asset, and it is a **new policy** — it must never be conflated with
+the existing 226-piece DHC2 collection (`DHCF_POLICY`), which the platform only
+ever reads, for rarity and buildability.
+
+Nothing has minted. Everything below is reversible until the first token exists.
+
+---
+
+## 1. The shape, and why
+
+### CIP-68, not CIP-25
+
+A Fighter is not a static picture. Traits come off and go on, and the owner
+expects the token to keep up. CIP-25 metadata is written into the minting
+transaction and is effectively frozen, so a changed Fighter would need a burn
+and a re-mint: a new asset, broken provenance, and a rarity table that no longer
+describes the collection.
+
+CIP-68 splits one NFT into two tokens that share a name:
+
+| label | token | lives at | holds |
+|---|---|---|---|
+| `(100)` | reference | an address **we** control | the metadata, as a datum |
+| `(222)` | user | the player's wallet | the NFT itself |
+
+Updating is then an ordinary transaction that spends the reference token and
+sends it back with new metadata. The asset the player holds never changes
+identity, never moves, and does not need their involvement to stay accurate.
+
+### A native script, not a validator
+
+```
+{ "type": "all", "scripts": [ { "type": "sig", "keyHash": "<ours>" } ] }
+```
+
+One signature. No Plutus. The collection stays portable: anyone with the policy
+key can mint or update from any tooling, forever, with no contract to maintain
+and no dependency on the service that happens to build our transactions today.
+
+**There is no time lock, deliberately.** A time lock would close the policy and
+prove the supply, but players mint on demand — the policy *must* stay open. The
+supply story belongs to the database and to what we say publicly, not to the
+script. Pretending otherwise would mean choosing between a closed policy and the
+product.
+
+### Anvil is a transaction builder and nothing else
+
+Anvil assembles the CBOR; we sign it with a key that never leaves the server and
+hand it back to be submitted. **The policy key is ours, the reference address is
+ours, and the resulting tokens are ordinary native-script NFTs.** Anvil could be
+replaced tomorrow and the collection would not notice. That was the test applied
+when choosing between their two mint products:
+
+- **ManageMint** — Anvil holds the policy and the metadata, you pre-load
+  collections in their dashboard. Rejected: the collection would be theirs in
+  every way that matters, and the metadata is generated per-Fighter from our DB,
+  which that model has no room for.
+- **Self-served** — we supply the policy script and the metadata per asset.
+  Chosen.
+
+---
+
+## 2. The tether
+
+*Decided 2026-12-10, recorded here so it is not re-litigated.*
+
+Holding the NFT **is** owning the Fighter in game.
+
+- Only the current holder can re-snapshot it.
+- Trait changes to a **minted** Fighter cannot be saved unless the on-chain
+  update is paid for in the same action. DB-only Fighters are unaffected. This
+  is what keeps the NFT matching the Fighter a buyer actually receives.
+- **Transfer rule.** The Fighter stays with its last confirmed owner — listed,
+  lost or stolen, it stays playable — and migrates only when the NFT is
+  *positively detected* in another registered player's wallet.
+- This must **not** reuse verify's zero-on-absence path. `db.php` sets
+  `nfts.user_id = 0` when an asset is not seen in a sweep, which would strip a
+  Fighter from someone whose wallet simply did not answer that day.
+- Updating requires holding the `(222)` token, so a listed or lost NFT cannot be
+  re-snapshotted — the Fighter is effectively frozen while listed, which is the
+  correct behaviour for a buyer.
+
+**Still open:** what travels with a Fighter on transfer — crews, rest timers,
+match history.
+
+---
+
+## 3. The pieces
+
+| file | what it owns |
+|---|---|
+| `lib/anvil-lib.php` | the Anvil API |
+| `lib/cardano-lib.php` | CBOR, the body hash, the policy witness, CIP-67 labels |
+| `lib/dhcmint-lib.php` | asset names, CIP-68 metadata, the full-resolution render, the state machine |
+| `lib/ipfs-lib.php` | pinning, provider-agnostic |
+| `admin-mint.php` | whether it is ready, and what a mint will say |
+| `dhcmint-harness.php` | the checks that need no key and no network |
+
+### The Anvil API is tRPC, not REST
+
+This is documented nowhere public — the published docs cover only the JavaScript
+SDK. The wire format was read out of `@ada-anvil/sdk-server` on npm:
+
+```
+base      https://prod.api.ada-anvil.app     ONE host for every network
+auth      x-api-key: <key>
+query     GET  /<router>.<procedure>?input=<url-encoded json>
+mutation  POST /<router>.<procedure>   body = <json>
+success   {"result":{"data": ... }}
+failure   {"error":{"message": ... }}
+```
+
+**There is no separate testnet host.** The network is a *field*, and a missing
+one does not fail — it picks a default, and the default is not preprod. Every
+function in `anvil-lib.php` therefore takes an explicit network and
+`anvil_network_guard()` refuses anything that is not `preprod` or `mainnet`.
+The harness asserts that `testnet`, `preview`, `prod`, `MAINNET` and `""` are
+all rejected.
+
+The procedures used: `policy.generate`, `transaction.build`, `wallet.submit`
+(a **query**, despite submitting), `transaction.getTxStatus`.
+
+### Signing
+
+A native-script mint is only valid if the policy key witnesses it, so this
+cannot be delegated without giving away the collection.
+
+> The memory note saying this server has no `ext/sodium` is **out of date** —
+> it was enabled in the PHP Selector on 2026-10-31, and `lib/sodium_compat` is
+> vendored behind it for the day a PHP version change resets the extension list.
+> `discord-interactions-doctor.php` already depends on that arrangement.
+
+So Ed25519 and BLAKE2b are both available and nothing is hand-rolled.
+`cardano-lib.php` does three things and must not grow a fourth: find the
+transaction body inside the CBOR, hash it, sign the hash.
+
+**The trap worth knowing:** what gets signed is BLAKE2b-256 of the transaction
+*body's own bytes*, exactly as they appear — not the whole transaction, not a
+re-encoding. Sign the wrong thing and the node says "invalid witness", which
+sounds like a key problem and is not. The harness verifies the signature against
+the body hash *and* asserts it does **not** verify against the whole-transaction
+hash, because that is the mistake it exists to catch.
+
+### The picture
+
+The mint renders from the **2500px masters**, not the 1000px web art.
+`dhcf_render_fighter()` caps at 1000 on purpose — that is the size of the art it
+draws from, and it is right for the platform and wrong for a mint.
+
+`dhcmint_render()` walks the **same** `dhcf_layers()` list, so armless torsos,
+single-sided arms and two-part companions all behave exactly as the player saw
+them, and resolves each layer to its full-resolution original instead. Reusing
+that function rather than reimplementing the order is the whole point: the
+minted picture must be the picture that was built.
+
+Two things learned the hard way while writing it:
+
+- **42 of the 45 backgrounds are JPEG** at full resolution. Sensible for opaque
+  art, and a PNG-only loader silently returned false for all of them.
+- **Heads and torsos share filenames** (`C73.png`, `Mk200.png`,
+  `Golden_Cyborg.png` and five more). Resolving a source by filename alone picks
+  the wrong one for eight torsos. Search order is category-first — the same
+  defence `dhc/armless-stamp.php` already needed.
+
+If any layer has no full-resolution master, the render **fails** and names it. A
+mint image that quietly fell back to 1000px art would be the sort of mistake
+nobody notices until it is immutable.
+
+### Pinning
+
+`ipfs-lib.php` is a seam, not a provider. Which company pins is a billing
+decision, still open, and shipping two implementations behind one interface
+costs nothing.
+
+What actually matters is **keeping the bytes**, not keeping the account. The
+metadata says `ipfs://<cid>` and that string is immutable once minted; if the
+provider disappears, the CID is still correct and anyone holding the bytes can
+serve it. So every pinned file is also written to `dhc/mint/images/` named by
+CID. That directory is the insurance; the provider is the convenience.
+
+Every pin is **read back through a public gateway** before the CID is accepted.
+A provider that accepts an upload and stores nothing produces a token pointing
+at a void, and we would find out when a buyer did.
+
+### State
+
+`dhc_mints`, one row per Fighter **per network**:
+
+```
+draft -> pinned -> built -> submitted -> confirmed
+                                     \-> failed
+```
+
+`UNIQUE (fighter_id, network)` is what stops a double mint — two presses race to
+insert and the second loses, rather than both reaching Anvil. Preprod and
+mainnet are separate rows on purpose, so a Fighter can be rehearsed and then
+minted for real.
+
+---
+
+## 4. What is left before testnet
+
+1. **An IPFS provider.** Pick one, put the credential in
+   `credentials/ipfs_credentials.php`, set `$ipfs_provider`. The mint refuses to
+   build metadata without a real CID, so this blocks everything.
+2. **A preprod reference address.** Any address whose key you hold. Goes in
+   `credentials/dhcmint_credentials.php`. A preprod policy seed is already
+   generated there — it is throwaway.
+3. **Upload the credentials files to the server.** `credentials/` is gitignored,
+   so pushing does not deploy them.
+4. **The player-facing flow.** The server builds and signs; the browser supplies
+   UTxOs and the change address via CIP-30 and signs with `partialSign: true`.
+   The platform already talks CIP-30 for wallet linking, so the plumbing exists.
+5. Then `admin-mint.php` goes green for preprod and the first rehearsal can run.
+
+**Mainnet is deliberately not configured.** The seed is empty because generating
+it is a one-way decision: the moment a token exists under it, that policy id is
+the collection's identity for good. It should be made on purpose, backed up off
+this server, and not inherited from a scaffold.
+
+## 5. Open questions
+
+- **Supply and pricing.** On-demand minting means the policy never closes;
+  what we promise publicly about supply is a separate commitment.
+- **CIP-27 royalty.** Anvil supports it (`customMeta.777`, address chunked at 64
+  characters). Maxi's rate is not set.
+- **What travels with a Fighter** on transfer — crews, rest timers, history.
+- **Burning.** A `-1` quantity burn is supported. Whether a player may burn a
+  Fighter back into its traits is a product question, not a technical one.

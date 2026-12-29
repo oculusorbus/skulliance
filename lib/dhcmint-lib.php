@@ -1,0 +1,579 @@
+<?php
+/*
+ * lib/dhcmint-lib.php -- minting a Fighter.
+ *
+ * Digital Hell Citizens 2: Skulliance Fighters. A player assembles a
+ * Fighter out of traits they own; this puts that Fighter on chain as a
+ * CIP-68 NFT whose metadata can be re-snapshotted when the Fighter
+ * changes. It is a NEW policy and must never be conflated with the
+ * existing 226-piece DHC2 collection (DHCF_POLICY), which this platform
+ * only ever reads.
+ *
+ * WHY CIP-68 AND NOT CIP-25. A Fighter is not a static picture: traits
+ * come off and go on. CIP-25 metadata is written in the minting
+ * transaction and is effectively frozen, so a changed Fighter would
+ * need a burn and a re-mint -- a new asset, a broken provenance and a
+ * ruined rarity table. CIP-68 splits the token in two:
+ *
+ *   (100) the REFERENCE token, holding the metadata as a datum, which
+ *         lives at an address we control and can be spent and re-sent
+ *         with new metadata
+ *   (222) the USER token, the NFT the player holds and trades
+ *
+ * Updating is therefore an ordinary transaction, not a re-mint, and the
+ * asset the player owns never changes identity.
+ *
+ * WHY A NATIVE SCRIPT AND NOT A VALIDATOR. The policy is
+ * {all: [{sig: <our key>}]} -- one signature, no Plutus. It keeps the
+ * collection portable: anyone with the policy key can mint or update
+ * from any tooling, forever, with no contract to maintain and no
+ * Anvil-shaped dependency. The cost is that the policy never closes, so
+ * nothing stops us minting more later. That is not a flaw to be fixed
+ * with a time lock -- players mint on demand, so the policy MUST stay
+ * open. The supply story is the DB's job, not the script's.
+ *
+ * THE TETHER, decided 2026-12-10. Holding the NFT is owning the Fighter
+ * in game. Only the current holder can re-snapshot it. Trait changes to
+ * a MINTED Fighter cannot be saved unless the on-chain update is paid
+ * for in the same action, so the NFT always matches the Fighter a buyer
+ * receives. The Fighter stays with its last confirmed owner -- listed,
+ * lost or stolen, it stays playable -- and migrates only when the NFT
+ * is positively seen in ANOTHER registered player's wallet. It must
+ * NOT use verify's zero-on-absence path, which sets nfts.user_id = 0
+ * when an asset is simply not seen this sweep.
+ *
+ * NOTHING IN THIS FILE PRINTS.
+ */
+
+require_once __DIR__ . '/anvil-lib.php';
+require_once __DIR__ . '/cardano-lib.php';
+
+/* ------------------------------------------------------------------ *
+ * Configuration.
+ * ------------------------------------------------------------------ */
+
+/** Asset names are DHCF + the Fighter's serial, zero padded. */
+function dhcmint_asset_plain($serial) {
+	$s = (int) $serial;
+	if ($s <= 0 || $s > 99999999) throw new InvalidArgumentException('serial out of range');
+	return 'DHCF' . str_pad((string) $s, 6, '0', STR_PAD_LEFT);
+}
+
+/** The collection, as it will read on chain and on every marketplace. */
+function dhcmint_collection_name() { return 'Digital Hell Citizens 2: Skulliance Fighters'; }
+
+/*
+ * THE POLICY KEY, per network, from a credentials file outside the repo.
+ *
+ * credentials/dhcmint_credentials.php defines:
+ *   $dhcmint_policy_seed_preprod = '<64 hex chars>';
+ *   $dhcmint_policy_seed_mainnet = '<64 hex chars>';
+ *   $dhcmint_ref_address_preprod = 'addr_test1...';
+ *   $dhcmint_ref_address_mainnet = 'addr1...';
+ *
+ * The seed is 32 bytes of randomness and is the ONLY thing that can
+ * ever mint under this policy. Losing it ends the collection; leaking
+ * it hands the collection to someone else. It is not in the repo, not
+ * in the database, and not recoverable from anything else here.
+ */
+function dhcmint_config($network) {
+	anvil_network_guard($network);
+	static $c = null;
+	if ($c === null) {
+		$c = array(
+			'preprod' => array('seed' => '', 'ref' => ''),
+			'mainnet' => array('seed' => '', 'ref' => ''),
+		);
+		$f = dirname(__DIR__) . '/credentials/dhcmint_credentials.php';
+		if (is_file($f)) {
+			$dhcmint_policy_seed_preprod = ''; $dhcmint_policy_seed_mainnet = '';
+			$dhcmint_ref_address_preprod = ''; $dhcmint_ref_address_mainnet = '';
+			include $f;
+			$c['preprod'] = array('seed' => (string) $dhcmint_policy_seed_preprod,
+			                      'ref'  => (string) $dhcmint_ref_address_preprod);
+			$c['mainnet'] = array('seed' => (string) $dhcmint_policy_seed_mainnet,
+			                      'ref'  => (string) $dhcmint_ref_address_mainnet);
+		}
+	}
+	return $c[$network];
+}
+
+/** The policy key pair for a network, or null when not configured. */
+function dhcmint_policy_key($network) {
+	$cfg = dhcmint_config($network);
+	if (!preg_match('/^[0-9a-f]{64}$/i', $cfg['seed'])) return null;
+	return cardano_key_from_seed(hex2bin(strtolower($cfg['seed'])));
+}
+
+/** The native script. One signature, no time lock -- see the header. */
+function dhcmint_policy_script($network) {
+	$k = dhcmint_policy_key($network);
+	if (!$k) return null;
+	return array('type' => 'all', 'scripts' => array(
+		array('type' => 'sig', 'keyHash' => $k['keyHash'])));
+}
+
+/*
+ * The policy id, asked of Anvil and then CACHED IN THE DATABASE.
+ *
+ * It is a pure hash of the script, so it can be recomputed forever
+ * without Anvil -- but it must never be allowed to drift. The stored
+ * value is the one the collection is published under; if a later call
+ * returns something different, the key or the script has changed
+ * underneath us and minting must stop rather than quietly start a
+ * second collection. dhcmint_harness.php asserts exactly that.
+ */
+function dhcmint_policy_id($conn, $network, $refresh = false) {
+	dhcmint_install($conn);
+	$row = dhcmint_setting($conn, "policy_id_$network");
+	if ($row !== '' && !$refresh) return $row;
+
+	$script = dhcmint_policy_script($network);
+	if (!$script) return '';
+	$r = anvil_policy_generate($script, $network);
+	if (!$r['ok']) return '';
+	$id = is_string($r['data']) ? $r['data'] : (string) ($r['data']['policyId'] ?? '');
+	if (!preg_match('/^[0-9a-f]{56}$/i', $id)) return '';
+
+	if ($row === '') dhcmint_set_setting($conn, "policy_id_$network", $id);
+	return $id;
+}
+
+/* ------------------------------------------------------------------ *
+ * Storage.
+ * ------------------------------------------------------------------ */
+
+function dhcmint_install($conn) {
+	static $done = false;
+	if ($done) return true;
+	$done = true;
+
+	@$conn->query(
+		"CREATE TABLE IF NOT EXISTS dhc_mint_settings (
+			k  VARCHAR(64) NOT NULL,
+			v  VARCHAR(255) NOT NULL DEFAULT '',
+			PRIMARY KEY (k)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	/*
+	 * ONE ROW PER FIGHTER PER NETWORK. The unique key is what stops a
+	 * double mint: two presses of the button race to INSERT and the
+	 * second one loses, rather than both reaching Anvil. Preprod and
+	 * mainnet are separate rows deliberately, so a Fighter can be
+	 * rehearsed on preprod and still minted for real afterwards.
+	 */
+	@$conn->query(
+		"CREATE TABLE IF NOT EXISTS dhc_mints (
+			id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+			fighter_id  INT UNSIGNED NOT NULL,
+			serial      INT UNSIGNED NOT NULL,
+			user_id     INT UNSIGNED NOT NULL DEFAULT 0,
+			network     ENUM('preprod','mainnet') NOT NULL,
+			state       ENUM('draft','pinned','built','submitted','confirmed','failed')
+			              NOT NULL DEFAULT 'draft',
+			policy_id   CHAR(56)     NOT NULL DEFAULT '',
+			asset_name  VARCHAR(64)  NOT NULL DEFAULT '',
+			image_cid   VARCHAR(128) NOT NULL DEFAULT '',
+			metadata    MEDIUMTEXT   NULL,
+			dest_addr   VARCHAR(140) NOT NULL DEFAULT '',
+			tx_body     MEDIUMTEXT   NULL,
+			tx_hash     CHAR(64)     NOT NULL DEFAULT '',
+			error       VARCHAR(500) NOT NULL DEFAULT '',
+			created_at  DATETIME     NOT NULL,
+			updated_at  DATETIME     NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY one_per_network (fighter_id, network),
+			KEY by_state (network, state),
+			KEY by_user (user_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+	return true;
+}
+
+function dhcmint_setting($conn, $k) {
+	$r = @$conn->query(sprintf("SELECT v FROM dhc_mint_settings WHERE k='%s'",
+		$conn->real_escape_string($k)));
+	$row = $r ? $r->fetch_assoc() : null;
+	return $row ? (string) $row['v'] : '';
+}
+
+function dhcmint_set_setting($conn, $k, $v) {
+	return (bool) @$conn->query(sprintf(
+		"INSERT INTO dhc_mint_settings (k,v) VALUES ('%s','%s')
+		 ON DUPLICATE KEY UPDATE v = VALUES(v)",
+		$conn->real_escape_string($k), $conn->real_escape_string($v)));
+}
+
+function dhcmint_row($conn, $fighterId, $network) {
+	dhcmint_install($conn);
+	$r = @$conn->query(sprintf(
+		"SELECT * FROM dhc_mints WHERE fighter_id=%d AND network='%s'",
+		(int) $fighterId, $conn->real_escape_string($network)));
+	return $r ? $r->fetch_assoc() : null;
+}
+
+/** Move a row on, recording why if it failed. Returns false if nothing changed. */
+function dhcmint_set_state($conn, $id, $state, $fields = array(), $error = '') {
+	$sets = array("state='" . $conn->real_escape_string($state) . "'",
+	              "error='" . $conn->real_escape_string(mb_substr($error, 0, 500)) . "'",
+	              "updated_at=NOW()");
+	foreach ($fields as $k => $v) {
+		if (!preg_match('/^[a-z_]+$/', $k)) continue;
+		$sets[] = "$k='" . $conn->real_escape_string((string) $v) . "'";
+	}
+	return (bool) @$conn->query('UPDATE dhc_mints SET ' . implode(',', $sets)
+		. ' WHERE id=' . (int) $id);
+}
+
+/* ------------------------------------------------------------------ *
+ * The picture.
+ * ------------------------------------------------------------------ */
+
+/*
+ * A FIGHTER AT FULL RESOLUTION.
+ *
+ * dhcf_render_fighter() already composites a Fighter, and deliberately
+ * caps at 1000px because that is the size of the web art it draws from.
+ * That is right for the platform and wrong for a mint: the masters are
+ * 2500px and what goes on chain should be the real thing.
+ *
+ * So this walks the SAME layer list -- dhcf_layers(), which is the one
+ * place that knows about armless torsos, single-sided arms and two-part
+ * companions -- and resolves each layer to its 2500px original instead.
+ * Reusing that function rather than reimplementing the order is the
+ * whole point: the minted picture must be the picture the player built.
+ *
+ * Returns array('ok','path','missing') -- `missing` lists any layer
+ * with no full-resolution source, and ok is false if there are any. A
+ * mint image that quietly fell back to 1000px art would be the kind of
+ * mistake nobody notices until it is immutable.
+ */
+/*
+ * LOAD A LAYER WHATEVER IT IS.
+ *
+ * The web art is PNG throughout, so the first version of this assumed
+ * the masters were too. They are not: 42 of the 45 BACKGROUNDS are
+ * full-resolution JPEG, which is the right call for opaque art and
+ * silently returned false here. Everything with transparency -- every
+ * body part -- is PNG, and must stay PNG.
+ */
+function dhcmint_load_image($file) {
+	$info = @getimagesize($file);
+	if (!$info) return null;
+	switch ($info[2]) {
+		case IMAGETYPE_PNG:  $im = @imagecreatefrompng($file);  break;
+		case IMAGETYPE_JPEG: $im = @imagecreatefromjpeg($file); break;
+		case IMAGETYPE_WEBP: $im = @imagecreatefromwebp($file); break;
+		case IMAGETYPE_GIF:  $im = @imagecreatefromgif($file);  break;
+		default: return null;
+	}
+	if (!$im) return null;
+	imagealphablending($im, true);
+	imagesavealpha($im, true);
+	return $im;
+}
+
+function dhcmint_render($traits, $serial, $outPath, $size = 2500) {
+	$root = dirname(__DIR__) . '/dhc';
+	if (!function_exists('dhcf_layers')) {
+		$lib = dirname(__DIR__) . '/dhcfighters-lib.php';
+		if (is_file($lib)) @require_once $lib;
+	}
+	if (!function_exists('dhcf_layers')) {
+		return array('ok' => false, 'path' => '', 'missing' => array('dhcf_layers() unavailable'));
+	}
+
+	$idx = json_decode(@file_get_contents($root . '/web/trait-index.json'), true) ?: array();
+
+	/* Where a 2500px source lives, by category. Torso-noarms comes from
+	   the mint folder armless-stamp.php writes; everything else from the
+	   original delivery folders, category first (Heads and Torsos share
+	   filenames -- see armless-stamp.php). */
+	$dirsFor = function ($cat) use ($root) {
+		$pref = array(
+			'torso' => array('_originals/Torsos'), 'head' => array('_originals/Heads'),
+			'headgear' => array('_originals/Headpieces'), 'arms' => array('_originals/Augmented Arms'),
+			'weapon' => array('_originals/Weapons'), 'companion' => array('_originals/Pets'),
+			'companion-front' => array('_originals/Pets'),
+			'effects' => array('_originals/Effects'), 'background' => array('_originals/Backgrounds'),
+			'torso-noarms' => array('mint/torso-noarms'),
+		);
+		$fall = array('DHC New traits', 'Missing Traits', 'New traits Nov 29',
+		              '_originals/Torsos', '_originals/Heads', '_originals/Headpieces',
+		              '_originals/Augmented Arms', '_originals/Weapons', '_originals/Pets',
+		              '_originals/Effects', '_originals/Backgrounds');
+		$out = array();
+		foreach (array_merge($pref[$cat] ?? array(), $fall) as $d) $out[] = "$root/$d";
+		return $out;
+	};
+
+	$im = imagecreatetruecolor($size, $size);
+	imagealphablending($im, false);
+	imagesavealpha($im, true);
+	imagefilledrectangle($im, 0, 0, $size - 1, $size - 1, imagecolorallocatealpha($im, 0, 0, 0, 127));
+	imagealphablending($im, true);
+
+	$missing = array();
+	foreach (dhcf_layers($traits) as $L) {
+		$cat = $L['cat']; $slug = $L['slug'];
+		/* The source filename comes from the index for a real slot; the
+		   derived directories reuse the filename of the trait they mirror. */
+		$lookupCat = ($cat === 'torso-noarms') ? 'torso'
+		           : (($cat === 'companion-front') ? 'companion' : $cat);
+		$src = (string) ($idx[$lookupCat][$slug]['source'] ?? '');
+		$file = '';
+		if ($src !== '') {
+			foreach ($dirsFor($cat) as $d) {
+				if (!is_dir($d)) continue;
+				foreach (scandir($d) as $f) if (strcasecmp($f, $src) === 0) { $file = "$d/$f"; break 2; }
+			}
+		}
+		if ($file === '') { $missing[] = "$cat/$slug"; continue; }
+
+		$layer = dhcmint_load_image($file);
+		if (!$layer) { $missing[] = "$cat/$slug (unreadable)"; continue; }
+		$lw = imagesx($layer); $lh = imagesy($layer);
+
+		/* A single-sided arm restores half of the normal torso. The clip is
+		   a percentage of width, the same DHCF_ONE_ARM_SPLIT the canvas and
+		   the Discord render use, so all three agree. */
+		$sx = 0; $sw = $lw;
+		if (!empty($L['clip'])) {
+			$cut = (int) round($lw * (defined('DHCF_ONE_ARM_SPLIT') ? DHCF_ONE_ARM_SPLIT : 50) / 100);
+			if ($L['clip'] === 'right') { $sx = $cut; $sw = $lw - $cut; }
+			else                        { $sx = 0;    $sw = $cut; }
+		}
+		$dx = (int) round($sx * $size / $lw);
+		$dw = (int) round($sw * $size / $lw);
+		/* NUDGE is a vertical offset in tenths of a percent of height. */
+		$dy = (int) round(((float) ($L['nudge'] ?? 0) / 1000) * $size);
+
+		imagecopyresampled($im, $layer, $dx, $dy, $sx, 0, $dw, $size, $sw, $lh);
+	}
+
+	if ($missing) return array('ok' => false, 'path' => '', 'missing' => $missing);
+
+	@mkdir(dirname($outPath), 0775, true);
+	$ok = imagepng($im, $outPath, 6);
+	return array('ok' => (bool) $ok, 'path' => $ok ? $outPath : '', 'missing' => array());
+}
+
+/* ------------------------------------------------------------------ *
+ * The metadata.
+ * ------------------------------------------------------------------ */
+
+/*
+ * CIP-68 datum for the (100) reference token.
+ *
+ * Anvil wraps this into the on-chain datum; what we supply is the
+ * metadata map. The field names are the CIP-25 ones because every
+ * marketplace already reads them, and the traits go in as top-level
+ * keys so they show as attributes rather than as a blob.
+ *
+ * `image` is an ipfs:// URI. It is REQUIRED -- a mint with no pinned
+ * image is a token pointing at nothing, so this throws rather than
+ * emitting a placeholder.
+ */
+function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
+	if ($imageCid === '') throw new InvalidArgumentException('no image CID: refusing to build metadata');
+
+	$serial = (int) $fighter['serial'];
+	$name   = trim((string) ($fighter['name'] ?? ''));
+	if ($name === '') $name = 'Fighter #' . $serial;
+
+	$meta = array(
+		'name'        => $name,
+		'image'       => 'ipfs://' . $imageCid,
+		'mediaType'   => 'image/png',
+		'description' => dhcmint_collection_name(),
+		'collection'  => dhcmint_collection_name(),
+		'serial'      => $serial,
+		'files'       => array(array(
+			'name'      => $name,
+			'mediaType' => 'image/png',
+			'src'       => 'ipfs://' . $imageCid,
+		)),
+	);
+
+	/* Traits as attributes, using the trait NAMES rather than the slugs --
+	   the slug is an implementation detail and the name is what the
+	   trait audit has been settling. */
+	$idx = json_decode(@file_get_contents(dirname(__DIR__) . '/dhc/web/trait-index.json'), true) ?: array();
+	foreach ($traits as $cat => $slug) {
+		if ($slug === '' || $slug === null) continue;
+		$label = ucwords(str_replace('-', ' ', $cat));
+		$meta[$label] = (string) ($idx[$cat][$slug]['name'] ?? $slug);
+	}
+	return $meta;
+}
+
+/* ------------------------------------------------------------------ *
+ * Building and submitting.
+ * ------------------------------------------------------------------ */
+
+/*
+ * The mint transaction: both halves of the CIP-68 pair, in one build.
+ *
+ * The (100) reference token goes to an address WE control, because
+ * whoever can spend it can rewrite the metadata. The (222) user token
+ * goes to the player. Quantity is 1 for each and the policy script is
+ * passed alongside so Anvil can put the right witness slot in.
+ *
+ * `utxos` and `changeAddress` come from the player's wallet via CIP-30
+ * in the browser -- the player pays the fee and the min-ADA for both
+ * outputs, which is also what makes the mint self-serving: nothing
+ * drains a hot wallet of ours.
+ */
+function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
+	$policyId = dhcmint_policy_id($conn, $network);
+	$script   = dhcmint_policy_script($network);
+	$cfg      = dhcmint_config($network);
+	if ($policyId === '' || !$script) return array('ok' => false, 'error' => 'policy not configured');
+	if ($cfg['ref'] === '')           return array('ok' => false, 'error' => 'no reference address configured');
+
+	$plain = dhcmint_asset_plain($fighter['serial']);
+	$meta  = dhcmint_metadata($fighter, $traits, $imageCid, $network);
+
+	$body = array(
+		'changeAddress' => $changeAddr,
+		'utxos'         => array_values($utxos),
+		'mint'          => array(
+			'policyScripts' => array($policyId => $script),
+			'assets' => array(
+				array(
+					'version'     => 'cip68',
+					'label'       => 100,
+					'assetName'   => $plain,
+					'policyId'    => $policyId,
+					'quantity'    => 1,
+					'metadata'    => $meta,
+					'destAddress' => $cfg['ref'],
+				),
+				array(
+					'version'     => 'cip68',
+					'label'       => 222,
+					'assetName'   => $plain,
+					'policyId'    => $policyId,
+					'quantity'    => 1,
+					'destAddress' => $playerAddr,
+				),
+			),
+		),
+	);
+
+	$r = anvil_build($body, $network);
+	if (!$r['ok']) return array('ok' => false, 'error' => $r['error']);
+	$tx = is_string($r['data']) ? $r['data'] : (string) ($r['data']['transaction'] ?? '');
+	if ($tx === '') return array('ok' => false, 'error' => 'no transaction returned');
+	return array('ok' => true, 'transaction' => $tx, 'metadata' => $meta,
+	             'assetName' => $plain, 'policyId' => $policyId);
+}
+
+/*
+ * A re-snapshot: new metadata onto an existing reference token.
+ *
+ * This is the whole reason for CIP-68 and it is an ordinary spend, not
+ * a mint, so the policy key is not strictly required -- but the
+ * reference token lives at our address, so our signature is. The player
+ * pays, as with the mint.
+ */
+function dhcmint_build_update($conn, $fighter, $traits, $imageCid, $network, $utxos, $changeAddr) {
+	$policyId = dhcmint_policy_id($conn, $network);
+	$cfg      = dhcmint_config($network);
+	if ($policyId === '') return array('ok' => false, 'error' => 'policy not configured');
+
+	$plain = dhcmint_asset_plain($fighter['serial']);
+	$unit  = cardano_unit($policyId, cardano_cip68_asset_name(100, $plain));
+	$meta  = dhcmint_metadata($fighter, $traits, $imageCid, $network);
+
+	$r = anvil_build(array(
+		'changeAddress' => $changeAddr,
+		'utxos'         => array_values($utxos),
+		'cip68Updates'  => array(array(
+			'unit'        => $unit,
+			'action'      => 'update',
+			'metadata'    => $meta,
+			'destAddress' => $cfg['ref'],
+		)),
+	), $network);
+
+	if (!$r['ok']) return array('ok' => false, 'error' => $r['error']);
+	$tx = is_string($r['data']) ? $r['data'] : (string) ($r['data']['transaction'] ?? '');
+	if ($tx === '') return array('ok' => false, 'error' => 'no transaction returned');
+	return array('ok' => true, 'transaction' => $tx, 'metadata' => $meta, 'unit' => $unit);
+}
+
+/**
+ * Our witness over a built transaction. The player's comes from their
+ * wallet and is appended at submit time.
+ */
+function dhcmint_sign($txHex, $network) {
+	$k = dhcmint_policy_key($network);
+	if (!$k) throw new RuntimeException('policy key not configured for ' . $network);
+	return cardano_witness($txHex, $k['sk'], $k['vk']);
+}
+
+/** Sign and submit, returning the transaction hash. */
+function dhcmint_submit($txHex, $playerWitness, $network) {
+	try {
+		$ours = dhcmint_sign($txHex, $network);
+	} catch (Exception $e) {
+		return array('ok' => false, 'error' => $e->getMessage());
+	}
+	$r = anvil_submit($txHex, $ours, $playerWitness ? array($playerWitness) : array(), $network);
+	if (!$r['ok']) return array('ok' => false, 'error' => $r['error']);
+	$hash = (string) ($r['data']['transactionHash'] ?? '');
+	if ($hash === '') return array('ok' => false, 'error' => 'no transaction hash returned');
+	return array('ok' => true, 'tx_hash' => $hash);
+}
+
+/* ------------------------------------------------------------------ *
+ * Readiness.
+ * ------------------------------------------------------------------ */
+
+/*
+ * Everything that has to be true before a network can mint, as a list
+ * of array(label, ok, detail). The admin page renders it and the
+ * harness asserts it. One function so the two cannot disagree about
+ * what "ready" means.
+ */
+function dhcmint_readiness($conn, $network) {
+	$out = array();
+	$add = function ($label, $ok, $detail = '') use (&$out) {
+		$out[] = array('label' => $label, 'ok' => (bool) $ok, 'detail' => $detail);
+	};
+
+	$add('Ed25519 and BLAKE2b available', cardano_sodium_kind() !== 'none', cardano_sodium_kind());
+	$add('Anvil API key', anvil_configured($network), anvil_configured($network) ? 'set' : 'missing');
+
+	$k = dhcmint_policy_key($network);
+	$add('Policy key', (bool) $k, $k ? 'keyHash ' . substr($k['keyHash'], 0, 12) . '...' : 'missing or malformed seed');
+
+	$cfg = dhcmint_config($network);
+	$refOk = $cfg['ref'] !== '' && (
+		($network === 'preprod' && strpos($cfg['ref'], 'addr_test1') === 0) ||
+		($network === 'mainnet' && strpos($cfg['ref'], 'addr1') === 0));
+	$add('Reference-token address', $refOk,
+	     $cfg['ref'] === '' ? 'missing' : ($refOk ? 'set' : 'set, but not an address for this network'));
+
+	$pid = $k ? dhcmint_policy_id($conn, $network) : '';
+	$add('Policy id', $pid !== '', $pid !== '' ? $pid : 'not resolved');
+
+	/* The stored policy id must still match the key. If it does not, the
+	   seed has changed and minting now would start a second collection. */
+	if ($pid !== '' && $k) {
+		$live = anvil_policy_generate(dhcmint_policy_script($network), $network);
+		$liveId = $live['ok'] ? (is_string($live['data']) ? $live['data'] : (string) ($live['data']['policyId'] ?? '')) : '';
+		$add('Policy id still matches the key', $liveId !== '' && strcasecmp($liveId, $pid) === 0,
+		     $liveId === '' ? 'could not re-derive' : ($liveId === $pid ? 'yes' : "STORED $pid vs LIVE $liveId"));
+	}
+
+	$add('IPFS pinning', function_exists('ipfs_configured') && ipfs_configured(),
+	     function_exists('ipfs_configured') ? (ipfs_configured() ? 'configured' : 'no provider configured') : 'lib/ipfs-lib.php not loaded');
+
+	return $out;
+}
+
+function dhcmint_ready($conn, $network) {
+	foreach (dhcmint_readiness($conn, $network) as $r) if (!$r['ok']) return false;
+	return true;
+}

@@ -1,0 +1,164 @@
+<?php
+/**
+ * dhcmint-harness.php -- the mint checks that need no key and no network.
+ *
+ * Run: php dhcmint-harness.php
+ *
+ * EVERYTHING HERE IS OFFLINE AND DETERMINISTIC. The parts that need a
+ * key or a server answer live on admin-mint.php instead, because a CLI
+ * probe cannot answer what the web SAPI has and because a harness that
+ * needs the internet is a harness nobody runs.
+ *
+ * What it is actually protecting:
+ *
+ *   The CIP-67 label maths. Four constants with published values; get
+ *   one wrong and every asset name is a different asset from the one
+ *   intended, discovered after minting.
+ *
+ *   The CBOR body walk. Sign the wrong bytes and the signature is
+ *   valid over nothing. The error a node returns says "invalid
+ *   witness", which sounds like a key problem and is not.
+ *
+ *   That a network is never guessed. The cost of defaulting to the
+ *   wrong one is a real transaction during a rehearsal.
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+require_once __DIR__ . '/lib/cardano-lib.php';
+require_once __DIR__ . '/lib/anvil-lib.php';
+require_once __DIR__ . '/lib/ipfs-lib.php';
+require_once __DIR__ . '/dhcfighters-config.php';
+require_once __DIR__ . '/lib/dhcmint-lib.php';
+
+$fail = 0;
+function ok($cond, $what) {
+	global $fail;
+	if ($cond) { echo "  ok    $what\n"; return true; }
+	$fail++; echo "  FAIL  $what\n"; return false;
+}
+
+/* ---------------------------------------------------------------- */
+echo "CIP-67 asset name labels match the published constants\n";
+foreach (array(100 => '000643b0', 222 => '000de140',
+               333 => '0014df10', 444 => '001bc280') as $label => $want) {
+	ok(cardano_cip68_label($label) === $want, "label $label is $want");
+}
+ok(cardano_cip68_asset_name(222, 'DHCF000001') === '000de140' . bin2hex('DHCF000001'),
+   'a full asset name is label + hex name');
+
+$tooLong = str_repeat('X', 29);
+$threw = false;
+try { cardano_cip68_asset_name(222, $tooLong); } catch (Exception $e) { $threw = true; }
+ok($threw, 'an asset name past 32 bytes is refused rather than truncated');
+
+/* ---------------------------------------------------------------- */
+echo "\nthe transaction body is found byte for byte\n";
+$body = cardano_cbor_map(array(
+	0 => cardano_cbor_array(array(cardano_cbor_array(array(
+		cardano_cbor_bytes(str_repeat("\x11", 32)), cardano_cbor_head(0, 1))))),
+	1 => cardano_cbor_array(array(cardano_cbor_array(array(
+		cardano_cbor_bytes(str_repeat("\x22", 57)), cardano_cbor_head(0, 1500000))))),
+	2 => cardano_cbor_head(0, 180000),
+	9 => cardano_cbor_map(array(0 => cardano_cbor_bytes(str_repeat("\x33", 300)))),
+));
+$definite   = cardano_cbor_array(array($body, cardano_cbor_map(array()), chr(0xf5), chr(0xf6)));
+$indefinite = chr(0x9f) . $body . cardano_cbor_map(array()) . chr(0xf5) . chr(0xf6) . chr(0xff);
+
+ok(cardano_tx_body_bytes(bin2hex($definite)) === $body,   'definite-length transaction');
+ok(cardano_tx_body_bytes(bin2hex($indefinite)) === $body, 'indefinite-length transaction');
+ok(strlen(cardano_tx_id(bin2hex($definite))) === 64,      'the transaction id is 32 bytes');
+
+$threw = false;
+try { cardano_tx_body_bytes('not hex at all'); } catch (Exception $e) { $threw = true; }
+ok($threw, 'a transaction that is not hex is refused');
+
+/* ---------------------------------------------------------------- */
+echo "\nthe policy witness is a witness\n";
+if (!ok(cardano_sodium_kind() !== 'none', 'Ed25519 is available (' . cardano_sodium_kind() . ')')) {
+	echo "\n  skipping the signing checks\n";
+} else {
+	$k = cardano_key_from_seed(str_repeat("\x07", 32));
+	ok(strlen(hex2bin($k['keyHash'])) === 28, 'the key hash is BLAKE2b-224');
+	ok($k['keyHash'] === cardano_key_from_seed(str_repeat("\x07", 32))['keyHash'],
+	   'the same seed always gives the same key hash');
+
+	$wHex = cardano_witness(bin2hex($definite), $k['sk'], $k['vk']);
+	$w    = hex2bin($wHex);
+	ok(substr($w, 0, 3) === "\xa1\x00\x81", 'the witness set is {0: [ ... ]} as a wallet returns it');
+
+	$sig  = substr($w, -64);
+	$vk   = substr($w, -98, 32);
+	$txid = cardano_blake2b(cardano_tx_body_bytes(bin2hex($definite)), 32);
+	ok(bin2hex($vk) === $k['vk'], 'the witness carries our public key');
+	$verify = function_exists('sodium_crypto_sign_verify_detached')
+		? sodium_crypto_sign_verify_detached($sig, $txid, $vk)
+		: ParagonIE_Sodium_Compat::crypto_sign_verify_detached($sig, $txid, $vk);
+	ok($verify, 'the signature verifies against the BODY hash, not the whole transaction');
+
+	/* The thing this is really for: signing the whole transaction
+	   instead of the body produces a signature that verifies against
+	   nothing a node will check. */
+	$wrong = cardano_blake2b($definite, 32);
+	$verifyWrong = function_exists('sodium_crypto_sign_verify_detached')
+		? sodium_crypto_sign_verify_detached($sig, $wrong, $vk)
+		: ParagonIE_Sodium_Compat::crypto_sign_verify_detached($sig, $wrong, $vk);
+	ok(!$verifyWrong, 'and NOT against the hash of the whole transaction');
+}
+
+/* ---------------------------------------------------------------- */
+echo "\na network is never guessed\n";
+foreach (array('testnet', 'preview', '', 'MAINNET', 'prod') as $bad) {
+	$threw = false;
+	try { anvil_network_guard($bad); } catch (Exception $e) { $threw = true; }
+	ok($threw, '"' . $bad . '" is refused');
+}
+ok(anvil_network_guard('preprod') === 'preprod' && anvil_network_guard('mainnet') === 'mainnet',
+   'the two real networks are accepted');
+
+/* ---------------------------------------------------------------- */
+echo "\nnothing proceeds unconfigured\n";
+$r = anvil_call('policy.generate', array(), 'mutation', 'preprod');
+ok(!$r['ok'], 'an API call with no key fails rather than hanging');
+$r = ipfs_pin(__FILE__);
+ok(!$r['ok'], 'a pin with no provider configured fails');
+
+$threw = false;
+try { dhcmint_metadata(array('serial' => 1, 'name' => 'x'), array(), '', 'preprod'); }
+catch (Exception $e) { $threw = true; }
+ok($threw, 'metadata refuses to be built without a pinned image');
+
+/* ---------------------------------------------------------------- */
+echo "\nasset names are stable and bounded\n";
+ok(dhcmint_asset_plain(1) === 'DHCF000001', 'serial 1 is DHCF000001');
+ok(dhcmint_asset_plain(226) === 'DHCF000226', 'serial 226 is DHCF000226');
+ok(strlen(cardano_cip68_asset_name(222, dhcmint_asset_plain(999999))) <= 64,
+   'the longest serial still fits in 32 bytes with its label');
+$threw = false;
+try { dhcmint_asset_plain(0); } catch (Exception $e) { $threw = true; }
+ok($threw, 'serial 0 is refused');
+
+/* ---------------------------------------------------------------- */
+echo "\nthe new policy is not the old collection's\n";
+ok(defined('DHCF_POLICY'), 'DHCF_POLICY (the existing 226) is defined');
+if (defined('DHCF_POLICY')) {
+	$seed = str_repeat("\x07", 32);
+	$k = cardano_key_from_seed($seed);
+	ok(strcasecmp($k['keyHash'], DHCF_POLICY) !== 0,
+	   'a mint key hash is never the existing policy id');
+}
+
+/* ---------------------------------------------------------------- */
+echo "\nnothing in the mint libraries prints\n";
+foreach (array('lib/anvil-lib.php', 'lib/cardano-lib.php',
+               'lib/dhcmint-lib.php', 'lib/ipfs-lib.php') as $f) {
+	$src = file_get_contents(__DIR__ . '/' . $f);
+	if (function_exists('harness_strip_comments')) $src = harness_strip_comments($src);
+	else $src = preg_replace('~/\*.*?\*/|//[^\n]*~s', '', $src);
+	preg_match_all('~^.*\b(echo|print_r|var_dump|printf)\b.*$~m', $src, $m);
+	$live = array();
+	foreach ($m[0] as $line) if (strpos(trim($line), 'function ') !== 0) $live[] = trim($line);
+	ok(!$live, "$f prints " . count($live) . ' time(s)');
+}
+
+echo "\n" . ($fail ? "$fail check(s) FAILED\n" : "all checks passed\n");
+exit($fail ? 1 : 0);
