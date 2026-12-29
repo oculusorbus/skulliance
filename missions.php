@@ -2096,7 +2096,7 @@ function ms_e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 	 *
 	 * A 100% item leaves a budget of zero, so it clears the crew outright
 	 * -- which is what the old inventory's clearSuccessRate() did, and the
-	 * whole reason Max Maxi can send twenty missions off one roster.
+	 * whole reason Max Maxi can send thirty missions off one roster.
 	 */
 	function shedToFit() {
 		var cap = boostBudget();

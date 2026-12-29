@@ -2478,21 +2478,39 @@ function renderStartAutoMissionsButton($conn) {
 }
 
 /* ------------------------------------------------------------------ *
- * MAX MAXI -- two missions on every unlocked Maxingo level from 2 up, in one
- * click. Eighteen missions with all ten levels open.
+ * MAX MAXI -- three missions on every unlocked Maxingo level from 2 up, in one
+ * click. Twenty-seven missions with all ten levels open.
  *
  * A trait farm, deliberately. Maxingo missions are the platform's one drop
  * source that is not a game, and the DHC daily cap is three traits a day from
  * missions however many are claimed -- so the value here is not volume, it is
- * SPREAD. Each level has its own duration, so a pair launched on the same day
- * comes due on a different day from every other level's pair. Two coming due
- * together, plus one from the steady Start All Free stream, is three: the cap,
- * exactly, on each of those days rather than all at once.
+ * SPREAD. Each level has its own duration, so a trio launched on the same day
+ * comes due on a different day from every other level's trio.
  *
  * Level 1 is left out for that same reason -- see MAX_MAXI_MIN_LEVEL.
  *
- * That is also why it is two and not three. The third slot belongs to the
- * routine free run, which the player is doing anyway.
+ * IT WAS TWO, AND THE REASONING FOR THAT WAS WRONG IN PRACTICE.
+ *
+ * The third slot was being left for the routine free run, so that two
+ * coming due plus one free made exactly three. The owner, who has run this
+ * button many more times than it has been reasoned about: Max Maxi has to
+ * go FIRST, because the 100% item needs the roster home -- which is
+ * precisely why there are fewer free missions left to send afterwards. So
+ * the third trait did not reliably arrive, and when it did it came off a
+ * LOWER level, which rolls on a worse table (see DHCF_GAMES['maxingo']).
+ *
+ * Three of the deepest level available beats two of it plus one of
+ * something shallow. The cap is filled either way; this fills it with the
+ * better rolls.
+ *
+ * AND THE CAP IS SPENT ON WHAT IS CHOSEN, NOT ON WHAT COMES DUE. Missions
+ * are collected one at a time rather than all at once, so the player
+ * decides which three of the day's completions are claimed. That is what
+ * makes the whole argument about leaving a slot free beside the point:
+ * nothing is competing for a slot, because nothing is claimed by
+ * accident. Three deep ones ready means three deep ones taken.
+ *
+ * MAX_MAXI_PER_LEVEL is the one place the number lives.
  *
  * Every mission goes out with a 100% Success item (id 1), which guarantees the
  * completion and sends no NFTs -- the item is the whole loadout. The NFTs still
@@ -2515,6 +2533,17 @@ function renderStartAutoMissionsButton($conn) {
  * the slots the deeper levels are being launched to fill on their own due days.
  */
 define('MAX_MAXI_MIN_LEVEL', 2);
+
+/*
+ * How many go out on each unlocked level. Three, the owner's call, which
+ * is twenty-seven missions with all ten levels open rather than
+ * eighteen -- and he is aware of what it does to the cap.
+ *
+ * A CONSTANT RATHER THAN A LITERAL IN THE LOOP, because the number is
+ * referenced by the comments above, by missions.md and by two harness
+ * notes, and a bare `$i < 3` is exactly how those drift from it.
+ */
+define('MAX_MAXI_PER_LEVEL', 3);
 
 /** The Maxingo project id, or 0 if the DHC config is not installed. */
 function maxMaxiProjectId() {
@@ -2627,7 +2656,7 @@ function startMaxMaxiMissions($conn) {
 	$short_cash = false;
 
 	foreach ($quests as $quest) {
-		for ($i = 0; $i < 2; $i++) {
+		for ($i = 0; $i < MAX_MAXI_PER_LEVEL; $i++) {
 			// No 100% item, no mission. This is the one item the button cannot
 			// substitute for: without it the mission is a gamble, and a farm
 			// that sometimes fails is not what this promises.

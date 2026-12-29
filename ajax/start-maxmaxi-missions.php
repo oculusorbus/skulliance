@@ -1,7 +1,7 @@
 <?php
 /**
  * ajax/start-maxmaxi-missions.php
- * Max Maxi: two missions on every unlocked Maxingo level, each carrying a
+ * Max Maxi: three missions on every unlocked Maxingo level, each carrying a
  * 100% Success item. See startMaxMaxiMissions() in db.php for the why.
  *
  * The entitlement check lives in that function, not here -- the hidden button
@@ -15,7 +15,7 @@ include '../skulliance.php';
 if(!isset($_SESSION['userData']['user_id'])){ exit; }
 
 /* THESE RUN LONG AND MUST NOT BE CUT OFF HALFWAY.
-   Max Maxi launches up to twenty missions in one request and Start All Auto
+   Max Maxi launches up to thirty missions in one request and Start All Auto
    enumerates item subsets per project; PHP's default 30s ceiling is a real
    risk on a loaded host. None of them is transactional, so a timeout does
    not roll back -- it leaves half a batch launched and the browser with no

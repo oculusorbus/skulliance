@@ -261,7 +261,7 @@ ok(!wrote('mission'), 'nothing written for an empty load-out');
 /*
  * AN ITEM-ONLY LOAD-OUT IS LEGAL, BUT ONLY WITH THE ROSTER HOME.
  *
- * Start Max Maxi launches with no NFTs at all -- that is how twenty
+ * Start Max Maxi launches with no NFTs at all -- that is how thirty
  * missions go out on one roster -- but renderMaxMaxiMissionsButton()
  * refuses to appear unless maxMaxiAvailableNfts() > 0. Holding NFTs back
  * is what buys the right to spend an item; send everything and you are
