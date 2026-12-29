@@ -237,6 +237,41 @@ foreach (array('mint-prepare', 'mint-build', 'mint-submit') as $e) {
 	ok(strpos($src, 'dhcmint_gate(') !== false, "$e goes through the one gate");
 }
 
+echo "\nevery minted picture stays reproducible\n";
+$prep = (string) @file_get_contents(__DIR__ . '/ajax/mint-prepare.php');
+ok(strpos($prep, "'traits'") !== false && strpos($prep, "json_encode(\$g['traits'])") !== false,
+   'the exact trait slugs are frozen into the mint row');
+ok(dhcmint_recipe(array('traits' => '{"head":"mk100"}')) === array('head' => 'mk100'),
+   'and can be read back as a recipe');
+ok(dhcmint_recipe(array()) === array() && dhcmint_recipe(array('traits' => 'rubbish')) === array(),
+   'a missing or unreadable recipe reads as empty rather than throwing');
+
+/*
+ * The property the recovery story rests on. If this stops being true,
+ * a re-render produces a different CID and every token would need an
+ * on-chain update instead of a free re-pin.
+ */
+/* dhcmint_render() pulls dhcfighters-lib in itself, so do not gate this on
+   dhcf_layers() already existing -- that is how this check silently did
+   not run the first time, which is worse than not having it. */
+if (is_file(__DIR__ . '/dhc/web/trait-index.json')) {
+	$ti = json_decode((string) file_get_contents(__DIR__ . '/dhc/web/trait-index.json'), true);
+	if (!empty($ti['head'])) {
+		$tr = array('head' => array_keys($ti['head'])[0]);
+		$a = sys_get_temp_dir() . '/dhcmint-det-a.png';
+		$b = sys_get_temp_dir() . '/dhcmint-det-b.png';
+		$ra = dhcmint_render($tr, 1, $a, 400);
+		$rb = dhcmint_render($tr, 1, $b, 400);
+		if ($ra['ok'] && $rb['ok']) {
+			ok(hash_file('sha256', $a) === hash_file('sha256', $b),
+			   'the same traits render byte-identically, so the CID is reproducible');
+		} else {
+			echo "  (no full-resolution art here, skipping the determinism check)\n";
+		}
+		@unlink($a); @unlink($b);
+	}
+}
+
 echo "\nthe pinning cap is known before it arrives\n";
 ok(ipfs_file_cap('pinata') === 500 && ipfs_file_cap('filebase') === 500,
    'the 500-file free-tier caps are written down');

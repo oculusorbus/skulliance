@@ -204,7 +204,12 @@ nobody notices until it is immutable.
 
 ### Pinning
 
-**Decided: start on a free tier, track the file count, move when it fills.**
+**Decided: Pinata's free tier, track the file count, move when it fills.**
+
+Pinata because there is already an account, and because the platform's own image
+cache already falls back to Pinata's gateway when `ipfs.io` and `dweb.link`
+rate-limit this server — so it is the one provider already known to work here
+for retrieval as well as storage.
 
 Space is never the constraint — a 5 GB tier holds thousands of Fighters. The
 limit that actually arrives is the **500 pinned-file cap** on Pinata's and
@@ -230,6 +235,27 @@ insurance; the provider is the convenience.
 
 `ipfs-lib.php` is a seam rather than a provider, so switching is a credentials
 file rather than a rewrite.
+
+#### If every pinning service vanished
+
+The pictures are still recoverable, and more cheaply than a re-mint. The render
+is **byte-deterministic** — the same trait slugs produce the same PNG and
+therefore the same CID, verified across repeated runs and stable regardless of
+the order the traits arrive in. So the recovery is: re-render, get the identical
+CID back, re-pin it anywhere, and **every token that already exists resolves
+again** with no transaction, no fee and no involvement from holders.
+
+`cip68Updates` is the fallback for when the bytes genuinely cannot be
+reproduced — a future PHP with a different zlib, or revised artwork — and
+because we hold the reference tokens, that is a batch job rather than a
+negotiation with owners.
+
+That recovery depends on the **slugs** surviving, and they nearly did not.
+`dhc_fighters.traits` is the live build and changes the moment a player re-kits;
+the metadata stores trait *names*, which the trait audit is actively rewriting.
+So `dhc_mints.traits` freezes the exact slugs at mint time and never updates
+them. Without it, a re-kitted Fighter's earlier snapshot would exist on chain
+with nothing left that could rebuild it.
 
 #### Arweave, and what it would and would not buy
 

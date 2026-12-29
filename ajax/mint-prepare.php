@@ -89,6 +89,9 @@ try {
 dhcmint_set_state($conn, $row['id'], 'pinned', array(
 	'image_cid'  => $pin['cid'],
 	'pinned_by'  => (string) ($pin['provider'] ?? ipfs_provider()),
+	/* The slugs that made this picture, frozen. dhc_fighters.traits is
+	   the live build and moves when the player re-kits; this must not. */
+	'traits'     => json_encode($g['traits']),
 	'asset_name' => dhcmint_asset_plain($fighter['serial']),
 	'policy_id'  => dhcmint_policy_id($conn, $network),
 	'metadata'   => json_encode($meta),

@@ -175,6 +175,7 @@ function dhcmint_install($conn) {
 			asset_name  VARCHAR(64)  NOT NULL DEFAULT '',
 			image_cid   VARCHAR(128) NOT NULL DEFAULT '',
 			pinned_by   VARCHAR(24)  NOT NULL DEFAULT '',
+			traits      TEXT         NULL,
 			metadata    MEDIUMTEXT   NULL,
 			dest_addr   VARCHAR(140) NOT NULL DEFAULT '',
 			tx_body     MEDIUMTEXT   NULL,
@@ -537,6 +538,29 @@ function dhcmint_submit($txHex, $playerWitness, $network) {
 	$hash = (string) ($r['data']['transactionHash'] ?? '');
 	if ($hash === '') return array('ok' => false, 'error' => 'no transaction hash returned');
 	return array('ok' => true, 'tx_hash' => $hash);
+}
+
+/*
+ * THE RECIPE FOR THE PICTURE, FROZEN AT MINT TIME.
+ *
+ * The render is byte-deterministic: the same trait slugs produce the
+ * same PNG and therefore the same CID, on the same stack. That is the
+ * real disaster recovery -- if every pinning service vanished, we
+ * re-render, get the identical CID back, re-pin it anywhere, and every
+ * token that already exists resolves again with no transaction and no
+ * involvement from holders.
+ *
+ * But that only works if the SLUGS survive, and they nearly did not.
+ * dhc_fighters.traits is the LIVE build and changes the moment a player
+ * re-kits; the metadata stores trait NAMES, which the trait audit is
+ * actively rewriting. So the row records the exact slugs it minted,
+ * here, at the time, and never updates them. Without it a re-kitted
+ * Fighter's earlier snapshot would be unreproducible -- the picture
+ * would exist on chain with nothing left that could rebuild it.
+ */
+function dhcmint_recipe($row) {
+	$t = json_decode((string) ($row['traits'] ?? ''), true);
+	return is_array($t) ? $t : array();
 }
 
 /*
