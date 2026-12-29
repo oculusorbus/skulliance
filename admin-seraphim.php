@@ -82,10 +82,14 @@ flip.</b> Space serves a ball.</p>
         <input type="range" id="ni" min="5" max="20" step="1" value="11"></label>
     </details>
 
-    <details class="sx-card" data-k="fight">
+    <details class="sx-card" data-k="fight" open>
       <summary>The fight</summary>
       <label>Head hits to crack <output id="o-hp"></output>
-        <input type="range" id="hp" min="1" max="12" step="1" value="5"></label>
+        <input type="range" id="hp" min="1" max="16" step="1" value="4"></label>
+      <p class="sx-note">Four by default, which is what lights the Warden's eyes:
+      SKULL_HP is 8 and the fire fires at <code>hp &gt;&gt; 1</code>. The first head
+      breaking is the same beat on this floor - a change the player SEES rather than
+      a counter they read.</p>
       <label>Spin speed <output id="o-spin"></output>
         <input type="range" id="spin" min="0.05" max="12.0" step="0.05" value="1.20"></label>
       <label>Hits to break the outer ring <output id="o-ohp"></output>
@@ -761,7 +765,21 @@ flip.</b> Space serves a ball.</p>
       var p = ball.getPosition(), d = Vec2.distance(p, HEAD);
       /* The head, as a collision: a simple radial test rather than a
          body, because what is being tested here is the rings. */
-      if (phase === 'head' && d < 0.55) {
+      /*
+       * THE HEAD'S HIT RADIUS FOLLOWS ITS ART.
+       *
+       * This was a hardcoded 0.55 while the drawn head is sized by the
+       * hs slider -- so scaling the art to fit a plate moved the picture
+       * and left the hitbox where it was. A head that is struck off its
+       * own face is the same class of fault as the blades drifting from
+       * their talons, and just as invisible: the ball simply bounces off
+       * nothing, or passes through a jaw.
+       *
+       * 0.26 of the sprite's width, which is the core and its collar
+       * rather than the whole painted head -- the horns and the halo are
+       * not meant to be hittable.
+       */
+      if (phase === 'head' && d < val('hs') * 0.26) {
         var v = ball.getLinearVelocity();
         ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
         hitHead();
