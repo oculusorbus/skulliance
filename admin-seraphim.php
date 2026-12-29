@@ -106,6 +106,20 @@ flip.</b> Space serves a ball.</p>
         <input type="file" id="a-h1" accept="image/*"></label>
       <label>Head, open core
         <input type="file" id="a-h2" accept="image/*"></label>
+      <label>Outer blade (one blade, isolated)
+        <input type="file" id="a-ro" accept="image/*"></label>
+      <label>Inner blade (one blade, isolated)
+        <input type="file" id="a-ri" accept="image/*"></label>
+      <p class="sx-note">One blade each, not the whole ring - it gets copied around
+      the circle so every drawn blade sits on its own collision circle.</p>
+      <label>Outer blade scale <output id="o-ros"></output>
+        <input type="range" id="ros" min="0.60" max="4.00" step="0.02" value="2.40"></label>
+      <label>Inner blade scale <output id="o-ris"></output>
+        <input type="range" id="ris" min="0.60" max="4.00" step="0.02" value="2.40"></label>
+      <label>Outer blade turn <output id="o-rot"></output>
+        <input type="range" id="rot" min="-180" max="180" step="5" value="0"></label>
+      <label>Inner blade turn <output id="o-rit"></output>
+        <input type="range" id="rit" min="-180" max="180" step="5" value="0"></label>
       <label>Head size <output id="o-hs"></output>
         <input type="range" id="hs" min="0.80" max="3.20" step="0.02" value="2.16"></label>
       <label>Head centre, up/down <output id="o-hy"></output>
@@ -185,7 +199,7 @@ flip.</b> Space serves a ball.</p>
    * reload asks again -- which is the right trade while the art changes
    * every few minutes.
    */
-  var ART = { bg: null, h1: null, h2: null };
+  var ART = { bg: null, h1: null, h2: null, ro: null, ri: null };
   function pick(inputId, key) {
     document.getElementById(inputId).addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
@@ -196,6 +210,7 @@ flip.</b> Space serves a ball.</p>
     });
   }
   pick('a-bg', 'bg'); pick('a-h1', 'h1'); pick('a-h2', 'h2');
+  pick('a-ro', 'ro'); pick('a-ri', 'ri');
 
   /*
    * AND A WAY IN THAT IS NOT A FILE PICKER. Once a plate is on the
@@ -257,6 +272,16 @@ flip.</b> Space serves a ball.</p>
    * ---------------------------------------------------------------- */
   var world, ball = null, flipL, flipR, head = null, outer = [], inner = [];
   var phase = 'head', hits = 0, spin = 0, ringR = 0, started = 0, tell = '';
+  /*
+   * THE RING ANGLE IS ACCUMULATED, not derived from the clock.
+   *
+   * It used to be `performance.now()/1000 * spin`, which is absolute
+   * time multiplied by the current speed -- so the instant a blade hit
+   * dropped the spin, every blade JUMPED to wherever that new multiple
+   * put it. Slowing the shield is the entire mechanic, so the one
+   * moment it mattered was the one moment it teleported.
+   */
+  var ringAng = 0;
 
   function wall(x1, y1, x2, y2) {
     var b = world.createBody();
@@ -406,7 +431,8 @@ flip.</b> Space serves a ball.</p>
     /* The rings: out in shield, away in open. */
     var want = (phase === 'shield') ? 1 : (phase === 'open' ? 0 : 0);
     ringR += (want - ringR) * Math.min(1, dt * 2.2);
-    var ang = (performance.now() / 1000);
+    ringAng += spin * dt;
+    var ang = ringAng;
     var ro = val('ro') * ringR, ri = val('ri') * ringR;
 
     function place(list, radius, dir) {
@@ -543,17 +569,33 @@ flip.</b> Space serves a ball.</p>
       ctx.drawImage(hImg, sx(HEAD.x) - hw / 2, sy(HEAD.y) - hh / 2, hw, hh);
     }
 
-    /* The rings, over the head. */
+    /*
+     * THE BLADES. One isolated blade per ring, copied around the circle
+     * so each drawn blade sits exactly on the collision circle it
+     * represents -- which a single whole-ring image could not do.
+     *
+     * Rotated to the RADIAL angle, with a turn slider because no art
+     * arrives pointing the way the maths assumes and editing a constant
+     * to find out is the level 1 mistake again. Falls back to the drawn
+     * talon when no art is loaded, so the room is never empty.
+     */
     if (ringR > 0.01) {
       var br = val('br') * PPU;
-      outer.forEach(function (b) {
-        var p = b.getPosition();
-        talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), 1);
-      });
-      inner.forEach(function (b) {
-        var p = b.getPosition();
-        talon(sx(p.x), sy(p.y), br, -Math.atan2(p.y - HEAD.y, p.x - HEAD.x), -1);
-      });
+      function blades(list, img, scale, turn, dir) {
+        list.forEach(function (b) {
+          var p = b.getPosition();
+          var rad = -Math.atan2(p.y - HEAD.y, p.x - HEAD.x);
+          if (!img) { talon(sx(p.x), sy(p.y), br, rad, dir); return; }
+          var w = br * scale, h = w * (img.height / img.width);
+          ctx.save();
+          ctx.translate(sx(p.x), sy(p.y));
+          ctx.rotate(rad + turn * Math.PI / 180);
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          ctx.restore();
+        });
+      }
+      blades(outer, ART.ro, val('ros'), val('rot'),  1);
+      blades(inner, ART.ri, val('ris'), val('rit'), -1);
     }
 
     if (phase === 'core') {
@@ -628,12 +670,15 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
-      out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs')
+      out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs'
+                         || id === 'rot' || id === 'rit')
         ? el.value : parseFloat(el.value).toFixed(2);
-      if (id === 'hs' || id === 'hy') return;   /* art placement, not clearance */
+      /* Art placement, not clearance -- these never change the geometry. */
+      if (id === 'hs' || id === 'hy' || id === 'ros' || id === 'ris'
+          || id === 'rot' || id === 'rit') return;
       showGaps();
     }
     el.addEventListener('input', function () {
