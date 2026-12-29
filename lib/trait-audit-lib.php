@@ -1019,6 +1019,56 @@ function ta_apply_answers($rows, $ans, $done) {
 	return $rows;
 }
 
+/*
+ * THE RULES THAT WERE SETTLED IN BULK, WRITTEN OUT FOR SOMEBODY WHO WAS
+ * NOT IN THE ROOM.
+ *
+ * The owner's pass clears most of the list before the artist opens it --
+ * 69 traits of 77 on the first run. Those renames are real and they are
+ * invisible: the artist sees eight cards and no sign of what happened to
+ * the other sixty-nine. That is the wrong way round. They know this art
+ * better than anyone, and a blanket rule is exactly the kind of decision
+ * worth a second opinion before it is permanent.
+ *
+ * So each settled rule is summarised with what it does, how many traits
+ * it touches, and a few real before-and-afters, and they can say it
+ * looks right or that they would do it differently. Disagreeing does not
+ * undo anything -- it raises it for the owner, which is the honest
+ * description and what the buttons say.
+ */
+function ta_rule_summary($conn) {
+	$done  = ta_settled($conn);
+	$says  = ta_blanket_rules();
+	$label = ta_rule_labels();
+	$state = ta_review_state($conn);
+	$out   = array();
+
+	foreach ($done as $rule => $decision) {
+		if (!isset($says[$rule])) continue;
+		$examples = array(); $n = 0;
+		foreach ($state as $r) {
+			$hit = false;
+			foreach ($r['issues'] as $i) if ($i['rule'] === $rule) { $hit = true; break; }
+			if (!$hit) continue;
+			$n++;
+			if (count($examples) < 4 && $r['fix'] !== '' && $r['fix'] !== $r['name']) {
+				$examples[] = array('cat' => $r['cat'], 'slug' => $r['slug'],
+				                    'from' => $r['name'], 'to' => $r['fix']);
+			}
+		}
+		$out[] = array(
+			'rule' => $rule,
+			'label' => $label[$rule] ?? $rule,
+			'decision' => $decision,
+			'does' => $decision === 'agree' ? $says[$rule][0] : $says[$rule][1],
+			'count' => $n,
+			'examples' => $examples,
+		);
+	}
+	usort($out, function ($a, $b) { return $b['count'] - $a['count']; });
+	return $out;
+}
+
 /** Just the ones still needing a person, with the runs re-drawn around them. */
 function ta_open_traits($conn) {
 	return ta_mark_groups(array_filter(ta_review_state($conn),

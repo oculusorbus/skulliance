@@ -58,6 +58,7 @@ $tr_conv  = ta_conventions();
 $tr_idx   = ta_index();
 $tr_rules = ta_blanket_rules();
 $tr_done_rules = ta_settled($conn);
+$tr_summary    = ta_rule_summary($conn);
 
 /* How many cards the bulk decisions have already taken off the list. */
 $tr_cleared = 0;
@@ -134,6 +135,16 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 .settled-by { margin:0 0 10px; font-size:.82rem; color:var(--ok);
   border-left:2px solid var(--ok); padding-left:9px; }
 .settled-by b { color:var(--ink); }
+
+.settled { margin:22px 0 10px; }
+.settled h2 { font-size:1.15rem; margin:0 0 8px; }
+.scard .now { margin:0 0 8px; font-size:1rem; }
+.scard .why { font-size:.86rem; }
+.eg { list-style:none; margin:10px 0 0; padding:0; font-size:.84rem; }
+.eg li { padding:3px 0; border-top:1px solid var(--edge); }
+.eg s { color:var(--dim); text-decoration-color:var(--dim); }
+.eg b { color:var(--ok); font-weight:600; }
+.eg li b::before { content:"\2192\00a0"; color:var(--dim); }
 
 .house { margin-top:38px; border-top:1px solid var(--edge); padding-top:22px; }
 .house h2 { font-size:1.15rem; margin:0 0 8px; }
@@ -233,6 +244,45 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
     <div class="own"><input class="sug" type="hidden" value=""><textarea class="note"
       placeholder="Why, for the record (optional)"></textarea></div>
     <div class="saved"><?php echo $rd ? 'Saved' : ''; ?></div>
+  </div>
+  <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($tr_summary): ?>
+<section class="settled">
+  <h2>Already decided across the whole collection</h2>
+  <p class="lede">These were applied in one go rather than trait by trait, which is why the
+  list below is short. <b>Nothing here needs an answer</b> &mdash; but you know this art better
+  than anyone, so if one of them looks wrong, say so. Saying so does not undo it; it puts it
+  in front of Jeremiah before the names are locked.</p>
+
+  <?php foreach ($tr_summary as $c): $ck = '_ruleack/' . $c['rule'];
+        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null; ?>
+  <div class="card scard<?php echo $ca ? ' is-done' : ''; ?>"
+       data-cat="_ruleack" data-slug="<?php echo htmlspecialchars($c['rule']); ?>">
+    <p class="now"><?php echo htmlspecialchars($c['label']); ?>
+      <span class="tally"><?php echo (int) $c['count']; ?>
+        trait<?php echo $c['count'] === 1 ? '' : 's'; ?></span></p>
+    <div class="why"><?php echo htmlspecialchars($c['does']); ?></div>
+    <?php if ($c['examples']): ?>
+      <ul class="eg">
+        <?php foreach ($c['examples'] as $e): ?>
+          <li><s><?php echo htmlspecialchars($e['from']); ?></s>
+              <b><?php echo htmlspecialchars($e['to']); ?></b></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+    <div class="acts">
+      <button type="button" data-dec="agree" class="<?php echo ($ca && $ca['decision'] === 'agree') ? 'on' : ''; ?>">Looks right</button>
+      <button type="button" data-dec="keep" class="<?php echo ($ca && $ca['decision'] === 'keep') ? 'on' : ''; ?>">I'd do it differently</button>
+    </div>
+    <div class="own show">
+      <input class="sug" type="hidden" value="">
+      <textarea class="note" placeholder="If you'd do it differently, what would you do?"><?php
+        echo htmlspecialchars($ca['note'] ?? ''); ?></textarea>
+    </div>
+    <div class="saved"><?php echo $ca ? 'Saved' : ''; ?></div>
   </div>
   <?php endforeach; ?>
 </section>

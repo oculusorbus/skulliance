@@ -62,6 +62,11 @@ if ($dec === 'clear') {
 $ok = false;
 if ($cat === '_house') {
 	foreach (ta_conventions() as $c) if ($c['key'] === $slug) { $ok = true; break; }
+} else if ($cat === '_ruleack') {
+	/* The artist's verdict on a rule the owner already settled. Anyone on
+	   the link may give one -- it changes nothing by itself, it only puts
+	   a second opinion in front of the owner before the names freeze. */
+	$ok = isset(ta_blanket_rules()[$slug]);
 } else if ($cat === '_rule') {
 	/* A blanket decision over one rule. Only the owner gets to make these:
 	   they clear traits off the artist's list without the artist seeing
