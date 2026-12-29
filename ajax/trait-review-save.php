@@ -1,0 +1,78 @@
+<?php
+/*
+ * ajax/trait-review-save.php -- one artist answer about one trait name.
+ *
+ * PUBLIC, like the page that calls it, and holding nothing that is worth
+ * protecting with a login: an answer here is a SUGGESTION about a word.
+ * Nothing is renamed, nothing is paid, and the owner reads every row
+ * before anything happens to the collection.
+ *
+ * IT ONLY ACCEPTS TRAITS THE AUDIT ACTUALLY FLAGGED. The category and
+ * slug are checked against ta_traits_to_review() rather than written as
+ * given, so this cannot be used to insert rows about traits that do not
+ * exist, or about anything else at all. That is the whole of the
+ * validation and it is enough, because there is no other way in.
+ *
+ * One row per trait, replaced on each save -- the artist changing their
+ * mind is the normal case, not an edge one.
+ */
+include_once '../db.php';
+require_once __DIR__ . '/../dhcfighters-config.php';
+require_once __DIR__ . '/../lib/trait-audit-lib.php';
+
+header('Content-Type: application/json');
+
+function tr_out($ok, $why = '') {
+	echo json_encode(array('ok' => $ok, 'why' => $why));
+	exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); tr_out(false, 'POST only'); }
+
+$cat  = isset($_POST['category']) ? (string) $_POST['category'] : '';
+$slug = isset($_POST['slug'])     ? (string) $_POST['slug']     : '';
+$dec  = isset($_POST['decision']) ? (string) $_POST['decision'] : '';
+
+if (!in_array($dec, array('agree', 'rename', 'keep'), true)) tr_out(false, 'unknown decision');
+
+/* THE ALLOW-LIST IS THE AUDIT ITSELF. */
+$ok = false;
+foreach (ta_traits_to_review() as $r) {
+	if ($r['cat'] === $cat && $r['slug'] === $slug) { $ok = true; break; }
+}
+if (!$ok) tr_out(false, 'not a trait on the list');
+
+$sug  = trim((string) ($_POST['suggested'] ?? ''));
+$note = trim((string) ($_POST['note'] ?? ''));
+$who  = trim((string) ($_POST['who'] ?? ''));
+
+/* A rename with no name in it is not an answer, and storing it would
+   show in the owner's review as a decision that says nothing. */
+if ($dec === 'rename' && $sug === '') tr_out(false, 'type a name first');
+
+/* Lengths match the column widths, cut on characters rather than bytes
+   so a multi-byte name is not severed mid-character. */
+$sug  = mb_substr($sug, 0, 160);
+$note = mb_substr($note, 0, 500);
+$who  = mb_substr($who, 0, 64);
+
+ta_install($conn);
+
+$sql = sprintf(
+	"INSERT INTO dhc_trait_review (category, slug, decision, suggested, note, who, updated_at)
+	 VALUES ('%s','%s','%s','%s','%s','%s', NOW())
+	 ON DUPLICATE KEY UPDATE
+	   decision = VALUES(decision), suggested = VALUES(suggested),
+	   note = VALUES(note), who = VALUES(who), updated_at = NOW()",
+	$conn->real_escape_string($cat),
+	$conn->real_escape_string($slug),
+	$conn->real_escape_string($dec),
+	$conn->real_escape_string($sug),
+	$conn->real_escape_string($note),
+	$conn->real_escape_string($who));
+
+if (!$conn->query($sql)) {
+	error_log('trait-review-save: ' . $conn->error);
+	tr_out(false, 'could not save');
+}
+tr_out(true);

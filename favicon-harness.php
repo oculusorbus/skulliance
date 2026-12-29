@@ -65,6 +65,7 @@ $pages = array(
 	'skullracergame.php'    => '/lib/', 'cryptcrawlgame.php'     => '/lib/',
 	'cryptconquestgame.php' => '/lib/', 'guardiansgame.php'      => '/lib/',
 	'sarcophagusgame.php'   => '/lib/',
+	'trait-review.php'      => '/lib/',   // public, handed to the artist
 	'gallery.php'           => '/lib/', 'error.php'              => '/lib/',
 	'dropship/header.php'   => '/../lib/',   // every Drop Ship page
 );
