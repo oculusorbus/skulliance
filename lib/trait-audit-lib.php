@@ -819,10 +819,15 @@ function ta_settled($conn) {
  * open, which is right -- the name still has to be chosen by somebody.
  */
 function ta_review_state($conn) {
-	$ans  = ta_answers($conn);
-	$done = ta_settled($conn);
-	$rows = ta_traits_to_review();
+	return ta_apply_answers(ta_traits_to_review(), ta_answers($conn), ta_settled($conn));
+}
 
+/*
+ * The deciding itself, with no database in it, so the two-pass flow can
+ * be checked without one. $ans is keyed category/slug; $done is rule =>
+ * 'agree'|'keep'.
+ */
+function ta_apply_answers($rows, $ans, $done) {
 	foreach ($rows as $i => $r) {
 		$k = $r['cat'] . '/' . $r['slug'];
 		if (isset($ans[$k])) {
