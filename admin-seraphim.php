@@ -84,6 +84,14 @@ flip.</b> Space serves a ball.</p>
 
     <details class="sx-card" data-k="fight" open>
       <summary>The fight</summary>
+      <label>Head hit size <output id="o-hhs"></output>
+        <input type="range" id="hhs" min="0.10" max="0.60" step="0.01" value="0.40"></label>
+      <label>Seconds between hits <output id="o-gap"></output>
+        <input type="range" id="gap" min="0.00" max="0.60" step="0.02" value="0.20"></label>
+      <label><input type="checkbox" id="showhit"> Show the hit areas</label>
+      <p class="sx-note">Hit size is a fraction of the head sprite's width, so it
+      follows the art rather than sitting at a fixed radius. Turn the hit areas on to
+      see exactly what the ball has to touch.</p>
       <label>Head hits to crack <output id="o-hp"></output>
         <input type="range" id="hp" min="1" max="16" step="1" value="4"></label>
       <p class="sx-note">Four by default, which is what lights the Warden's eyes:
@@ -475,7 +483,7 @@ flip.</b> Space serves a ball.</p>
    * the same guard for the same reason, and it is long enough that a
    * ball rattling in a pocket cannot farm a target.
    */
-  var simT = 0, HIT_GAP = 0.20;
+  var simT = 0;
   var lastHeadHit = -9, lastBladeHit = -9;
 
   /*
@@ -831,8 +839,8 @@ flip.</b> Space serves a ball.</p>
        * rather than the whole painted head -- the horns and the halo are
        * not meant to be hittable.
        */
-      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * 0.26
-          && simT - lastHeadHit >= HIT_GAP) {
+      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * val('hhs')
+          && simT - lastHeadHit >= val('gap')) {
         lastHeadHit = simT;
         var v = ball.getLinearVelocity();
         ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
@@ -843,7 +851,7 @@ flip.</b> Space serves a ball.</p>
         /* Outer first: a ball that reaches the inner ring has already
            passed the outer one, so testing outer first cannot misread
            a grazing hit as an inner one. */
-        if (simT - lastBladeHit >= HIT_GAP) {
+        if (simT - lastBladeHit >= val('gap')) {
           if (rO > 0.01 && Math.abs(d - bandO) < pad) { lastBladeHit = simT; hitBlade('outer'); }
           else if (rI > 0.01 && Math.abs(d - bandI) < pad) { lastBladeHit = simT; hitBlade('inner'); }
         }
@@ -986,6 +994,36 @@ flip.</b> Space serves a ball.</p>
     if (phase === 'core') {
       ctx.beginPath(); ctx.arc(sx(HEAD.x), sy(HEAD.y), PPU * 0.34, 0, 7);
       ctx.strokeStyle = '#8fbf7f'; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    /*
+     * THE HIT AREAS, WHEN ASKED FOR.
+     *
+     * "It is not letting me hit the main head consistently" is a
+     * complaint about something invisible: the ball either touched a
+     * circle or it did not, and nothing on screen said where that circle
+     * was. Drawing it turns a feel problem into a measurement, the same
+     * way the clearance panel did for the rings.
+     */
+    if (document.getElementById('showhit').checked) {
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      if (phase === 'head' || phase === 'exposed') {
+        ctx.strokeStyle = '#8fbf7f';
+        ctx.beginPath();
+        ctx.arc(sx(HEAD.x), sy(HEAD.y), val('hs') * val('hhs') * PPU, 0, 7);
+        ctx.stroke();
+      }
+      if (phase === 'shield') {
+        var pad2 = (val('br') + BALL_R + 0.02) * PPU;
+        [[val('ro') * rO, rO, '#e8b24a'], [val('ri') * rI, rI, '#c9bca8']].forEach(function (b) {
+          if (b[1] <= 0.01) return;
+          ctx.strokeStyle = b[2];
+          [b[0] * PPU - pad2, b[0] * PPU + pad2].forEach(function (rr) {
+            ctx.beginPath(); ctx.arc(sx(HEAD.x), sy(HEAD.y), rr, 0, 7); ctx.stroke();
+          });
+        });
+      }
+      ctx.setLineDash([]);
     }
 
     /*
@@ -1223,7 +1261,7 @@ flip.</b> Space serves a ball.</p>
     buildRings(); resetFight();
   });
 
-  ['ro','ri','br','no','ni','hp','hp2','spin','ohp','ihp','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
+  ['ro','ri','br','no','ni','hp','hp2','hhs','gap','spin','ohp','ihp','secs','hs','hy','ros','ris','rot','rit','rth','ers','bty','btg'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
       /*
@@ -1234,7 +1272,12 @@ flip.</b> Space serves a ball.</p>
        * number nobody can picture is a number nobody can tune, so the
        * readout says what the ring is actually doing.
        */
-      if (id === 'spin') {
+      /* The hit size means nothing as a fraction, so it is also shown in
+         the units the rest of the page is measured in. */
+      if (id === 'hhs') {
+        out.textContent = parseFloat(el.value).toFixed(2)
+          + ' (' + (parseFloat(el.value) * val('hs')).toFixed(2) + ' radius)';
+      } else if (id === 'spin') {
         var r = parseFloat(el.value);
         out.textContent = r.toFixed(2) + ' (' + (r / (2 * Math.PI)).toFixed(2) + ' rev/s)';
       } else {
@@ -1265,10 +1308,10 @@ flip.</b> Space serves a ball.</p>
    * because dragging a slider fires input every frame and writing
    * localStorage sixty times a second is a stutter nobody can explain.
    * ---------------------------------------------------------------- */
-  var CTRLS = ['ro','ri','br','no','ni','hp','hp2','spin','ohp','ihp','secs','hs','hy',
+  var CTRLS = ['ro','ri','br','no','ni','hp','hp2','hhs','gap','spin','ohp','ihp','secs','hs','hy',
                'ros','ris','rot','rit','rth','ers','bty','btg'];
   var SELS  = ['cmode','dro','dri'];
-  var CHKS  = ['bthold'];
+  var CHKS  = ['bthold','showhit'];
   var saveT = 0;
 
   function saveSoon() {
