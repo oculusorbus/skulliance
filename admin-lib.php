@@ -1328,6 +1328,10 @@ function admin_tab_groups() {
 			   leaving a gap in the wedge band -- is cheaper to see than to
 			   argue about. */
 			'seraphim' => array('admin-seraphim.php', 'Seraphim Room'),
+			/* Every DHC trait name checked against the rest of the set,
+			   with the art beside it. Reports and proposes; it never
+			   writes trait-index.json, which the art pipeline owns. */
+			'traitaudit' => array('admin-trait-audit.php', 'Trait Names'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is
