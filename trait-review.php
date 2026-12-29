@@ -28,6 +28,8 @@ require_once __DIR__ . '/lib/trait-audit-lib.php';
 
 ta_install($conn);
 $tr_rows  = ta_traits_to_review();
+$tr_conv  = ta_conventions();
+$tr_idx   = ta_index();
 $tr_ans   = ta_answers($conn);
 $tr_done  = 0;
 foreach ($tr_rows as $r) if (isset($tr_ans[$r['cat'] . '/' . $r['slug']])) $tr_done++;
@@ -61,6 +63,40 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 .bar b { color:var(--ok); }
 .meter { height:6px; border-radius:3px; background:var(--edge); overflow:hidden; margin-top:8px; }
 .meter i { display:block; height:100%; background:var(--ok); width:0; transition:width .25s; }
+
+/*
+ * A SET IS DRAWN AS ONE THING. The cards inside a run are inset against a
+ * darker ground with the set's heading above them, so it is visible at a
+ * glance that these names are decided together rather than one at a time.
+ */
+.run { margin:22px 0; }
+.run-head { background:#0f1a2a; border:1px solid var(--edge); border-bottom:none;
+  border-radius:12px 12px 0 0; padding:14px 14px 10px; }
+.run-head + .card, .run-head ~ .card { border-radius:0; border-top:none; margin:0; }
+.run-head ~ .card:last-child { border-radius:0 0 12px 12px; }
+.run-bare > .card { margin:14px 0; }
+.run-kind { display:inline-block; font-size:.7rem; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:2px 9px; }
+.run-head p { color:var(--dim); font-size:.9rem; margin:9px 0 0; }
+
+/* The rest of the set, so a number or a strap can be judged against what
+   it sits beside rather than in the abstract. */
+.run-strip { display:flex; gap:10px; overflow-x:auto; margin-top:12px;
+  padding-bottom:4px; -webkit-overflow-scrolling:touch; }
+.run-strip figure { margin:0; flex:0 0 118px; }
+.run-strip img { width:118px; height:84px; object-fit:contain; background:#0a111b;
+  border-radius:7px; border:1px solid var(--edge); }
+.run-strip figcaption { font-size:.73rem; line-height:1.35; margin-top:5px; color:var(--dim); }
+.run-strip figcaption b { display:block; color:var(--ink); font-weight:600; }
+.run-strip .role { display:block; color:var(--accent); font-variant-numeric:tabular-nums; }
+.run-strip em { font-style:normal; color:var(--warn); }
+.run-strip em.fine { color:var(--dim); }
+
+/* The collection-wide questions, which are not about one trait. */
+.house { margin-top:38px; border-top:1px solid var(--edge); padding-top:22px; }
+.house h2 { font-size:1.15rem; margin:0 0 8px; }
+.hcard .now { margin-top:0; }
+.opts button { flex:0 1 auto; }
 
 .card { background:var(--card); border:1px solid var(--edge); border-radius:12px;
   padding:14px; margin:14px 0; }
@@ -132,7 +168,38 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
   $key = $r['cat'] . '/' . $r['slug'];
   $a   = isset($tr_ans[$key]) ? $tr_ans[$key] : null;
   $dec = $a ? $a['decision'] : '';
+  $rel = $r['related'];
+
+  /* A SET OPENS AS ONE BLOCK. Deciding one name in a numbered set, or one
+     half of a weapon, changes what the others can be called, so the whole
+     set is introduced once and its cards sit inside the same frame. */
+  if ($r['group_first'] && $rel):
 ?>
+<div class="run">
+  <div class="run-head">
+    <span class="run-kind"><?php echo $rel['kind'] === 'weapon' ? 'Two halves of one weapon' : 'A numbered set'; ?></span>
+    <p><?php echo htmlspecialchars($rel['note']); ?></p>
+    <div class="run-strip">
+      <?php foreach ($rel['rows'] as $o): $ok = $o['cat'] . '/' . $o['slug']; ?>
+      <figure>
+        <img loading="lazy" alt="" src="dhc/web/250/<?php echo htmlspecialchars($ok); ?>.png"
+             onerror="this.style.visibility='hidden'">
+        <figcaption>
+          <span class="role"><?php echo htmlspecialchars($o['role']); ?></span>
+          <b><?php echo htmlspecialchars($o['name']); ?></b>
+          <?php if ($o['fix'] !== ''): ?>
+            <em>becomes <?php echo htmlspecialchars($o['fix']); ?></em>
+          <?php else: ?>
+            <em class="fine">no change needed</em>
+          <?php endif; ?>
+        </figcaption>
+      </figure>
+      <?php endforeach; ?>
+    </div>
+  </div>
+<?php elseif ($r['group_first']): ?>
+<div class="run run-bare">
+<?php endif; ?>
 <div class="card<?php echo $a ? ' is-done' : ''; ?>" data-cat="<?php echo htmlspecialchars($r['cat']); ?>"
      data-slug="<?php echo htmlspecialchars($r['slug']); ?>">
   <div class="top">
@@ -173,14 +240,55 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
 
   <div class="saved"><?php echo $a ? 'Saved' : ''; ?></div>
 </div>
+<?php if ($r['group_last']): ?></div><?php endif; ?>
 <?php endforeach; ?>
+
+<section class="house">
+  <h2>Eight questions about the whole collection</h2>
+  <p class="lede">These are not about one trait. Each one is a house rule that decides
+  several names at once, so it is asked once here rather than on every card. The traits
+  it affects are shown underneath it.</p>
+
+  <?php foreach ($tr_conv as $c): $ck = '_house/' . $c['key'];
+        $ca = isset($tr_ans[$ck]) ? $tr_ans[$ck] : null; ?>
+  <div class="card hcard<?php echo $ca ? ' is-done' : ''; ?>"
+       data-cat="_house" data-slug="<?php echo htmlspecialchars($c['key']); ?>">
+    <p class="now"><?php echo htmlspecialchars($c['question']); ?></p>
+    <div class="why"><?php echo htmlspecialchars($c['plain']); ?></div>
+    <div class="run-strip">
+      <?php foreach ($c['examples'] as $ex): $ek = $ex[0] . '/' . $ex[1];
+            $en = $tr_idx[$ex[0]][$ex[1]]['name'] ?? $ex[1]; ?>
+      <figure>
+        <img loading="lazy" alt="" src="dhc/web/250/<?php echo htmlspecialchars($ek); ?>.png"
+             onerror="this.style.visibility='hidden'">
+        <figcaption><b><?php echo htmlspecialchars($en); ?></b></figcaption>
+      </figure>
+      <?php endforeach; ?>
+    </div>
+    <div class="acts opts">
+      <?php foreach ($c['options'] as $opt): ?>
+        <button type="button" data-dec="rename" data-value="<?php echo htmlspecialchars($opt); ?>"
+          class="<?php echo ($ca && $ca['decision'] === 'rename' && $ca['suggested'] === $opt) ? 'on' : ''; ?>"><?php
+          echo htmlspecialchars($opt); ?></button>
+      <?php endforeach; ?>
+      <button type="button" data-dec="keep" class="<?php echo ($ca && $ca['decision'] === 'keep') ? 'on' : ''; ?>">Not sure / leave it</button>
+    </div>
+    <div class="own show">
+      <input class="sug" type="hidden" value="<?php echo htmlspecialchars($ca['suggested'] ?? ''); ?>">
+      <textarea class="note" placeholder="Anything worth saying about it (optional)"><?php
+        echo htmlspecialchars($ca['note'] ?? ''); ?></textarea>
+    </div>
+    <div class="saved"><?php echo $ca ? 'Saved' : ''; ?></div>
+  </div>
+  <?php endforeach; ?>
+</section>
 
 <p class="done-note">That is the whole list. Thank you.</p>
 
 </div>
 <script>
 (function () {
-  var total = <?php echo count($tr_rows); ?>;
+  var total = <?php echo count($tr_rows) + count($tr_conv); ?>;
   var who = document.getElementById('who');
   try { who.value = localStorage.getItem('tr-who') || ''; } catch (e) {}
   who.addEventListener('input', function () {
@@ -225,8 +333,9 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
     });
   }
   function queue(card, wait) {
-    clearTimeout(timers[card.dataset.slug]);
-    timers[card.dataset.slug] = setTimeout(function () { send(card); }, wait);
+    var k = card.dataset.cat + '/' + card.dataset.slug;
+    clearTimeout(timers[k]);
+    timers[k] = setTimeout(function () { send(card); }, wait);
   }
 
   document.querySelectorAll('.card').forEach(function (card) {
@@ -236,6 +345,13 @@ h1 { font-size:1.4rem; margin:0 0 8px; }
         b.classList.add('on');
         var own = card.querySelector('.own');
         var mine = b.dataset.dec === 'rename';
+        /* A house-style button carries its own answer, so it is a complete
+           decision the moment it is pressed - nothing to type. */
+        if (b.dataset.value) {
+          card.querySelector('.sug').value = b.dataset.value;
+          queue(card, 0);
+          return;
+        }
         own.classList.toggle('show', mine);
         if (mine) {
           card.querySelector('.sug').focus();

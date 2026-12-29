@@ -657,6 +657,43 @@ define('DHCF_TETHERED', array(
 	'mega-taser-cannon-1'   => 'mega-taser-cannon',
 ));
 
+/*
+ * WHICH HALF OF A WEAPON IS IN FRONT -- and therefore which half is the
+ * STRAP, because the front half is the piece that crosses the body.
+ *
+ * IT LIVED IN dhc-assembler.php AS A BARE $dhc_weapon_front, which was
+ * fine while the assembler was the only thing that cared where a weapon
+ * is drawn. It is not any more: the trait-name audit has to know which
+ * half of a pair is the strap in order to say what it should be called,
+ * and the answer is not in the slug. Two of the three pre-split Maxingo
+ * weapons put the '-1' on the FRONT half and one of them -- Lil Fren --
+ * puts it on the BACK, so a rule that reads the suffix gets that pair
+ * exactly backwards. It did.
+ *
+ * The assembler now reads this, so there is one answer to the question.
+ */
+define('DHCF_WEAPON_FRONT', serialize(array(
+	'annihilation-belt', 'bio-weapon-strap', 'bone-blaster-3x-strap',
+	'dh-raider-equipment', 'dh-spike-blaster-1',
+	'lil-fren', 'mega-taser-cannon-1', 'plastic-blaster',
+	'scythe-sash', 'skull-and-chains', 'skull-krusher-sash',
+	'soul-harvester-strap',
+)));
+
+/** The front-half slugs, as an array. */
+function dhcf_weapon_front() {
+	static $a = null;
+	if ($a === null) $a = unserialize(DHCF_WEAPON_FRONT);
+	return is_array($a) ? $a : array();
+}
+
+/** True when this slug is the FRONT half of a tethered pair, i.e. the strap. */
+function dhcf_is_strap_half($slug) {
+	$t = defined('DHCF_TETHERED') ? DHCF_TETHERED : array();
+	if (!is_array($t) || !isset($t[$slug])) return false;
+	return in_array($slug, dhcf_weapon_front(), true);
+}
+
 /** The other half of a tethered weapon, or '' when a trait stands alone. */
 function dhcf_tethered_partner($slug) {
 	$t = DHCF_TETHERED;

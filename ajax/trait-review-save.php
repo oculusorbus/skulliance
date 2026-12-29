@@ -35,10 +35,18 @@ $dec  = isset($_POST['decision']) ? (string) $_POST['decision'] : '';
 
 if (!in_array($dec, array('agree', 'rename', 'keep'), true)) tr_out(false, 'unknown decision');
 
-/* THE ALLOW-LIST IS THE AUDIT ITSELF. */
+/*
+ * THE ALLOW-LIST IS THE AUDIT ITSELF, plus the handful of collection-wide
+ * questions, which are answered under the reserved category "_house" and
+ * keyed by the question rather than by a trait.
+ */
 $ok = false;
-foreach (ta_traits_to_review() as $r) {
-	if ($r['cat'] === $cat && $r['slug'] === $slug) { $ok = true; break; }
+if ($cat === '_house') {
+	foreach (ta_conventions() as $c) if ($c['key'] === $slug) { $ok = true; break; }
+} else {
+	foreach (ta_traits_to_review() as $r) {
+		if ($r['cat'] === $cat && $r['slug'] === $slug) { $ok = true; break; }
+	}
 }
 if (!$ok) tr_out(false, 'not a trait on the list');
 

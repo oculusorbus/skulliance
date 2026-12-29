@@ -119,13 +119,12 @@ $dhc_tab_order = array('torso', 'head', 'background', 'effects1', 'effects2',
  * Morning Star is the mace that hangs from them, and a mace is a back weapon.
  * The two straps join the two sashes as front halves.
  */
-$dhc_weapon_front = array(
-	'annihilation-belt', 'bio-weapon-strap', 'bone-blaster-3x-strap',
-	'dh-raider-equipment', 'dh-spike-blaster-1',
-	'lil-fren', 'mega-taser-cannon-1', 'plastic-blaster',
-	'scythe-sash', 'skull-and-chains', 'skull-krusher-sash',
-	'soul-harvester-strap',
-);
+/* THE LIST MOVED TO dhcfighters-config.php. The trait-name audit needs the
+   same answer -- which half of a pair is the strap -- and the slug does not
+   carry it: two of the three pre-split Maxingo weapons put the '-1' on the
+   front half and Lil Fren puts it on the back, so a rule reading the suffix
+   gets that pair backwards. One list, read from both. */
+$dhc_weapon_front = dhcf_weapon_front();
 
 // THE COMIC COVERS ARE EFFECTS 2 ONLY.
 //

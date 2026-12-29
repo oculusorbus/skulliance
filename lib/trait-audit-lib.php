@@ -18,6 +18,14 @@
  * and does not care what a slug is. The artist's page shows `plain`.
  */
 
+/** "a", "a and b", "a, b and c" -- for a sentence a person has to read. */
+function ta_list($items) {
+	$items = array_values($items);
+	if (count($items) < 2) return implode('', $items);
+	$last = array_pop($items);
+	return implode(', ', $items) . ' and ' . $last;
+}
+
 /** Every name in a category, so the series rules can look sideways. */
 function ta_names($items) {
 	$out = array();
@@ -25,9 +33,107 @@ function ta_names($items) {
 	return $out;
 }
 
-/** The base of a numbered name: "DH Nebula #02" -> "DH Nebula". */
-function ta_base($name) { return trim(preg_replace('/\s*#?\d+\s*$/', '', $name)); }
-function ta_num($name)  { return preg_match('/#?(\d+)\s*$/', $name, $m) ? $m[1] : null; }
+/*
+ * The base of a numbered name: "DH Nebula #02" -> "DH Nebula".
+ *
+ * A TRAILING NUMBER ONLY COUNTS AS A SERIES INDEX WHEN A SPACE SITS
+ * BEFORE IT. MK100, MK200, MK300 and C38 are model designations -- the
+ * number is part of the word. Reading those as a series put MK100 and
+ * MK200 in one set "missing" 198 members, and would have proposed
+ * renaming a Mark 100 to #01.
+ */
+function ta_base($name) {
+	$name = trim($name);
+	return preg_match('/^(.*\S)\s+#?\d+$/', $name, $m) ? $m[1] : $name;
+}
+function ta_num($name)  { return preg_match('/\s#?(\d+)$/', trim($name), $m) ? $m[1] : null; }
+
+/*
+ * EVERY NUMBERED SERIES IN THE COLLECTION, and the number each member
+ * ought to carry. Returned keyed "cat|base"; members are in final order
+ * with 'want' set to the number they should end up with.
+ *
+ * HOW A SLOT IS DECIDED, because this is the whole rule:
+ *
+ *   A member that already has a number KEEPS it. Churning "#03" into
+ *   "#02" to close ranks renames art that was never wrong, and breaks
+ *   whatever the artist has on their own disk.
+ *
+ *   A member with NO number takes the lowest free slot. That is almost
+ *   always #01 -- "Cyborg Stryker" beside "#02" and "#03" is plainly
+ *   the first -- but where a "1" already exists the unnumbered one goes
+ *   after it instead of fighting it for the same name.
+ *
+ *   A slot still free BELOW the highest number is a GAP: either a trait
+ *   is missing from the collection or a number was skipped. Nothing can
+ *   be renamed to fix that, so it is reported and left to a person.
+ *
+ * Tethered weapon halves are left out entirely. A weapon and its strap
+ * are two parts of one thing, not members one and two of a set.
+ */
+function ta_series() {
+	static $cache = null;
+	if ($cache !== null) return $cache;
+
+	$idx = ta_index(); $teth = ta_tethered(); $cache = array();
+
+	foreach ($idx as $cat => $items) {
+		if (!is_array($items)) continue;
+		$groups = array();
+		foreach ($items as $slug => $v) {
+			if (isset($teth[$slug])) continue;
+			$name = trim((string) ($v['name'] ?? ''));
+			if ($name === '') continue;
+			/* "DH Cop #03 1" is not the first of a "DH Cop #03" series.
+			   It is a second thing wearing the third one's name, and the
+			   `double` rule below handles it. Left in, it forms a group of
+			   one and gets told to call itself "DH Cop #03 #01". */
+			if (preg_match('/\s#?\d+$/', ta_base($name))) continue;
+			$groups[ta_base($name)][] = array(
+				'cat' => $cat, 'slug' => $slug, 'name' => $name,
+				'num' => ta_num($name) === null ? null : (int) ta_num($name));
+		}
+
+		foreach ($groups as $base => $rows) {
+			$taken = array();
+			foreach ($rows as $r) if ($r['num'] !== null) $taken[$r['num']] = true;
+			if (!$taken) continue;            /* nothing numbered: not a series */
+
+			/* Numbered members first, in their own order, then the rest. */
+			usort($rows, function ($a, $b) {
+				if (($a['num'] === null) !== ($b['num'] === null)) return $a['num'] === null ? 1 : -1;
+				if ($a['num'] !== null) return $a['num'] - $b['num'];
+				return strcmp($a['slug'], $b['slug']);
+			});
+
+			$slot = 1;
+			foreach ($rows as $k => $r) {
+				if ($r['num'] !== null) { $rows[$k]['want'] = $r['num']; continue; }
+				while (isset($taken[$slot])) $slot++;
+				$rows[$k]['want'] = $slot; $taken[$slot] = true;
+			}
+			usort($rows, function ($a, $b) { return $a['want'] - $b['want']; });
+
+			$missing = array();
+			for ($i = 1; $i <= max(array_keys($taken)); $i++) if (empty($taken[$i])) $missing[] = $i;
+
+			$cache[$cat . '|' . $base] = array(
+				'cat' => $cat, 'base' => $base, 'rows' => $rows, 'missing' => $missing);
+		}
+	}
+	return $cache;
+}
+
+/** How a number is written everywhere: two digits behind a hash. */
+function ta_numbered($base, $n) { return $base . ' #' . str_pad((string) (int) $n, 2, '0', STR_PAD_LEFT); }
+
+/** The series a trait belongs to, or null. */
+function ta_series_of($cat, $slug) {
+	foreach (ta_series() as $key => $s) {
+		foreach ($s['rows'] as $r) if ($r['slug'] === $slug && $s['cat'] === $cat) return $s + array('key' => $key);
+	}
+	return null;
+}
 
 /** The trait index, loaded once. */
 function ta_index() {
@@ -46,9 +152,14 @@ function ta_tethered() {
 
 function ta_rule_labels() {
 	return array(
+		'creative'   => 'Name does not fit the art',
 		'tether'     => 'Reads like a variant but is a weapon half',
+		'category'   => 'Named as a different body part',
+		'gap'        => 'Gap in the numbering',
+		'lone'       => 'Numbered but has no set',
+		'double'     => 'Numbered twice',
 		'apostrophe' => 'Lost apostrophe',
-		'padding'    => 'Series numbered inconsistently',
+		'padding'    => 'Number not padded to two digits',
 		'series'     => 'First of a series has no number',
 		'number'     => 'Number written without a #',
 		'spelling'   => 'Spelling',
@@ -64,12 +175,22 @@ function ta_rule_labels() {
  * before the ones that change punctuation.
  */
 function ta_rule_order() {
-	return array('tether', 'raw', 'mismatch', 'spelling', 'apostrophe',
-	             'series', 'padding', 'number', 'case');
+	return array('creative', 'tether', 'category', 'double', 'raw', 'mismatch', 'gap', 'lone', 'spelling',
+	             'apostrophe', 'series', 'padding', 'number', 'case');
 }
 
 function ta_check($cat, $slug, $name, $names, $tether) {
 	$f = array();
+
+	/*
+	 * A NAME JUDGED AGAINST THE PICTURE. First, because a trait whose
+	 * name describes the wrong thing cannot be fixed by punctuating it.
+	 */
+	$cr = ta_creative();
+	if (isset($cr[$cat . '/' . $slug])) {
+		$c = $cr[$cat . '/' . $slug];
+		$f[] = array('creative', $c[0], $c[1], $c[2]);
+	}
 
 	/* A LOST APOSTROPHE. The slug was made from a possessive and the
 	   apostrophe did not survive, so "XLON's" became "XLON s" -- or
@@ -85,40 +206,110 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 			$fix);
 	}
 
-	/* A BARE TRAILING NUMBER, where the set uses #n nearly everywhere. */
-	if (preg_match('/[^#\d]\s\d+$/', $name)) {
-		$f[] = array('number', 'Trailing number with no #',
-			'Almost every numbered trait in the collection uses a # before the number. This one does not, so the digit reads as part of the name.',
-			preg_replace('/\s(\d+)$/', ' #$1', $name));
-	}
-
-	/* PADDING THAT DISAGREES WITH ITS OWN SERIES. */
+	/*
+	 * THE NUMBERING RULES DO NOT APPLY TO A TETHERED HALF. Those are not
+	 * variants of anything -- they are a weapon and the strap that carries
+	 * it -- and the tether rule below owns both their names. Without this,
+	 * "DH Spike Blaster" gets told it is the unnumbered first of a series
+	 * whose only other member is about to stop being a number at all.
+	 */
+	$isTether = isset($tether[$slug]);
 	$base = ta_base($name); $num = ta_num($name);
-	if ($num !== null && $base !== '') {
-		$widths = array();
+
+	/*
+	 * A NAME NUMBERED TWICE: "DH Cop #03 1". Whatever was meant, it now
+	 * says it is the first of a series called "DH Cop #03" -- a series
+	 * named after the third member of another one. Almost always this is
+	 * one more piece in the parent set that got filed as a variant, so
+	 * the suggestion is the next free number in that set.
+	 */
+	if (!$isTether && $num !== null && preg_match('/\s#?\d+$/', $base)) {
+		$parent = ta_base($base);
+		$taken  = array();
 		foreach ($names as $n2) {
-			if (ta_base($n2) !== $base) continue;
-			$n = ta_num($n2);
-			if ($n !== null) $widths[strlen($n)] = true;
+			if (ta_base($n2) === $parent && ta_num($n2) !== null) $taken[(int) ta_num($n2)] = true;
 		}
-		if (count($widths) > 1) {
-			$f[] = array('padding', 'Series numbered with mixed zero-padding',
-				'The others in this series are numbered a different way, so they sort and read as if they were unrelated.',
-				$base . ' #' . str_pad((string) (int) $num, 2, '0', STR_PAD_LEFT));
-		}
+		$slot = 1; while (isset($taken[$slot])) $slot++;
+		$f[] = array('double', 'Numbered twice: a number inside the name and another on the end',
+			'This name has two numbers in it, so it reads as the first of a set called "' . $base . '" - a set named after one member of another set. If it is really one more ' . $parent . ', it wants the next free number in that set.',
+			ta_numbered($parent, $slot));
 	}
 
-	/* A SERIES WHOSE FIRST MEMBER IS UNNUMBERED. */
-	if ($num === null) {
-		foreach ($names as $s2 => $n2) {
-			if ($s2 === $slug) continue;
-			if (ta_base($n2) === $name && ta_num($n2) !== null) {
+	/*
+	 * NUMBERING, decided by the series rather than by this one name.
+	 * ta_series() has already worked out which slot every member holds;
+	 * all that is left here is to say why the name does not match it.
+	 * One format across the whole collection: #01, two digits, always.
+	 */
+	$ser = $isTether ? null : ta_series_of($cat, $slug);
+	if ($ser) {
+		$want = null;
+		foreach ($ser['rows'] as $r) if ($r['slug'] === $slug) $want = $r['want'];
+		$target = ta_numbered($base, $want);
+
+		if ($name !== $target) {
+			if ($num === null) {
 				$f[] = array('series', 'Others in this series are numbered, this one is not',
-					'There is at least one more trait with this exact name and a number after it. As it stands this one looks like a different thing rather than the first of a set.',
-					$name . ' #01');
-				break;
+					'There are other traits with this same name and a number after them, so as it stands this one reads as a different thing rather than as part of the set. ' . ($want > 1
+						? 'Number ' . sprintf('%02d', $want) . ' is the first one free -- #01 is already taken by another trait.'
+						: 'Nothing else holds #01, so this is the first of the set.'),
+					$target);
+			} else if (strpos($name, '#') === false) {
+				$f[] = array('number', 'Trailing number with no #',
+					'Numbered traits here are written #01, #02 and so on. This one has a bare digit, so it reads as part of the name rather than as a number in a set.',
+					$target);
+			} else {
+				$f[] = array('padding', 'Number not padded to two digits',
+					'The collection uses two digits throughout - #01 rather than #1. It keeps everything sorting in order and reads as deliberate rather than as a counter somebody stopped keeping.',
+					$target);
 			}
 		}
+
+		/*
+		 * A NUMBER ON SOMETHING THAT IS NOT A SET. A trait called #01 with
+		 * no #02 anywhere promises a second piece that does not exist.
+		 */
+		if (count($ser['rows']) === 1 && !$ser['missing'] && $num !== null) {
+			$f[] = array('lone', 'Numbered, but nothing else is in the set',
+				'This carries a number but it is the only trait with this name - there is no second one. A number on a lone piece reads as a set somebody started and abandoned, so either the rest of the set is missing from the collection or the number should simply come off.',
+				$base);
+		}
+
+		/*
+		 * A HOLE IN THE SEQUENCE. Reported against the LOWEST member so it
+		 * is raised once per series rather than once per member, and with
+		 * no suggestion: a missing number is either a trait that is not in
+		 * the collection or a number that was skipped, and renaming
+		 * something cannot tell those apart.
+		 */
+		if ($ser['missing'] && $ser['rows'][0]['slug'] === $slug) {
+			$f[] = array('gap', 'Gap in the numbering: ' . implode(', ', array_map(
+					function ($n) { return '#' . sprintf('%02d', $n); }, $ser['missing'])),
+				'This set skips ' . ta_list(array_map(function ($n) { return '#' . sprintf('%02d', $n); }, $ser['missing']))
+					. '. Either those pieces exist and are not in the collection, or the numbering jumped and should close up. Worth settling before anything is minted - in a numbered set, a skipped number reads as a piece somebody is missing.',
+				'');
+		}
+	}
+
+	/*
+	 * A NAME WHOSE LAST WORD IS A DIFFERENT BODY PART FROM THE SLOT IT IS
+	 * FILED IN -- a head called a Torso. Only the last word is checked,
+	 * which is what keeps "Head Chopper" (an arm) and "Bio Circuit Head
+	 * Port" (headgear) out of it: there the body part is the object, not
+	 * the thing being named.
+	 */
+	$partOf = array(
+		'torso' => 'torso', 'head' => 'head',
+		'arm' => 'arms', 'arms' => 'arms', 'hand' => 'arms', 'hands' => 'arms',
+		'mask' => 'headgear', 'helm' => 'headgear', 'helmet' => 'headgear',
+		'visor' => 'headgear', 'crown' => 'headgear',
+	);
+	$words = explode(' ', $name);
+	$last  = strtolower(preg_replace('/[^A-Za-z]+$/', '', (string) end($words)));
+	if ($last !== '' && isset($partOf[$last]) && $partOf[$last] !== $cat) {
+		$f[] = array('category', 'Named a ' . $last . ' but filed under ' . $cat,
+			'This is in the ' . $cat . ' slot but the name calls it a ' . $last . ', which belongs to the ' . $partOf[$last] . ' slot. In minted metadata the slot and the name sit side by side, so one of the two is going to read as a mistake. Either the name should describe what it actually is, or it is filed in the wrong place.',
+			'');
 	}
 
 	/* STILL A SLUG. */
@@ -139,11 +330,35 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 		break;
 	}
 
-	/* A TETHERED HALF NAMED LIKE A VARIANT. */
-	if (isset($tether[$slug]) && preg_match('/\s\d+$/', $name)) {
-		$f[] = array('tether', 'Second half of a tethered weapon, named like a variant',
-			'This is not a variant. It is the second half of a weapon that is always drawn with its other half - the strap or sash it hangs from. Every other pair in the collection says so in the name (Scythe Sash, Soul Harvester Strap). This one reads as "number one of two", which is a different thing entirely.',
-			ta_base($name) . ' Strap');
+	/*
+	 * A TETHERED HALF NAMED WRONG, and WHICH half it is cannot be read
+	 * off the slug.
+	 *
+	 * Every two-part weapon is a back piece plus the strap or sash that
+	 * carries it across the body, and the FRONT half is the strap. The
+	 * collection says so for five pairs -- Scythe Sash, Skull Krusher
+	 * Sash, Bio Weapon Strap, Bone Blaster 3X Strap, Soul Harvester
+	 * Strap -- and the three Maxingo delivered pre-split say nothing.
+	 *
+	 * THE SUFFIX IS NOT THE ANSWER. Two of those three put the '-1' on
+	 * the FRONT half and Lil Fren puts it on the BACK, so a rule reading
+	 * the trailing number names Lil Fren's pair exactly backwards. It
+	 * did, until the owner caught it: the strap was being called the
+	 * weapon and the weapon the strap. dhcf_is_strap_half() asks
+	 * $dhc_weapon_front, which is what the assembler draws from.
+	 */
+	if (isset($tether[$slug])) {
+		$isFront = function_exists('dhcf_is_strap_half') && dhcf_is_strap_half($slug);
+		$saysStrap = (bool) preg_match('/\b(Strap|Sash|Belt)$/i', $name);
+		if ($isFront && !$saysStrap) {
+			$f[] = array('tether', 'Front half of a two-part weapon, not named as a strap',
+				'This is the strap, not the weapon. It is the piece that crosses in front of the body and carries the real weapon behind it, and every other pair in the collection says so in the name - Scythe Sash, Soul Harvester Strap, Bio Weapon Strap. This one does not, so it reads as a weapon in its own right.',
+				ta_base($name) . ' Strap');
+		} else if (!$isFront && preg_match('/\s\d+$/', $name)) {
+			$f[] = array('tether', 'Back half of a two-part weapon, named like a variant',
+				'This is the actual weapon - the piece that hangs behind the body - and the trailing number makes it read as "number one of two". Its partner is the strap that carries it, so this one should just be the weapon name.',
+				ta_base($name));
+		}
 	}
 
 	/* SPELLING AND HOUSE STYLE. */
@@ -229,7 +444,303 @@ function ta_traits_to_review() {
 		   so a weapon half is named a Strap rather than renumbered. */
 		if ($by[$k]['fix'] === '' && $f['fix'] !== '') $by[$k]['fix'] = $f['fix'];
 	}
-	return array_values($by);
+
+	$rank = array_flip(ta_rule_order());
+	$out  = array();
+	foreach ($by as $k => $r) {
+		$r['group']   = ta_group_key($r['cat'], $r['slug'], $r['name']);
+		$r['related'] = ta_related($r['cat'], $r['slug'], $r['name']);
+		$r['worst']   = 99;
+		foreach ($r['issues'] as $i) $r['worst'] = min($r['worst'], $rank[$i['rule']] ?? 99);
+		$out[$k] = $r;
+	}
+
+	/* A group is placed by its worst member, then its cards stay side by
+	   side in numbered order. */
+	$best = array();
+	foreach ($out as $r) {
+		$g = $r['group'];
+		if (!isset($best[$g]) || $r['worst'] < $best[$g]) $best[$g] = $r['worst'];
+	}
+	uasort($out, function ($a, $b) use ($best) {
+		if ($best[$a['group']] !== $best[$b['group']]) return $best[$a['group']] - $best[$b['group']];
+		if ($a['group'] !== $b['group']) return strcmp($a['group'], $b['group']);
+		if ($a['worst'] !== $b['worst']) return $a['worst'] - $b['worst'];
+		return strcmp($a['name'], $b['name']);
+	});
+
+	/* Tell each card whether it is part of a run, so the page can draw the
+	   run as one thing rather than as neighbours that happen to be alike. */
+	$vals = array_values($out);
+	foreach ($vals as $i => $r) {
+		$vals[$i]['group_first'] = ($i === 0 || $vals[$i - 1]['group'] !== $r['group']);
+		$vals[$i]['group_last']  = (!isset($vals[$i + 1]) || $vals[$i + 1]['group'] !== $r['group']);
+		$n = 0; foreach ($vals as $o) if ($o['group'] === $r['group']) $n++;
+		$vals[$i]['group_size'] = $n;
+	}
+	return $vals;
+}
+
+/*
+ * NAMES THAT ARE FINE AS WORDS AND WRONG AS LABELS.
+ *
+ * Everything else in this file is mechanical -- a lost apostrophe, a
+ * number that does not match its set -- and mechanical rules cannot see
+ * that a trait called "V12 Punk Raider" is a picture of a hole in a
+ * wall. These came from looking at all 229 pieces of art beside their
+ * names, so they are a judgement and are written as one: the finding
+ * says what the picture shows, and the decision stays with the artist.
+ *
+ * Keyed "category/slug" -> array(why, plain, suggestion or '').
+ */
+function ta_creative() {
+	return array(
+
+	/* --- the name describes something the picture is not --- */
+	'head/mk100-torso' => array(
+		'Art is a flame-pattern skull, not a torso and not the MK100 helm',
+		'Two things are off here. It is in the head slot but called a torso, and the art is a yellow and red flame skull - it does not match the MK100 helmet that already carries that name. Whatever this is, "MK100 Torso" names neither the slot, the shape nor the set.',
+		''),
+	'head/v12-punk-raider' => array(
+		'Art is a dark breach or void, with nothing raider about it',
+		'The art is a black hole punched through a surface with cracks around it. There is no figure in it, so "V12 Punk Raider" reads as the name of a character rather than of the picture. Something about the breach itself would land better.',
+		''),
+	'headgear/merged' => array(
+		'A single vague word',
+		'"Merged" is the shortest name in the collection and the only one that describes a process rather than a thing. Beside names like "Mycelium Messiah" and "Code Prisoner Helmet" it reads as a placeholder that was never replaced.',
+		''),
+	'headgear/dh-destroyer' => array(
+		'Art is a tentacled respirator; "Destroyer" names none of it',
+		'The art is a dark gas mask with tentacles hanging off it. "Destroyer" is doing no work - it could sit on any trait in the set. The mask and the tentacles are the memorable part.',
+		''),
+	'headgear/dm-mask' => array(
+		'An initialism that is never expanded anywhere in the set',
+		'"DM" appears nowhere else. DH, MK, XLON and U.E. all recur often enough to read as part of the world; a one-off pair of letters just looks like a filename that got shipped.',
+		''),
+	'weapon/axe' => array(
+		'The plainest name in the collection, on distinctive art',
+		'It is a bone-white double-bladed poleaxe and the only trait in the set named with one ordinary noun. Every weapon around it has a world attached - Soul Harvester, Electric Morning Star, Skull Krusher.',
+		''),
+	'weapon/dh-raider-equipment' => array(
+		'"Equipment" names nothing',
+		'This sits in the weapon slot, so "Equipment" is the one word that cannot tell anyone what it is. The art is a harness rig - naming the rig would do more.',
+		''),
+	'companion/demon-companion' => array(
+		'The name repeats the slot it is filed in',
+		'This is in the companion slot, so "Companion" is already said. It is the only companion whose name does this - the others are named for what they are, like Tardigrade Tank and Golden Isopunk.',
+		''),
+	'effects/love-demonstration' => array(
+		'Reads as a translation artefact',
+		'The art is two small hearts. "Love Demonstration" is not how this would be said in English - "demonstration" means a protest or a proof, not a display of affection. Something like Love Struck or Heartstruck keeps the joke and loses the stiffness.',
+		''),
+
+	/* --- the same idea written two ways inside one pair or set --- */
+	'weapon/bioweapon' => array(
+		'One word, while its own strap is two',
+		'This is "Bioweapon" but the strap that carries it is "Bio Weapon Strap". They are halves of one weapon and always drawn together, so the pair should be spelled the same way.',
+		'Bio Weapon'),
+	'arms/influenza-blaster-3k' => array(
+		'3K where the collection\'s other blaster is 3X',
+		'The only other numbered blaster is "Bone Blaster 3X". One K and one X looks like a typo rather than two models.',
+		'Influenza Blaster 3X'),
+	'companion/mk100-insekt' => array(
+		'Same creature as the two Isopunks, named outside their set',
+		'The art is the same segmented centipede as Golden Isopunk and Silver Isopunk, in orange. As "MK100 Insekt" it reads as a different creature from a different line.',
+		'Orange Isopunk'),
+	'headgear/e-pharaoh-head' => array(
+		'A headdress named as a head',
+		'This is in the headgear slot and the art is a gold pharaoh headdress worn over a skull - it is the headdress, not the head. The name only needs the last word changed.',
+		'E Pharaoh Headdress'),
+
+	/* --- which member of a pair carries the adjective --- */
+	'head/broken-xlon-repeater' => array(
+		'The intact screen is the one called Broken',
+		'There are two of these. This one is a working screen with static on it; the other one has the glass smashed and a black crack across it. The adjective is on the wrong one, so whichever ends up numbered first, it is worth deciding which of the two is actually the broken one.',
+		''),
+	'headgear/cyber-voodoo' => array(
+		'The voodoo-looking one is the second, not the first',
+		'This one is an insectoid respirator with a tube. The other is a white-haired tribal mask with red horns, which is what anyone would point at if you said "voodoo". Worth deciding which deserves the plain name before the numbering is settled.',
+		''),
+
+	/* --- names borrowed from other people's franchises --- */
+	'head/predator' => array(
+		'A film franchise name, used plainly',
+		'Three traits in the collection carry Predator and one carries Venom, both of which are active film and comic trademarks. This is the one that uses it with nothing else attached, which is the version that attracts attention. Worth changing before anything is minted.',
+		''),
+	'headgear/alien-predator' => array(
+		'Two film franchise names in one trait',
+		'"Alien" and "Predator" together is a specific film title, not a coincidence. The art is an orange insectoid helm and stands on its own without borrowing it.',
+		''),
+	'torso/cyber-venom-predator' => array(
+		'Two more borrowed franchise names',
+		'Venom and Predator are both live trademarks and both appear on other traits too. The art - red and purple plating with green spines - would carry a name of its own easily.',
+		''),
+	);
+}
+
+/*
+ * QUESTIONS ABOUT THE WHOLE SET RATHER THAN ONE TRAIT.
+ *
+ * These cannot be cards. "Do arms end in Arms or Limbs" is one decision
+ * that renames eleven traits, and asking it eleven times would get
+ * eleven answers. Each is asked once, with the traits on both sides of
+ * it listed so the size of the choice is visible.
+ */
+function ta_conventions() {
+	return array(
+		array('key' => 'arms-or-limbs',
+			'question' => 'Do arm traits end in Arms or Limbs?',
+			'plain' => 'The arms category currently uses both, almost evenly, plus two singulars. Whichever wins, the other names change to match - and the two singular ones ("Infested Robo-Limb", "Perforator Arm Accent") need deciding separately, since they really are one piece rather than a pair.',
+			'options' => array('Arms', 'Limbs'),
+			'examples' => array(
+				array('arms', 'mk100-blaster-arms'), array('arms', 'robo-crusher-arms'),
+				array('arms', 'dh-samurai-augmented-arms'), array('arms', 'deteriorated-mk100-blaster-arms'),
+				array('arms', 'golden-cyborg-limbs'), array('arms', 'silver-cyborg-limbs'),
+				array('arms', 'cyber-inferno-limbs'), array('arms', 'connected-protector-limbs'),
+				array('arms', 'turret-blue-cyborg-limbs'), array('arms', 'infested-robo-limb'))),
+
+		array('key' => 'strap-sash-belt',
+			'question' => 'Do the front halves of two-part weapons end in Strap, Sash or Belt?',
+			'plain' => 'Six weapons are drawn in two pieces - the weapon itself and the thing that carries it across the body. The carrying half is currently named three different ways. One word for all six makes it obvious at a glance which traits pair up.',
+			'options' => array('Strap', 'Sash', 'Belt'),
+			'examples' => array(
+				array('weapon', 'bio-weapon-strap'), array('weapon', 'bone-blaster-3x-strap'),
+				array('weapon', 'soul-harvester-strap'), array('weapon', 'scythe-sash'),
+				array('weapon', 'skull-krusher-sash'), array('weapon', 'annihilation-belt'))),
+
+		array('key' => 'damaged-word',
+			'question' => 'One word for a damaged version: Damaged, Deteriorated or Broken?',
+			'plain' => 'Three words are in use for the same idea - a worn or wrecked version of a trait that also exists intact. Picking one makes those pairs findable.',
+			'options' => array('Damaged', 'Deteriorated', 'Broken'),
+			'examples' => array(
+				array('torso', 'damaged-dh-cop-1'), array('headgear', 'damaged-mk100-scuba-headgear'),
+				array('arms', 'deteriorated-mk100-blaster-arms'), array('head', 'broken-xlon-repeater-1'))),
+
+		array('key' => 'digi-or-digital',
+			'question' => 'Digi or Digital?',
+			'plain' => 'Both are in use, sometimes on near-identical effects. Worth settling, or deciding that Digi is deliberately the slangier one and saying where it applies.',
+			'options' => array('Digital', 'Digi', 'Keep both, they mean different things'),
+			'examples' => array(
+				array('effects', 'digi-goo-trap'), array('effects', 'xlon-digi-fire-attack'),
+				array('effects', 'digital-fire'), array('effects', 'digital-666-smoke'),
+				array('background', 'digital-trap-01'))),
+
+		array('key' => 'insekt-or-insekto',
+			'question' => 'Insekt or Insekto?',
+			'plain' => 'The k spelling is clearly deliberate, but it carries an extra o on one of the three.',
+			'options' => array('Insekt', 'Insekto'),
+			'examples' => array(
+				array('headgear', 'cyber-insekt-helmet'), array('headgear', 'dh-insekto-helmet'),
+				array('companion', 'mk100-insekt'))),
+
+		array('key' => 'detecting-or-detection',
+			'question' => 'Detecting or Detection?',
+			'plain' => 'Three masks do the same job and two of them are named one way, one the other.',
+			'options' => array('Detecting', 'Detection'),
+			'examples' => array(
+				array('headgear', 'malware-detecting-mask'), array('headgear', 'golden-cyber-plague-detecting-mask'),
+				array('headgear', 'trojan-detection-mask'))),
+
+		array('key' => 'twoyk',
+			'question' => 'Is 2YK meant to be Y2K?',
+			'plain' => 'Two traits use 2YK. If that is a deliberate scramble of the millennium bug it works and should stay - but if the digits simply got turned around, this is the moment to say so.',
+			'options' => array('2YK is deliberate', 'It should be Y2K'),
+			'examples' => array(
+				array('effects', '2yk-flames'), array('background', 'xlon-s-2yk-attack-01'))),
+
+		array('key' => 'model-numbers',
+			'question' => 'Do model numbers take a hyphen?',
+			'plain' => 'Model designations run through the whole collection - MK100, C38, C73, ZX350, V12 - and one of them is hyphenated. These are deliberately not treated as series numbers anywhere in this audit, so the only question is the punctuation.',
+			'options' => array('No hyphen', 'Hyphen'),
+			'examples' => array(
+				array('torso', 'c-4589-mechanic'), array('torso', 'c38'), array('torso', 'c73'),
+				array('torso', 'zx350-centinel'), array('head', 'mk100'))),
+	);
+}
+
+/** What each trait is being told to call itself, keyed category/slug. */
+function ta_fix_map() {
+	static $m = null;
+	if ($m !== null) return $m;
+	$m = array();
+	foreach (ta_findings() as $f) {
+		$k = $f['cat'] . '/' . $f['slug'];
+		if (!isset($m[$k]) && $f['fix'] !== '') $m[$k] = $f['fix'];
+	}
+	return $m;
+}
+
+/*
+ * THE OTHER TRAITS THIS ONE'S NAME DEPENDS ON.
+ *
+ * A number means nothing on its own. "Cyber Voodoo #02" is only right if
+ * you can see that something else already holds #01, and "Lil Fren Strap"
+ * is only right if you can see the weapon it carries. A reviewer deciding
+ * one name at a time, with none of that on screen, is guessing -- so the
+ * whole set travels with every card.
+ *
+ * Returns null when a trait stands alone, which most of them do.
+ */
+function ta_related($cat, $slug, $name) {
+	$teth = ta_tethered();
+	$idx  = ta_index();
+	$fix  = ta_fix_map();
+
+	$row = function ($c, $sl) use ($idx, $fix) {
+		$n = isset($idx[$c][$sl]['name']) ? (string) $idx[$c][$sl]['name'] : $sl;
+		return array('cat' => $c, 'slug' => $sl, 'name' => $n,
+		             'fix' => $fix[$c . '/' . $sl] ?? '');
+	};
+
+	/* Two halves of one weapon. */
+	if (isset($teth[$slug])) {
+		$other = $teth[$slug];
+		$iAmFront = function_exists('dhcf_is_strap_half') && dhcf_is_strap_half($slug);
+		return array(
+			'kind' => 'weapon',
+			'note' => $iAmFront
+				? 'This trait is the STRAP half. It is drawn across the body, and the weapon itself is a separate trait - the two are always worn together. Name them as a pair.'
+				: 'This trait is the WEAPON half. A separate trait draws the strap that carries it across the body - the two are always worn together. Name them as a pair.',
+			'rows' => array($row($cat, $other) + array('role' => $iAmFront ? 'the weapon it carries' : 'the strap that carries it')),
+		);
+	}
+
+	/* Members of a numbered set. */
+	$ser = ta_series_of($cat, $slug);
+	if ($ser && count($ser['rows']) > 1) {
+		$rows = array();
+		foreach ($ser['rows'] as $r) {
+			if ($r['slug'] === $slug) continue;
+			$rows[] = $row($cat, $r['slug']) + array('role' => '#' . sprintf('%02d', $r['want']));
+		}
+		if ($rows) {
+			return array(
+				'kind' => 'series',
+				'note' => 'These ' . (count($ser['rows'])) . ' traits are one numbered set. The numbers have to run 01, 02, 03 with no repeats and no holes, so changing one name changes what the others can be called.'
+					. ($ser['missing'] ? ' This set currently skips ' . ta_list(array_map(
+						function ($n) { return '#' . sprintf('%02d', $n); }, $ser['missing'])) . '.' : ''),
+				'rows' => $rows,
+			);
+		}
+	}
+	return null;
+}
+
+/*
+ * THE KEY THAT KEEPS RELATED CARDS TOGETHER. Deciding "Lil Fren Strap"
+ * and then meeting "Lil Fren" forty cards later is how a reviewer
+ * contradicts themselves, so a weapon pair and a numbered set are one
+ * run of consecutive cards.
+ */
+function ta_group_key($cat, $slug, $name) {
+	$teth = ta_tethered();
+	if (isset($teth[$slug])) {
+		$pair = array($slug, $teth[$slug]); sort($pair);
+		return 'weapon|' . $cat . '|' . $pair[0];
+	}
+	$ser = ta_series_of($cat, $slug);
+	if ($ser && count($ser['rows']) > 1) return 'series|' . $ser['key'];
+	return 'one|' . $cat . '/' . $slug;
 }
 
 /** The table the artist's answers live in. Safe to call repeatedly. */

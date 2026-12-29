@@ -105,6 +105,56 @@ of them. Nothing here is changed by this page &mdash; names live in
 </div>
 <?php endif; ?>
 
+<?php
+$ta_ser = ta_series();
+$ta_gaps = array_filter($ta_ser, function ($s) { return !empty($s['missing']); });
+?>
+<div class="adm-card">
+  <h4>Every numbered set, and what each member ends up as</h4>
+  <p class="adm-note">A number that already exists is kept; an unnumbered member takes the
+  lowest free slot. <b><?php echo count($ta_ser); ?></b> sets.
+  <?php if ($ta_gaps): ?><b class="warn"><?php echo count($ta_gaps); ?></b> with a hole in the
+  sequence &mdash; nothing can be renamed to close those, so they need a decision.<?php endif; ?></p>
+  <div class="adm-tablewrap">
+  <table class="adm-table ta-tbl">
+    <tr><th>Set</th><th>Members</th><th>Missing</th></tr>
+    <?php foreach ($ta_ser as $s): ?>
+    <tr<?php echo $s['missing'] ? ' style="background:rgba(232,178,74,.08)"' : ''; ?>>
+      <td><small><?php echo htmlspecialchars($s['cat']); ?></small><br>
+          <b><?php echo htmlspecialchars($s['base']); ?></b></td>
+      <td><?php foreach ($s['rows'] as $m) {
+            $want = ta_numbered($s['base'], $m['want']);
+            echo '<div><code>#' . sprintf('%02d', $m['want']) . '</code> '
+               . htmlspecialchars($m['name'])
+               . ($m['name'] === $want ? '' : ' <span class="warn">&rarr; ' . htmlspecialchars($want) . '</span>')
+               . '</div>';
+          } ?></td>
+      <td><?php echo $s['missing']
+            ? '<b class="warn">#' . implode(', #', array_map(function ($n) { return sprintf('%02d', $n); }, $s['missing'])) . '</b>'
+            : '<span class="adm-note">none</span>'; ?></td>
+    </tr>
+    <?php endforeach; ?>
+  </table>
+  </div>
+  <p class="adm-note"><small>Model designations &mdash; MK100, C38, C73, ZX350, V12 &mdash; are
+  deliberately not read as series numbers. A number only counts when a space sits before it.</small></p>
+</div>
+
+<div class="adm-card">
+  <h4>Eight questions about the whole collection</h4>
+  <p class="adm-note">House rules that each decide several names at once, asked once on the
+  artist's page rather than on every card.</p>
+  <?php foreach (ta_conventions() as $c): $ca = $ta_ans['_house/' . $c['key']] ?? null; ?>
+    <p class="adm-note"><b><?php echo htmlspecialchars($c['question']); ?></b>
+      &mdash; <?php echo implode(' / ', array_map('htmlspecialchars', $c['options'])); ?>
+      <?php if ($ca): ?>
+        <br><span class="ok-dot">answered</span>
+        <b><?php echo htmlspecialchars($ca['decision'] === 'keep' ? 'not sure' : $ca['suggested']); ?></b>
+        <?php echo $ca['note'] !== '' ? ' &mdash; <small>' . htmlspecialchars($ca['note']) . '</small>' : ''; ?>
+      <?php endif; ?></p>
+  <?php endforeach; ?>
+</div>
+
 <div class="adm-card">
   <h4>The artist's page</h4>
   <p class="adm-note">
@@ -112,9 +162,10 @@ of them. Nothing here is changed by this page &mdash; names live in
     &mdash; public, no login, one card per trait with the art, the reason and a suggestion.
     They can accept it, write their own, or say leave it. Answers land below as they are made.
   </p>
-  <p class="adm-note"><b><?php echo count($ta_ans); ?></b> of <?php echo count($ta_rows); ?>
+  <?php $ta_tr_ans = array_filter($ta_ans, function ($k) { return strpos($k, '_house/') !== 0; }, ARRAY_FILTER_USE_KEY); ?>
+  <p class="adm-note"><b><?php echo count($ta_tr_ans); ?></b> of <?php echo count($ta_rows); ?>
     answered<?php
-      $who = array_filter(array_unique(array_map(function ($a) { return trim($a['who']); }, $ta_ans)));
+      $who = array_filter(array_unique(array_map(function ($a) { return trim($a['who']); }, $ta_tr_ans)));
       echo $who ? ' &mdash; by ' . htmlspecialchars(implode(', ', $who)) : '';
     ?>.
     <br><small>Anyone with that link can answer it. Nothing is renamed by it; every row is a
