@@ -325,7 +325,7 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 			function ($m) { return str_replace('.', '', $m[1]); }, $canon);
 		if ($fix !== $canon) {
 			$f[] = array('periods', 'Periods in an initialism, which nothing else uses',
-				'No other initialism in the collection takes periods - DH is in 32 names and XLON in 15, and neither has one. Dropping them matches everything else. If the letters stand for something, spelling that out would be better still, but it needs somebody who knows what they stand for.',
+				'No other initialism in the collection takes periods - DH is in 32 names and XLON in 15, and neither has one. Dropping them also matches the original collection, which minted this as UE, never U.E. If the letters stand for words, spelling them out would read better than either - there is a question about that at the bottom of this page, and we would genuinely like to know.',
 				$fix);
 		}
 	}
@@ -595,9 +595,13 @@ function ta_creative() {
 		'Two other traits use "Damaged" for this same idea - Damaged DH Cop and Damaged MK100 Scuba Headgear - and this is the only "Deteriorated". It is the same state, so it should read the same way. "Broken" is deliberately left alone: a broken thing is smashed, not worn, which is a different idea and the XLON Repeater is the one that earns it.',
 		'Damaged MK100 Blaster Arms'),
 	'arms/influenza-blaster-3k' => array(
-		'3K where the collection\'s other blaster is 3X',
-		'The only other numbered blaster is "Bone Blaster 3X". One K and one X looks like a typo rather than two models.',
+		'3K, where the collection\'s other blaster is 3X',
+		'The only other numbered blaster is "Bone Blaster 3X". One K and one X reads as a typo rather than two models. If 3K is right - 3000, the ordinary way to number a weapon - then it is the Bone Blaster that moves, and the card for it is right here.',
 		'Influenza Blaster 3X'),
+	'weapon/bone-blaster-3x' => array(
+		'3X, where the collection\'s other blaster is 3K',
+		'The only other numbered blaster is "Influenza Blaster 3K". One X and one K reads as a typo rather than two models. If 3K is right - 3000, the ordinary way to number a weapon - this is the one that changes.',
+		'Bone Blaster 3K'),
 	'companion/mk100-insekt' => array(
 		'Same creature as the two Isopunks, named outside their set',
 		'The art is the same segmented centipede as Golden Isopunk and Silver Isopunk, in orange. As "MK100 Insekt" it reads as a different creature from a different line.',
@@ -671,6 +675,14 @@ function ta_conventions() {
 				array('effects', 'digi-goo-trap'), array('effects', 'xlon-digi-fire-attack'),
 				array('effects', 'digital-fire'), array('effects', 'digital-666-smoke'),
 				array('background', 'digital-trap-01'))),
+
+		array('key' => 'what-is-ue',
+			'question' => 'What do U and U.E. stand for?',
+			'plain' => 'Genuine curiosity rather than a correction - nobody here knows. UE is an established prefix: the original collection minted UE Mutant #1 and #2, UE Mutant Pirate and UE Punk, 27 pieces between them, and never with periods. U. on its own appears once, on the Vigilance Device, and nowhere in the original at all - so it may be the same thing shortened, or something else entirely. If the letters stand for words, spelling them out would read better than either punctuation. Please write what they are in the box below whichever you pick.',
+			'options' => array('Spell them out', 'Keep the initials'),
+			'examples' => array(
+				array('head', 'u-e-mutant-01'), array('head', 'u-e-mutant-02'),
+				array('companion', 'u-vigilance-device-1'), array('companion', 'u-vigilance-device-2'))),
 
 		array('key' => 'insekt-or-insekto',
 			'question' => 'Insekt or Insekto?',
@@ -797,6 +809,26 @@ function ta_fix_map() {
 }
 
 /*
+ * TRAITS THAT SHARE A CONVENTION WITHOUT SHARING A NAME.
+ *
+ * A numbered set and a weapon pair are found automatically. This is the
+ * third case and it cannot be: two traits whose names disagree about a
+ * convention, where fixing either one settles it, and where which one
+ * is wrong is a judgement rather than a measurement. Both have to be on
+ * the list or the reviewer can only move it one way.
+ */
+function ta_pairs() {
+	$note = 'Two weapons, two suffixes. Only one of these can be the house style, and '
+	      . 'whichever wins, the other changes - so this is one decision, not two. 3K most '
+	      . 'likely reads as 3000, which is an ordinary way to number a weapon; 3X reads as a '
+	      . 'mark or a model. Pick the one that means what it was drawn to mean.';
+	return array(
+		'arms/influenza-blaster-3k' => array('id' => 'blaster-suffix', 'note' => $note),
+		'weapon/bone-blaster-3x'    => array('id' => 'blaster-suffix', 'note' => $note),
+	);
+}
+
+/*
  * THE OTHER TRAITS THIS ONE'S NAME DEPENDS ON.
  *
  * A number means nothing on its own. "Cyber Voodoo #02" is only right if
@@ -817,6 +849,19 @@ function ta_related($cat, $slug, $name) {
 		return array('cat' => $c, 'slug' => $sl, 'name' => $n,
 		             'fix' => $fix[$c . '/' . $sl] ?? '');
 	};
+
+	/* A shared convention, which may cross categories. */
+	$pairs = ta_pairs();
+	$me = $cat . '/' . $slug;
+	if (isset($pairs[$me])) {
+		$rows = array();
+		foreach ($pairs as $k => $p) {
+			if ($k === $me || $p['id'] !== $pairs[$me]['id']) continue;
+			list($c2, $s2) = explode('/', $k, 2);
+			$rows[] = $row($c2, $s2) + array('role' => $c2);
+		}
+		if ($rows) return array('kind' => 'pair', 'note' => $pairs[$me]['note'], 'rows' => $rows);
+	}
 
 	/* Two halves of one weapon. */
 	if (isset($teth[$slug])) {
@@ -859,6 +904,8 @@ function ta_related($cat, $slug, $name) {
  * run of consecutive cards.
  */
 function ta_group_key($cat, $slug, $name) {
+	$pairs = ta_pairs();
+	if (isset($pairs[$cat . '/' . $slug])) return 'pair|' . $pairs[$cat . '/' . $slug]['id'];
 	$teth = ta_tethered();
 	if (isset($teth[$slug])) {
 		$pair = array($slug, $teth[$slug]); sort($pair);
