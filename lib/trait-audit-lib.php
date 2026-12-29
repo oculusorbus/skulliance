@@ -576,10 +576,10 @@ function ta_creative() {
 		''),
 
 	/* --- the same idea written two ways inside one pair or set --- */
-	'weapon/bioweapon' => array(
-		'One word, while its own strap is two',
-		'This is "Bioweapon" but the strap that carries it is "Bio Weapon Strap". They are halves of one weapon and always drawn together, so the pair should be spelled the same way.',
-		'Bio Weapon'),
+	'weapon/bio-weapon-strap' => array(
+		'Two words, while the weapon it carries is one',
+		'This is "Bio Weapon Strap" but the weapon it belongs to is "Bioweapon". They are halves of one thing and always drawn together, so they should be spelled the same way - and one word is both the commoner spelling and what the weapon\'s own filename already says.',
+		'Bioweapon Strap'),
 	'arms/deteriorated-mk100-blaster-arms' => array(
 		'Deteriorated where the collection says Damaged',
 		'Two other traits use "Damaged" for this same idea - Damaged DH Cop and Damaged MK100 Scuba Headgear - and this is the only "Deteriorated". It is the same state, so it should read the same way. "Broken" is deliberately left alone: a broken thing is smashed, not worn, which is a different idea and the XLON Repeater is the one that earns it.',
