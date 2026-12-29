@@ -118,6 +118,12 @@ flip.</b> Space serves a ball.</p>
       <p class="sx-note" id="sx-tell">-</p>
       <button type="button" id="sx-serve">Serve a ball</button>
       <button type="button" id="sx-reset">Reset the fight</button>
+      <p class="sx-note" style="margin-top:10px">Jump straight to a state to look at it.
+      Judging how something looks should not require surviving to it.</p>
+      <button type="button" class="sx-go" data-go="head">Head</button>
+      <button type="button" class="sx-go" data-go="shield">Shield</button>
+      <button type="button" class="sx-go" data-go="open">Open</button>
+      <button type="button" class="sx-go" data-go="core">Killed</button>
     </div>
   </div>
 </div>
@@ -308,9 +314,13 @@ flip.</b> Space serves a ball.</p>
 
   function serve() {
     if (ball) { world.destroyBody(ball); ball = null; }
-    ball = world.createDynamicBody({ position: Vec2(CX + 1.6, 7.8), bullet: true });
+    ball = world.createDynamicBody({ position: Vec2(W - 0.42, 3.4), bullet: true });
     ball.createFixture(pl.Circle(BALL_R), { density: 1, friction: 0.04, restitution: 0.42 });
-    ball.setLinearVelocity(Vec2(-2.2, -1.0));
+    /* Up the right-hand side and over, the way a plunger would feed it,
+       so the ball arrives AT the head instead of falling past it. The
+       old serve dropped from 7.8 moving down and was two metres below
+       the core by the time it got there. */
+    ball.setLinearVelocity(Vec2(-1.1, 6.4));
     if (!started) started = performance.now();
   }
 
@@ -549,6 +559,23 @@ flip.</b> Space serves a ball.</p>
   document.addEventListener('keyup', function (e) {
     if (e.key === 'ArrowLeft')  flipL.up = false;
     if (e.key === 'ArrowRight') flipR.up = false;
+  });
+
+  /*
+   * STATE PREVIEW. The fight is a fight, and "is this cool" is a
+   * question about the picture rather than about surviving to it -- so
+   * each state can be jumped to and looked at.
+   */
+  Array.prototype.forEach.call(document.querySelectorAll('.sx-go'), function (b) {
+    b.addEventListener('click', function () {
+      var g = b.getAttribute('data-go');
+      phase = g; hits = 0; started = performance.now();
+      if (g === 'shield') { spin = val('spin'); }
+      else if (g === 'open') { spin = 0; }
+      else if (g === 'head') { spin = 0; ringR = 0; }
+      else if (g === 'core') { spin = 0; ringR = 0; }
+      tell = 'Previewing: ' + g;
+    });
   });
 
   document.getElementById('sx-serve').addEventListener('click', serve);
