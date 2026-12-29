@@ -87,11 +87,11 @@ flip.</b> Space serves a ball.</p>
       <label>Head hits to crack <output id="o-hp"></output>
         <input type="range" id="hp" min="1" max="12" step="1" value="5"></label>
       <label>Spin speed <output id="o-spin"></output>
-        <input type="range" id="spin" min="1.0" max="12.0" step="0.1" value="5.0"></label>
+        <input type="range" id="spin" min="0.05" max="12.0" step="0.05" value="1.20"></label>
       <label>Slowed per blade hit <output id="o-slow"></output>
-        <input type="range" id="slow" min="0.02" max="1.00" step="0.01" value="0.28"></label>
+        <input type="range" id="slow" min="0.01" max="1.00" step="0.01" value="0.10"></label>
       <label>Retracts below <output id="o-stop"></output>
-        <input type="range" id="stop" min="0.2" max="4.0" step="0.1" value="1.2"></label>
+        <input type="range" id="stop" min="0.02" max="4.0" step="0.02" value="0.30"></label>
       <label>Room timeout <output id="o-secs"></output>
         <input type="range" id="secs" min="20" max="180" step="5" value="75"></label>
     </div>
@@ -683,9 +683,22 @@ flip.</b> Space serves a ball.</p>
   ['ro','ri','br','no','ni','hp','spin','slow','stop','secs','hs','hy','ros','ris','rot','rit'].forEach(function (id) {
     var el = document.getElementById(id), out = document.getElementById('o-' + id);
     function sync() {
-      out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs'
-                         || id === 'rot' || id === 'rit')
-        ? el.value : parseFloat(el.value).toFixed(2);
+      /*
+       * SPIN IS SHOWN IN REVOLUTIONS, not radians.
+       *
+       * It is radians per second internally, and 5.0 of those is most of
+       * a revolution every second -- which is why the art blurred. A
+       * number nobody can picture is a number nobody can tune, so the
+       * readout says what the ring is actually doing.
+       */
+      if (id === 'spin' || id === 'stop') {
+        var r = parseFloat(el.value);
+        out.textContent = r.toFixed(2) + ' (' + (r / (2 * Math.PI)).toFixed(2) + ' rev/s)';
+      } else {
+        out.textContent = (id === 'no' || id === 'ni' || id === 'hp' || id === 'secs'
+                           || id === 'rot' || id === 'rit')
+          ? el.value : parseFloat(el.value).toFixed(2);
+      }
       /* Art placement, not clearance -- these never change the geometry. */
       if (id === 'hs' || id === 'hy' || id === 'ros' || id === 'ris'
           || id === 'rot' || id === 'rit') return;
