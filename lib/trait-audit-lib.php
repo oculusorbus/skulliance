@@ -158,6 +158,12 @@ function ta_series() {
 /** How a number is written everywhere: two digits behind a hash. */
 function ta_numbered($base, $n) { return $base . ' #' . str_pad((string) (int) $n, 2, '0', STR_PAD_LEFT); }
 
+/** A series looked up by its base name, or null. */
+function ta_series_of_base($cat, $base) {
+	$all = ta_series();
+	return $all[$cat . '|' . $base] ?? null;
+}
+
 /** The series a trait belongs to, or null. */
 function ta_series_of($cat, $slug) {
 	foreach (ta_series() as $key => $s) {
@@ -280,6 +286,36 @@ function ta_check($cat, $slug, $name, $names, $tether) {
 		foreach ($ser['rows'] as $r) if ($r['slug'] === $slug) $want = $r['want'];
 		$target = ta_numbered($base, $want);
 		$canon  = $target;
+
+		/*
+		 * A NUMBER THAT POINTS AT ANOTHER TRAIT RATHER THAN COUNTING THIS
+		 * ONE. "Damaged DH Cop #1" is not the first of a set of damaged
+		 * cops -- there is only one. The 1 says WHICH DH Cop it is the
+		 * damaged version of, and the config agrees: damaged-dh-cop-1
+		 * borrows dh-cop's armless plate because the two are pixel
+		 * identical outside the arms.
+		 *
+		 * Detected by dropping the leading qualifier and looking for a
+		 * real series underneath that actually holds that number, so it
+		 * cannot fire on a name that merely starts with an adjective. The
+		 * number then has to track whatever the parent ends up as.
+		 */
+		if (count($ser['rows']) === 1 && $num !== null && strpos($base, ' ') !== false) {
+			$tail = substr($base, strpos($base, ' ') + 1);
+			$parent = ta_series_of_base($cat, $tail);
+			if ($parent) {
+				foreach ($parent['rows'] as $pr) {
+					if ((int) $pr['want'] !== (int) $num) continue;
+					$want = ta_numbered($base, $num);
+					if ($name !== $want) {
+						$f[] = array('padding', 'Number points at another trait, and is written differently from it',
+							'The number here is not counting this trait - there is only one of these. It says which "' . $tail . '" this is the ' . strtolower(strtok($base, ' ')) . ' version of, which is "' . ta_numbered($tail, $num) . '". It should be written the same way that one is.',
+							$want);
+					}
+					return $f;
+				}
+			}
+		}
 
 		/*
 		 * A NUMBER ON THE ONLY PIECE IN ITS SET. It promises siblings that
