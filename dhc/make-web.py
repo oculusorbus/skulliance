@@ -118,6 +118,7 @@ NOARMS = {
     'black-white-skulliance-tee':  'New traits Nov 29/no-arms/Black White Skulliance tee.png',
     'red-black-skulliance-tee':    'New traits Nov 29/no-arms/Red Black Skulliance tee.png',
     'yellow-black-skulliance-tee': 'New traits Nov 29/no-arms/Yellow Black Skulliance tee.png',
+    'damaged-dh-cop-1':            'Missing Traits/Damaged DH Cop #1 - No Arms.png',
 }
 
 

@@ -59,9 +59,31 @@ $SEARCH = array(
 	$ROOT . '/_originals/Heads',
 );
 
-/* Already drawn armless at full resolution -- copied, never stamped. A
-   real export beats a mask lifted from a downscale every time. */
-$READY = array($ROOT . '/New traits Nov 29/no-arms');
+/*
+ * ALREADY DRAWN ARMLESS AT FULL RESOLUTION -- copied, never stamped. A
+ * real export beats a mask lifted from a downscale every time, and the
+ * one case where both existed proves it costs nothing to check: the
+ * stamp of damaged-dh-cop-1 came within 0.53% of the hand-drawn file,
+ * which is the resampling noise floor, but 0.53% of nothing is still
+ * less than 0.53% of something.
+ *
+ * Two conventions are in use and both are honoured:
+ *   a no-arms/ subfolder holding the plate under the SAME filename, and
+ *   a sibling named "<original> - No Arms.png".
+ */
+function ready_art($search, $name) {
+	$base = preg_replace('/\.[^.]+$/', '', $name);
+	$ext  = pathinfo($name, PATHINFO_EXTENSION);
+	$want = array($base . ' - No Arms.' . $ext, $base . ' - no arms.' . $ext);
+	foreach ($search as $d) {
+		if (!is_dir($d)) continue;
+		foreach (scandir($d) as $f) {
+			if (strcasecmp($f, $name) === 0 && is_dir($d) && basename($d) === 'no-arms') return "$d/$f";
+			foreach ($want as $w) if (strcasecmp($f, $w) === 0) return "$d/$f";
+		}
+	}
+	return '';
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -114,7 +136,7 @@ foreach ($idx['torso'] as $slug => $v) {
 	}
 
 	/* Hand-drawn armless art at full size wins over anything derived. */
-	$ready = find_source($READY, $name);
+	$ready = ready_art(array_merge($SEARCH, array($ROOT . '/New traits Nov 29/no-arms')), $name);
 	if ($ready !== '') {
 		if (!$DRY) copy($ready, $OUT . '/' . basename($orig));
 		printf("%-30s %-9s %7s %7s  %s\n", $slug, '2500', '-', '-', 'copied, already armless');

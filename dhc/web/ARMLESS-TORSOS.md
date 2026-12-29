@@ -119,11 +119,23 @@ it came from. All 27 land within 2.3%, and the four tees -- which are straight
 copies of hand-drawn 2500px armless art, not stamped -- sit at 0.5%, so that is
 the resampling noise floor rather than error.
 
+### Measured against hand-drawn truth
+
+`damaged-dh-cop-1` was drawn armless at full resolution **after** the stamper
+was written, which made it the one case where a stamped file and a real one
+both existed. Stamped from the 1000px plate and compared with the hand-drawn
+2500px file:
+
+- silhouette difference **0.53%** -- the same noise floor as the copied tees
+- colour difference where both are solid **0.000%**
+
+The zero is the part worth keeping: colour comes from the original and is never
+touched, so a stamp can only ever get the *edge* slightly wrong, never the art.
+It is copied rather than stamped now, because 0.53% of nothing beats 0.53% of
+something.
+
 ### Still outstanding
 
-- `damaged-dh-cop-1` has no armless edit at any size, so there is nothing to
-  stamp. It needs the same hand edit as the other 27 before it can be minted
-  with an Arms trait.
 - The three single-arm traits (`head-chopper`, `infested-robo-limb`,
   `perforator-arm-replacement`) still want left-only and right-only torso
   variants, as described above. The stamper will build those too once the
