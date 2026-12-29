@@ -460,6 +460,25 @@ flip.</b> Space serves a ball.</p>
   var angO = 0, angI = 0;   /* each ring keeps its own, since they slow apart */
 
   /*
+   * A CLOCK, AND A COOLDOWN BETWEEN HITS.
+   *
+   * The hit tests are distance checks run every tick, and the loop steps
+   * at 240Hz -- so a ball that lingers near the head for a tenth of a
+   * second registered twenty-four hits. Four to crack the head, four
+   * more on the open core and fourteen on the rings went past in a
+   * single contact, which is why the shield appeared to deploy the
+   * instant the head cracked and why the open head could not be fought
+   * at all. Nothing was wrong with the stages; they were all being
+   * spent in one frame.
+   *
+   * 0.20 seconds, which is the engine's own figure -- onStandup carries
+   * the same guard for the same reason, and it is long enough that a
+   * ball rattling in a pocket cannot farm a target.
+   */
+  var simT = 0, HIT_GAP = 0.20;
+  var lastHeadHit = -9, lastBladeHit = -9;
+
+  /*
    * DRAWN RAILS.
    *
    * Every alignment fight on this table has been the same shape: the
@@ -734,6 +753,7 @@ flip.</b> Space serves a ball.</p>
   }
 
   function step(dt) {
+    simT += dt;
     /* The head sits where the art wants it, which is a slider because
        the art keeps changing and nobody should be editing a constant to
        line a picture up. */
@@ -811,7 +831,9 @@ flip.</b> Space serves a ball.</p>
        * rather than the whole painted head -- the horns and the halo are
        * not meant to be hittable.
        */
-      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * 0.26) {
+      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * 0.26
+          && simT - lastHeadHit >= HIT_GAP) {
+        lastHeadHit = simT;
         var v = ball.getLinearVelocity();
         ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
         hitHead();
@@ -821,8 +843,10 @@ flip.</b> Space serves a ball.</p>
         /* Outer first: a ball that reaches the inner ring has already
            passed the outer one, so testing outer first cannot misread
            a grazing hit as an inner one. */
-        if (rO > 0.01 && Math.abs(d - bandO) < pad) hitBlade('outer');
-        else if (rI > 0.01 && Math.abs(d - bandI) < pad) hitBlade('inner');
+        if (simT - lastBladeHit >= HIT_GAP) {
+          if (rO > 0.01 && Math.abs(d - bandO) < pad) { lastBladeHit = simT; hitBlade('outer'); }
+          else if (rI > 0.01 && Math.abs(d - bandI) < pad) { lastBladeHit = simT; hitBlade('inner'); }
+        }
       }
       /*
        * TWO WAYS BACK TO THE VAULT, AND THEY ARE NOT WORTH THE SAME.
