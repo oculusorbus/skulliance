@@ -191,6 +191,22 @@ flip.</b> Space serves a ball.</p>
   }
   pick('a-bg', 'bg'); pick('a-h1', 'h1'); pick('a-h2', 'h2');
 
+  /*
+   * AND A WAY IN THAT IS NOT A FILE PICKER. Once a plate is on the
+   * server this takes a URL, and it is also how the room can be driven
+   * from outside to check that the drawing works at all -- a file input
+   * cannot be set programmatically, so without this there is no way to
+   * prove the art renders without a human picking a file.
+   */
+  window.sxSetArt = function (key, src) {
+    if (!(key in ART)) return false;
+    var img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = function () { ART[key] = img; };
+    img.src = src;
+    return true;
+  };
+
   /* ---------------------------------------------------------------- *
    * THE CLEARANCE, computed rather than played for.
    *
