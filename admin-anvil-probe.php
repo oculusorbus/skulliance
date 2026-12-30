@@ -86,6 +86,66 @@ foreach (anvil_networks() as $net) {
 </table>
 </div>
 
+<?php
+/*
+ * WHICH PROCEDURES THIS KEY MAY CALL.
+ *
+ * transaction.build answers 403 "Access denied. Verify your API key
+ * permissions" -- the same wording policy.generate gave before, and that one
+ * turned out to be a permission the dashboard does not expose. The question
+ * this table answers is the one that decides whose problem it is: does
+ * transaction.build refuse ANY body, or only ours? A 403 on a deliberately
+ * empty body is a permission. A validation error on an empty body means the
+ * permission is fine and the payload is wrong.
+ *
+ * READ-ONLY, DELIBERATELY. wallet.submit is the one procedure that changes
+ * the world and it is NOT probed at any price. policy.generate is a hash
+ * function behind an API, the getters read, and transaction.build is sent an
+ * empty object precisely so there is nothing it could successfully build.
+ */
+$probes = array(
+	array('policy.generate',         'mutation', array('policyScript' => $script)),
+	array('transaction.build',       'mutation', new stdClass()),
+	array('wallet.getBalance',       'query',    array('walletAddress' => '', 'network' => 'preprod')),
+	array('transaction.getTxStatus', 'query',    array('transaction' => str_repeat('0', 64), 'network' => 'preprod')),
+);
+$proc_rows = array();
+foreach (anvil_networks() as $net) {
+	if (anvil_key($net) === '') continue;
+	foreach ($probes as $pr) {
+		list($proc, $kind, $input) = $pr;
+		$r = anvil_call($proc, $input, $kind, $net, 25);
+		$proc_rows[] = array($net, $proc, $kind, $r['status'], $r['ok'] ? 'OK' : $r['error']);
+	}
+}
+?>
+<div class="adm-card">
+  <h4>What this key is allowed to call</h4>
+  <p class="adm-note">
+    Nothing here creates anything &mdash; <code>wallet.submit</code> is deliberately not
+    probed. <code>transaction.build</code> is sent an <b>empty body</b> on purpose: if it
+    still answers <b>403</b> the key lacks the permission, and if it answers a validation
+    error instead then the permission is fine and our payload is the problem. That is the
+    whole question, and it decides whether this is ours to fix or Anvil's.
+  </p>
+  <div class="adm-tablewrap">
+  <table class="adm-table">
+    <tr><th>Network</th><th>Procedure</th><th>Kind</th><th>Status</th><th>Anvil says</th></tr>
+    <?php foreach ($proc_rows as $r): ?>
+    <tr>
+      <td><?php echo htmlspecialchars($r[0]); ?></td>
+      <td><code><?php echo htmlspecialchars($r[1]); ?></code></td>
+      <td><small><?php echo htmlspecialchars($r[2]); ?></small></td>
+      <td><b class="<?php echo ($r[3] >= 200 && $r[3] < 300) ? 'ok-dot' : 'warn'; ?>"><?php
+          echo htmlspecialchars((string) $r[3]); ?></b></td>
+      <td><small style="word-break:break-all"><?php echo htmlspecialchars((string) $r[4]); ?></small></td>
+    </tr>
+    <?php endforeach; ?>
+  </table>
+  </div>
+  <p class="adm-note">A <b>requestId</b> in the message is the thing Anvil support asks for.</p>
+</div>
+
 <div class="adm-card">
   <h4>Key shape</h4>
   <p class="adm-note">Length and first characters only &mdash; enough to tell a truncated paste
