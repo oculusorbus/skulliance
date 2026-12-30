@@ -366,6 +366,23 @@ reaper* and *Red  Reaper* are all the same name as far as this is concerned.
 Neither does typing another Fighter's number. Disassembling a Fighter releases
 its name the same way it releases its number and its combination.
 
+**Minting is a commitment, not a purchase.** The nine traits in a minted Fighter
+are spent for good. Selling it does not give them back, taking it apart is not
+possible, and swapping a piece out does not return the old one to your pile.
+What goes into a minted Fighter stays in it.
+
+**And a minted Fighter changes on chain or not at all.** Re-kit one and the
+record attached to the NFT is rewritten in the same step, with the artwork
+re-rendered to match. That costs a small transaction fee, and it means the
+token always shows the Fighter you would actually receive if you bought it.
+You also need the NFT in a wallet you have registered to change it, so a
+Fighter listed for sale cannot be altered while somebody is looking at it.
+
+**If you sell the NFT, the Fighter goes with it.** Once the new owner has
+registered the wallet holding it, the Fighter moves to them and they can play
+it. Until then it stays with you - the Fighter follows the token when the token
+is *seen* somewhere new, never merely because it has gone from where it was.
+
 **A Fighter has to be named before it can be minted.** The number is a default,
 not a name, and every piece in the collection is called something its builder
 chose. An unnamed Fighter is refused at the mint with a note saying so, rather

@@ -608,11 +608,74 @@ ok(strpos($rf, 'dhcmint_reconcile(') !== false,
    'a confirmed mint never gets its nfts row, so the platform cannot see it');
 
 /* And a re-kitted Fighter leaves the chain behind. */
+/*
+ * THE STALE FLAG IS A SAFETY NET AND IS NOW UNREACHABLE BY DESIGN -- the
+ * minted check returns before the transaction, so an edit that could make a
+ * datum stale never gets as far as committing. It stays wired because if that
+ * early return is ever removed, this is what catches the consequence.
+ *
+ * The window is sized generously on purpose: this check failed once for no
+ * reason except that the minted check added thirty lines above it and pushed
+ * it out of a 6000-character slice. A check that fails on an unrelated edit
+ * teaches you to ignore the file.
+ */
 ok(strpos($fl_src, 'dhcmint_mark_stale(') !== false,
-   'editing a Fighter does not flag its on-chain datum as out of date');
-$uf = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 6000);
+   'the stale-datum safety net is gone from dhcfighters-lib.php');
+$uf = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 12000);
 ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
    'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
+
+/* ---------------------------------------------------------------- */
+echo "\nminting spends the traits, and selling does not give them back\n";
+
+/*
+ * THE HOLE THIS CLOSES. dhcf_committed() counted only Fighters the user
+ * CURRENTLY owns, which was right until a Fighter could be sold. The moment
+ * ownership follows a token to a buyer, the seller's Fighter leaves that
+ * query and their nine traits free up on their own -- no edit, no
+ * disassembly, nothing to catch. Build, mint, sell, and the same nine traits
+ * mint again, indefinitely.
+ */
+ok(isset($cols['built_by']), 'dhc_mints has no built_by, so nothing remembers whose traits were spent');
+$cm = substr($fl_src, strpos($fl_src, 'function dhcf_committed('), 2600);
+ok(strpos($cm, 'dhc_mints') !== false,
+   'dhcf_committed() ignores minted Fighters, so selling one refunds its traits to the seller');
+ok(strpos($cm, 'm.built_by') !== false,
+   'the spent-trait count follows user_id rather than built_by, so a sale still refunds');
+ok(strpos($cm, "m.state = 'confirmed'") !== false,
+   'traits are counted as spent before the mint has confirmed');
+ok(strpos($cm, 'f.user_id <> ') !== false,
+   'a Fighter the builder still owns is counted twice, so their own traits read as doubly spent');
+
+/* built_by must never follow a sale -- that is the whole point of it. */
+$fo2 = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 2200);
+ok(strpos($fo2, 'built_by') === false || strpos($fo2, 'SET user_id = %d, updated_at') !== false,
+   'the ownership follow rewrites built_by, which would hand the traits back on every sale');
+
+echo "\na minted Fighter changes on chain or not at all\n";
+
+/*
+ * THE OWNER'S RULE, and it is better than the prohibition it replaced.
+ * Stripping a Fighter before listing is not forbidden -- it is made
+ * self-defeating, because saving the change rewrites the datum and
+ * re-renders the art, so the listing shows the gutted Fighter the buyer
+ * would actually receive.
+ */
+ok(function_exists('dhcmint_is_minted') && function_exists('dhcmint_holds_nft'),
+   'the checks the assembler needs before saving a minted Fighter are missing');
+$uf2 = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 7000);
+ok(strpos($uf2, 'dhcmint_is_minted(') !== false,
+   'a minted Fighter can be re-kitted without its on-chain record following, so the datum '
+ . 'and the Fighter drift apart');
+ok(strpos($uf2, 'dhcmint_holds_nft(') !== false,
+   'a seller with a live marketplace listing can still change the Fighter under the buyer');
+ok(strpos($uf2, 'dhcmint_is_minted(') < strpos($uf2, '$conn->begin_transaction()'),
+   'the minted check runs inside the transaction, after traits have been committed');
+
+/* The stale list is now an alarm that should never fire. */
+$qp = (string) @file_get_contents(__DIR__ . '/admin-mint-queue.php');
+ok(strpos($qp, 'should always be empty') !== false,
+   'the stale-datum list still reads as a to-do list rather than an alarm');
 
 /* ---------------------------------------------------------------- */
 echo "\nthe datum can be rewritten after minting\n";

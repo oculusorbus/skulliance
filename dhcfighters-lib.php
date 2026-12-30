@@ -945,6 +945,25 @@ function dhcf_committed($conn, $user_id, $ignore_id = 0) {
 	// disassembled_at IS NULL: a disassembled Fighter holds nothing. Its row
 	// survives so its history cannot be rebuilt as if new, but its traits are
 	// free again and must not read as committed.
+	/*
+	 * MINTING SPENDS THE TRAITS, AND SELLING DOES NOT GIVE THEM BACK.
+	 *
+	 * This counted only Fighters the user CURRENTLY owns, which was right
+	 * until a Fighter could be sold. The moment ownership follows a token to
+	 * a buyer, the seller's Fighter leaves this query and their nine traits
+	 * free up on their own -- no edit, no disassembly, nothing to catch.
+	 * Build, mint, sell, and the same nine traits mint again, forever.
+	 *
+	 * So a confirmed mint keeps counting against whoever BUILT it, wherever
+	 * the Fighter has got to since. dhc_mints.built_by is set once when the
+	 * row is opened and never follows a sale, which is exactly the fact
+	 * needed here: user_id answers "who holds it", built_by answers "whose
+	 * traits are in it", and those stopped being the same question.
+	 *
+	 * The second query is guarded rather than joined because dhc_mints is
+	 * created on demand -- a platform that has never opened the mint page
+	 * must still be able to count what a player is wearing.
+	 */
 	$sql = sprintf("SELECT id, traits FROM dhc_fighters
 	                WHERE user_id = %d AND disassembled_at IS NULL%s",
 		(int)$user_id, $ignore_id ? ' AND id <> ' . (int)$ignore_id : '');
@@ -961,6 +980,25 @@ function dhcf_committed($conn, $user_id, $ignore_id = 0) {
 			}
 		}
 	}
+	/* Minted Fighters this player built but no longer owns. Their traits were
+	   spent at the mint and are not coming back. */
+	$mine = @$conn->query(sprintf(
+		"SELECT f.id, f.traits FROM dhc_mints m
+		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		 WHERE m.built_by = %d AND m.state = 'confirmed'
+		   AND f.user_id <> %d AND f.disassembled_at IS NULL%s",
+		(int)$user_id, (int)$user_id, $ignore_id ? ' AND f.id <> ' . (int)$ignore_id : ''));
+	if ($mine) {
+		while ($row = $mine->fetch_assoc()) {
+			$t = json_decode($row['traits'], true) ?: array();
+			foreach ($t as $slot => $slug) {
+				if ($slug === '' || $slug === null) continue;
+				$k = dhcf_slot_category($slot) . '|' . $slug;
+				$counts[$k] = (isset($counts[$k]) ? $counts[$k] : 0) + 1;
+			}
+		}
+	}
+
 	return $counts;
 }
 
@@ -1300,6 +1338,34 @@ function dhcf_update_fighter($conn, $user_id, $fighter_id, $traits) {
 		   one game per missing slot and it is already in the config. */
 		return array(false, 'A Fighter needs a ' . implode(', ', $missing) . '.'
 		                  . dhcf_missing_hint($missing), null);
+	}
+
+	/*
+	 * A MINTED FIGHTER CHANGES ON CHAIN OR NOT AT ALL.
+	 *
+	 * The owner's rule, and it is better than the prohibition it replaced.
+	 * Stripping a Fighter of its good traits before listing it is not
+	 * forbidden here -- it is made self-defeating, because saving the change
+	 * rewrites the datum and re-renders the art, so the token on the
+	 * marketplace shows exactly the gutted Fighter the buyer would receive.
+	 * Nobody strips one in order to sell it.
+	 *
+	 * It also makes the chain truthful BY CONSTRUCTION rather than by
+	 * tracking: the database and the datum cannot drift apart if changing one
+	 * requires changing the other.
+	 */
+	if (function_exists('dhcmint_is_minted')) {
+		$minted = dhcmint_is_minted($conn, $fighter_id);
+		if ($minted) {
+			if (!dhcmint_holds_nft($conn, $user_id, $fighter_id)) {
+				return array(false, 'This Fighter is minted and its NFT is not in a wallet you have '
+					. 'registered - if it is listed for sale, cancel the listing first. A minted '
+					. 'Fighter can only be changed by whoever holds it.', null);
+			}
+			return array(false, 'This Fighter is minted, so changing it means rewriting its record '
+				. 'on chain. Use Update on the mint page - it re-renders the artwork and updates the '
+				. 'NFT in the same step, so what you own always matches what you see.', null);
+		}
 	}
 
 	$conn->begin_transaction();

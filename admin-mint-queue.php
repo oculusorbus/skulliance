@@ -149,13 +149,17 @@ admin_chrome('mintqueue');
 </div>
 
 <div class="adm-card">
-  <h4>Minted, then changed (<?php echo count($mq_stale); ?>)</h4>
+  <h4>Minted, then changed &mdash; should always be empty (<?php echo count($mq_stale); ?>)</h4>
   <p class="adm-note">
-    These were minted and then re-kitted, so the chain describes what they <b>were</b>.
-    Not dangerous &mdash; the token is valid and the art it points at is the art it was
-    minted with &mdash; but no longer true. Rewriting a datum costs a transaction fee and
-    needs a wallet to pay it, so it is a deliberate act rather than something that happens
-    on its own. <a href="admin-mint-rehearsal.php">Update them from the rehearsal page</a>.
+    <b>This is an alarm, not a to-do list.</b> A minted Fighter cannot be saved without
+    rewriting its datum in the same step, so the database and the chain cannot drift apart
+    &mdash; that is the rule, and it holds by construction rather than by anyone
+    remembering. Anything appearing here means something changed a Fighter by a route that
+    bypassed it: a direct database edit, an admin tool, or a bug.
+    <?php if ($mq_stale): ?>
+      <br><b class="warn">Something is here, which means the rule was bypassed. Worth
+      finding out how before minting more.</b>
+    <?php endif; ?>
   </p>
   <?php if ($mq_stale): ?>
     <table class="adm-table">

@@ -267,6 +267,11 @@ function dhcmint_columns() {
 		'confirmed_at' => 'DATETIME NULL',
 		/* The nfts row this became, so the platform and the chain agree. */
 		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
+		/* WHO SPENT THE TRAITS. user_id follows the token when a Fighter is
+		   sold; this does not. Minting consumes the builder's traits
+		   permanently, so the ledger needs to remember whose they were long
+		   after the Fighter belongs to somebody else. */
+		'built_by'     => 'INT UNSIGNED NOT NULL DEFAULT 0',
 		/* Set when a minted Fighter is re-kitted: the chain is now behind. */
 		'datum_stale'  => 'TINYINT(1) NOT NULL DEFAULT 0',
 		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
@@ -337,6 +342,7 @@ function dhcmint_install($conn) {
 			reject_reason VARCHAR(300) NOT NULL DEFAULT '',
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
+			built_by      INT UNSIGNED NOT NULL DEFAULT 0,
 			datum_stale   TINYINT(1) NOT NULL DEFAULT 0,
 			error       VARCHAR(500) NOT NULL DEFAULT '',
 			created_at  DATETIME     NOT NULL,
@@ -1247,9 +1253,9 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 function dhcmint_ensure_row($conn, $fighter, $network, $userId) {
 	dhcmint_install($conn);
 	@$conn->query(sprintf(
-		"INSERT IGNORE INTO dhc_mints (fighter_id, serial, user_id, network, state, created_at, updated_at)
-		 VALUES (%d, %d, %d, '%s', 'draft', NOW(), NOW())",
-		(int) $fighter['id'], (int) $fighter['serial'], (int) $userId,
+		"INSERT IGNORE INTO dhc_mints (fighter_id, serial, user_id, built_by, network, state, created_at, updated_at)
+		 VALUES (%d, %d, %d, %d, '%s', 'draft', NOW(), NOW())",
+		(int) $fighter['id'], (int) $fighter['serial'], (int) $userId, (int) $userId,
 		$conn->real_escape_string($network)));
 	return dhcmint_row($conn, $fighter['id'], $network);
 }
@@ -1677,6 +1683,8 @@ function dhcmint_follow_owners($conn, $network) {
 			$to, (int) $row['fighter_id']));
 		if (!$ok) continue;
 		/* The mint record follows too, so "whose mint was this" stays answerable. */
+		/* user_id follows the token. built_by never does -- it records who
+		   spent the traits, which a sale does not change. */
 		@$conn->query(sprintf("UPDATE dhc_mints SET user_id = %d, updated_at = NOW() WHERE id = %d",
 			$to, (int) $row['id']));
 		$moved[] = array('serial' => (int) $row['serial'], 'name' => (string) $row['name'],
@@ -1733,11 +1741,54 @@ function dhcmint_refresh_all($conn, $network) {
 }
 
 /**
+ * Is this Fighter minted and confirmed on any network?
+ *
+ * Asked by the assembler before it will save a change, which is the whole of
+ * the owner's rule: a minted Fighter's traits and its on-chain record change
+ * together or not at all.
+ */
+function dhcmint_is_minted($conn, $fighterId) {
+	$r = @$conn->query(sprintf(
+		"SELECT network, asset_name FROM dhc_mints
+		 WHERE fighter_id = %d AND state = 'confirmed' LIMIT 1", (int) $fighterId));
+	if (!$r || !$r->num_rows) return null;
+	return $r->fetch_assoc();
+}
+
+/**
+ * Does this player actually hold the NFT right now?
+ *
+ * LISTING IT PUTS IT IN A CONTRACT, NOT A WALLET. On jpg.store the token
+ * moves to a script address, so it is in nobody's wallet -- our ownership
+ * follow correctly leaves the Fighter with the seller, which means the seller
+ * could still change it while a buyer is looking at the listing. The buyer
+ * would be bidding on one Fighter and receiving another.
+ *
+ * And the reference token is at OUR address, so being listed does not stop us
+ * writing a new datum. Nothing else would have caught this.
+ */
+function dhcmint_holds_nft($conn, $userId, $fighterId) {
+	$r = @$conn->query(sprintf(
+		"SELECT n.user_id FROM dhc_mints m
+		 INNER JOIN nfts n ON n.id = m.nft_id
+		 WHERE m.fighter_id = %d AND m.state = 'confirmed' AND m.nft_id > 0 LIMIT 1",
+		(int) $fighterId));
+	if (!$r || !$r->num_rows) return false;
+	$row = $r->fetch_assoc();
+	return (int) $row['user_id'] === (int) $userId;
+}
+
+/**
  * Mark a minted Fighter's datum as behind the Fighter.
  *
- * Called when a minted Fighter is re-kitted. The chain is not wrong yet in
- * any dangerous sense -- it describes what the Fighter WAS -- but it no
- * longer describes what it is, and nothing else would ever notice.
+ * A CANARY, NOT A WORKFLOW. dhcf_update_fighter() refuses to save a change to
+ * a minted Fighter at all -- the traits and the datum move together or not at
+ * all -- so this should never fire through the normal path and
+ * admin-mint-queue.php's list of stale Fighters should stay empty forever.
+ *
+ * Kept precisely because of that: if anything ever does appear there, a route
+ * exists that bypasses the rule, and an empty alarm costs nothing to leave
+ * armed.
  */
 function dhcmint_mark_stale($conn, $fighterId) {
 	return (bool) @$conn->query(sprintf(
