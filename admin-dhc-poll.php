@@ -58,6 +58,20 @@ admin_chrome('dhcpoll');
 </div>
 
 <div class="adm-card">
+  <h4>What the players see</h4>
+  <p class="adm-note">
+    The real panel, rendered exactly as it appears under the strip on every DHC page &mdash;
+    not a mock-up, so what you approve is what ships. The slider works and the discounts are
+    <b>yours</b>, so this is also how you check the detection: tier, Diamond Skulls and the
+    original DHC2 collection. <b>Nothing you press here is recorded.</b>
+  </p>
+  <?php
+  require_once __DIR__ . '/dhc-poll.php';
+  dhc_poll_panel($conn, (int) ($_SESSION['userData']['user_id'] ?? 0), true);
+  ?>
+</div>
+
+<div class="adm-card">
   <h4>&ldquo;<?php echo htmlspecialchars($dp_poll['title']); ?>&rdquo;
       &mdash; <?php echo (int) $dp_res['total']; ?> answered</h4>
   <?php if (!$dp_res['total']): ?>

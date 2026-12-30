@@ -1270,6 +1270,10 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
   font-size:26px;line-height:1;cursor:pointer;padding:4px 8px;z-index:2}
 .nftd-x:hover{color:#e8eaed}
 .nftd-load{color:#7a9eb0;margin:0}
+.nftd-policy{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin:10px 0 0}
+.nftd-policy span{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#5a7888}
+.nftd-policy code{font-size:11px;color:#9fb6c8;word-break:break-all;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all}
 /* THE ART IS THE POINT OF OPENING IT, so it leads and it is big. Capped by
    viewport height as well as width, or a tall piece pushes everything else
    off the screen. */
@@ -1638,11 +1642,34 @@ $mn_title = $mn_cnode ? $mn_cnode['name']
     /* ---- out to the chain and the rest of the platform ---- */
     h += '<div class="nftd-links">';
     if (d.explorer) h += '<a href="' + esc(d.explorer) + '" target="_blank" rel="noopener">On chain &rsaquo;</a>';
-    if (n.marketplace_slug) {
-      h += '<a href="https://xrp.cafe/collection/' + encodeURIComponent(n.marketplace_slug)
-         + '" target="_blank" rel="noopener">Marketplace &rsaquo;</a>';
+    /*
+     * THE MARKETPLACE COMES FROM THE SERVER, by chain.
+     *
+     * This built the URL here and hardcoded xrp.cafe. It was guarded on
+     * marketplace_slug, which Cardano collections do not carry, so nobody was
+     * ever sent to the wrong place -- the effect was quieter: a Cardano
+     * holder never saw a Marketplace link at all. The chain decides now,
+     * which is the same reason the explorer link one line above is built
+     * server-side.
+     */
+    if (d.market) {
+      h += '<a href="' + esc(d.market) + '" target="_blank" rel="noopener">Marketplace &rsaquo;</a>';
     }
     h += '<a href="collections.php">The collection &rsaquo;</a>';
+    h += '</div>';
+    /*
+     * THE POLICY, IN FULL AND SELECTABLE.
+     *
+     * It is what identifies this collection on chain, and the thing a
+     * collector checks a listing against before parting with money -- a
+     * marketplace link proves nothing on its own, because anyone can list a
+     * forgery under a name. Shown rather than linked, because the use for it
+     * is copying it somewhere else.
+     */
+    if (d.policy) {
+      h += '<p class="nftd-policy"><span>Policy</span><code>' + esc(d.policy) + '</code></p>';
+    }
+    h += '<div class="nftd-links">';
     if (d.missions.length || d.missionsDone) h += '<a href="missions.php">Missions &rsaquo;</a>';
     if (d.soldier) h += '<a href="realms.php">Realms &rsaquo;</a>';
     if (r.total) h += '<a href="raids.php">Raids &rsaquo;</a>';

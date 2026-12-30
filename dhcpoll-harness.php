@@ -101,6 +101,17 @@ ok(strpos($panel, 'dhcpoll_viewer_discount(') !== false,
    'somebody who is Inner Circle with Diamond Skulls prices a different thing from '
  . 'somebody paying list, and hiding that collects both answers in one column');
 
+/*
+ * A SWITCH YOU CANNOT SEE BEHIND IS A SWITCH YOU PRESS NERVOUSLY. Turning the
+ * poll on and finding out what it looks like were the same irreversible
+ * action, on something that appears on every DHC page at once.
+ */
+$adm2 = (string) @file_get_contents(__DIR__ . '/admin-dhc-poll.php');
+ok(strpos($adm2, 'dhc_poll_panel($conn') !== false && strpos($adm2, ', true)') !== false,
+   'there is no way to see the poll before publishing it to everybody');
+ok(strpos($panel, '$preview') !== false && strpos($panel, "box.dataset.preview === '1'") !== false,
+   'the preview records answers, so checking it over makes the reviewer one of its votes');
+
 echo "\nnobody can stuff it\n";
 /* The range IS the validation now: a slider is markup and anybody can post
    whatever they like past it. */

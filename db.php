@@ -3843,6 +3843,35 @@ function ensureNFTImageCached($ipfs, $collection_id, $project_id) {
  * The hardcoded defaults are the answer when the column is empty, so this
  * never returns a broken href even on a database that predates the column.
  */
+/**
+ * Where to buy or sell one of these, by chain.
+ *
+ * SEPARATE FROM THE EXPLORER because they answer different questions: one
+ * proves the thing exists, the other offers it for sale.
+ *
+ * The panel used to build this itself and hardcoded xrp.cafe -- though it was
+ * guarded on marketplace_slug, which Cardano collections do not carry, so
+ * nobody was ever sent to the wrong marketplace. The effect was quieter: a
+ * Cardano holder simply never saw a Marketplace link at all.
+ *
+ * Cardano keys on the POLICY, which is what wayup addresses a collection by
+ * and what a collector checks a listing against. XRPL keys on the slug it was
+ * given. Anything else returns '' and the link is simply not drawn, which is
+ * the honest answer for a chain whose marketplace nobody has told us about.
+ */
+function nftMarketUrl($blockchain_id, $policy = '', $slug = '') {
+	$bid = (int) $blockchain_id;
+	if ($bid === 1) {
+		$policy = preg_replace('/[^0-9a-fA-F]/', '', (string) $policy);
+		return $policy !== '' ? 'https://www.wayup.io/collection/' . $policy : '';
+	}
+	if ($bid === 2) {
+		$slug = trim((string) $slug);
+		return $slug !== '' ? 'https://xrp.cafe/collection/' . rawurlencode($slug) : '';
+	}
+	return '';
+}
+
 function nftExplorerUrl($conn, $asset_id, $blockchain_id = 1) {
 	static $tpl = null;
 	if ($tpl === null) {

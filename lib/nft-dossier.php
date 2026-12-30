@@ -72,7 +72,7 @@ function nft_dossier($conn, $nft_id) {
 	$base = _nftd_rows($conn,
 		"SELECT n.id, n.asset_id, n.asset_name, n.name, n.ipfs, n.user_id,
 		        n.collection_id, n.blockchain_id,
-		        c.name AS collection_name, c.rate, c.marketplace_slug,
+		        c.name AS collection_name, c.rate, c.marketplace_slug, c.policy,
 		        c.project_id, p.name AS project_name, p.currency,
 		        u.username
 		   FROM nfts n

@@ -14,16 +14,27 @@
  */
 if (!function_exists('dhc_poll_panel')):
 
-function dhc_poll_panel($conn, $userId) {
+/**
+ * @param bool $preview Render it on the admin page regardless of whether the
+ *        poll is open or already answered, with the submit disabled.
+ *
+ * A SWITCH YOU CANNOT SEE BEHIND IS A SWITCH YOU PRESS NERVOUSLY. This panel
+ * only exists once the poll is live, which made "turn it on" and "find out
+ * what it looks like" the same irreversible action -- on something that goes
+ * out to every DHC page at once. The preview answers that without publishing
+ * anything, and it is the REAL panel rather than a mock-up, so what is
+ * approved is what ships.
+ */
+function dhc_poll_panel($conn, $userId, $preview = false) {
 	static $drawn = false;
-	if ($drawn || $userId <= 0 || !$conn) return;
+	if ((!$preview && $drawn) || $userId <= 0 || !$conn) return;
 
 	require_once __DIR__ . '/lib/dhcpoll-lib.php';
-	if (!dhcpoll_is_open($conn)) return;
+	if (!$preview && !dhcpoll_is_open($conn)) return;
 
 	$poll = dhcpoll_current();
 	if (!$poll) return;
-	$drawn = true;
+	if (!$preview) $drawn = true;
 
 	/*
 	 * ANSWERED ONCE IS ENOUGH. The results are swapped in by script right
@@ -31,7 +42,7 @@ function dhc_poll_panel($conn, $userId) {
 	 * reappearing on every DHC page afterwards is clutter nobody can get rid
 	 * of, and the one thing it could still collect is already collected.
 	 */
-	if (dhcpoll_answer($conn, $poll['slug'], $userId) !== '') return;
+	if (!$preview && dhcpoll_answer($conn, $poll['slug'], $userId) !== '') return;
 	$mine = '';
 	$res  = null;
 
@@ -103,6 +114,7 @@ function dhc_poll_panel($conn, $userId) {
 }
 </style>
 <div class="dhcpoll" id="dhcpoll" data-slug="<?php echo htmlspecialchars($poll['slug']); ?>"
+     <?php echo $preview ? 'data-preview="1"' : ''; ?>
      data-share="<?php echo $share; ?>" data-discount="<?php echo (int) $disc['percent']; ?>"
      data-min="<?php echo (int) $poll['min']; ?>" data-max="<?php echo (int) $poll['max']; ?>">
   <?php /* A snooze, not a dismissal -- see the script. */ ?>
@@ -177,7 +189,8 @@ function dhc_poll_panel($conn, $userId) {
     </div>
 
     <div class="acts">
-      <button type="button" class="go" id="dhcpoll-go" disabled>Send it</button>
+      <button type="button" class="go" id="dhcpoll-go" disabled><?php
+        echo $preview ? 'Send it (preview - not recorded)' : 'Send it'; ?></button>
       <button type="button" class="never" id="dhcpoll-never">I would not mint at any price</button>
     </div>
   </div>
@@ -289,8 +302,18 @@ function dhc_poll_panel($conn, $userId) {
       .catch(function () {});
   }
 
-  go.onclick = function () { if (!go.disabled) send(range.value); };
-  document.getElementById('dhcpoll-never').onclick = function () { send('no'); };
+  /* In preview nothing is recorded: the point is to see the panel, and an
+     admin checking it over should not become one of its answers. */
+  var PREVIEW = box.dataset.preview === '1';
+  go.onclick = function () {
+    if (go.disabled) return;
+    if (PREVIEW) { go.textContent = 'Nothing sent - this is the preview'; return; }
+    send(range.value);
+  };
+  document.getElementById('dhcpoll-never').onclick = function () {
+    if (PREVIEW) { go.textContent = 'Nothing sent - this is the preview'; return; }
+    send('no');
+  };
 }());
 </script>
 <?php

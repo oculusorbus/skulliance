@@ -89,6 +89,19 @@ echo json_encode(array(
 	'explorer' => nftExplorerUrl($conn, $d['nft']['asset_id'],
 	                             (int)($d['nft']['blockchain_id'] ?: 1)),
 	/*
+	 * THE MARKETPLACE IS A PROPERTY OF THE CHAIN, decided here for the same
+	 * reason the explorer is: the panel would otherwise have to learn the
+	 * chain numbers to answer it, and it did not -- it linked EVERY
+	 * collection to xrp.cafe, so a Cardano NFT offered a marketplace that has
+	 * never heard of it.
+	 */
+	'market'   => nftMarketUrl((int)($d['nft']['blockchain_id'] ?: 1),
+	                           (string)($d['nft']['policy'] ?? ''),
+	                           (string)($d['nft']['marketplace_slug'] ?? '')),
+	/* The policy identifies the collection on chain, and is the thing a
+	   collector checks a listing against before buying. */
+	'policy'   => (string)($d['nft']['policy'] ?? ''),
+	/*
 	 * CAN THE ARTWORK EVEN CHANGE? Decided here rather than in the panel,
 	 * because it is a property of the CHAIN and the panel would have to
 	 * learn the chain numbers to answer it. False on Cardano and XRPL,
