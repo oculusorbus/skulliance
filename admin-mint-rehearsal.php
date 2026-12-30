@@ -121,6 +121,18 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
   <h4>3. Run it</h4>
   <p class="adm-note">Each step is separate so a failure says which one. Only
   <b>Submit</b> is irreversible, and on preprod even that costs nothing real.</p>
+  <p class="adm-note">
+    <b>A bare asset name in your wallet is not a failed mint.</b> CIP-68 keeps the
+    metadata as a datum on the <b>reference token</b>, at an address we control &mdash;
+    not on the mint transaction, which is where wallets and explorers traditionally
+    look. So the token can arrive showing <code>DHC2F449</code> with no picture and no
+    traits while everything is exactly right. Whether it renders depends on whether
+    that wallet resolves CIP-68 at all; to find out in advance, open any
+    <b>Apprentices</b> NFT on mainnet in the same wallet &mdash; that collection is
+    CIP-68 too, so if it draws, yours will.
+    <a href="admin-mint-verify.php">Verify a Mint</a> is the authority either way:
+    it reads the datum off the reference token rather than asking an explorer.
+  </p>
   <p>
     <button class="adm-btn" id="rh-prepare" disabled>Prepare</button>
     <button class="adm-btn" id="rh-build"   disabled>Build</button>
