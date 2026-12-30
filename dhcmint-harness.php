@@ -930,6 +930,61 @@ ok(strpos($cm, "\$open === 'preprod'") !== false,
  . 'would keep showing on cards after mainnet opens');
 
 /*
+ * ONE ACTION AT A TIME, DECIDED FROM THE FIGHTER'S OWN STATE.
+ *
+ * The page used to enable every button from "a Fighter is picked and a wallet
+ * is connected", ignoring the state the server had already sent down on the
+ * card -- so Prepare on an unapproved Fighter, or Sign before Build, was a
+ * press the page invited and the gate refused. A refusal you were invited to
+ * earn reads as the software being broken rather than as you being early.
+ */
+$mint_page = (string) @file_get_contents(__DIR__ . '/dhcmint.php');
+ok(strpos($mint_page, 'function stage()') !== false,
+   'nothing decides which step the player is on, so the buttons are back to guessing');
+ok(strpos($mint_page, 'function sync()') === false,
+   'sync() is back -- that is the function that enabled every button at once');
+foreach (array('data-approved', 'data-prepared', 'data-state') as $attr) {
+	ok(strpos($mint_page, $attr . '=') !== false,
+	   "the card does not carry $attr, so the page cannot know where the player is "
+	 . 'without asking the server again');
+}
+/* The stage function must read all three, or it is guessing from a subset. */
+$stg = fn_body($mint_page, 'stage');
+ok(strpos($stg, 'dataset.approved') !== false && strpos($stg, 'dataset.prepared') !== false
+   && strpos($stg, 'dataset.state') !== false,
+   'the step is decided without reading the Fighter\'s own state, which is how a player '
+ . 'gets offered a button the gate refuses');
+
+/*
+ * AND THE PAGE MUST NOT CONTRADICT ITSELF ABOUT ETERNL. The setup note says
+ * to use Lace, because Eternl asks for a seed phrase when you switch it to a
+ * testnet. The wallet list then offered Eternl as an equal button, at the
+ * exact moment somebody acts on the advice.
+ */
+ok(strpos($mint_page, 'eternl') !== false && strpos($mint_page, 'seed phrase') !== false,
+   'the wallet list offers Eternl on a testnet with no caution, while the setup note '
+ . 'tells people not to use it');
+
+/* Every step before the signature is reversible and says so. */
+ok(substr_count($mint_page, 'Nothing is built or charged') >= 1
+   && strpos($mint_page, 'cannot be undone') !== false,
+   'the steps do not say what they will and will not do, which is the difference between '
+ . 'a flow people finish and one they close');
+
+/*
+ * SHARE AT THE ONLY MOMENT ANYONE WILL. And the link has to be the gallery
+ * page, which renders a card a crawler can unfurl -- a link to the mint page
+ * unfurls nothing and sends a stranger to a login.
+ */
+ok(strpos($mint_page, 'x.com/intent/post') !== false,
+   'there is no way to share a finished mint, at the one moment somebody wants to');
+ok(strpos($mint_page, "dhcgallery.php?fighter=' + serial") !== false,
+   'the share links to the mint page, which unfurls no card and needs a login');
+ok(strpos(fn_body($mint_page, 'shareOn'), 'dhc-card.php?serial=') !== false,
+   'the share card is not warmed before X asks for it, so the crawler caches a miss '
+ . 'for everybody who sees the post');
+
+/*
  * THE MOMENT IT LANDS. The one irreversible action on the platform used to
  * end in a line of log text. What matters in these checks is that the
  * reassurance is not given before it is true.

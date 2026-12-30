@@ -295,6 +295,10 @@ include 'header.php';
 .dm-said.bad{color:#ff9a9a}
 .dm-said.good{color:var(--dm-teal)}
 .dm-reassure{font-size:.8rem;line-height:1.6;color:#54707f;margin:12px 0 0;max-width:40em}
+/* Flex-basis 100% so the caution drops onto its own line under the wallet
+   buttons rather than queueing up beside them as a third option. */
+.dm-warn{flex:1 0 100%;font-size:.8rem;line-height:1.6;color:var(--dm-gold);margin:4px 0 0;
+  max-width:40em}
 
 #dm-action{display:flex;flex-wrap:wrap;gap:10px}
 #dm-action button,#dm-action a{font:inherit;font-size:.76rem;letter-spacing:.14em;
@@ -867,7 +871,28 @@ include 'header.php';
       }
       said(TESTNET ? 'Connect a wallet that is switched to Preprod.'
                    : 'Connect the wallet the token should go to.');
-      WALLETS.forEach(function (k) { button(k, function (done) { connect(k, done); }); });
+      WALLETS.forEach(function (k) {
+        /*
+         * ETERNL IS OFFERED SECOND AND WITH A WARNING, on the test network
+         * only. The setup note already says to use Lace because Eternl asks
+         * for a seed phrase when you switch it to a testnet -- and then this
+         * list cheerfully offered Eternl as an equal button, which is the
+         * page contradicting itself at the exact moment somebody acts on it.
+         * Not hidden: it is their wallet and it does work. Just not dressed
+         * up as the recommended one.
+         */
+        var risky = TESTNET && /eternl/i.test(k);
+        var b = button(k, function (done) { connect(k, done); }, risky);
+        if (risky) b.title = 'Eternl asks for your seed phrase when you switch it to a '
+                           + 'testnet. Lace does not.';
+      });
+      if (TESTNET && WALLETS.some(function (k) { return /eternl/i.test(k); })) {
+        var warn = document.createElement('p');
+        warn.className = 'dm-warn';
+        warn.textContent = 'Use Lace here. Eternl asks for your seed phrase when you switch '
+                         + 'it to a testnet, and nothing should ever need that.';
+        elAction.appendChild(warn);
+      }
       return;
     }
     if (st === 'prepare') {
@@ -993,6 +1018,11 @@ include 'header.php';
       if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
     });
   }
+  /* Lace first on the test network, because that is the one we tell people
+     to use and the first button is the one most people press. */
+  if (TESTNET) WALLETS.sort(function (a, b) {
+    return (/lace/i.test(b) ? 1 : 0) - (/lace/i.test(a) ? 1 : 0);
+  });
 
   function connect(k, done) {
     window.cardano[k].enable().then(function (a) {
