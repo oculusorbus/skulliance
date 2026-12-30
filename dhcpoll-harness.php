@@ -121,6 +121,15 @@ ok(strpos($panel, 'You have none yet') !== false,
 ok(strpos($panel, 'does not move') !== false,
    'the panel does not say the discount comes out of the treasury rather than the artist, '
  . 'which is the part people get wrong and which changes their answer');
+/*
+ * A CAPPED LADDER MUST NOT LIST FIGURES THAT NEVER APPLY. It itemised the
+ * RAW contributions, so twelve Diamond Skulls read as "60%" against an
+ * applied discount of 25 -- the skulls were worth 5 once the tier and the
+ * original collection had taken their share. No part of that 60% existed.
+ */
+ok(strpos($panel, "\$disc['capped']") !== false && strpos($panel, "\$disc['raw']") !== false,
+   'the itemised discount shows raw contributions that the cap eats, so a big holder is '
+ . 'quoted a percentage nothing in the maths ever produces');
 ok(strpos($panel, 'dhcpoll_viewer_discount(') !== false,
    'somebody who is Inner Circle with Diamond Skulls prices a different thing from '
  . 'somebody paying list, and hiding that collects both answers in one column');

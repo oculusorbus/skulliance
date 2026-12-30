@@ -1569,11 +1569,20 @@ include 'dhc-nav.php';
        * want a third.
        */
       if (d.discount && d.discount.percent > 0) {
-        var lines = (d.discount.parts || []).map(function (p) {
-          return '  ' + p.label + ': ' + p.percent + '%';
-        });
-        if (d.discount.capped) lines.push('  (capped at ' + d.discount.cap + '%)');
-        say('You saved ' + d.discount.percent + '% as a holder:\n' + lines.join('\n'));
+        /* Capped, the per-part figures are not what applied -- twelve
+           Diamond Skulls read as 60% against a 25% discount. Named without
+           numbers in that case; itemised in full when every figure is real. */
+        if (d.discount.capped) {
+          say('You saved ' + d.discount.percent + '% as a holder - the maximum.\n'
+            + '  ' + (d.discount.parts || []).map(function (p) { return p.label; }).join(', ')
+            + '\n  come to ' + d.discount.raw + '% between them, capped at '
+            + d.discount.cap + '%.');
+        } else {
+          say('You saved ' + d.discount.percent + '% as a holder:\n'
+            + (d.discount.parts || []).map(function (p) {
+                return '  ' + p.label + ': ' + p.percent + '%';
+              }).join('\n'));
+        }
       }
       render();
       /* The price is said in both currencies, because they think in ADA and

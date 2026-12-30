@@ -187,10 +187,34 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
         Watch his figure as you drag: it is the one that never changes, and it is the one
         that turns into new traits.
         <?php if (!empty($disc['percent'])): ?>
-          <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off:</b>
-          <?php $bits = array();
-                foreach ($disc['parts'] as $pt) $bits[] = $pt['label'] . ' ' . $pt['percent'] . '%';
-                echo implode(' &middot; ', array_map('htmlspecialchars', $bits)); ?>
+          <?php
+          /*
+           * A CAPPED LADDER MUST NOT LIST FIGURES THAT NEVER APPLY.
+           *
+           * It itemised the RAW contributions, so somebody holding twelve
+           * Diamond Skulls read "12 Diamond Skulls 60%" against an applied
+           * discount of 25 -- the skulls were really worth 5 once the tier
+           * and the original collection had taken their share. Reported as
+           * misleading, and it was: no part of that 60% ever existed.
+           *
+           * Capped, the parts are named without percentages and the total is
+           * explained. Uncapped, every figure is real and is shown.
+           */
+          ?>
+          <?php if (!empty($disc['capped'])): ?>
+            <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off</b> &mdash;
+            the most anyone can get.
+            <?php $bits = array();
+                  foreach ($disc['parts'] as $pt) $bits[] = $pt['label'];
+                  echo htmlspecialchars(implode(', ', $bits)); ?>
+            come to <?php echo (int) $disc['raw']; ?>% between them, which is capped at
+            <?php echo (int) $disc['cap']; ?>% &mdash; the treasury&rsquo;s whole share.
+          <?php else: ?>
+            <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off:</b>
+            <?php $bits = array();
+                  foreach ($disc['parts'] as $pt) $bits[] = $pt['label'] . ' ' . $pt['percent'] . '%';
+                  echo implode(' &middot; ', array_map('htmlspecialchars', $bits)); ?>
+          <?php endif; ?>
         <?php else: ?>
           <br><b style="color:#d7a93b">You have none yet.</b> Membership earns 5% off, Elite
           10%, Inner Circle 15%, each Diamond Skull another 5%, and holding anything from the

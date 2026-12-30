@@ -329,7 +329,9 @@ function dhcpoll_viewer_discount($conn, $userId) {
 		return array('percent' => 0, 'parts' => array());
 	}
 	$d = dhcmint_discount($conn, $userId, 'mainnet');
-	return array('percent' => (int) ($d['percent'] ?? 0), 'parts' => $d['parts'] ?? array());
+	return array('percent' => (int) ($d['percent'] ?? 0), 'parts' => $d['parts'] ?? array(),
+	             'raw' => (int) ($d['raw'] ?? 0), 'cap' => (int) ($d['cap'] ?? 0),
+	             'capped' => !empty($d['capped']));
 }
 
 /** How many live Fighters this user has, for the record kept with their vote. */
