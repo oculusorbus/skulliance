@@ -31,7 +31,7 @@ require_once __DIR__ . '/lib/dhcmint-lib.php';
 admin_require();
 
 include 'header.php';
-admin_chrome('mint');
+admin_chrome('mintrehearse');
 ?>
 <?php include 'admin-css.php'; ?>
 

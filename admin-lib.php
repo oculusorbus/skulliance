@@ -1340,6 +1340,10 @@ function admin_tab_groups() {
 			   datum on the reference token, which is not where an explorer
 			   looks -- so an explorer showing nothing is a false negative. */
 			'mintverify' => array('admin-mint-verify.php', 'Verify a Mint'),
+			/* Walks one Fighter through prepare, build and submit with a real
+			   wallet. Hard-coded to preprod in both halves and asserted so by
+			   the harness -- it cannot be pointed at mainnet. */
+			'mintrehearse' => array('admin-mint-rehearsal.php', 'Mint Rehearsal'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is
