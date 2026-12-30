@@ -1723,27 +1723,39 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 	 * Guarded, because the mint library must work on a platform where
 	 * webhooks.php has not been loaded.
 	 */
-	if (function_exists('skl_discordmsg')) {
-		$who  = trim((string) ($fighter['name'] ?? '')) ?: dhcf_default_name((int) $fighter['serial']);
-		skl_discordmsg(
-			'Mint request: ' . $who,
-			'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting to be '
-			. 'approved for minting on ' . $network . '.' . "\n"
-			. 'Check the full-resolution composite before approving - that is the picture that '
-			. 'gets minted, and it is the only chance to catch art that collides.',
-			'', 'https://skulliance.io/staking/admin-mint-queue.php?net=' . urlencode($network),
-			'mints', '', '00c8a0');
-	}
+	$who = trim((string) ($fighter['name'] ?? '')) ?: dhcf_default_name((int) $fighter['serial']);
+	dhcmint_announce('Mint request: ' . $who,
+		'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting to be '
+		. 'approved for minting on ' . $network . '.' . "\n"
+		. 'Check the full-resolution composite before approving - that is the picture that gets '
+		. 'minted, and the only chance to catch art that collides.', '', $network);
 
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
 }
 
 function dhcmint_approve($conn, $rowId, $adminId) {
-	return dhcmint_set_state($conn, $rowId, 'approved', array(
+	$ok = dhcmint_set_state($conn, $rowId, 'approved', array(
 		'approved_by'   => (int) $adminId,
 		'approved_at'   => date('Y-m-d H:i:s'),
 		'reject_reason' => '',
 	));
+	if (!$ok) return false;
+
+	$r = @$conn->query(sprintf(
+		"SELECT m.network, m.asset_name, f.name, f.serial, u.username
+		   FROM dhc_mints m
+		   INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		   LEFT  JOIN users u ON u.id = m.user_id
+		  WHERE m.id = %d LIMIT 1", (int) $rowId));
+	if ($r && $r->num_rows) {
+		$x   = $r->fetch_assoc();
+		$who = trim((string) $x['name']) ?: dhcf_default_name((int) $x['serial']);
+		dhcmint_announce('Approved: ' . $who,
+			'**' . $who . '** has been looked at and approved for minting'
+			. (!empty($x['username']) ? ' for **' . $x['username'] . '**' : '') . '.'
+			. "\nIt can be minted now.", '', (string) $x['network']);
+	}
+	return true;
 }
 
 /**
@@ -1937,6 +1949,18 @@ function dhcmint_refresh($conn, $row) {
 	dhcmint_set_state($conn, $row['id'], 'confirmed', array('confirmed_at' => date('Y-m-d H:i:s')));
 	$row['state'] = 'confirmed';
 	$nftId = dhcmint_reconcile($conn, $row);
+
+	/*
+	 * ANNOUNCED ON CONFIRMATION, NOT ON SUBMISSION. A node accepting a
+	 * transaction means it is valid, not that it is in a block -- announcing
+	 * at submit would occasionally celebrate something that never landed.
+	 */
+	$meta = json_decode((string) $row['metadata'], true);
+	$name = is_array($meta) && !empty($meta['name']) ? (string) $meta['name'] : (string) $row['asset_name'];
+	dhcmint_announce('Minted: ' . $name,
+		'**' . $name . '** is on chain as `' . $row['asset_name'] . '`.'
+		. "\nTransaction `" . substr((string) $row['tx_hash'], 0, 16) . '...`',
+		(string) $row['image_cid'], $network);
 	return array('ok' => true, 'state' => 'confirmed', 'changed' => true,
 	             'confirmations' => $conf, 'nft_id' => $nftId);
 }
@@ -2391,4 +2415,41 @@ function dhcmint_discount($conn, $userId, $network) {
 
 	return array('percent' => $applied, 'raw' => $raw, 'cap' => $cap,
 	             'capped' => $raw > $cap, 'parts' => $parts, 'skulls' => $skulls, 'tier' => $tier);
+}
+
+/**
+ * A public URL for a pinned image, for somewhere that fetches it itself.
+ *
+ * NOT OUR OWN GATEWAY. The dedicated Pinata gateway answers 403 to the
+ * outside world, and our own vault sits behind the deliberate 403 on
+ * dhc/mint. Discord fetches this itself and caches it, so it needs a gateway
+ * that answers anybody -- the first of the measured list, which is ordered by
+ * what actually worked from here.
+ */
+function dhcmint_public_image($cid) {
+	if (trim((string) $cid) === '') return '';
+	$g = function_exists('ipfs_gateways') ? ipfs_gateways() : array();
+	$base = $g ? rtrim((string) $g[0], '/') : 'https://ipfs.io/ipfs';
+	if (substr($base, -5) !== '/ipfs') $base .= '/ipfs';
+	return $base . '/' . rawurlencode($cid);
+}
+
+/**
+ * Tell the channel something happened to a mint.
+ *
+ * ONE PLACE, so the three announcements cannot drift into three different
+ * voices or three different channels. Guarded, because the mint library has
+ * to work where webhooks.php was never loaded -- and because an announcement
+ * failing must never fail the thing it is announcing, which has already
+ * happened by the time this runs.
+ *
+ * REJECTIONS ARE NOT ANNOUNCED. "Your Fighter was turned down" is between the
+ * player and whoever turned it down; posting it publicly would make a review
+ * into a humiliation and would stop people asking.
+ */
+function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod') {
+	if (!function_exists('skl_discordmsg')) return false;
+	skl_discordmsg($title, $body, dhcmint_public_image($imageCid),
+		'https://skulliance.io/staking/dhcmint.php', 'mints', '', '00c8a0');
+	return true;
 }

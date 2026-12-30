@@ -792,6 +792,46 @@ ok(strpos($wh, "function_exists('getMintsWebhook')") !== false,
    'the mints webhook is called unguarded, so a request would error before the credential exists');
 
 /*
+ * THREE ANNOUNCEMENTS, ONE VOICE: asked, approved, minted. Through a single
+ * function so they cannot drift into three different channels or three
+ * different tones, and guarded because an announcement failing must never
+ * fail the thing it announces -- all three have already happened by the time
+ * it runs.
+ */
+ok(function_exists('dhcmint_announce'), 'there is no single place that announces a mint');
+$an = fn_body($mint_src, 'dhcmint_announce');
+ok(strpos($an, "function_exists('skl_discordmsg')") !== false, 'the announcer is not guarded');
+ok(strpos($an, "'mints'") !== false, 'announcements do not go to the mints channel');
+foreach (array('dhcmint_request' => 'asked', 'dhcmint_approve' => 'approved') as $fn => $what) {
+	ok(strpos(fn_body($mint_src, $fn), 'dhcmint_announce(') !== false,
+	   "nothing announces when a Fighter is $what");
+}
+
+/*
+ * REJECTIONS ARE NOT ANNOUNCED. "Your Fighter was turned down" is between the
+ * player and whoever turned it down; posting it publicly turns a review into
+ * a humiliation and stops people asking.
+ */
+ok(strpos(fn_body($mint_src, 'dhcmint_reject'), 'dhcmint_announce(') === false,
+   'a rejection is announced publicly, which would stop people asking');
+
+/* Minted means IN A BLOCK, not accepted by a node. */
+$rf2 = fn_body($mint_src, 'dhcmint_refresh');
+ok(strpos($rf2, 'dhcmint_announce(') !== false, 'nothing announces a confirmed mint');
+ok(strpos($rf2, 'dhcmint_announce(') > strpos($rf2, "'confirmed'"),
+   'the mint is announced before it is confirmed, so a transaction that never landed '
+ . 'would still be celebrated');
+$sb = fn_body($mint_src, 'dhcmint_submit_native');
+ok(strpos($sb, 'dhcmint_announce(') === false, 'submitting announces, but submitted is not minted');
+
+/* The artwork has to come from a gateway that answers the outside world. */
+$pi = fn_body($mint_src, 'dhcmint_public_image');
+ok(strpos($pi, 'ipfs_gateways()') !== false,
+   'the announced image uses a hardcoded gateway rather than the measured list');
+ok(strpos($pi, 'mypinata.cloud') === false,
+   'the announced image points at our dedicated gateway, which answers 403 to everybody else');
+
+/*
  * ASKING FOR APPROVAL CANNOT REQUIRE APPROVAL, and the exemption must be a
  * per-call flag rather than a setting. The first version toggled the approval
  * setting off and back around the call, which would have let any OTHER player
