@@ -1109,14 +1109,23 @@ ok(strpos($stg, 'dataset.approved') !== false && strpos($stg, 'dataset.prepared'
  . 'gets offered a button the gate refuses');
 
 /*
- * AND THE PAGE MUST NOT CONTRADICT ITSELF ABOUT ETERNL. The setup note says
- * to use Lace, because Eternl asks for a seed phrase when you switch it to a
- * testnet. The wallet list then offered Eternl as an equal button, at the
- * exact moment somebody acts on the advice.
+/*
+ * EVERY CIP-30 WALLET IS OFFERED EQUALLY.
+ *
+ * The page used to sort Lace first and draw Eternl as a lesser choice with a
+ * warning -- which steered people off a wallet they may already have a
+ * Preprod setup in, and the warning was wrong about why: Eternl does not ask
+ * for a seed phrase, it simply cannot switch an existing wallet to a testnet,
+ * so a separate one has to be created. An inconvenience to mention, not a
+ * reason to push somebody off their own wallet.
  */
-ok(strpos($mint_page, 'eternl') !== false && strpos($mint_page, 'seed phrase') !== false,
-   'the wallet list offers Eternl on a testnet with no caution, while the setup note '
- . 'tells people not to use it');
+ok(strpos($page_code, 'seed phrase') === false,
+   'the page still claims Eternl asks for a seed phrase, which is not what it does');
+ok(!preg_match('~WALLETS\.sort~', $page_code),
+   'the wallet list is ranked again, which steers people off a wallet they may already '
+ . 'have set up for Preprod');
+ok(strpos($mint_page, 'Any Cardano wallet works') !== false,
+   'the page does not say any wallet works, so people assume they need the one named');
 
 /* Every step before the signature is reversible and says so. */
 ok(substr_count($mint_page, 'Nothing is built or charged') >= 1

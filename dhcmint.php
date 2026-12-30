@@ -615,15 +615,18 @@ include 'dhc-nav.php';
  */
 ?>
 <details class="dm-setup">
-  <summary>First time? Set your wallet to Preprod <i>about two minutes</i></summary>
+  <summary>First time? Point a wallet at Preprod <i>about two minutes</i></summary>
   <ol>
-    <li>Install <a href="https://www.lace.io/" target="_blank" rel="noopener">Lace</a> if you
-      do not have it. <b>Use Lace for this</b> &mdash; Eternl asks for your seed phrase when
-      you switch it to a testnet, which you should not do.</li>
-    <li>In Lace: settings &rarr; Network &rarr; <b>Testnet</b>, then pick
-      <b>Preprod</b>. Cardano has two testnets and <b>Preview will not work</b> &mdash;
-      it connects perfectly and then fails at the last step, because nothing can tell the
-      two apart from your address.</li>
+    <li><b>Any Cardano wallet works.</b> If you already have a Preprod wallet set up
+      somewhere, use it and skip to step 3. Otherwise
+      <a href="https://www.lace.io/" target="_blank" rel="noopener">Lace</a> is the least
+      fuss, because it can switch a wallet you already have.</li>
+    <li>Point it at <b>Preprod</b>. In Lace: settings &rarr; Network &rarr; <b>Testnet</b>,
+      then <b>Preprod</b>. In Eternl you cannot switch an existing wallet, so you would
+      create a separate testnet one &mdash; fine if you are happy to.
+      <br>Cardano has two testnets and <b>Preview will not work</b> &mdash; it connects
+      perfectly and then fails at the last step, because nothing can tell the two apart
+      from your address.</li>
     <li>Copy your Preprod address. It starts <code>addr_test1</code>.</li>
     <li>Get free test ADA from the
       <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noopener">Cardano faucet</a>
@@ -949,11 +952,18 @@ include 'dhc-nav.php';
       if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
     });
   }
-  /* Lace first on the test network, because that is the one we tell people
-     to use and the first button is the one most people press. */
-  if (TESTNET) WALLETS.sort(function (a, b) {
-    return (/lace/i.test(b) ? 1 : 0) - (/lace/i.test(a) ? 1 : 0);
-  });
+  /*
+   * NO RANKING. Every CIP-30 wallet gets an equal button, in whatever order
+   * the browser reports them.
+   *
+   * Lace was sorted first and Eternl was drawn as a lesser choice with a
+   * warning under it. That steered people away from a wallet they may
+   * already have a testnet set up in -- and the warning was wrong about why:
+   * Eternl does not ask for a seed phrase, it just cannot switch an existing
+   * wallet to a testnet, so a separate one has to be created. That is an
+   * inconvenience to mention, not a reason to push somebody off their own
+   * wallet.
+   */
 
 
   /*
@@ -1258,27 +1268,21 @@ include 'dhc-nav.php';
       }
       said(TESTNET ? 'Connect a wallet that is switched to Preprod.'
                    : 'Connect the wallet the token should go to.');
-      WALLETS.forEach(function (k) {
-        /*
-         * ETERNL IS OFFERED SECOND AND WITH A WARNING, on the test network
-         * only. The setup note already says to use Lace because Eternl asks
-         * for a seed phrase when you switch it to a testnet -- and then this
-         * list cheerfully offered Eternl as an equal button, which is the
-         * page contradicting itself at the exact moment somebody acts on it.
-         * Not hidden: it is their wallet and it does work. Just not dressed
-         * up as the recommended one.
-         */
-        var risky = TESTNET && /eternl/i.test(k);
-        var b = button(k, function (done) { connect(k, done); }, risky);
-        if (risky) b.title = 'Eternl asks for your seed phrase when you switch it to a '
-                           + 'testnet. Lace does not.';
-      });
-      if (TESTNET && WALLETS.some(function (k) { return /eternl/i.test(k); })) {
-        var warn = document.createElement('p');
-        warn.className = 'dm-warn';
-        warn.textContent = 'Use Lace here. Eternl asks for your seed phrase when you switch '
-                         + 'it to a testnet, and nothing should ever need that.';
-        elAction.appendChild(warn);
+      WALLETS.forEach(function (k) { button(k, function (done) { connect(k, done); }); });
+      /*
+       * ONE NEUTRAL NOTE, NOT A RECOMMENDATION. Somebody may already have a
+       * Preprod wallet in Eternl, and pushing them off it to install Lace is
+       * friction we are adding for no benefit. The note exists only so
+       * nobody is surprised halfway through.
+       */
+      if (TESTNET) {
+        var note = document.createElement('p');
+        note.className = 'dm-warn';
+        note.textContent = 'Any Cardano wallet works. Lace can switch an existing wallet to '
+                         + 'Preprod; Eternl cannot, so there you would create a separate '
+                         + 'testnet wallet - fine if you are happy to, and you may already '
+                         + 'have one.';
+        elAction.appendChild(note);
       }
       return;
     }
