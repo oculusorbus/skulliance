@@ -309,10 +309,13 @@ function dhcmint_columns() {
 
 /** Add any column dhc_mints is missing. Returns the ones it added. */
 function dhcmint_reconcile_columns($conn) {
-	$have = array();
+	$have = array(); $live = array();
 	$r = @$conn->query('SHOW COLUMNS FROM dhc_mints');
 	if (!$r) return array();
-	while ($row = $r->fetch_assoc()) $have[strtolower($row['Field'])] = true;
+	while ($row = $r->fetch_assoc()) {
+		$have[strtolower($row['Field'])] = true;
+		$live[strtolower($row['Field'])] = (string) $row['Type'];
+	}
 
 	$added = array();
 	foreach (dhcmint_columns() as $col => $def) {
@@ -320,7 +323,53 @@ function dhcmint_reconcile_columns($conn) {
 		if (@$conn->query("ALTER TABLE dhc_mints ADD COLUMN `$col` $def")) $added[] = $col;
 		else error_log("dhcmint: could not add dhc_mints.$col: " . $conn->error);
 	}
-	return $added;
+
+	/*
+	 * AND A COLUMN THAT EXISTS CAN STILL BE THE WRONG SHAPE.
+	 *
+	 * This only ever ADDED missing columns, which left the worse half of the
+	 * same bug in place: `state` is an ENUM, the live table was created
+	 * before 'requested', 'rejected' and 'approved' were values of it, and
+	 * MySQL outside strict mode stores '' for an ENUM value it does not
+	 * recognise and merely raises a warning.
+	 *
+	 * SO THE WRITE SUCCEEDS AND THE VALUE IS LOST. dhcmint_set_state() saw an
+	 * UPDATE with no error, returned true, the endpoint answered ok, the page
+	 * moved on to "waiting for review" -- and the queue, which asks for
+	 * state IN ('requested'), found nothing. A player had asked and there was
+	 * no record of it anywhere, with every layer reporting success.
+	 *
+	 * WIDENING AN ENUM ONLY, never narrowing: adding values cannot touch a
+	 * stored row, where removing one would silently blank every row holding
+	 * it -- which is the exact failure this is here to repair.
+	 */
+	$widened = array();
+	foreach (dhcmint_columns() as $col => $def) {
+		if (!isset($live[$col]) || stripos($def, 'enum(') !== 0) continue;
+		$wantVals = dhcmint_enum_values($def);
+		$haveVals = dhcmint_enum_values($live[$col]);
+		if (!$wantVals || !array_diff($wantVals, $haveVals)) continue;
+		/* Union, so a value only on the live table is never dropped. */
+		$merged = array_values(array_unique(array_merge($haveVals, $wantVals)));
+		$sql    = "ALTER TABLE dhc_mints MODIFY `$col` ENUM('" . implode("','", $merged) . "')"
+		        . (stripos($def, 'not null') !== false ? ' NOT NULL' : '')
+		        . (preg_match("~default\s+'([^']*)'~i", $def, $d) ? " DEFAULT '" . $d[1] . "'" : '');
+		if (@$conn->query($sql)) {
+			$widened[] = $col;
+			error_log("dhcmint: widened dhc_mints.$col to " . implode(',', $merged));
+		} else {
+			error_log("dhcmint: could not widen dhc_mints.$col: " . $conn->error);
+		}
+	}
+
+	return array_merge($added, $widened);
+}
+
+/** The values inside an ENUM(...) definition, lowercase-insensitive, in order. */
+function dhcmint_enum_values($def) {
+	if (!preg_match('~enum\s*\((.*?)\)~is', (string) $def, $m)) return array();
+	preg_match_all("~'((?:[^']|'')*)'~", $m[1], $v);
+	return array_map(function ($x) { return str_replace("''", "'", $x); }, $v[1]);
 }
 
 function dhcmint_install($conn) {
@@ -408,6 +457,32 @@ function dhcmint_set_state($conn, $id, $state, $fields = array(), $error = '') {
 	}
 	$sql = 'UPDATE dhc_mints SET ' . implode(',', $sets) . ' WHERE id=' . (int) $id;
 	$ok  = (bool) @$conn->query($sql);
+
+	/*
+	 * AN UPDATE THAT SUCCEEDS IS NOT A VALUE THAT STORED.
+	 *
+	 * `state` is an ENUM, and MySQL outside strict mode answers an
+	 * unrecognised ENUM value by storing '' and raising a WARNING -- not an
+	 * error. query() returns true, $conn->error is empty, and the row now
+	 * holds nothing. That is how a player's mint request vanished with every
+	 * layer above it reporting success: the endpoint said ok, the page moved
+	 * to "waiting for review", and the queue asking for state='requested'
+	 * found an empty table.
+	 *
+	 * So the value is READ BACK. One cheap SELECT against a write that only
+	 * happens a handful of times per mint, in exchange for the one failure
+	 * mode that cannot be seen from any log.
+	 */
+	if ($ok && $state !== '') {
+		$chk = @$conn->query('SELECT state FROM dhc_mints WHERE id=' . (int) $id . ' LIMIT 1');
+		$got = $chk && $chk->num_rows ? (string) $chk->fetch_assoc()['state'] : null;
+		if ($got !== null && $got !== $state) {
+			error_log('dhcmint_set_state(' . (int) $id . ' -> ' . $state . '): the column kept "'
+			        . $got . '" instead. The state ENUM is probably missing that value -- '
+			        . 'dhcmint_reconcile_columns() widens it.');
+			$ok = false;
+		}
+	}
 	/*
 	 * A FAILED WRITE HAS TO BE AUDIBLE. Every caller ignored this return, so
 	 * ajax/mint-prepare.php reported {"ok":true,"state":"pinned"} while the

@@ -368,6 +368,25 @@ ok(strpos($mp, 'error_log(') !== false, 'every change to the gate leaves a log l
 ok(!preg_match('~\$conn->query\(\s*\$_(POST|GET|REQUEST)~', $mp),
    'no request value ever reaches a query');
 
+/*
+ * A COLUMN THAT EXISTS CAN STILL BE THE WRONG SHAPE, and that is worse than
+ * one that is missing. `state` is an ENUM; the live table predated the
+ * approval values; MySQL outside strict mode stores '' for an unrecognised
+ * ENUM value and only WARNS. So the write succeeded, every layer reported
+ * success, and a player's mint request existed nowhere.
+ */
+$rc = fn_body($mint_src, 'dhcmint_reconcile_columns');
+ok(strpos($rc, 'MODIFY') !== false,
+   'the reconciler only adds missing columns, so a column whose definition drifted -- an '
+ . 'ENUM short of a value -- silently stores nothing');
+ok(strpos($rc, 'array_merge($haveVals, $wantVals)') !== false,
+   'the enum is replaced rather than unioned, so a value only on the live table would be '
+ . 'dropped and every row holding it blanked');
+$ss = fn_body($mint_src, 'dhcmint_set_state');
+ok(strpos($ss, 'SELECT state FROM dhc_mints') !== false,
+   'the state is written without being read back, so an ENUM that silently refuses it '
+ . 'reads as a successful write for ever');
+
 echo "\nthe gate is closed by default\n";
 /*
  * lib/dhcmint-state.php, not dhcmint-lib.php: the readers every other page
