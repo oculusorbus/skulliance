@@ -637,9 +637,19 @@ include 'header.php';
                    life: 1, r: 1 + Math.random() * 2.2,
                    c: Math.random() < 0.22 ? '255,255,255' : '0,200,160' });
     }
-    var t0 = 0;
-    (function frame(ts) {
-      if (!t0) t0 = ts;
+    /*
+     * t0 STARTS NULL, NOT 0, and the loop is entered through
+     * requestAnimationFrame rather than by calling frame(0).
+     *
+     * The first version did both the other way: frame(0) ran with ts = 0, so
+     * `if (!t0) t0 = ts` left t0 at 0 -- still falsy -- and the NEXT frame
+     * arrived with a real document timestamp in the hundreds of thousands.
+     * ts - t0 blew past the 2600ms budget on frame two and the whole
+     * celebration was a single frame that vanished.
+     */
+    var t0 = null;
+    requestAnimationFrame(function frame(ts) {
+      if (t0 === null) t0 = ts;
       ctx.clearRect(0, 0, w, h);
       var alive = 0;
       for (i = 0; i < parts.length; i++) {
@@ -652,7 +662,7 @@ include 'header.php';
       }
       if (alive && ts - t0 < 2600) requestAnimationFrame(frame);
       else ctx.clearRect(0, 0, w, h);
-    })(0);
+    });
   }
 
   /*

@@ -944,6 +944,15 @@ ok(strpos($mint_page, 'watchForBlock(') !== false,
    'nothing watches for the block, so the waiting state never resolves on its own');
 ok(strpos($mint_page, "tries >= 36") !== false,
    'the poll has no limit, so a transaction that never lands spins a ring for ever');
+/*
+ * The rAF loop must not be entered with a hand-made timestamp. frame(0) left
+ * t0 at 0 -- falsy, so the `if (!t0)` guard never replaced it -- and frame
+ * two arrived with a real document timestamp that blew past the budget
+ * immediately. The celebration was one frame long and vanished.
+ */
+ok(strpos($mint_page, 'requestAnimationFrame(function frame') !== false
+   && strpos($mint_page, 't0 === null') !== false,
+   'the spark loop seeds its clock with a falsy timestamp, so it stops after one frame');
 ok(strpos($mint_page, 'prefers-reduced-motion') !== false,
    'the celebration animates regardless of whether the viewer can stand it');
 /* The art is cloned from the page, not fetched: a gateway that takes four
