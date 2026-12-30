@@ -223,8 +223,13 @@ include 'header.php';
   transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:0;
   background:radial-gradient(circle,rgba(0,200,160,.34) 0%,rgba(0,200,160,.13) 34%,
     rgba(0,200,160,.04) 56%,transparent 72%)}
-.dm-stage-art .dm-art{position:relative;z-index:1;border:1px solid rgba(0,200,160,.3);
-  box-shadow:0 18px 40px rgba(0,0,0,.6);animation:dm-float 7s ease-in-out infinite}
+/* The glow is on the ARTWORK, not a radial behind it. A bloom painted on the
+   panel reads as a smudge next to art this bright; a shadow in the accent
+   colour reads as the piece lighting the panel it sits on. */
+.dm-stage-art .dm-art{position:relative;z-index:1;border:1px solid rgba(0,200,160,.38);
+  box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 0 1px rgba(0,200,160,.18),
+             0 0 60px rgba(0,200,160,.22);
+  animation:dm-float 7s ease-in-out infinite}
 @keyframes dm-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 .dm-stage-art b{position:relative;z-index:1;display:block;margin:16px 0 2px;
   font-size:1.18rem;color:#fff;letter-spacing:.02em;word-break:break-word}
@@ -247,10 +252,19 @@ include 'header.php';
 /* The unlit rail, and the lit one over it. The lit one is a height the
    script sets, so the line fills between the dots as each is passed -- which
    is what makes this read as a journey rather than a checklist. */
-.dm-stepper::before,.dm-stepper::after{content:"";position:absolute;left:12px;width:1px}
-.dm-stepper::before{top:16px;bottom:16px;background:rgba(255,255,255,.1)}
-.dm-stepper::after{top:16px;height:var(--dm-fill);background:var(--dm-teal);
-  box-shadow:0 0 8px rgba(0,200,160,.7);transition:height .5s cubic-bezier(.3,.8,.3,1)}
+/*
+ * THE RAIL RUNS DOT-CENTRE TO DOT-CENTRE, which is why both ends are set
+ * from script rather than guessed in CSS: a rail that starts at the top of
+ * the list hangs out above the first dot, and one measured to the last row's
+ * bottom hangs below the last. 2px, not 1 -- a single pixel at ten per cent
+ * white on this panel is a line nobody can see, which is how the first
+ * version shipped looking like it had no rail at all.
+ */
+.dm-stepper::before,.dm-stepper::after{content:"";position:absolute;left:11.5px;width:2px}
+.dm-stepper::before{top:var(--dm-rail-top,16px);height:var(--dm-rail-h,0);
+  background:rgba(255,255,255,.14)}
+.dm-stepper::after{top:var(--dm-rail-top,16px);height:var(--dm-fill,0);background:var(--dm-teal);
+  box-shadow:0 0 10px rgba(0,200,160,.75);transition:height .5s cubic-bezier(.3,.8,.3,1)}
 /*
  * border:0 IS NOT DECORATION. flexbox.css puts a 1px teal rule under every
  * li on the platform, which drew a horizontal line across each step and
@@ -763,14 +777,25 @@ include 'header.php';
 
     /* The rail lights up to the dot you are standing on, not past it: the
        fill stops at the CENTRE of the current step rather than its end. */
-    var rows = elStepper.children, lit = 0;
+    /*
+     * DOT_C is where a dot's centre sits inside its row: the circle is 25px
+     * tall at top:7px in the stylesheet, so 19.5px down. Stated once, here,
+     * because the rail has to agree with the CSS and there is no way to
+     * measure a pseudo-element's box.
+     */
+    var rows = elStepper.children, DOT_C = 19.5;
     if (rows.length) {
-      var row = Math.min(Math.max(at, 0), rows.length - 1);
-      var first = rows[0].offsetTop, here = rows[row].offsetTop + rows[row].offsetHeight / 2;
-      lit = (st === 'minted') ? (rows[rows.length - 1].offsetTop + rows[rows.length - 1].offsetHeight / 2 - first)
-                              : Math.max(here - first, 0);
+      var top0 = rows[0].offsetTop + DOT_C;
+      var last = rows[rows.length - 1].offsetTop + DOT_C;
+      /* Fill to the dot you have REACHED. At the first step nothing is behind
+         you, so nothing is lit -- the first version lit the segment above dot
+         one, which is a line going nowhere. */
+      var reach = Math.min(Math.max(at, 0), rows.length - 1);
+      var lit   = (st === 'minted') ? last - top0 : rows[reach].offsetTop + DOT_C - top0;
+      elStepper.style.setProperty('--dm-rail-top', top0 + 'px');
+      elStepper.style.setProperty('--dm-rail-h', (last - top0) + 'px');
+      elStepper.style.setProperty('--dm-fill', Math.max(lit, 0) + 'px');
     }
-    elStepper.style.setProperty('--dm-fill', lit + 'px');
 
     /*
      * WHAT THIS STEP WILL AND WILL NOT DO.
