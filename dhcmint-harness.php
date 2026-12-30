@@ -620,6 +620,34 @@ ok(strpos($po, 'adaprice_usd()') !== false,
 
 ok(is_file(__DIR__ . '/admin-mint-funds.php'), 'there is no page showing what the mint collected');
 
+/*
+ * AND THERE HAS TO BE SOMEWHERE TO SET IT. Every one of these settings was
+ * readable and none of them was writable -- the funds page said "set these on
+ * the Mint page" and the Mint page had no form.
+ *
+ * ADDRESSES ARE CHECKED, NOT JUST STORED. A payment to a mistyped Cardano
+ * address is gone, so the checksum bech32 already carries is verified and the
+ * network is compared -- an addr_test1 in the mainnet slot is the mistake that
+ * actually happens, and it is silent until somebody pays into nothing.
+ */
+$mp = (string) @file_get_contents(__DIR__ . '/admin-mint.php');
+ok(strpos($mp, "isset(\$_POST['money'])") !== false,
+   'there is no way to set the price or the addresses, so none of it can be turned on');
+ok(strpos($mp, 'cardano_bech32_decode(') !== false,
+   'an address is stored without verifying its checksum - a mistyped one is money gone');
+ok(strpos($mp, 'cardano_addr_network(') !== false,
+   'an address is stored without checking it belongs to the network it is saved under');
+foreach (array('price_usd_', 'artist_share_', 'approval_') as $k) {
+	ok(strpos($mp, "'" . $k . "'") !== false, "the settings form never writes $k");
+}
+/* The two addresses are written through one loop, so the key is built rather
+   than written out -- match what the code does, not what it would look like
+   if it repeated itself. */
+ok(strpos($mp, "\$k . '_address_' . \$net") !== false,
+   'the settings form never writes the payee addresses');
+ok(strpos($mp, "'treasury' => 'Treasury'") !== false && strpos($mp, "'artist' => 'Artist fund'") !== false,
+   'the address loop no longer covers both payees');
+
 /* ---------------------------------------------------------------- */
 echo "\ndiscounts come out of the treasury, never the artist\n";
 

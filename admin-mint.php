@@ -96,6 +96,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['builder'])) {
 	}
 }
 
+/*
+ * THE MONEY SETTINGS.
+ *
+ * ADDRESSES ARE CHECKED, NOT JUST STORED. A payment to a mistyped Cardano
+ * address is gone -- no reversal, no support desk -- so the checksum bech32
+ * already carries is verified, and the network is compared against the one
+ * the address is for. An addr_test1 in the mainnet slot is the mistake that
+ * actually happens, and it is silent until somebody pays into nothing.
+ */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['money'])) {
+	$net = (string) $_POST['money'];
+	if (!in_array($net, anvil_networks(), true)) {
+		$mx_msg = 'Unknown network.';
+	} else {
+		$bad = array();
+		foreach (array('treasury' => 'Treasury', 'artist' => 'Artist fund') as $k => $label) {
+			$a = trim((string) ($_POST[$k . '_address'] ?? ''));
+			if ($a === '') { dhcmint_set_setting($conn, $k . '_address_' . $net, ''); continue; }
+			$d = cardano_bech32_decode($a);
+			if (!$d) { $bad[] = "$label: that is not a valid address (the checksum fails)"; continue; }
+			$an = cardano_addr_network(bin2hex($d['bytes']));
+			if ($an !== $net) { $bad[] = "$label: that is a $an address and this is $net"; continue; }
+			dhcmint_set_setting($conn, $k . '_address_' . $net, $a);
+		}
+
+		$price = max(0, (float) ($_POST['price_usd'] ?? 0));
+		$upd   = max(0, (float) ($_POST['update_price_usd'] ?? 0));
+		$share = max(0, min(100, (int) ($_POST['artist_share'] ?? 75)));
+		dhcmint_set_setting($conn, 'price_usd_' . $net, (string) $price);
+		dhcmint_set_setting($conn, 'update_price_usd_' . $net, (string) $upd);
+		dhcmint_set_setting($conn, 'artist_share_' . $net, (string) $share);
+		dhcmint_set_setting($conn, 'approval_' . $net, empty($_POST['approval']) ? 'no' : 'yes');
+
+		$mx_ok  = !$bad;
+		$mx_msg = $bad ? implode('; ', $bad)
+		              : strtoupper($net) . ' settings saved. Discount ceiling is now '
+		                . (100 - $share) . '%, the treasury\'s whole share.';
+		error_log("dhcmint: money settings changed on $net by user "
+		          . (int) ($_SESSION['userData']['user_id'] ?? 0));
+	}
+}
+
 /* Counts per network, so the page says what has actually happened. */
 $mx_counts = array();
 $r = @$conn->query("SELECT network, state, COUNT(*) n FROM dhc_mints GROUP BY network, state");
@@ -263,6 +305,51 @@ signs or submits anything.</p>
 <?php if ($mx_msg !== ''): ?>
   <p class="adm-msg <?php echo $mx_ok ? 'good' : 'bad'; ?>"><?php echo htmlspecialchars($mx_msg); ?></p>
 <?php endif; ?>
+
+<div class="adm-card">
+  <h4>What a mint costs, and where the money goes</h4>
+  <p class="adm-note">
+    Priced in <b>dollars</b> and charged in ADA at the rate when the player builds, so what
+    accrues for the artist is predictable whatever ADA does. Leave the price at <b>0</b> and
+    minting is free &mdash; nothing is collected and no payment outputs are added.
+    <br><b>Every discount comes out of the treasury's share and never the artist's</b>, so
+    the ceiling is whatever percentage the treasury takes. Change the split and the ceiling
+    follows.
+  </p>
+  <?php foreach (anvil_networks() as $net):
+          $share = dhcmint_artist_share($conn, $net);
+          $pu    = dhcmint_price_usd($conn, $net);
+          $uu    = dhcmint_update_price_usd($conn, $net); ?>
+    <form method="post" style="border-top:1px solid rgba(0,200,160,.14);padding-top:12px;margin-top:12px">
+      <input type="hidden" name="money" value="<?php echo htmlspecialchars($net); ?>">
+      <p class="adm-note"><b><?php echo strtoupper($net); ?></b>
+        &mdash; discount ceiling <b><?php echo 100 - $share; ?>%</b></p>
+      <label>Mint price, USD
+        <input class="adm-input" type="number" step="0.01" min="0" name="price_usd"
+               value="<?php echo htmlspecialchars((string) $pu); ?>" style="max-width:9rem"></label>
+      <label>Update price, USD <small>(pays for storing the new artwork)</small>
+        <input class="adm-input" type="number" step="0.01" min="0" name="update_price_usd"
+               value="<?php echo htmlspecialchars((string) $uu); ?>" style="max-width:9rem"></label>
+      <label>Artist share, %
+        <input class="adm-input" type="number" step="1" min="0" max="100" name="artist_share"
+               value="<?php echo (int) $share; ?>" style="max-width:9rem"></label>
+      <label>Artist fund address <small>(held by us, paid out against delivered traits)</small>
+        <input class="adm-input adm-wide" type="text" name="artist_address" autocomplete="off"
+               value="<?php echo htmlspecialchars(dhcmint_payee($conn, $net, 'artist')); ?>"></label>
+      <label>Treasury address
+        <input class="adm-input adm-wide" type="text" name="treasury_address" autocomplete="off"
+               value="<?php echo htmlspecialchars(dhcmint_payee($conn, $net, 'treasury')); ?>"></label>
+      <label style="flex-direction:row;align-items:center;gap:8px">
+        <input type="checkbox" name="approval" value="1"
+               <?php echo dhcmint_approval_required($conn, $net) ? 'checked' : ''; ?>>
+        Review every mint by hand before it is built</label>
+      <button class="adm-btn" type="submit">Save <?php echo $net; ?></button>
+      <p class="adm-note"><small>An address left blank means that share is <b>not collected
+        at all</b> &mdash; it does not quietly go to the other wallet. Addresses are checked
+        against the network and their own checksum before being saved.</small></p>
+    </form>
+  <?php endforeach; ?>
+</div>
 
 <div class="adm-card">
   <h4>Who builds the transaction</h4>
