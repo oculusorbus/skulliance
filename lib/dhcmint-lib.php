@@ -225,6 +225,54 @@ function dhcmint_policy_id($conn, $network, $refresh = false) {
  * Storage.
  * ------------------------------------------------------------------ */
 
+/*
+ * THE COLUMNS dhc_mints MUST HAVE, and the reason this list exists separately
+ * from the CREATE TABLE below.
+ *
+ * CREATE TABLE IF NOT EXISTS does nothing to a table that already exists, so a
+ * row created under an older schema keeps that schema forever and every write
+ * naming a newer column fails whole -- silently, because the write was
+ * @-suppressed and its return ignored. Adding a column to the CREATE TABLE is
+ * therefore only half a migration; it has to be added here too.
+ */
+function dhcmint_columns() {
+	return array(
+		'fighter_id' => 'INT UNSIGNED NOT NULL',
+		'serial'     => 'INT UNSIGNED NOT NULL',
+		'user_id'    => 'INT UNSIGNED NOT NULL DEFAULT 0',
+		'network'    => "ENUM('preprod','mainnet') NOT NULL",
+		'state'      => "ENUM('draft','pinned','built','submitted','confirmed','failed') NOT NULL DEFAULT 'draft'",
+		'policy_id'  => "CHAR(56) NOT NULL DEFAULT ''",
+		'asset_name' => "VARCHAR(64) NOT NULL DEFAULT ''",
+		'image_cid'  => "VARCHAR(128) NOT NULL DEFAULT ''",
+		'pinned_by'  => "VARCHAR(24) NOT NULL DEFAULT ''",
+		'traits'     => 'TEXT NULL',
+		'metadata'   => 'MEDIUMTEXT NULL',
+		'dest_addr'  => "VARCHAR(140) NOT NULL DEFAULT ''",
+		'tx_body'    => 'MEDIUMTEXT NULL',
+		'tx_hash'    => "CHAR(64) NOT NULL DEFAULT ''",
+		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
+		'created_at' => 'DATETIME NOT NULL',
+		'updated_at' => 'DATETIME NOT NULL',
+	);
+}
+
+/** Add any column dhc_mints is missing. Returns the ones it added. */
+function dhcmint_reconcile_columns($conn) {
+	$have = array();
+	$r = @$conn->query('SHOW COLUMNS FROM dhc_mints');
+	if (!$r) return array();
+	while ($row = $r->fetch_assoc()) $have[strtolower($row['Field'])] = true;
+
+	$added = array();
+	foreach (dhcmint_columns() as $col => $def) {
+		if (isset($have[$col])) continue;
+		if (@$conn->query("ALTER TABLE dhc_mints ADD COLUMN `$col` $def")) $added[] = $col;
+		else error_log("dhcmint: could not add dhc_mints.$col: " . $conn->error);
+	}
+	return $added;
+}
+
 function dhcmint_install($conn) {
 	static $done = false;
 	if ($done) return true;
@@ -270,6 +318,9 @@ function dhcmint_install($conn) {
 			KEY by_state (network, state),
 			KEY by_user (user_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	/* And bring an older table up to that shape -- see dhcmint_columns(). */
+	dhcmint_reconcile_columns($conn);
 	return true;
 }
 
@@ -304,9 +355,21 @@ function dhcmint_set_state($conn, $id, $state, $fields = array(), $error = '') {
 		if (!preg_match('/^[a-z_]+$/', $k)) continue;
 		$sets[] = "$k='" . $conn->real_escape_string((string) $v) . "'";
 	}
-	return (bool) @$conn->query('UPDATE dhc_mints SET ' . implode(',', $sets)
-		. ' WHERE id=' . (int) $id);
+	$sql = 'UPDATE dhc_mints SET ' . implode(',', $sets) . ' WHERE id=' . (int) $id;
+	$ok  = (bool) @$conn->query($sql);
+	/*
+	 * A FAILED WRITE HAS TO BE AUDIBLE. Every caller ignored this return, so
+	 * ajax/mint-prepare.php reported {"ok":true,"state":"pinned"} while the
+	 * row still said 'failed' from an old attempt -- and Build then refused
+	 * with "prepare this Fighter first" about a Fighter that had just been
+	 * prepared twice. The page and the database disagreed and nothing said so.
+	 */
+	if (!$ok) error_log('dhcmint_set_state(' . (int) $id . ' -> ' . $state . '): ' . $conn->error);
+	return $ok;
 }
+
+/** Why the last dhcmint_set_state() failed, for an endpoint that wants to say. */
+function dhcmint_db_error($conn) { return (string) $conn->error; }
 
 /* ------------------------------------------------------------------ *
  * The picture.

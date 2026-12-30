@@ -110,7 +110,14 @@ try {
 	dhc_json(array('ok' => false, 'error' => 'could not build the metadata'));
 }
 
-dhcmint_set_state($conn, $row['id'], 'pinned', array(
+/*
+ * AND THE WRITE IS CHECKED. This return was ignored, so a failed UPDATE left
+ * the row saying 'failed' from an old attempt while this endpoint answered
+ * {"ok":true,"state":"pinned"} -- and Build then refused with "prepare this
+ * Fighter first" about a Fighter that had just been prepared twice. Reporting
+ * a success we did not achieve is worse than failing.
+ */
+$wrote = dhcmint_set_state($conn, $row['id'], 'pinned', array(
 	'image_cid'  => $pin['cid'],
 	'pinned_by'  => (string) ($pin['provider'] ?? ipfs_provider()),
 	/* The slugs that made this picture, frozen. dhc_fighters.traits is
@@ -120,6 +127,12 @@ dhcmint_set_state($conn, $row['id'], 'pinned', array(
 	'policy_id'  => dhcmint_policy_id($conn, $network),
 	'metadata'   => json_encode($meta),
 ));
+if (!$wrote) {
+	dhc_json(array('ok' => false,
+		'error' => 'the artwork pinned but the mint row could not be written: '
+		         . dhcmint_db_error($conn),
+		'image_cid' => $pin['cid']));
+}
 
 dhc_json(array('ok' => true, 'state' => 'pinned', 'image_cid' => $pin['cid'],
                'asset_name' => dhcmint_asset_plain($fighter['serial']),
