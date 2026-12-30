@@ -1336,6 +1336,21 @@ function dhcf_update_fighter($conn, $user_id, $fighter_id, $traits) {
 			$fighter_id, $user_id);
 		if (!$conn->query($sql)) { $conn->rollback(); return array(false, 'Could not save.', null); }
 		$conn->commit();
+
+		/*
+		 * A MINTED FIGHTER THAT CHANGES LEAVES THE CHAIN BEHIND.
+		 *
+		 * The datum still describes what this Fighter WAS, which is not
+		 * dangerous but is no longer true -- and nothing else would ever
+		 * notice. Flagged here rather than discovered later, because this is
+		 * the only moment that knows a change happened.
+		 *
+		 * Flagged, not fixed: rewriting the datum costs a transaction fee and
+		 * needs a wallet to pay it, so it is the owner's move. admin-mint.php
+		 * lists what is outstanding.
+		 */
+		if (function_exists('dhcmint_mark_stale')) dhcmint_mark_stale($conn, $fighter_id);
+
 		return array(true, 'Saved.', array('id' => $fighter_id, 'score' => $sc['total'], 'traits' => $clean));
 	} catch (Exception $e) {
 		$conn->rollback();

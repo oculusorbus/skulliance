@@ -528,6 +528,93 @@ ok(strpos($mint_page, "isset(\$_POST['builder'])") !== false,
    'admin-mint.php has no control to switch the builder, so a failover needs a deploy');
 
 /* ---------------------------------------------------------------- */
+echo "\nnothing mints without a human saying yes\n";
+
+$cols = dhcmint_columns();
+foreach (array('requested_at','approved_by','approved_at','reject_reason',
+               'confirmed_at','nft_id','datum_stale') as $c) {
+	ok(isset($cols[$c]), "dhc_mints has no $c column");
+}
+ok(strpos($cols['state'], "'requested'") !== false && strpos($cols['state'], "'approved'") !== false
+   && strpos($cols['state'], "'rejected'") !== false,
+   'the state enum has no approval states, so a request cannot be held');
+
+$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 5000);
+ok(strpos($gate, 'dhcmint_approval_required(') !== false,
+   'the gate does not check approval, so a player mints straight through');
+ok(strpos($gate, 'dhcmint_combination_blocked(') !== false,
+   'the gate does not check barred combinations');
+ok(strpos($gate, 'dhcmint_combination_blocked(') < strpos($gate, 'dhcmint_approval_required('),
+   'a barred combination is reviewed before it is refused, which wastes the review');
+
+/*
+ * APPROVAL KEYS ON approved_at, NOT ON THE STATE. dhcmint_set_state()
+ * overwrites state at every step, so an approved mint that then failed to pin
+ * would lose its approval and need reviewing again -- punishing a player for
+ * an IPFS timeout. The approval is a fact about the request, not a stage.
+ */
+ok(strpos($gate, "empty(\$row['approved_at'])") !== false,
+   'approval is read from the state rather than approved_at, so a failed pin loses it');
+
+/* A rejection has to say why, or it is an argument later. */
+$rj = substr($mint_src, strpos($mint_src, 'function dhcmint_reject('), 800);
+ok(strpos($rj, 'reject_reason') !== false, 'a rejection records no reason');
+ok(strpos($rj, "\$reason = 'not approved for minting'") !== false,
+   'an empty rejection reason is stored empty rather than given a default');
+
+/* Nothing is rendered or pinned until approved: a request is one row. */
+$rq = substr($mint_src, strpos($mint_src, 'function dhcmint_request('), 1200);
+ok(strpos($rq, 'dhcmint_render(') === false && strpos($rq, 'ipfs_pin(') === false,
+   'a mint REQUEST renders or pins, so a refused request still spends a Pinata slot');
+
+ok(is_file(__DIR__ . '/admin-mint-queue.php'), 'there is no page to review requests on');
+ok(strpos((string) @file_get_contents(__DIR__ . '/admin-lib.php'), "'mintqueue'") !== false,
+   'the mint queue is not in the admin nav, so nobody will find it');
+
+/* ---------------------------------------------------------------- */
+echo "\nthe chain and the platform agree about ownership\n";
+
+/* CIP-14, against the published vector. nfts.asset_id has always held the
+   fingerprint, so policy+name would be invisible to every existing query. */
+ok(cardano_asset_fingerprint('7eae28af2208be856f7a119668ae52a49b73725e326dc16579dcc373', '')
+   === 'asset1rjklcrnsdzqp65wjgrg55sy9723kw09mlgvlc3',
+   'cardano_asset_fingerprint() disagrees with the published CIP-14 test vector');
+
+$rc = substr($mint_src, strpos($mint_src, 'function dhcmint_reconcile('), 2200);
+ok(strpos($rc, 'cardano_asset_fingerprint(') !== false,
+   'the nfts row is keyed on something other than a CIP-14 fingerprint, so nothing will find it');
+ok(strpos($rc, 'cardano_cip68_asset_name(222') !== false,
+   'reconciliation records the wrong token -- the (100) reference is ours, the (222) is owned');
+ok(strpos($rc, 'createNFT(') !== false, 'reconciliation does not create an nfts row');
+
+/*
+ * POSITIVE SIGHTING ONLY. verify's sweep sets nfts.user_id = 0 for an asset
+ * it did not see this pass, and an asset goes unseen for reasons that have
+ * nothing to do with ownership. Treating absence as a sale would take a
+ * Fighter off somebody who still owns it.
+ */
+$fo = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 1800);
+ok(strpos($fo, 'n.user_id > 0') !== false,
+   'the ownership follow acts on absence, so an unseen asset would strip its owner');
+ok(strpos($fo, 'n.user_id <> f.user_id') !== false,
+   'the ownership follow does not compare holder against the Fighter owner');
+ok(strpos($fo, "state = 'confirmed'") !== false,
+   'the ownership follow acts on mints that have not confirmed');
+
+/* submitted is not minted. */
+$rf = substr($mint_src, strpos($mint_src, 'function dhcmint_refresh('), 1400);
+ok(strpos($rf, 'tx_status') !== false, 'nothing asks the chain whether a submitted mint landed');
+ok(strpos($rf, 'dhcmint_reconcile(') !== false,
+   'a confirmed mint never gets its nfts row, so the platform cannot see it');
+
+/* And a re-kitted Fighter leaves the chain behind. */
+ok(strpos($fl_src, 'dhcmint_mark_stale(') !== false,
+   'editing a Fighter does not flag its on-chain datum as out of date');
+$uf = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 6000);
+ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
+   'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
+
+/* ---------------------------------------------------------------- */
 echo "\nthe datum can be rewritten after minting\n";
 
 /*

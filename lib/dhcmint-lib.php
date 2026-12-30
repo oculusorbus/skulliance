@@ -242,7 +242,7 @@ function dhcmint_columns() {
 		'serial'     => 'INT UNSIGNED NOT NULL',
 		'user_id'    => 'INT UNSIGNED NOT NULL DEFAULT 0',
 		'network'    => "ENUM('preprod','mainnet') NOT NULL",
-		'state'      => "ENUM('draft','pinned','built','submitted','confirmed','failed') NOT NULL DEFAULT 'draft'",
+		'state'      => "ENUM('requested','rejected','approved','draft','pinned','built','submitted','confirmed','failed') NOT NULL DEFAULT 'draft'",
 		'policy_id'  => "CHAR(56) NOT NULL DEFAULT ''",
 		'asset_name' => "VARCHAR(64) NOT NULL DEFAULT ''",
 		'image_cid'  => "VARCHAR(128) NOT NULL DEFAULT ''",
@@ -258,6 +258,17 @@ function dhcmint_columns() {
 		'update_body' => 'MEDIUMTEXT NULL',
 		'update_tx'   => "CHAR(64) NOT NULL DEFAULT ''",
 		'updated_cid' => "VARCHAR(128) NOT NULL DEFAULT ''",
+		/* THE APPROVAL TRAIL. Who let this one through, when, and why one was
+		   turned away -- a rejection with no reason is an argument later. */
+		'requested_at' => 'DATETIME NULL',
+		'approved_by'  => 'INT UNSIGNED NOT NULL DEFAULT 0',
+		'approved_at'  => 'DATETIME NULL',
+		'reject_reason' => "VARCHAR(300) NOT NULL DEFAULT ''",
+		'confirmed_at' => 'DATETIME NULL',
+		/* The nfts row this became, so the platform and the chain agree. */
+		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
+		/* Set when a minted Fighter is re-kitted: the chain is now behind. */
+		'datum_stale'  => 'TINYINT(1) NOT NULL DEFAULT 0',
 		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
 		'created_at' => 'DATETIME NOT NULL',
 		'updated_at' => 'DATETIME NOT NULL',
@@ -306,7 +317,7 @@ function dhcmint_install($conn) {
 			serial      INT UNSIGNED NOT NULL,
 			user_id     INT UNSIGNED NOT NULL DEFAULT 0,
 			network     ENUM('preprod','mainnet') NOT NULL,
-			state       ENUM('draft','pinned','built','submitted','confirmed','failed')
+			state       ENUM('requested','rejected','approved','draft','pinned','built','submitted','confirmed','failed')
 			              NOT NULL DEFAULT 'draft',
 			policy_id   CHAR(56)     NOT NULL DEFAULT '',
 			asset_name  VARCHAR(64)  NOT NULL DEFAULT '',
@@ -320,6 +331,13 @@ function dhcmint_install($conn) {
 			update_body MEDIUMTEXT   NULL,
 			update_tx   CHAR(64)     NOT NULL DEFAULT '',
 			updated_cid VARCHAR(128) NOT NULL DEFAULT '',
+			requested_at  DATETIME NULL,
+			approved_by   INT UNSIGNED NOT NULL DEFAULT 0,
+			approved_at   DATETIME NULL,
+			reject_reason VARCHAR(300) NOT NULL DEFAULT '',
+			confirmed_at  DATETIME NULL,
+			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
+			datum_stale   TINYINT(1) NOT NULL DEFAULT 0,
 			error       VARCHAR(500) NOT NULL DEFAULT '',
 			created_at  DATETIME     NOT NULL,
 			updated_at  DATETIME     NOT NULL,
@@ -1117,7 +1135,7 @@ function dhcmint_is_open($conn, $network) {
  */
 function dhcmint_fighter_for_user($conn, $userId, $fighterId) {
 	$r = @$conn->query(sprintf(
-		"SELECT id, serial, name, traits, user_id FROM dhc_fighters
+		"SELECT id, serial, name, traits, traits_hash, user_id FROM dhc_fighters
 		  WHERE id = %d AND user_id = %d AND invalid = 0 AND disassembled_at IS NULL",
 		(int) $fighterId, (int) $userId));
 	return $r ? $r->fetch_assoc() : null;
@@ -1183,6 +1201,39 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 		$held = dhcf_name_holder($conn, $f['name'], (int) $f['id']);
 		if ($held) return $no('another Fighter is already called "' . trim((string) $f['name'])
 			. '" - rename this one before minting it');
+	}
+
+	/*
+	 * A COMBINATION THAT MAY NEVER BE MINTED. Checked before approval,
+	 * because there is no point reviewing something already decided -- and
+	 * the player gets told at the gate rather than after a wait.
+	 */
+	if (!empty($f['traits_hash'])) {
+		$why = dhcmint_combination_blocked($conn, (string) $f['traits_hash']);
+		if ($why !== '') return $no($why);
+	}
+
+	/*
+	 * AND A HUMAN HAS TO HAVE SAID YES.
+	 *
+	 * KEYED ON approved_at, NOT ON THE STATE. dhcmint_set_state() overwrites
+	 * state on every step, so an approved mint that then failed to pin would
+	 * lose its approval and need reviewing again -- punishing a player for an
+	 * IPFS timeout. The approval is a fact about the request, not a stage of
+	 * it.
+	 */
+	if (dhcmint_approval_required($conn, $network)) {
+		$row = dhcmint_row($conn, $f['id'], $network);
+		$state = (string) ($row['state'] ?? '');
+		if ($state === 'rejected') {
+			$r = trim((string) ($row['reject_reason'] ?? ''));
+			return $no($r !== '' ? $r : 'this Fighter was not approved for minting');
+		}
+		if (!$row || empty($row['approved_at'])) {
+			return $no($state === 'requested'
+				? 'this Fighter is waiting to be approved for minting'
+				: 'ask to mint this Fighter first - it needs approving before it can be built');
+		}
 	}
 
 	return array('ok' => true, 'error' => '', 'fighter' => $f, 'traits' => $traits);
@@ -1355,4 +1406,355 @@ function dhcmint_readiness($conn, $network) {
 function dhcmint_ready($conn, $network) {
 	foreach (dhcmint_readiness($conn, $network) as $r) if (!$r['ok']) return false;
 	return true;
+}
+
+/* ================================================================== *
+ * APPROVAL, RECONCILIATION AND OWNERSHIP
+ *
+ * Everything between "a player asks" and "the platform and the chain
+ * agree about who owns what". Built before the mint opens rather than
+ * after, because every one of these is cheap now and expensive once
+ * there are tokens in the world.
+ * ================================================================== */
+
+/** Does this network hold mints for review before they are built? */
+function dhcmint_approval_required($conn, $network) {
+	return dhcmint_setting($conn, 'approval_' . $network) !== 'no';
+}
+
+/*
+ * COMBINATIONS THAT MAY NEVER BE MINTED.
+ *
+ * Some builds are wrong in a way the assembler cannot see -- art that
+ * collides at full resolution, a pairing that reads as something it should
+ * not. Rejecting the request handles one Fighter; this handles the
+ * combination, so the next player to assemble it is told before they get
+ * attached to it rather than after they ask.
+ *
+ * Keyed on the TRAIT HASH, not the Fighter, because the Fighter is one
+ * instance of a combination that anybody could build.
+ */
+function dhcmint_block_install($conn) {
+	static $done = false;
+	if ($done) return true;
+	$done = true;
+	@$conn->query(
+		"CREATE TABLE IF NOT EXISTS dhc_mint_blocked (
+			traits_hash CHAR(64)     NOT NULL,
+			reason      VARCHAR(300) NOT NULL DEFAULT '',
+			blocked_by  INT UNSIGNED NOT NULL DEFAULT 0,
+			created_at  DATETIME     NOT NULL,
+			PRIMARY KEY (traits_hash)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+	return true;
+}
+
+function dhcmint_block_combination($conn, $traitsHash, $reason, $byUserId) {
+	dhcmint_block_install($conn);
+	return (bool) @$conn->query(sprintf(
+		"INSERT INTO dhc_mint_blocked (traits_hash, reason, blocked_by, created_at)
+		 VALUES ('%s','%s',%d,NOW())
+		 ON DUPLICATE KEY UPDATE reason = VALUES(reason), blocked_by = VALUES(blocked_by)",
+		$conn->real_escape_string($traitsHash),
+		$conn->real_escape_string(mb_substr((string) $reason, 0, 300)),
+		(int) $byUserId));
+}
+
+function dhcmint_unblock_combination($conn, $traitsHash) {
+	dhcmint_block_install($conn);
+	return (bool) @$conn->query(sprintf("DELETE FROM dhc_mint_blocked WHERE traits_hash = '%s'",
+		$conn->real_escape_string($traitsHash)));
+}
+
+/** The reason this combination is barred, or '' if it is not. */
+function dhcmint_combination_blocked($conn, $traitsHash) {
+	dhcmint_block_install($conn);
+	$r = @$conn->query(sprintf("SELECT reason FROM dhc_mint_blocked WHERE traits_hash = '%s' LIMIT 1",
+		$conn->real_escape_string($traitsHash)));
+	if (!$r || !$r->num_rows) return '';
+	$row = $r->fetch_assoc();
+	return (string) ($row['reason'] !== '' ? $row['reason'] : 'this combination cannot be minted');
+}
+
+function dhcmint_blocked_list($conn) {
+	dhcmint_block_install($conn);
+	$out = array();
+	$r = @$conn->query("SELECT b.*, f.serial, f.name
+	                    FROM dhc_mint_blocked b
+	                    LEFT JOIN dhc_fighters f ON f.traits_hash = b.traits_hash
+	                    ORDER BY b.created_at DESC");
+	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+	return $out;
+}
+
+/**
+ * A player asks to mint. Nothing is built, rendered or pinned yet.
+ *
+ * DELIBERATELY CHEAP. A request costs one row, so a queue of them costs
+ * nothing and a rejection wastes nothing -- the 2500px render and the IPFS
+ * pin only happen once a human has said yes. The alternative, rendering
+ * first so the reviewer has something to look at, spends a Pinata slot on
+ * every request including the ones that are refused.
+ */
+function dhcmint_request($conn, $fighter, $network, $userId) {
+	$row = dhcmint_ensure_row($conn, $fighter, $network, $userId);
+	if (!$row) return array('ok' => false, 'error' => 'could not open a mint record');
+
+	if (dhcmint_already_done($row)) {
+		return array('ok' => false, 'error' => 'this Fighter has already been minted on ' . $network);
+	}
+	if (in_array($row['state'], array('requested', 'approved'), true)) {
+		return array('ok' => true, 'state' => $row['state'], 'row' => $row, 'error' => '');
+	}
+	$ok = dhcmint_set_state($conn, $row['id'], 'requested', array(
+		'requested_at'  => date('Y-m-d H:i:s'),
+		'reject_reason' => '',
+	));
+	if (!$ok) return array('ok' => false, 'error' => 'could not record the request: ' . dhcmint_db_error($conn));
+	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
+}
+
+function dhcmint_approve($conn, $rowId, $adminId) {
+	return dhcmint_set_state($conn, $rowId, 'approved', array(
+		'approved_by'   => (int) $adminId,
+		'approved_at'   => date('Y-m-d H:i:s'),
+		'reject_reason' => '',
+	));
+}
+
+/**
+ * Turn one down, with a reason the player can read.
+ *
+ * A REJECTION WITH NO REASON IS AN ARGUMENT LATER, so the reason is a
+ * required argument rather than an optional field nobody fills in.
+ */
+function dhcmint_reject($conn, $rowId, $adminId, $reason) {
+	$reason = trim((string) $reason);
+	if ($reason === '') $reason = 'not approved for minting';
+	return dhcmint_set_state($conn, $rowId, 'rejected', array(
+		'approved_by'   => (int) $adminId,
+		'approved_at'   => date('Y-m-d H:i:s'),
+		'reject_reason' => $reason,
+	), $reason);
+}
+
+/** Everything waiting on a human, newest first. */
+function dhcmint_queue($conn, $network, $states = null) {
+	$states = $states ?: array('requested');
+	$in = array();
+	foreach ($states as $st) $in[] = "'" . $conn->real_escape_string($st) . "'";
+	$out = array();
+	$r = @$conn->query(sprintf(
+		"SELECT m.*, f.name AS fighter_name, f.traits AS live_traits, f.traits_hash, u.username
+		 FROM dhc_mints m
+		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		 LEFT  JOIN users u ON u.id = m.user_id
+		 WHERE m.network = '%s' AND m.state IN (%s)
+		 ORDER BY m.requested_at ASC, m.id ASC LIMIT 200",
+		$conn->real_escape_string($network), implode(',', $in)));
+	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+	return $out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Reconciliation: the chain and the platform describing one thing.
+ * ------------------------------------------------------------------ */
+
+/**
+ * The collections row for this policy, created on first need.
+ *
+ * WHY THIS IS THE WHOLE RECONCILIATION. The platform already knows how to
+ * track an NFT: the wallet sweep reads every registered wallet, matches
+ * assets against collections.policy, and keeps nfts.user_id current. Giving
+ * our policy a collections row and each minted Fighter an nfts row means all
+ * of that machinery starts working on this collection for free -- staking,
+ * the Collection page, ownership.
+ *
+ * It also means we do NOT write our own ownership tracker, which would be a
+ * second thing that can disagree with the first.
+ */
+function dhcmint_collection_id($conn, $network) {
+	$policy = dhcmint_policy_id($conn, $network);
+	if ($policy === '') return 0;
+
+	$r = @$conn->query(sprintf("SELECT id FROM collections WHERE policy = '%s' LIMIT 1",
+		$conn->real_escape_string($policy)));
+	if ($r && $r->num_rows) { $row = $r->fetch_assoc(); return (int) $row['id']; }
+
+	/* Preprod rehearsals must not create a mainnet-looking collection. */
+	$name = dhcmint_collection_name() . ($network === 'preprod' ? ' (preprod test)' : '');
+	$ok = @$conn->query(sprintf(
+		"INSERT INTO collections (name, policy) VALUES ('%s','%s')",
+		$conn->real_escape_string($name), $conn->real_escape_string($policy)));
+	if (!$ok) { error_log('dhcmint: could not create the collections row: ' . $conn->error); return 0; }
+	return (int) $conn->insert_id;
+}
+
+/**
+ * Give a confirmed mint its nfts row, so the platform can see it.
+ *
+ * THE ASSET ID IS A CIP-14 FINGERPRINT, not policy+name. nfts.asset_id has
+ * always held the fingerprint, so a row inserted with policy+name would be
+ * invisible to every existing query -- the collection would look empty to
+ * the staking sweep and to the player's own page, with nothing erroring.
+ *
+ * It is the (222) USER token that is recorded. The (100) reference token is
+ * ours, sits at our address, and is not a thing anybody owns or stakes.
+ */
+function dhcmint_reconcile($conn, $row) {
+	if ((int) ($row['nft_id'] ?? 0) > 0) return (int) $row['nft_id'];
+
+	$network = (string) $row['network'];
+	$policy  = (string) $row['policy_id'];
+	$plain   = (string) $row['asset_name'];
+	if ($policy === '' || $plain === '') return 0;
+
+	$collectionId = dhcmint_collection_id($conn, $network);
+	if ($collectionId <= 0) return 0;
+
+	$userName = cardano_cip68_asset_name(222, $plain);
+	try { $fingerprint = cardano_asset_fingerprint($policy, $userName); }
+	catch (Exception $e) { error_log('dhcmint: fingerprint: ' . $e->getMessage()); return 0; }
+
+	/* Already there from a wallet sweep? Adopt it rather than making a second. */
+	$r = @$conn->query(sprintf("SELECT id FROM nfts WHERE asset_id = '%s' LIMIT 1",
+		$conn->real_escape_string($fingerprint)));
+	if ($r && $r->num_rows) {
+		$ex = $r->fetch_assoc();
+		dhcmint_set_state($conn, $row['id'], $row['state'], array('nft_id' => (int) $ex['id']));
+		return (int) $ex['id'];
+	}
+
+	$meta  = json_decode((string) $row['metadata'], true);
+	$label = is_array($meta) && !empty($meta['name']) ? (string) $meta['name'] : $plain;
+
+	$id = function_exists('createNFT')
+	    ? createNFT($conn, $fingerprint, $plain, $label, (string) $row['image_cid'],
+	                $collectionId, (int) $row['user_id'], 1)
+	    : 0;
+	if (!$id) { error_log('dhcmint: createNFT failed for ' . $plain); return 0; }
+
+	dhcmint_set_state($conn, $row['id'], $row['state'], array('nft_id' => (int) $id));
+	return (int) $id;
+}
+
+/**
+ * Move a Fighter to whoever now holds its NFT.
+ *
+ * THE RULE IS POSITIVE SIGHTING ONLY. The Fighter follows the token when the
+ * token is SEEN in another registered player's wallet -- never when it is
+ * merely absent from the seller's. verify's sweep sets nfts.user_id = 0 for
+ * an asset it did not see this pass, and an asset can go unseen for reasons
+ * that have nothing to do with ownership: a wallet unregistered, an API
+ * timeout, a hardware wallet not connected. Treating absence as a sale would
+ * take a Fighter off a player who still owns it.
+ *
+ * SO A SOLD FIGHTER KEEPS WORKING FOR ITS OLD OWNER until the buyer registers
+ * the wallet holding it, and that is the right trade: the cost of being slow
+ * is someone plays a Fighter they sold for a while, and the cost of being
+ * fast is someone loses one they did not.
+ *
+ * Returns a list of what moved, for the admin page and the log.
+ */
+function dhcmint_follow_owners($conn, $network) {
+	$moved = array();
+	$sql = sprintf(
+		"SELECT m.id, m.fighter_id, m.user_id AS mint_user, m.asset_name,
+		        n.user_id AS holder, f.user_id AS fighter_user, f.serial, f.name
+		 FROM dhc_mints m
+		 INNER JOIN nfts n ON n.id = m.nft_id
+		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		 WHERE m.network = '%s' AND m.state = 'confirmed' AND m.nft_id > 0
+		   AND n.user_id > 0 AND n.user_id <> f.user_id",
+		$conn->real_escape_string($network));
+	$r = @$conn->query($sql);
+	if (!$r) return $moved;
+
+	while ($row = $r->fetch_assoc()) {
+		$to = (int) $row['holder'];
+		$ok = @$conn->query(sprintf(
+			"UPDATE dhc_fighters SET user_id = %d, updated_at = NOW() WHERE id = %d",
+			$to, (int) $row['fighter_id']));
+		if (!$ok) continue;
+		/* The mint record follows too, so "whose mint was this" stays answerable. */
+		@$conn->query(sprintf("UPDATE dhc_mints SET user_id = %d, updated_at = NOW() WHERE id = %d",
+			$to, (int) $row['id']));
+		$moved[] = array('serial' => (int) $row['serial'], 'name' => (string) $row['name'],
+		                 'from' => (int) $row['fighter_user'], 'to' => $to);
+		error_log(sprintf('dhcmint: Fighter %d followed its NFT from user %d to user %d',
+			(int) $row['serial'], (int) $row['fighter_user'], $to));
+	}
+	return $moved;
+}
+
+/**
+ * Ask the chain whether a submitted mint landed, and finish it if it did.
+ *
+ * SUBMITTED IS NOT MINTED. The node accepting a transaction means it is
+ * valid, not that it is in a block -- so a row left at 'submitted' is a
+ * question nobody is asking. This asks it, and on a yes does the two things
+ * that only make sense once it is true: records the confirmation, and gives
+ * the asset its nfts row.
+ */
+function dhcmint_refresh($conn, $row) {
+	if (($row['state'] ?? '') !== 'submitted' || empty($row['tx_hash'])) {
+		return array('ok' => true, 'state' => (string) ($row['state'] ?? ''), 'changed' => false);
+	}
+	$network = (string) $row['network'];
+	$r = ctx_koios($network, '/tx_status', array('_tx_hashes' => array((string) $row['tx_hash'])));
+	if (!$r['ok']) return array('ok' => false, 'error' => $r['error'], 'changed' => false);
+
+	$t = is_array($r['data']) ? ($r['data'][0] ?? null) : null;
+	$conf = is_array($t) ? (int) ($t['num_confirmations'] ?? 0) : 0;
+	if ($conf < 1) return array('ok' => true, 'state' => 'submitted', 'changed' => false, 'confirmations' => 0);
+
+	dhcmint_set_state($conn, $row['id'], 'confirmed', array('confirmed_at' => date('Y-m-d H:i:s')));
+	$row['state'] = 'confirmed';
+	$nftId = dhcmint_reconcile($conn, $row);
+	return array('ok' => true, 'state' => 'confirmed', 'changed' => true,
+	             'confirmations' => $conf, 'nft_id' => $nftId);
+}
+
+/** Every submitted row on a network, asked at once. For the admin page or a cron. */
+function dhcmint_refresh_all($conn, $network) {
+	$out = array('checked' => 0, 'confirmed' => 0, 'errors' => array());
+	$r = @$conn->query(sprintf(
+		"SELECT * FROM dhc_mints WHERE network = '%s' AND state = 'submitted' LIMIT 100",
+		$conn->real_escape_string($network)));
+	if (!$r) return $out;
+	while ($row = $r->fetch_assoc()) {
+		$out['checked']++;
+		$res = dhcmint_refresh($conn, $row);
+		if (!empty($res['changed'])) $out['confirmed']++;
+		if (empty($res['ok'])) $out['errors'][] = $row['asset_name'] . ': ' . $res['error'];
+	}
+	if ($out['confirmed'] > 0) $out['moved'] = dhcmint_follow_owners($conn, $network);
+	return $out;
+}
+
+/**
+ * Mark a minted Fighter's datum as behind the Fighter.
+ *
+ * Called when a minted Fighter is re-kitted. The chain is not wrong yet in
+ * any dangerous sense -- it describes what the Fighter WAS -- but it no
+ * longer describes what it is, and nothing else would ever notice.
+ */
+function dhcmint_mark_stale($conn, $fighterId) {
+	return (bool) @$conn->query(sprintf(
+		"UPDATE dhc_mints SET datum_stale = 1, updated_at = NOW()
+		 WHERE fighter_id = %d AND state = 'confirmed'", (int) $fighterId));
+}
+
+/** Minted Fighters whose on-chain datum no longer matches the Fighter. */
+function dhcmint_stale_list($conn, $network) {
+	$out = array();
+	$r = @$conn->query(sprintf(
+		"SELECT m.*, f.name AS fighter_name, f.serial, u.username
+		 FROM dhc_mints m
+		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		 LEFT  JOIN users u ON u.id = m.user_id
+		 WHERE m.network = '%s' AND m.datum_stale = 1 AND m.state = 'confirmed'
+		 ORDER BY m.updated_at ASC LIMIT 200", $conn->real_escape_string($network)));
+	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+	return $out;
 }

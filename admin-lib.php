@@ -1350,6 +1350,11 @@ function admin_tab_groups() {
 			   wallet. Hard-coded to preprod in both halves and asserted so by
 			   the harness -- it cannot be pointed at mainnet. */
 			'mintrehearse' => array('admin-mint-rehearsal.php', 'Mint Rehearsal'),
+			/* What is waiting on a human: requests to approve, Fighters whose
+			   on-chain datum has fallen behind, and combinations barred for
+			   everyone. Minting is permanent and nine layers can collide in
+			   ways no rule catches, so a person looks first. */
+			'mintqueue'  => array('admin-mint-queue.php', 'Mint Queue'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is

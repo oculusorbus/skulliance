@@ -520,3 +520,21 @@ function cardano_policy_id($script) {
 	$cbor = cardano_native_script_cbor($script);
 	return bin2hex(cardano_blake2b("\x00" . $cbor, 28));
 }
+
+/*
+ * CIP-14 ASSET FINGERPRINT -- asset1..., the short name the platform keys
+ * nfts.asset_id on.
+ *
+ * NOT policy+name hex, which is what "asset id" means almost everywhere
+ * else. The platform's nfts table has always stored the fingerprint, so a
+ * minted Fighter inserted with policy+name would be invisible to every
+ * existing query and the collection would look empty to the staking sweep.
+ *
+ * It is bech32 "asset" over BLAKE2b-160 of policy bytes followed by asset
+ * name bytes.
+ */
+function cardano_asset_fingerprint($policyIdHex, $assetNameHex) {
+	$raw = @hex2bin(strtolower(trim($policyIdHex)) . strtolower(trim($assetNameHex)));
+	if ($raw === false) throw new InvalidArgumentException('fingerprint: not hex');
+	return cardano_bech32_encode('asset', cardano_blake2b($raw, 20));
+}
