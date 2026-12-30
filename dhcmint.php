@@ -1125,7 +1125,7 @@ include 'header.php';
       +   '<p class="sub"></p>'
       +   '<p class="idt"></p>'
       +   '<div class="acts">'
-      +     '<a class="share" href="#" target="_blank" rel="noopener">\uD835\uDD69 Share</a>'
+      +     '<a class="share" href="#" target="_blank" rel="noopener">\uD835\uDD4F Share</a>'
       +     '<a class="scan" href="#" target="_blank" rel="noopener">View on Cardanoscan</a>'
       +     '<button type="button" class="shut">Close</button>'
       +   '</div>'
