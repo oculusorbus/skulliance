@@ -2447,7 +2447,11 @@ function dhcmint_tier() {
 
 /** What each tier is worth, as a percentage. */
 function dhcmint_tier_discount($tier) {
-	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 15);
+	/* 5 / 10 / 20, as put to the artist on 2026-12-31. Inner Circle at 20
+	   plus five Diamond Skulls is exactly the 25% cap, which is the whole
+	   treasury share -- the most generous holder on the platform pays the
+	   artist's cut and nothing else. */
+	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 20);
 	return isset($v[$tier]) ? $v[$tier] : 0;
 }
 
@@ -2472,9 +2476,16 @@ function dhcmint_diamond_count($conn, $userId) {
  * still a reason to hold a third, a fourth and a fifth.
  */
 function dhcmint_skull_discount($n) {
+	/*
+	 * ONE PER SKULL, FLAT. This used to be 5 for the first and 1 for each
+	 * after, which made the first skull worth five times the second and gave
+	 * someone holding one a bigger discount than an Elite member. A flat 1%
+	 * is what was put to the artist, and it is the honest shape: every skull
+	 * counts the same, and the tier is what rewards commitment to the
+	 * platform rather than to one asset.
+	 */
 	$n = (int) $n;
-	if ($n <= 0) return 0;
-	return 5 + ($n - 1);
+	return $n > 0 ? $n : 0;
 }
 
 /**

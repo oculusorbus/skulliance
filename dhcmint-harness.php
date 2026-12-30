@@ -688,10 +688,20 @@ echo "\ndiscounts come out of the treasury, never the artist\n";
 ok(function_exists('dhcmint_discount') && function_exists('dhcmint_skull_discount'),
    'the discount scheme is missing');
 ok(dhcmint_skull_discount(0) === 0, 'no skulls should be no discount');
-ok(dhcmint_skull_discount(1) === 5, 'the first Diamond Skull is not 5%');
-ok(dhcmint_skull_discount(6) === 10, 'six skulls should taper to 10%, not 30%');
+/*
+ * ONE PER SKULL, FLAT, as given to the artist on 2026-12-31. It was 5 for
+ * the first and 1 for each after, which made the first skull worth five
+ * times the second and handed someone holding a single skull a better deal
+ * than an Elite member -- the tier is what should reward commitment to the
+ * platform, the skulls are a bonus on top.
+ */
+ok(dhcmint_skull_discount(1) === 1, 'a Diamond Skull is not a flat 1%');
+ok(dhcmint_skull_discount(6) === 6, 'the skull discount does not scale one per skull');
 ok(dhcmint_tier_discount('member') === 5 && dhcmint_tier_discount('elite') === 10
-   && dhcmint_tier_discount('innercircle') === 15, 'the tier ladder has changed');
+   && dhcmint_tier_discount('innercircle') === 20, 'the tier ladder has changed');
+/* Inner Circle plus five skulls is exactly the cap, by construction. */
+ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
+   'the top of the ladder no longer lands exactly on the 25% cap');
 ok(dhcmint_tier_discount('nonsense') === 0, 'an unknown role grants a discount');
 
 /*
@@ -954,6 +964,23 @@ $ss = fn_body($mint_src, 'dhcmint_set_state');
 ok(strpos($ss, 'SELECT state FROM dhc_mints') !== false,
    'the state is written without being read back, so an ENUM that silently refuses it '
  . 'reads as a successful write for ever');
+
+/*
+ * THE DISCOUNT SCHEME IS A PROMISE MADE TO THE ARTIST, so it is pinned.
+ * 5 / 10 / 20 by tier and 1% per Diamond Skull, capped at the treasury's
+ * whole share -- which is what makes "the artist is paid in full on every
+ * mint" true rather than approximately true.
+ */
+ok(strpos($mint_src, "'innercircle' => 20") !== false,
+   'the Inner Circle discount is not 20%, which is the figure the artist was given');
+ok(strpos($mint_src, "'member' => 5, 'elite' => 10") !== false,
+   'the member and elite discounts have moved from 5 and 10');
+$sd = fn_body($mint_src, 'dhcmint_skull_discount');
+ok(strpos($sd, 'return $n > 0 ? $n : 0;') !== false,
+   'a Diamond Skull is not worth a flat 1%, so the first skull is worth more than the rest');
+ok(strpos(fn_body($mint_src, 'dhcmint_discount'), 'dhcmint_artist_share(') !== false,
+   'the discount cap is not derived from the artist share, so the two can drift and a '
+ . 'discount can start eating the artist\'s cut');
 
 /*
  * ONE ACTION AT A TIME, DECIDED FROM THE FIGHTER'S OWN STATE.

@@ -95,13 +95,13 @@ guarantee, not an estimate, so no discount can ever reduce it.
 |---|---|
 | Member | 5% |
 | Elite | 10% |
-| Inner Circle | 15% |
-| First Diamond Skull | 5% |
-| Each further Diamond Skull | 1% |
+| Inner Circle | 20% |
+| Each Diamond Skull | 1% |
 
 They stack, and they are **capped at 25%** — which is exactly the treasury's
-share. Holding six Diamond Skulls and Inner Circle reaches the cap. See
-[[diamond-skulls]] and [[staking-membership]].
+share, so the most discounted mint on the platform still pays the artist in
+full and simply gives the treasury nothing. Inner Circle plus five Diamond
+Skulls reaches the cap. See [[diamond-skulls]] and [[staking-membership]].
 
 ---
 
