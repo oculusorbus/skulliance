@@ -22,6 +22,35 @@
  * ------------------------------------------------------------------ */
 define('DHCF_SERIAL_PREFIX', 'DHC2F');
 define('DHCF_SERIAL_START',  421);          // first number after the collection's range
+/*
+ * FOUR, NOT THREE, AND THE ORIGINAL COLLECTION IS WHY IT LOOKS WRONG.
+ *
+ * DHC2 minted 226 assets as DHC2F001 through DHC2F420 -- prefix plus three
+ * digits, every one of them eight characters (dhc2-loadouts.json has the
+ * list). Mirroring that exactly gives DHC2F421 and upward, which is right
+ * until the collection passes 999: DHC2F1000 grows a digit and sorts BEFORE
+ * DHC2F449 anywhere a marketplace orders by name. The original was capped at
+ * 420 so it never had to care. This one is not capped.
+ *
+ * SO IT STAYS THREE, WHICH IS ALSO NO PADDING AT ALL. The owner's call, and
+ * the two are the same thing here: no serial is below DHCF_SERIAL_START (421),
+ * so every number is already at least three digits and str_pad never adds a
+ * zero. Three is written rather than one because it states the intent -- this
+ * is the original collection's width -- and because it is what the original's
+ * DHC2F001 and DHC2F007 were padded to.
+ *
+ * WHAT THAT COSTS, stated plainly so nobody re-opens it as a bug: past 999 the
+ * name grows a digit, and a marketplace ordering by NAME lists the 1000s block
+ * before DHC2F421, because '1' sorts before '4'. Six-digit padding was tried
+ * and reverted -- it sorts perfectly and makes every asset for the next decade
+ * carry three dead zeroes for a ceiling the collection may never reach. The
+ * asset name is opaque bytes to Cardano; nothing functional depends on its
+ * length, only third-party display order.
+ *
+ * THE NUMBER IS IN THE ASSET NAME, so this is permanent -- dhcmint_asset_plain()
+ * delegates to dhcf_default_name(). Change it before anything mints on mainnet
+ * or not at all.
+ */
 define('DHCF_SERIAL_PAD',    3);            // DHC2F421, DHC2F1000 when it gets there
 
 /**

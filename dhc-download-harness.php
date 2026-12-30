@@ -54,16 +54,28 @@ function ok($cond, $what) { global $fail; if (!$cond) { $fail++; echo "  FAIL  $
 /* ---------- 1. the filename ------------------------------------------------ */
 /* The library is included above, so this is the REAL rule and not a copy. */
 echo "filename\n";
+/*
+ * THE NUMBER COMES FROM dhcf_default_name(), NOT SPELLED OUT.
+ *
+ * These cases read 'DHC2F123.png' and 'DHC2F007-Skull-Krusher.png', which
+ * pinned DHCF_SERIAL_PAD at 3 in five places that are not about padding at
+ * all. Widening the pad to 6 for the mint (DHC2F1000 sorted before DHC2F449,
+ * and the asset name is permanent) failed all five, in a harness whose subject
+ * is filename SHAPE -- serial first, name after, never doubled, punctuation
+ * stripped. That shape is what it now asserts; the width is asserted in
+ * dhcmint-harness.php, where it is load-bearing.
+ */
+$n = function ($serial) { return dhcf_default_name($serial); };
 $cases = array(
-	array(array('serial' => 123, 'name' => null),                 'DHC2F123.png',
-	      'unnamed: the serial alone, never DHC2F123-DHC2F123'),
-	array(array('serial' => 123, 'name' => 'DHC2F123'),           'DHC2F123.png',
+	array(array('serial' => 123, 'name' => null),                 $n(123) . '.png',
+	      'unnamed: the serial alone, never doubled'),
+	array(array('serial' => 123, 'name' => $n(123)),              $n(123) . '.png',
 	      'named back to its own serial: still not doubled'),
-	array(array('serial' => 7,   'name' => 'Skull Krusher'),      'DHC2F007-Skull-Krusher.png',
+	array(array('serial' => 7,   'name' => 'Skull Krusher'),      $n(7) . '-Skull-Krusher.png',
 	      'named: padded serial, then the name'),
-	array(array('serial' => 9,   'name' => '  ¡Hola! /../ x  '),  'DHC2F009-Hola-x.png',
+	array(array('serial' => 9,   'name' => '  ¡Hola! /../ x  '),  $n(9) . '-Hola-x.png',
 	      'a name full of punctuation cannot escape the folder'),
-	array(array('serial' => 9,   'name' => '¿¡...!?'),            'DHC2F009.png',
+	array(array('serial' => 9,   'name' => '¿¡...!?'),            $n(9) . '.png',
 	      'a name with nothing usable in it falls back to the serial'),
 );
 foreach ($cases as $c) {
@@ -377,8 +389,11 @@ if ($base === '' || !$port || !@mkdir($stub, 0777, true)) {
 		ok($sz && $sz[0] === 1000 && $sz[1] === 1000,
 		   'the bytes on the wire are a real 1000x1000 PNG');
 		ok($hdr($head, 'Content-Type') === 'image/png', 'served as image/png');
+		/* Built from the library too -- the point is that the header carries
+		   what dhcf_download_filename() decided, not a width spelled out here. */
 		ok($hdr($head, 'Content-Disposition')
-		   === 'attachment; filename="DHC2F4242-Deep-Sea-Krusher.png"',
+		   === 'attachment; filename="' . dhcf_download_filename(
+		        array('serial' => 4242, 'name' => 'Deep Sea Krusher')) . '"',
 		   'the browser is told to save it, under the name the library decided');
 		ok((int)$hdr($head, 'Content-Length') === strlen($png),
 		   'Content-Length matches the body');

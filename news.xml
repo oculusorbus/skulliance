@@ -33,6 +33,21 @@
     <language>en</language>
 
     <item>
+      <title>A minted Fighter cannot be taken apart</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-30-minted-fighters-locked</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC Fighters</category>
+      <description>Once a Fighter has been minted, its number belongs to the token and the Disassemble button is greyed out. Edit still works and keeps the number, so a minted Fighter can still be re-kitted. Nothing else about disassembly changes - an unminted Fighter releases its number exactly as before.</description>
+      <content:encoded><![CDATA[**Disassembly releases a Fighter's number back into the pool**, and the next Fighter anyone builds picks it up. That has always been the right behaviour: Edit replaced disassembly as the way to change a Fighter, so taking one apart cost the collection nothing.
+
+Minting breaks that. If Fighter 449 is minted and then disassembled, the number goes back in the pool and the next Fighter built becomes 449 - while a token for DHC2F449 is sitting in somebody's wallet, pointing at a character that no longer exists. Two Fighters, one name, and the second one could never be minted at all.
+
+So a minted Fighter is locked: the Disassemble button is greyed out with a note saying why, and the number is retired even if its row is removed some other way. **Edit is unaffected** and still keeps the number and the name, so a minted Fighter can be re-kitted as freely as any other.
+
+The alternative was burning the token when someone disassembles. That is not actually available - the token lives in the player's wallet, so burning it needs their signature as well as ours, and someone has to pay the fee. Locking is the honest answer.]]></content:encoded>
+    </item>
+    <item>
       <title>Damaged DH Cop keeps its own battered torso</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-29-damaged-cop-armless-plate</guid>

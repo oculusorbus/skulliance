@@ -467,6 +467,10 @@ a.dhcf-stat span{opacity:.85}
   justify-content:center;padding:3px 6px}
 .dhcf-card .acts .dhcf-scrap svg{width:11px;height:11px;display:block;
   fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+/* Minted: the number is on chain, so there is nothing to release. Dimmed and
+   not-allowed rather than hidden -- a control that vanishes reads as a bug,
+   and the title says why it is off. */
+.dhcf-card .acts .dhcf-scrap[disabled]{opacity:.32;cursor:not-allowed}
 .dhcf-card .acts button{flex:1;font:inherit;font-size:9px;letter-spacing:.08em;text-transform:uppercase;
   padding:4px;cursor:pointer;background:none;border:1px solid var(--line);border-radius:2px;color:inherit}
 .dhcf-card .acts button:hover{border-color:var(--ochre);color:var(--ochre)}
@@ -691,8 +695,17 @@ a.dhcf-stat span{opacity:.85}
                          would not take currentColor on hover. The name survives
                          in title and aria-label, and the confirm still spells
                          out what disassembly costs. */ ?>
-                <button type="button" class="dhcf-scrap" title="Disassemble <?php echo htmlspecialchars($f['display']); ?>"
-                        aria-label="Disassemble <?php echo htmlspecialchars($f['display']); ?>"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 1.5h3M2.5 3.5h11M4.5 3.5l.7 10a1 1 0 0 0 1 .95h3.6a1 1 0 0 0 1-.95l.7-10M6.8 6.3v5.4M9.2 6.3v5.4"/></svg></button>
+                <?php /* MINTED FIGHTERS CANNOT BE DISASSEMBLED. Their number is on
+                         chain, and releasing it would hand the same asset name to
+                         whatever gets built next. The server refuses it either way;
+                         this is so the button says so before it is pressed. */
+                      $f_minted = !empty($f['minted']);
+                      $f_scrap_label = $f_minted
+                        ? htmlspecialchars($f['display']) . ' is minted, so it cannot be disassembled'
+                        : 'Disassemble ' . htmlspecialchars($f['display']); ?>
+                <button type="button" class="dhcf-scrap" title="<?php echo $f_scrap_label; ?>"
+                        <?php if ($f_minted) echo 'disabled data-minted="1" '; ?>
+                        aria-label="<?php echo $f_scrap_label; ?>"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 1.5h3M2.5 3.5h11M4.5 3.5l.7 10a1 1 0 0 0 1 .95h3.6a1 1 0 0 0 1-.95l.7-10M6.8 6.3v5.4M9.2 6.3v5.4"/></svg></button>
               </div>
             </div>
           <?php endforeach; ?>
@@ -1424,7 +1437,15 @@ function dhcf_board_html($rows) {
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: 'id=' + card.dataset.id
       }).then(function (r) { return r.json(); })
-        .then(function (d) { if (d.ok) location.reload(); });
+        .then(function (d) {
+          /* A minted Fighter cannot be disassembled -- its number is on chain
+             and releasing it would hand the same asset name to a different
+             character. The refusal used to land here and do nothing, so the
+             button looked broken rather than refused. */
+          if (d.ok) { location.reload(); return; }
+          alert(d.message || 'Could not disassemble that Fighter.');
+        })
+        .catch(function () { alert('Network error.'); });
     });
   });
 })();

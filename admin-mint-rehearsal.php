@@ -173,7 +173,21 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
   document.getElementById('rh-prepare').onclick = function () {
     say('--- prepare: render 2500px, pin, read it back');
     post('ajax/mint-prepare.php', { fighter_id: fid(), network: NET })
-      .then(function (d) { say(d.ok ? 'pinned' : 'failed', d); });
+      .then(function (d) {
+        if (!d.ok) { say('failed', d); return; }
+        /*
+         * THE METADATA IS PRINTED ON ITS OWN, because it is the only part of
+         * this response that is permanent. Dumped as one blob, the fields
+         * around it -- provider_holds_it, gateway -- read as though they were
+         * going on chain too, and the first question asked of this page was
+         * whether provider_holds_it would be minted. They are diagnostics
+         * about the pin; the metadata is the datum.
+         */
+        var meta = d.metadata || {};
+        say('pinned', { image_cid: d.image_cid, asset_name: d.asset_name,
+                        provider_holds_it: d.provider_holds_it, gateway: d.gateway });
+        say('--- THIS is what goes on chain (CIP-68 datum):', meta);
+      });
   };
 
   document.getElementById('rh-build').onclick = function () {

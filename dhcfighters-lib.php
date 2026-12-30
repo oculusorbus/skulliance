@@ -235,6 +235,26 @@ function dhcf_next_serial($conn) {
 	$used  = array();
 	$res = $conn->query("SELECT serial FROM dhc_fighters WHERE serial IS NOT NULL");
 	if ($res) while ($row = $res->fetch_assoc()) $used[(int)$row['serial']] = true;
+
+	/*
+	 * AND EVERY NUMBER THAT HAS EVER BEEN MINTED, whether or not the Fighter
+	 * is still here.
+	 *
+	 * dhcf_delete_fighter() refuses to disassemble a minted Fighter, so in
+	 * ordinary use this adds nothing. It is here because that guard protects
+	 * one route and this protects the NUMBER: an admin deletion, a restored
+	 * backup, a row removed by hand, and the Fighter table alone no longer
+	 * knows that DHC2F449 is on chain. Reissuing it would put a second
+	 * character behind an asset name somebody owns, which is not a thing that
+	 * can be undone -- so the authority for "spoken for" is dhc_mints, which
+	 * keeps the serial and has no cascade.
+	 *
+	 * mainnet only. Preprod is a rehearsal and must not burn real numbers.
+	 */
+	$r = @$conn->query("SELECT serial FROM dhc_mints
+	                    WHERE network = 'mainnet' AND state IN ('submitted','confirmed')");
+	if ($r) while ($row = $r->fetch_assoc()) $used[(int)$row['serial']] = true;
+
 	$n = $start;
 	while (isset($used[$n])) $n++;
 	return $n;
@@ -999,14 +1019,38 @@ function dhcf_fighters($conn, $user_id) {
 	                WHERE user_id = %d AND disassembled_at IS NULL
 	                ORDER BY created_at DESC", (int)$user_id);
 	$res = $conn->query($sql);
+	$minted = dhcf_minted_ids($conn, $user_id);
 	if ($res) {
 		while ($row = $res->fetch_assoc()) {
 			$row['traits']  = json_decode($row['traits'], true) ?: array();
 			$row['display'] = dhcf_display_name($row);
+			/* So the card can grey Disassemble rather than refuse the click.
+			   NOT a column on this table: dhc_mints already records it, and a
+			   second copy of the truth is a second thing that can be wrong --
+			   a flag that failed to write after a successful submit would let
+			   a minted Fighter be disassembled, which is the one outcome the
+			   whole guard exists to prevent. One query for the roster. */
+			$row['minted']  = isset($minted[(int)$row['id']]);
 			$out[] = $row;
 		}
 	}
 	return $out;
+}
+
+/**
+ * This player's Fighters that are on chain, as an id => true set.
+ *
+ * One query for a whole roster rather than one per card. Mainnet only, and
+ * only states that actually reached the chain -- see
+ * dhcf_minted_serial_locked(), which is the authority this mirrors for display.
+ */
+function dhcf_minted_ids($conn, $user_id) {
+	$set = array();
+	$r = @$conn->query(sprintf("SELECT fighter_id FROM dhc_mints
+	                            WHERE user_id = %d AND network = 'mainnet'
+	                              AND state IN ('submitted','confirmed')", (int)$user_id));
+	if ($r) while ($row = $r->fetch_assoc()) $set[(int)$row['fighter_id']] = true;
+	return $set;
 }
 
 function dhcf_clean_traits($traits) {
@@ -1321,9 +1365,42 @@ function dhcf_update_fighter($conn, $user_id, $fighter_id, $traits) {
  * player holds is always reconstructible even though what they built is not.
  */
 function dhcf_delete_fighter($conn, $user_id, $fighter_id) {
+	/*
+	 * UNLESS IT HAS BEEN MINTED, in which case the number is not the
+	 * platform's to give away any more.
+	 *
+	 * THE COMMENT ON ajax/dhc-delete-fighter.php SAYS THE SERIAL IS
+	 * "RELEASED, NOT RETIRED" AND THAT DELETING A CHARACTER "COSTS THE
+	 * COLLECTION NOTHING". That was true, and minting makes it false:
+	 * dhcf_next_serial() hands out the lowest unused number, so freeing 449
+	 * means the next Fighter anyone builds becomes 449 -- while DHC2F449 is
+	 * sitting in somebody's wallet pointing at a character that no longer
+	 * exists. Two different Fighters would claim one asset name, and the
+	 * second could not be minted at all.
+	 *
+	 * ONLY A MINT THAT REACHED THE CHAIN COUNTS. draft, pinned, built and
+	 * failed put nothing anywhere, so they must not strand a Fighter.
+	 */
+	if (dhcf_minted_serial_locked($conn, (int)$fighter_id)) return false;
+
 	$sql = sprintf("DELETE FROM dhc_fighters WHERE id = %d AND user_id = %d",
 		(int)$fighter_id, (int)$user_id);
 	return $conn->query($sql) && $conn->affected_rows > 0;
+}
+
+/**
+ * Has this Fighter been minted on mainnet? Then its number is permanent.
+ *
+ * Tolerant of dhc_mints not existing: the mint tables are created on demand
+ * from admin-mint.php, and a platform that has never opened that page must
+ * still be able to disassemble a Fighter.
+ */
+function dhcf_minted_serial_locked($conn, $fighter_id) {
+	$sql = sprintf("SELECT 1 FROM dhc_mints
+	                WHERE fighter_id = %d AND network = 'mainnet'
+	                  AND state IN ('submitted','confirmed') LIMIT 1", (int)$fighter_id);
+	$r = @$conn->query($sql);
+	return $r && $r->num_rows > 0;
 }
 
 /**

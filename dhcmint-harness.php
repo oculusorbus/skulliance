@@ -139,7 +139,14 @@ ok(dhcmint_asset_plain(421) === 'DHC2F421', 'serial 421 is DHC2F421');
 require_once __DIR__ . '/dhcfighters-lib.php';
 ok(dhcmint_asset_plain(421) === dhcf_default_name(421),
    'the asset name no longer matches what the platform calls the same Fighter');
-ok(dhcmint_asset_plain(1000) === 'DHC2F1000', 'a four-digit serial grows rather than re-padding');
+/* PAD 3 IS NO PADDING HERE, and that is the decision rather than an accident:
+   no serial is below DHCF_SERIAL_START (421), so str_pad never adds a zero and
+   DHC2F449 is byte-identical to the original collection's own scheme. Past 999
+   the name grows a digit -- an accepted, documented cost (see the constant),
+   not a regression, so this asserts the growth rather than forbidding it. */
+ok(dhcmint_asset_plain(1000) === 'DHC2F1000', 'a four-digit serial no longer grows naturally');
+ok(dhcmint_asset_plain(421) === 'DHC2F' . 421,
+   'a leading zero crept back in; the number is tacked onto the prefix as-is');
 ok(strpos(file_get_contents(__DIR__ . '/lib/dhcmint-lib.php'), "'DHCF' . str_pad") === false,
    'dhcmint_asset_plain() restates the serial format again instead of delegating');
 ok(strlen(cardano_cip68_asset_name(222, dhcmint_asset_plain(99999999))) <= 64,
@@ -431,6 +438,54 @@ ok(isset($md['recipe']['traits']['effects1']),
 ok(!empty($md['recipe']['rules']) && $md['recipe']['rules'] === DHCF_RULES_VERSION,
    'the recipe records no layering rules version, so byte-identical means nothing later');
 ok($md['Torso'] === 'DH Cop #01', 'the attributes are not the display names');
+
+/* ---------------------------------------------------------------- */
+echo "\na minted number is permanent\n";
+
+/*
+ * THE SERIAL USED TO BE RELEASED ON DISASSEMBLY AND THAT WAS CORRECT. The
+ * comment on ajax/dhc-delete-fighter.php still explains why -- editing
+ * replaced disassembly as the way to change a Fighter, so burning a number
+ * cost the collection nothing. Minting makes it false: dhcf_next_serial()
+ * hands out the lowest unused number, so freeing 449 means the next Fighter
+ * anyone builds becomes 449 while DHC2F449 sits in somebody's wallet. Two
+ * characters, one asset name, and the second can never be minted.
+ */
+$del_src = (string) file_get_contents(__DIR__ . '/ajax/dhc-delete-fighter.php');
+
+ok(strpos($fl_src, 'function dhcf_minted_serial_locked(') !== false,
+   'dhcf_minted_serial_locked() is gone, so nothing knows a number is on chain');
+$df = substr($fl_src, strpos($fl_src, 'function dhcf_delete_fighter('), 2500);
+ok(strpos($df, 'dhcf_minted_serial_locked(') !== false,
+   'dhcf_delete_fighter() will disassemble a minted Fighter and release its number');
+ok(strpos($df, 'dhcf_minted_serial_locked(') < strpos($df, 'DELETE FROM dhc_fighters'),
+   'dhcf_delete_fighter() checks after deleting, which is not a check');
+
+/* AND THE NUMBER IS GUARDED SEPARATELY FROM THE ROW. The guard above covers
+   one route; an admin deletion or a restored backup leaves dhc_fighters with
+   no memory that 449 was minted. dhc_mints keeps the serial and has no
+   cascade, so it is the authority. */
+$ns = substr($fl_src, strpos($fl_src, 'function dhcf_next_serial('), 2000);
+ok(strpos($ns, 'dhc_mints') !== false,
+   'dhcf_next_serial() can reissue a number that is already on chain');
+ok(strpos($ns, "network = 'mainnet'") !== false,
+   'dhcf_next_serial() burns real numbers for preprod rehearsals');
+foreach (array('dhcf_next_serial', 'dhcf_minted_serial_locked') as $fn) {
+	$b = substr($fl_src, strpos($fl_src, 'function ' . $fn . '('), 2000);
+	ok(strpos($b, "'submitted','confirmed'") !== false,
+	   "$fn() counts a draft or failed mint as on chain, stranding a Fighter that minted nothing");
+}
+
+/* A refusal the player cannot see is the same as a button that does nothing. */
+ok(strpos($del_src, 'dhcf_minted_serial_locked(') !== false
+   && strpos($del_src, "'message'") !== false,
+   'the disassemble endpoint refuses silently, so the button looks broken rather than refused');
+ok(strpos($fp_src, "\$f_minted = !empty(\$f['minted'])") !== false
+   && strpos($fp_src, "echo 'disabled data-minted=\"1\" '") !== false,
+   'the card does not grey Disassemble on a minted Fighter, so the refusal arrives after the click');
+ok(strpos($fl_src, 'function dhcf_minted_ids(') !== false
+   && strpos($fl_src, "\$row['minted']  = isset(\$minted[") !== false,
+   'the roster no longer carries mint state, so the card cannot know');
 
 echo "\nfighter names are unique";
 
