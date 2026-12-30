@@ -65,9 +65,8 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
       Preprod is <b class="warn">not configured</b> &mdash; see the Mint page for which rows are unticked.<br>
     <?php endif; ?>
     <?php if (!$rh_open): ?>
-      The preprod gate is <b class="warn">shut</b>. Open it deliberately with:<br>
-      <code>INSERT INTO dhc_mint_settings (k,v) VALUES ('open_preprod','yes')
-        ON DUPLICATE KEY UPDATE v='yes';</code>
+      The preprod gate is <b class="warn">shut</b> &mdash;
+      <a href="admin-mint.php">open it on the Mint page</a>.
     <?php endif; ?>
   </p>
 </div>
