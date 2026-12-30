@@ -208,41 +208,56 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
         LIMIT 10");
   if ($r) while ($row = $r->fetch_assoc()) $mv_hits[] = $row;
 
-  /* The owner's lead: the Apprentices collection is said to be CIP-68.
-     Looked up by name, because a label search only finds it if the
-     asset_id really is policy+name hex -- which is the thing in doubt. */
+  /*
+   * ASK THE POLICY, NOT THE FINGERPRINT.
+   *
+   * nfts.asset_id is a CIP-14 FINGERPRINT -- asset1wwtf3pp... -- which
+   * is a hash of policy and asset name together. The CIP-68 label is
+   * not visible in it, so searching fingerprints for 000643b0 could
+   * never have matched anything and "none found" meant nothing. Slicing
+   * 56 characters off one produced a policy id that was not hex, which
+   * is what Koios was objecting to.
+   *
+   * collections.policy holds the real policy id, which is the thing
+   * Koios can actually answer questions about.
+   */
   $mv_appr = array();
   $r = @$conn->query(
-      "SELECT n.asset_id, n.asset_name, c.name AS cname FROM nfts n
-         INNER JOIN collections c ON c.id = n.collection_id
-        WHERE n.blockchain_id = 1 AND c.name LIKE '%pprentice%'
-        LIMIT 6");
+      "SELECT c.id, c.name, c.policy, COUNT(n.id) AS held
+         FROM collections c LEFT JOIN nfts n ON n.collection_id = c.id
+        WHERE c.policy <> '' AND c.name LIKE '%pprentice%'
+        GROUP BY c.id, c.name, c.policy LIMIT 5");
   if ($r) while ($row = $r->fetch_assoc()) $mv_appr[] = $row;
   ?>
   <?php if ($mv_appr): ?>
-    <p class="adm-note"><b>Apprentices, by collection name:</b></p>
-    <?php foreach ($mv_appr as $a): $isC68 = strpos($a['asset_id'], '000643b0') !== false
-                                           || strpos($a['asset_id'], '000de140') !== false; ?>
-      <p class="adm-note"><code style="word-break:break-all"><?php echo htmlspecialchars($a['asset_id']); ?></code>
-        <small>(<?php echo strlen($a['asset_id']); ?> chars) &mdash;
-        <?php echo htmlspecialchars($a['asset_name']); ?>
-        <?php echo $isC68 ? '<b class="ok-dot">carries a CIP-68 label</b>'
-                          : '<b class="warn">no CIP-68 label in the asset name</b>'; ?></small></p>
+    <?php foreach ($mv_appr as $a): ?>
+      <p class="adm-note"><b><?php echo htmlspecialchars($a['name']); ?></b>
+        &mdash; <?php echo (int) $a['held']; ?> held here<br>
+        policy <code style="word-break:break-all"><?php echo htmlspecialchars($a['policy']); ?></code></p>
+      <?php
+      $apList = preg_match('/^[0-9a-f]{56}$/i', $a['policy'])
+        ? mv_koios('mainnet', '/policy_asset_list', array('_asset_policy' => strtolower($a['policy'])))
+        : array('status' => 0, 'raw' => '(policy is not a 28-byte hex id)', 'json' => null);
+      $c68 = 0; $names = array();
+      foreach ((array) ($apList['json'] ?: array()) as $row) {
+        $n = (string) ($row['asset_name'] ?? '');
+        if (strpos($n, '000643b0') === 0 || strpos($n, '000de140') === 0) $c68++;
+        if (count($names) < 6) $names[] = $n;
+      }
+      ?>
+      <p class="adm-note">policy_asset_list &mdash; HTTP <?php echo (int) $apList['status']; ?>,
+        <?php echo is_array($apList['json']) ? count($apList['json']) : 0; ?> assets,
+        <b class="<?php echo $c68 ? 'ok-dot' : 'warn'; ?>"><?php echo $c68; ?></b> carrying a CIP-68 label.</p>
+      <?php if ($names): ?>
+        <p class="adm-note"><small>first asset names, hex:<br>
+          <?php foreach ($names as $n) echo '<code>' . htmlspecialchars($n) . '</code><br>'; ?></small></p>
+      <?php else: ?>
+        <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:14rem;overflow:auto"><?php
+          echo htmlspecialchars(mb_substr($apList['raw'], 0, 1200)); ?></pre>
+      <?php endif; ?>
     <?php endforeach; ?>
-    <?php
-    /* Ask the chain what this policy actually holds -- the definitive
-       answer, rather than inferring from how we happened to store it. */
-    $ap = $mv_appr[0]['asset_id'];
-    $apPol = substr($ap, 0, 56);
-    $apList = mv_koios('mainnet', '/policy_asset_list', array('_asset_policy' => $apPol));
-    ?>
-    <p class="adm-note"><b>policy_asset_list for <code><?php echo htmlspecialchars($apPol); ?></code></b>
-      &mdash; HTTP <?php echo (int) $apList['status']; ?>.
-      If this policy is CIP-68, asset names here begin 000643b0 / 000de140.</p>
-    <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:20rem;overflow:auto"><?php
-      echo htmlspecialchars($apList['raw'] !== '' ? $apList['raw'] : '(empty)'); ?></pre>
   <?php else: ?>
-    <p class="adm-note">No collection here matches "Apprentice".</p>
+    <p class="adm-note">No collection here matches "Apprentice" with a policy id on it.</p>
   <?php endif; ?>
   <?php if (!$mv_hits): ?>
     <p class="adm-note"><b>No CIP-68 assets found among the tracked NFTs.</b>
