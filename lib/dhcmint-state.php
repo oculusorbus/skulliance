@@ -225,9 +225,10 @@ function dhcmint_tier_discount($tier) {
 	 * be worth a token 1%, which made the thing people actually collect the
 	 * least valuable axis on the ladder.
 	 *
-	 * At 15 there are ten points of headroom and a skull can be worth 2%, so
-	 * holding two is worth as much as a whole membership tier. Inner Circle
-	 * plus five skulls still lands exactly on the cap.
+	 * At 15 there are ten points of headroom, and at 5% a skull is worth a
+	 * membership tier on its own -- the right order, since a role is granted
+	 * and a skull was bought. Inner Circle plus two skulls lands exactly on
+	 * the cap, and five skulls reach it with no tier at all.
 	 */
 	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 15);
 	return isset($v[$tier]) ? $v[$tier] : 0;
@@ -244,20 +245,24 @@ function dhcmint_tier_discount($tier) {
  */
 function dhcmint_skull_discount($n) {
 	/*
-	 * TWO PER SKULL, FLAT.
+	 * FIVE PER SKULL, FLAT.
 	 *
-	 * It was 5 for the first and 1 for each after -- which made the first
-	 * skull worth five times the second and handed a one-skull holder a
-	 * better deal than an Elite member. Then a flat 1%, which was honest but
-	 * worth so little against a 20% tier that collecting them barely
-	 * registered. At 2% a typical holding of two is worth a whole membership
-	 * tier, and five reaches the cap on its own.
+	 * Three versions got here. 5 for the first and 1 after made the first
+	 * skull worth five times the second. A flat 1% was honest and worth so
+	 * little against a 20% tier that collecting them barely registered. 2%
+	 * was better and still made a skull the junior partner to a Discord role.
 	 *
-	 * Flat rather than tapering: every skull counts the same, and the tier is
-	 * what rewards commitment to the platform rather than to one asset.
+	 * At 5% a Diamond Skull is worth a membership tier on its own, which is
+	 * the right order: a role is granted, a skull was bought. Five of them
+	 * reach the cap with no tier at all, and most of the people who hold four
+	 * or five are the ones who have been here since the beginning -- which is
+	 * who this is meant to reach.
+	 *
+	 * Flat rather than tapering: every skull counts the same, and the cap is
+	 * what stops the top end running away.
 	 */
 	$n = (int) $n;
-	return $n > 0 ? $n * 2 : 0;
+	return $n > 0 ? $n * 5 : 0;
 }
 
 /**

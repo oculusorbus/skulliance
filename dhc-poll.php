@@ -189,7 +189,7 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
                 echo implode(' &middot; ', array_map('htmlspecialchars', $bits)); ?>
         <?php else: ?>
           <br><b style="color:#d7a93b">You have none yet.</b> Membership earns 5% off, Elite
-          10%, Inner Circle 15%, each Diamond Skull another 2%, and holding anything from the
+          10%, Inner Circle 15%, each Diamond Skull another 5%, and holding anything from the
           original DHC2 collection 5% &mdash; up to 25% together.
         <?php endif; ?></small>
     </div>

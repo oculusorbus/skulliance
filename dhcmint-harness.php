@@ -726,13 +726,15 @@ ok(dhcmint_skull_discount(0) === 0, 'no skulls should be no discount');
  * collect became the least valuable axis on the ladder. At 15 there are ten
  * points of headroom and two skulls are worth a whole membership tier.
  */
-ok(dhcmint_skull_discount(1) === 2, 'a Diamond Skull is not worth 2%');
-ok(dhcmint_skull_discount(6) === 12, 'the skull discount does not scale two per skull');
+ok(dhcmint_skull_discount(1) === 5, 'a Diamond Skull is not worth 5%');
+ok(dhcmint_skull_discount(6) === 30, 'the skull discount does not scale five per skull');
 ok(dhcmint_tier_discount('member') === 5 && dhcmint_tier_discount('elite') === 10
    && dhcmint_tier_discount('innercircle') === 15, 'the tier ladder has changed');
 /* Inner Circle plus five skulls is exactly the cap, by construction. */
-ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
-   'the top of the ladder no longer lands exactly on the 25% cap');
+ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(2) === 25,
+   'Inner Circle plus two skulls no longer lands exactly on the 25% cap');
+ok(dhcmint_skull_discount(5) === 25,
+   'five Diamond Skulls alone no longer reach the cap without a tier');
 /*
  * THE ORIGINAL COLLECTION, added 2026-12-31. Flat, not per piece: the Diamond
  * Skulls already provide the axis that rewards depth, and somebody with one
@@ -1074,7 +1076,7 @@ ok(strpos($mint_all, "'innercircle' => 15") !== false,
 ok(strpos($mint_all, "'member' => 5, 'elite' => 10") !== false,
    'the member and elite discounts have moved from 5 and 10');
 $sd = fn_body($mint_all, 'dhcmint_skull_discount');
-ok(strpos($sd, 'return $n > 0 ? $n * 2 : 0;') !== false,
+ok(strpos($sd, 'return $n > 0 ? $n * 5 : 0;') !== false,
    'the skull discount tapers again, so the first skull is worth more than the rest');
 ok(strpos(fn_body($mint_all, 'dhcmint_discount'), 'dhcmint_artist_share(') !== false,
    'the discount cap is not derived from the artist share, so the two can drift and a '
