@@ -487,13 +487,42 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	$idx = json_decode(@file_get_contents(dirname(__DIR__) . '/dhc/web/trait-index.json'), true) ?: array();
 	foreach ($traits as $slot => $slug) {
 		if ($slug === '' || $slug === null) continue;
-		$cat = rtrim($slot, '0123456789');
-		if ($cat === '' || !isset($idx[$cat])) $cat = $slot;
-		$n   = substr($slot, strlen($cat));
-		$label = ucwords(str_replace('-', ' ', $cat)) . ($n !== '' && $n !== '1' ? ' ' . $n : '');
-		$meta[$label] = (string) ($idx[$cat][$slug]['name'] ?? $slug);
+
+		/*
+		 * dhcf_slot_category() IS THE MAPPING. Hand-rolling it caught
+		 * effects1 and effects2 by stripping digits and then missed
+		 * weaponBack entirely, which minted as "electric-morning-star"
+		 * -- a slug, in the one place a slug must never appear. The
+		 * platform already knows that weaponBack and weapon are both
+		 * the weapon category; asking it is the whole fix.
+		 */
+		$cat = function_exists('dhcf_slot_category') ? dhcf_slot_category($slot) : $slot;
+		if (!isset($idx[$cat])) $cat = rtrim($slot, '0123456789');
+		if (!isset($idx[$cat])) $cat = $slot;
+
+		$meta[dhcmint_slot_label($slot)] = (string) ($idx[$cat][$slug]['name'] ?? $slug);
 	}
 	return $meta;
+}
+
+/**
+ * What a slot is called in the metadata a marketplace shows.
+ *
+ * The slot names are internal -- weaponBack, effects1, effects2 -- and
+ * a buyer should never see one. Second effects slot reads as "Effects
+ * 2"; the first is just "Effects", because "Effects 1" implies a set
+ * where there is only sometimes one.
+ */
+function dhcmint_slot_label($slot) {
+	$special = array(
+		'weaponBack' => 'Weapon (Back)',
+		'effects1'   => 'Effects',
+		'effects2'   => 'Effects 2',
+	);
+	if (isset($special[$slot])) return $special[$slot];
+	/* camelCase and hyphens both become spaced words. */
+	$s = preg_replace('/([a-z])([A-Z])/', '$1 $2', $slot);
+	return ucwords(str_replace('-', ' ', $s));
 }
 
 /* ------------------------------------------------------------------ *

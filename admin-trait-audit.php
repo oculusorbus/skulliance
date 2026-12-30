@@ -27,6 +27,33 @@ require_once __DIR__ . '/admin-lib.php';
 require_once __DIR__ . '/dhcfighters-config.php';
 admin_require();
 
+/*
+ * EXPORT THE SETTLED DECISIONS, so they can be applied to
+ * dhc/web/trait-index.json in the repo and deployed outward.
+ *
+ * Not applied here, and not because it would be hard. trait-index.json
+ * is a TRACKED file: if this server rewrote it, the next deploy's
+ * --ff-only pull would refuse to run against an edited working tree.
+ * So the decisions leave as data and the rename arrives as a commit,
+ * which is also how it ends up reviewable.
+ *
+ * Open traits are left out. An open question is not a decision.
+ */
+if (isset($_GET['export']) && $_GET['export'] === 'names') {
+	require_once __DIR__ . '/lib/trait-audit-lib.php';
+	header('Content-Type: application/json');
+	$out = array('exported_at' => gmdate('c'), 'renames' => array());
+	foreach (ta_review_state($conn) as $r) {
+		if ($r['state'] === 'open') continue;
+		$to = (string) ($r['outcome'] ?? '');
+		if ($to === '' || $to === $r['name']) continue;
+		$out['renames'][] = array('cat' => $r['cat'], 'slug' => $r['slug'],
+		                          'from' => $r['name'], 'to' => $to, 'how' => $r['state']);
+	}
+	echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
 include 'header.php';
 admin_chrome('traitaudit');
 ?>

@@ -50,7 +50,8 @@
 function ipfs_config() {
 	static $c = null;
 	if ($c === null) {
-		$c = array('provider' => '', 'pinata_jwt' => '', 'nftstorage_key' => '');
+		$c = array('provider' => '', 'pinata_jwt' => '', 'nftstorage_key' => '',
+		           'pinata_gateway' => '');
 		$dir = dirname(__DIR__) . '/credentials/';
 
 		if (is_file($dir . 'ipfs_credentials.php')) {
@@ -65,8 +66,10 @@ function ipfs_config() {
 		   secret out of the shared file is enough on its own. */
 		if (is_file($dir . 'pinata_credentials.php')) {
 			$pinata_jwt = ''; $pinata_api_key = ''; $pinata_api_secret = '';
+			$pinata_gateway = '';
 			include $dir . 'pinata_credentials.php';
-			if ((string) $pinata_jwt !== '') $c['pinata_jwt'] = (string) $pinata_jwt;
+			if ((string) $pinata_jwt !== '')     $c['pinata_jwt'] = (string) $pinata_jwt;
+			if ((string) $pinata_gateway !== '') $c['pinata_gateway'] = rtrim((string) $pinata_gateway, '/');
 		}
 
 		/*
@@ -285,8 +288,22 @@ function ipfs_pin_exists($cid) {
  */
 function ipfs_verify($cid, $expectBytes = 0, $timeout = 12) {
 	require_once __DIR__ . '/ipfs-gateways.php';
+
+	/*
+	 * OUR OWN DEDICATED GATEWAY FIRST, when there is one. A Pinata
+	 * account gets a private subdomain -- not the shared
+	 * gateway.pinata.cloud, which the measurement found answering this
+	 * server with 301 -- and it serves our own pins immediately, with
+	 * none of the propagation wait that makes a fresh CID look missing
+	 * everywhere else. It is a public URL, not a secret, but it lives
+	 * with the Pinata config because it is account-specific.
+	 */
+	$list = ipfs_gateways();
+	$mine = ipfs_config()['pinata_gateway'];
+	if ($mine !== '') array_unshift($list, $mine . '/ipfs/');
+
 	$tried = array();
-	foreach (ipfs_gateways() as $g) {
+	foreach ($list as $g) {
 		$ch = curl_init($g . $cid);
 		curl_setopt_array($ch, array(
 			CURLOPT_NOBODY         => true,
