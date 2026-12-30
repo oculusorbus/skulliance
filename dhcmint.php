@@ -86,22 +86,43 @@ if ($r) while ($row = $r->fetch_assoc()) $dm_rows[] = $row;
  */
 function dm_rank($f) {
 	$state = (string) $f['state'];
-	if (in_array($state, array('submitted', 'confirmed'), true)) return 4;  /* done */
+	/*
+	 * A MINTED FIGHTER WHOSE TOKEN IS BEHIND IS NOT "DONE". It is the only
+	 * group here with something outstanding that the player can act on right
+	 * now, so it ranks above everything except a Fighter that is ready to
+	 * mint -- and it gets its own filter, because "I changed one, where is
+	 * it" is a question with a hundred cards between it and the answer.
+	 */
+	if (in_array($state, array('submitted', 'confirmed'), true)) {
+		return dm_is_stale($f) ? 2 : 4;
+	}
 	if (trim((string) $f['name']) === '')                        return 3;  /* unnameable */
 	if ($state === 'rejected')                                   return 3;
 	if ($state === 'requested')                                  return 1;  /* nearly */
 	return 0;                                                               /* ready */
 }
+/** Is this one's token behind the Fighter? Flag or comparison, either will do. */
+function dm_is_stale($f) {
+	return !empty($f['datum_stale'])
+	    || dhcmint_datum_behind($f['minted_traits'] ?? '', $f['traits_hash'] ?? '');
+}
+
+/** One name for the rank, used by the filter chips and the cards alike. */
+function dm_group($f) {
+	$r = dm_rank($f);
+	return $r === 0 ? 'ready' : ($r === 1 ? 'waiting'
+	     : ($r === 2 ? 'update' : ($r === 3 ? 'blocked' : 'done')));
+}
+
 usort($dm_rows, function ($a, $b) {
 	$ra = dm_rank($a); $rb = dm_rank($b);
 	if ($ra !== $rb) return $ra - $rb;
 	return (int) $a['serial'] - (int) $b['serial'];
 });
 
-$dm_counts = array('ready' => 0, 'waiting' => 0, 'blocked' => 0, 'done' => 0);
+$dm_counts = array('ready' => 0, 'waiting' => 0, 'update' => 0, 'blocked' => 0, 'done' => 0);
 foreach ($dm_rows as $f) {
-	$r = dm_rank($f);
-	$dm_counts[$r === 0 ? 'ready' : ($r === 1 ? 'waiting' : ($r === 3 ? 'blocked' : 'done'))]++;
+	$dm_counts[dm_group($f)]++;
 }
 
 /*
@@ -154,14 +175,21 @@ include 'header.php';
   --dm-dim:#7e97aa;
   --dm-faint:#44607450;
 }
-.dm-wrap{max-width:1080px;margin:0 auto;padding:0 16px 64px;text-align:left}
+/*
+ * THE SAME BOX EVERY OTHER DHC PAGE USES: 14px of padding and the full
+ * width. This was centred at 1080px, which put the nav strip in a different
+ * place from the strip on Fighters, the Collection and the Arena -- so moving
+ * between them jumped, and on a wide monitor it sat in a column with empty
+ * space either side.
+ */
+.dm-wrap{padding:14px 14px 64px;max-width:100%;overflow-x:clip;text-align:left}
 
 /* --- the opening ------------------------------------------------- */
-.dm-hero{padding:34px 0 10px}
+.dm-hero{padding:20px 0 10px}
 .dm-hero h1{font-size:clamp(1.9rem,5vw,2.9rem);letter-spacing:.14em;text-transform:uppercase;
   margin:0 0 12px;color:#fff;text-wrap:balance;line-height:1.05}
 .dm-lede{font-size:clamp(.98rem,2.1vw,1.12rem);line-height:1.62;color:var(--dm-dim);
-  margin:0 0 18px;max-width:46em}
+  margin:0 0 18px}
 .dm-pill{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;
   font-size:.84rem;color:#c7b184;line-height:1.5;
   border:1px solid rgba(232,177,76,.3);background:rgba(232,177,76,.06);padding:9px 14px}
@@ -254,8 +282,10 @@ include 'header.php';
 .dm-bar i{display:block;height:100%;width:0;background:var(--dm-teal);
   box-shadow:0 0 12px rgba(0,200,160,.8);transition:width .55s cubic-bezier(.3,.8,.3,1)}
 
-.dm-stage-grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);
-  gap:30px;padding:28px}
+/* The artwork takes the room the wider page gives it, rather than staying at
+   320px with the step list stretched across whatever is left. */
+.dm-stage-grid{display:grid;grid-template-columns:minmax(0,clamp(260px,32vw,440px)) minmax(0,1fr);
+  gap:34px;padding:28px}
 @media (max-width:760px){.dm-stage-grid{grid-template-columns:1fr;gap:22px;padding:20px}}
 
 .dm-stage-art{position:relative;text-align:center}
@@ -634,6 +664,9 @@ include 'dhc-nav.php';
         </select>
       </label>
       <button type="button" class="dm-chip on" data-filter="ready">Ready <i><?php echo $dm_counts['ready']; ?></i></button>
+      <?php if ($dm_counts['update']): ?>
+        <button type="button" class="dm-chip" data-filter="update">Needs an update <i><?php echo $dm_counts['update']; ?></i></button>
+      <?php endif; ?>
       <?php if ($dm_counts['waiting']): ?>
         <button type="button" class="dm-chip" data-filter="waiting">In review <i><?php echo $dm_counts['waiting']; ?></i></button>
       <?php endif; ?>
@@ -651,8 +684,7 @@ include 'dhc-nav.php';
         $nm     = trim((string) $f['name']);
         $state  = (string) $f['state'];
         $done   = in_array($state, array('submitted', 'confirmed'), true);
-        $rank   = dm_rank($f);
-        $group  = $rank === 0 ? 'ready' : ($rank === 1 ? 'waiting' : ($rank === 3 ? 'blocked' : 'done'));
+        $group  = dm_group($f);
         $traits = json_decode((string) $f['traits'], true) ?: array();
       ?>
         <button type="button" class="dm-f" data-id="<?php echo (int) $f['id']; ?>"
@@ -669,9 +701,7 @@ include 'dhc-nav.php';
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
              <?php /* The flag OR the comparison. Either says the token is behind;
                       the comparison is the one that cannot be forgotten. */ ?>
-             data-stale="<?php echo (!empty($f['datum_stale'])
-                 || dhcmint_datum_behind($f['minted_traits'] ?? '', $f['traits_hash'] ?? ''))
-                 ? '1' : '0'; ?>"
+             data-stale="<?php echo dm_is_stale($f) ? '1' : '0'; ?>"
              data-reason="<?php echo htmlspecialchars((string) $f['reject_reason']); ?>"
              data-state="<?php echo htmlspecialchars($state); ?>">
           <div class="dm-art">
@@ -689,7 +719,9 @@ include 'dhc-nav.php';
                    word RARITY alone on the second line. */ ?>
           <span class="st"><?php echo (int) $f['pow']; ?> POW &middot; <?php echo (int) $f['hp']; ?> HP</span>
           <span class="st"><?php echo number_format((int) $f['rarity_score']); ?> RARITY</span>
-          <?php if ($done): ?>
+          <?php if ($done && $group === 'update'): ?>
+            <span class="dm-tag dm-wait">Needs an update</span>
+          <?php elseif ($done): ?>
             <span class="dm-tag dm-minted">Minted</span>
           <?php elseif ($state === 'requested'): ?>
             <span class="dm-tag dm-wait">Waiting for review</span>
@@ -1419,8 +1451,22 @@ include 'dhc-nav.php';
    */
   function updateToken(done) {
     say('--- re-rendering and rebuilding the datum');
+    /*
+     * THE WALLET'S UTxOs AND CHANGE ADDRESS, same as a mint.
+     *
+     * An update is an ordinary transaction that the player pays for: it
+     * spends the reference token and recreates it, and the fee and the
+     * min-ADA come out of their wallet. This posted only the fighter id, so
+     * the server had nothing to build from and answered "your wallet reported
+     * nothing to spend" -- which reads as an empty wallet and was nothing of
+     * the sort. admin-mint-rehearsal.php had always passed both; this did not
+     * mirror it.
+     */
     working('Re-rendering the artwork and rebuilding what the token says.',
-      post('ajax/mint-update.php', { fighter_id: picked(), network: NET }),
+      Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
+        return post('ajax/mint-update.php', {
+          fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [] });
+      }),
       120000,
       'That is taking longer than it should. Your token is untouched and still says what '
     + 'it said before - press Update again.')

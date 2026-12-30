@@ -1926,7 +1926,20 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 		  WHERE m.id = %d LIMIT 1", (int) $rowId));
 	$hash = $h && $h->num_rows ? (string) $h->fetch_assoc()['traits_hash'] : '';
 
-	$ok = dhcmint_set_state($conn, $rowId, 'approved', array(
+	/*
+	 * AN ALREADY-MINTED FIGHTER KEEPS ITS STATE.
+	 *
+	 * Approving a CHANGED mint is the same act -- somebody looked at the art
+	 * and said yes -- but writing 'approved' over 'confirmed' would un-mint
+	 * it as far as this database is concerned: the token would stop reading
+	 * as on chain, the stale check would stop matching, and the Fighter would
+	 * be offered for minting a second time.
+	 */
+	$cur = @$conn->query('SELECT state FROM dhc_mints WHERE id = ' . (int) $rowId . ' LIMIT 1');
+	$cur = $cur && $cur->num_rows ? (string) $cur->fetch_assoc()['state'] : '';
+	$to  = in_array($cur, array('submitted', 'confirmed'), true) ? $cur : 'approved';
+
+	$ok = dhcmint_set_state($conn, $rowId, $to, array(
 		'approved_by'   => (int) $adminId,
 		'approved_at'   => date('Y-m-d H:i:s'),
 		'approved_hash' => $hash,
@@ -2375,11 +2388,12 @@ function dhcmint_mark_stale($conn, $fighterId) {
 function dhcmint_stale_list($conn, $network) {
 	$out = array();
 	$r = @$conn->query(sprintf(
-		"SELECT m.*, f.name AS fighter_name, f.serial, u.username
+		"SELECT m.*, f.name AS fighter_name, f.serial, f.traits_hash, f.id AS fid, u.username
 		 FROM dhc_mints m
 		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
 		 LEFT  JOIN users u ON u.id = m.user_id
-		 WHERE m.network = '%s' AND m.datum_stale = 1 AND m.state = 'confirmed'
+		 WHERE m.network = '%s' AND m.state IN ('submitted','confirmed')
+		   AND (m.datum_stale = 1 OR (m.approved_hash <> '' AND m.approved_hash <> f.traits_hash))
 		 ORDER BY m.updated_at ASC LIMIT 200", $conn->real_escape_string($network)));
 	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
 	return $out;

@@ -51,6 +51,30 @@ $utxos = array_values(array_filter(array_map('strval', (array) $utxos), function
 	return $u !== '' && preg_match('/^[0-9a-fA-F]+$/', $u);
 }));
 if (!$utxos)        dhc_json(array('ok' => false, 'error' => 'your wallet reported nothing to spend'));
+
+/*
+ * A CHANGED FIGHTER GETS LOOKED AT BEFORE THE TOKEN FOLLOWS IT.
+ *
+ * An update rewrites the artwork as well as the words, so it can introduce
+ * exactly the layer collisions the mint review exists to catch -- and it can
+ * do it to a token that is already out in the world. Asked for in as many
+ * words: "shouldn't there be an approval process for updates in case the
+ * trait changes create issues?"
+ *
+ * It reuses approved_hash rather than inventing a second approval. That
+ * column already records WHAT was approved, so "has somebody looked at this
+ * exact build" is one comparison, and the same answer gates a first mint and
+ * an update. Nothing to keep in step.
+ */
+if (dhcmint_approval_required($conn, $network)) {
+	$liveHash = (string) ($g['fighter']['traits_hash'] ?? '');
+	$okHash   = (string) ($row['approved_hash'] ?? '');
+	if ($liveHash !== '' && ($okHash === '' || !hash_equals($okHash, $liveHash))) {
+		dhc_json(array('ok' => false, 'needs_review' => true,
+			'error' => 'this build has not been looked at yet - it is in the queue, and you '
+			         . 'will be told the moment it is cleared'));
+	}
+}
 if ($change === '') dhc_json(array('ok' => false, 'error' => 'your wallet reported no change address'));
 
 $change = cardano_addr_bech32($change);

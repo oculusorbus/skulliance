@@ -1367,6 +1367,33 @@ ok(strpos($page_code, 'var WALLETS') < strpos($page_code, 'function render()'),
    'the wallet list is declared after the function that reads it, so a deep-link to a '
  . 'Fighter needing a wallet throws before drawing a single button');
 
+/*
+ * AN UPDATE GOES THROUGH THE SAME REVIEW AS A MINT. It rewrites the artwork
+ * as well as the words, so it can introduce exactly the layer collisions the
+ * queue exists to catch -- to a token that is already out in the world.
+ *
+ * It reuses approved_hash rather than inventing a second approval: that
+ * column already records WHAT was approved, so one comparison answers it for
+ * a first mint and an update alike, and there is nothing to keep in step.
+ */
+$up_src = (string) @file_get_contents(__DIR__ . '/ajax/mint-update.php');
+ok(strpos($up_src, 'dhcmint_approval_required(') !== false,
+   'an update skips the review, so a changed Fighter can rewrite a live token with art '
+ . 'nobody has looked at');
+ok(strpos($up_src, 'approved_hash') !== false,
+   'the update invents its own approval rather than reusing the one that records what '
+ . 'was approved');
+/* Approving a minted Fighter must not rewind it out of its minted state. */
+$ap2 = nocomm(fn_body($mint_src, 'dhcmint_approve'));
+ok(strpos($ap2, "array('submitted', 'confirmed')") !== false,
+   'approving a changed mint writes "approved" over "confirmed", which un-mints it and '
+ . 'offers the Fighter for minting a second time');
+/* And the player must send what the server needs to build with. */
+ok(strpos($page_code, 'mint-update.php') !== false
+   && preg_match('~getUtxos\(\).*?mint-update\.php~s', $page_code) === 1,
+   'the update posts no UTxOs, so the server answers "your wallet reported nothing to '
+ . 'spend" at a wallet that is full');
+
 /* And the share survives losing that screen, because a reload still will. */
 ok(substr_count($page_code, 'shareUrl(') >= 3,
    'sharing exists only on the confirmation overlay, so losing that screen loses the '
