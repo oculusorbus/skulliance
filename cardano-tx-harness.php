@@ -264,6 +264,44 @@ if (!empty($b5['ok'])) {
 /* ---------------------------------------------------------------------------
  * Determinism, and the live check.
  * ------------------------------------------------------------------------- */
+echo "\naddresses in either spelling, and no exceptions\n";
+/*
+ * THE FIRST REAL BUILD DIED HERE. ajax/mint-build.php normalises the player's
+ * address to bech32 before calling, because that is what Anvil wanted, while
+ * this builder was written for the hex CIP-30 returns. "cbor: not hex" came
+ * out as an uncaught PHP fatal and reached the browser as an HTML page where
+ * JSON was expected -- so the visible symptom was a JSON parse error that
+ * mentioned neither addresses nor CBOR.
+ */
+$bech = cardano_addr_bech32($ADDR);
+ok($bech !== '', 'could not produce a bech32 address to test with');
+ok(ctx_address_hex($bech) === strtolower($ADDR), 'bech32 does not convert back to the same hex');
+ok(ctx_address_hex($ADDR) === strtolower($ADDR), 'hex should pass through unchanged');
+ok(ctx_address_hex('') === '' && ctx_address_hex('nonsense') === '', 'rubbish should convert to nothing');
+
+$cfgB = $cfg;
+$cfgB['player_address'] = $bech;
+$cfgB['change_address'] = $bech;
+$cfgB['ref_address']    = cardano_addr_bech32($REFADDR);
+$bB = ctx_build_mint($cfgB);
+ok(!empty($bB['ok']), 'a build with BECH32 addresses failed: ' . ($bB['error'] ?? ''));
+ok(!empty($bB['ok']) && $bB['transaction'] === $b['transaction'],
+   'the same addresses in bech32 and hex produce different transactions');
+
+/* And nothing throws out of the builder, whatever it is handed. */
+foreach (array(
+	'a bad address'   => array('player_address' => 'addr_test1nonsense'),
+	'an empty policy' => array('policy_id' => ''),
+	'rubbish utxos'   => array('utxos' => array('zzzz', '')),
+	'no metadata'     => array('metadata' => array()),
+) as $what => $override) {
+	$c = array_merge($cfg, $override);
+	$threw = false;
+	try { $r = ctx_build_mint($c); } catch (Throwable $e) { $threw = true; }
+	ok(!$threw, "ctx_build_mint() threw on $what -- an ajax endpoint would answer HTML, not JSON");
+	ok(isset($r['ok']), "ctx_build_mint() returned nothing usable for $what");
+}
+
 echo "\ndeterminism\n";
 $again = ctx_build_mint($cfg);
 ok(!empty($again['ok']) && $again['transaction'] === $b['transaction'],

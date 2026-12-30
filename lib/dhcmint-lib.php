@@ -789,21 +789,23 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	catch (Exception $e) { return array('ok' => false, 'error' => $e->getMessage()); }
 
 	/*
-	 * THE REFERENCE ADDRESS IS BECH32 EVERYWHERE ELSE and the builder wants
-	 * raw hex, because that is what CIP-30 hands back for the player's
-	 * addresses and a builder taking two spellings of the same thing is a
-	 * builder that will one day be given the wrong one.
+	 * ADDRESSES GO STRAIGHT THROUGH, in whichever spelling they arrived in.
+	 *
+	 * This used to decode the reference address here, with a comment saying a
+	 * builder taking two spellings would one day be given the wrong one. It
+	 * was given the wrong one on the first real build: ajax/mint-build.php
+	 * normalises the player's address to BECH32 before calling, because that
+	 * is what Anvil wanted, while the builder was written for the hex CIP-30
+	 * returns. ctx_address_hex() now takes either, so the knowledge lives in
+	 * one place instead of at every call site.
 	 */
-	$refDecoded = cardano_bech32_decode($ref);
-	if (!$refDecoded) return array('ok' => false, 'error' => 'the reference address is not valid bech32');
-
 	$r = ctx_build_mint(array(
 		'network'        => $network,
 		'policy_id'      => $policyId,
 		'policy_script'  => $script,
 		'asset_name'     => dhcmint_asset_plain($fighter['serial']),
 		'metadata'       => $meta,
-		'ref_address'    => bin2hex($refDecoded['bytes']),
+		'ref_address'    => $ref,
 		'player_address' => $playerAddr,
 		'change_address' => $changeAddr !== '' ? $changeAddr : $playerAddr,
 		'utxos'          => array_values((array) $utxos),

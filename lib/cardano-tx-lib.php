@@ -171,6 +171,28 @@ function ctx_tip_slot($network) {
 	return is_array($t) ? (int) ($t['abs_slot'] ?? 0) : 0;
 }
 
+/**
+ * An address as raw hex, given either raw hex or bech32.
+ *
+ * TAKING ONE SPELLING WAS THE BUG. CIP-30 hands addresses back as hex, so the
+ * builder was written for hex -- but ajax/mint-build.php normalises to bech32
+ * before calling it, because that is what Anvil wanted. The first real build
+ * threw "cbor: not hex" out of the encoder as an uncaught PHP fatal, which
+ * reached the browser as an HTML error page where JSON was expected.
+ *
+ * So it accepts both and converts, rather than documenting which one it wants
+ * and being handed the other. The check is the leading "addr", which no hex
+ * string can begin with.
+ */
+function ctx_address_hex($addr) {
+	$addr = trim((string) $addr);
+	if ($addr === '') return '';
+	if (preg_match('/^[0-9a-fA-F]+$/', $addr) && strlen($addr) % 2 === 0) return strtolower($addr);
+	$d = cardano_bech32_decode($addr);
+	if (!$d || empty($d['bytes'])) return '';
+	return bin2hex($d['bytes']);
+}
+
 /* ------------------------------------------------------------------ *
  * What a wallet hands us.
  * ------------------------------------------------------------------ */
@@ -518,6 +540,18 @@ function ctx_select_inputs($utxos, $target) {
  * means the difference is handed to the node for nothing on every mint.
  */
 function ctx_build_mint($cfg) {
+	/*
+	 * NOTHING ESCAPES AS AN EXCEPTION. This is called from an ajax endpoint
+	 * that answers JSON, and an uncaught throw is a PHP fatal printed as HTML
+	 * -- which reaches the browser as "Unexpected token '<'", a message about
+	 * JSON parsing that says nothing about addresses or CBOR. A builder that
+	 * can throw is a builder whose failures are unreadable.
+	 */
+	try { return ctx_build_mint_inner($cfg); }
+	catch (Throwable $e) { return array('ok' => false, 'error' => 'build: ' . $e->getMessage()); }
+}
+
+function ctx_build_mint_inner($cfg) {
 	$no = function ($why) { return array('ok' => false, 'error' => $why); };
 
 	foreach (array('network','policy_id','policy_script','asset_name','metadata',
@@ -525,6 +559,12 @@ function ctx_build_mint($cfg) {
 		if (empty($cfg[$k])) return $no('build: missing ' . $k);
 	}
 	if (empty($cfg['utxos'])) return $no('the wallet returned no UTxOs to spend');
+
+	/* Either spelling, converted once, here -- see ctx_address_hex(). */
+	foreach (array('ref_address', 'player_address', 'change_address') as $k) {
+		$cfg[$k] = ctx_address_hex($cfg[$k]);
+		if ($cfg[$k] === '') return $no('build: ' . $k . ' is not a readable address');
+	}
 
 	/*
 	 * Parameters may be supplied, which is how the harness builds the same
