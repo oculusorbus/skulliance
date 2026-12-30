@@ -164,7 +164,16 @@ foreach ($callers as $name => $src) {
 		   $name . ' opens a Koios handle and gives it headers it built itself -- that call is '
 		 . 'either quietly on the free tier or carrying its own copy of the token');
 	}
-	ok(strpos($src, 'lib/koios.php') !== false,
+	/*
+	 * ANY CORRECT SPELLING OF THE REQUIRE, not the one string.
+	 *
+	 * This looked for the literal 'lib/koios.php', which is right for a
+	 * caller in the repo root and WRONG for one inside lib/ -- where the
+	 * correct path is __DIR__ . '/koios.php'. So a file that fixed the bug
+	 * properly still failed, which is the kind of red check people learn to
+	 * route around rather than read.
+	 */
+	ok(preg_match("~require(_once)?[^;]*['\"/]koios\\.php~", $src) === 1,
 	   $name . ' uses koios_headers() without requiring lib/koios.php -- it works only while '
 	 . 'something else happens to have included it first, which is a fatal waiting for the one '
 	 . 'entry point that does not');

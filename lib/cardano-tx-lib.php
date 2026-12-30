@@ -53,6 +53,15 @@
  * handed. credentials-harness.php sweeps it for live output.
  */
 
+/*
+ * The shared Koios client: the base URLs, the bearer token and
+ * koios_headers(). Required HERE rather than left to whoever calls us --
+ * ctx_koios() used to guard the token with function_exists() and nothing
+ * loaded this file, so an unauthenticated free-tier request looked exactly
+ * like a working one until it rate-limited.
+ */
+require_once __DIR__ . '/koios.php';
+
 require_once __DIR__ . '/cbor-lib.php';
 require_once __DIR__ . '/cardano-lib.php';
 
@@ -83,15 +92,30 @@ function ctx_koios($network, $path, $post = null, $raw = null, $timeout = 25) {
 	$url = ctx_koios_base($network) . $path;
 	$ch  = curl_init($url);
 
-	$headers = array('accept: application/json');
-	if (function_exists('koios_token')) {
-		$tok = koios_token();
-		$exp = function_exists('koios_token_expires_in') ? koios_token_expires_in() : null;
-		if ($tok !== '' && ($exp === null || $exp > 0)) $headers[] = 'authorization: Bearer ' . $tok;
-	}
+	/*
+	 * THE SHARED HEADERS, NOT A SECOND COPY OF THE TOKEN LOGIC.
+	 *
+	 * This built its own and guarded it with function_exists('koios_token'),
+	 * while nothing required lib/koios.php -- so where that file had not been
+	 * loaded the guard quietly skipped authorisation and every call went out
+	 * on the FREE TIER. Nothing fails; it just rate-limits, which on a day
+	 * when fifty people are submitting transactions is indistinguishable from
+	 * the chain being slow.
+	 *
+	 * Same shape as ipfs_gateways() in dhcmint-lib: a function_exists guard
+	 * over a dependency nobody loads does not prevent a failure, it converts
+	 * a fatal into a wrong answer.
+	 */
+	$headers = koios_headers();
 
 	if ($raw !== null) {
-		/* submittx takes the transaction as raw CBOR, not as JSON. */
+		/* submittx takes the transaction as raw CBOR, not as JSON -- so the
+		   JSON content-type koios_headers() sets by default has to GO, not
+		   merely be followed by another. Two content-type headers is not a
+		   preference, it is a malformed request. */
+		$headers = array_values(array_filter($headers, function ($h) {
+			return stripos($h, 'content-type:') !== 0;
+		}));
 		$headers[] = 'content-type: application/cbor';
 		curl_setopt($ch, CURLOPT_POST, true);
 		curl_setopt($ch, CURLOPT_POSTFIELDS, $raw);

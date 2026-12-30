@@ -43,6 +43,7 @@ require_once __DIR__ . '/harness-strip.php';
  * deliberately pins its content to the top has nothing to get wrong.
  */
 $VEILS = array(
+	array('dhcmint.php',            '#dm-done{',      'the mint celebration'),
 	array('dhc-dropmodal.php',      '#dhcdrop-veil{', 'the trait drop modal'),
 	array('my-nfts.php',            '.nftd-veil{',    'the NFT panel'),
 	array('my-nfts.php',            '.mn-cache-veil{','the save-artwork panel'),

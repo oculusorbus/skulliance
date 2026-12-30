@@ -489,13 +489,29 @@ echo "\nthe disassemble control fits the card\n";
    clipped or overflowing on any of 26 cards. */
 ok(strpos($clean, '>Disassemble</button>') === false,
    'the word Disassemble is back on the button; it does not fit the card');
-/* NOT [^>]* here: the title attribute in between contains a <?php ?> tag,
-   whose own ">" ends that run before it ever reaches aria-label. The first
-   version of this check failed against correct markup for that reason. */
-ok(preg_match('/class="dhcf-scrap"[\s\S]{0,400}?aria-label="Disassemble/', $clean) === 1,
+/*
+ * NOT [^>]* here: the attributes in between contain <?php ?> tags, whose own
+ * ">" ends that run before it ever reaches aria-label. The first version of
+ * this check failed against correct markup for that reason.
+ *
+ * AND THE LABEL IS NO LONGER THE LITERAL WORD. It was 'Disassemble <name>';
+ * a minted Fighter cannot be disassembled at all, so the button is disabled
+ * and says WHY -- which means the label is computed and these checks, which
+ * grepped for the word, failed against markup that had got better rather
+ * than worse. What they are really for is that both attributes are present
+ * and carry the same computed name, so asserting the variable is both
+ * narrower and more honest than asserting one of its two values.
+ */
+ok(preg_match('/class="dhcf-scrap"[\s\S]{0,400}?aria-label="<\?php echo \$f_scrap_label/', $clean) === 1,
    'the disassemble button has no accessible name, so it is an unlabelled icon to a screen reader');
-ok(preg_match('/class="dhcf-scrap"[^>]*title="Disassemble/', $clean) === 1,
+ok(preg_match('/class="dhcf-scrap"[\s\S]{0,120}?title="<\?php echo \$f_scrap_label/', $clean) === 1,
    'the disassemble button has no title, so nothing explains the icon on hover');
+/* Both states of that label, since the whole reason it is computed is to
+   explain the disabled one. */
+ok(strpos($clean, "'Disassemble ' . htmlspecialchars") !== false,
+   'the enabled button no longer says what it does');
+ok(strpos($clean, 'is minted, so it cannot be disassembled') !== false,
+   'a minted Fighter\'s button is disabled without saying why, which reads as a bug');
 ok(preg_match('/\.dhcf-card \.acts \.dhcf-scrap\{[^}]*flex:0 0 auto/', $clean) === 1,
    'the trash button takes a 1fr share again, which is what squeezed the word buttons');
 ok(strpos($clean, 'stroke:currentColor') !== false,

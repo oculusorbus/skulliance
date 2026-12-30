@@ -101,7 +101,22 @@ include 'header.php';
  * that, and only the confirmation gets the celebration. Reassurance
  * that arrives before the thing is true is not reassurance.
  * ================================================================== */
-#dm-done{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
+/*
+ * THE TWO ALIGN-ITEMS LINES ARE THE WHOLE POINT AND THE ORDER IS THE
+ * MECHANISM. `align-items:center` on a fixed overlay splits the excess
+ * equally above and below, and a fixed element has nothing above its top
+ * edge -- on a short screen the heading goes off the top and there is no
+ * scrolling up to somewhere that does not exist. `safe center` centres while
+ * it fits and behaves as flex-start the moment it does not; the flex-start
+ * line above it is what a browser too old to parse `safe` falls back to.
+ * Dropping it would land those browsers on `stretch`. See
+ * overlay-centring-harness.php -- this is the same bug five phones have now
+ * reported, and this overlay was about to be the sixth.
+ */
+#dm-done{position:fixed;inset:0;z-index:90;display:none;overflow:auto;
+  align-items:flex-start;
+  align-items:safe center;
+  justify-content:center;
   background:rgba(3,8,14,.93);backdrop-filter:blur(3px);padding:20px}
 #dm-done.on{display:flex}
 #dm-done .box{width:100%;max-width:420px;text-align:center;position:relative}
