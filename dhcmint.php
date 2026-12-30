@@ -62,7 +62,7 @@ $dm_rows = array();
 $r = @$conn->query(sprintf(
 	"SELECT f.id, f.serial, f.name, f.traits, f.rarity_score, f.created_at,
 	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid,
-	        m.datum_stale, m.traits AS minted_traits, f.traits_hash
+	        m.datum_stale, m.traits AS minted_traits, f.traits_hash, m.approved_hash
 	   FROM dhc_fighters f
 	   LEFT JOIN dhc_mints m ON m.fighter_id = f.id AND m.network = '%s'
 	  WHERE f.user_id = %d AND f.invalid = 0 AND f.disassembled_at IS NULL
@@ -708,7 +708,18 @@ include 'dhc-nav.php';
              data-pow="<?php echo (int) $f['pow']; ?>"
              data-hp="<?php echo (int) $f['hp']; ?>"
              data-created="<?php echo (int) strtotime((string) $f['created_at']); ?>"
-             data-approved="<?php echo !empty($f['approved_at']) ? '1' : '0'; ?>"
+             <?php
+             /*
+              * APPROVED FOR *THIS* BUILD, which is the same question the gate
+              * asks -- approved_at alone says somebody once said yes to
+              * something. An empty approved_hash is a row approved before the
+              * column existed and is accepted, exactly as the gate accepts it.
+              */
+             $dm_ok = !empty($f['approved_at'])
+                   && (trim((string) $f['approved_hash']) === ''
+                       || (string) $f['approved_hash'] === (string) $f['traits_hash']);
+             ?>
+             data-approved="<?php echo $dm_ok ? '1' : '0'; ?>"
              data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
              <?php /* The flag OR the comparison. Either says the token is behind;
@@ -978,7 +989,15 @@ include 'dhc-nav.php';
      * confirmations on chain, 'submitted' in the row.
      */
     var done = (st === 'submitted' || st === 'confirmed');
-    if (done && card.dataset.stale === '1') return 'stale';
+    /*
+     * A CHANGED BUILD WAITS FOR A LOOK, exactly as a first mint does. The
+     * server refuses an unapproved update, and the page used to let them
+     * press Update and collect that refusal -- which reads as a broken
+     * button rather than as a queue.
+     */
+    if (done && card.dataset.stale === '1') {
+      return (APPROVAL && card.dataset.approved !== '1') ? 'stale-wait' : 'stale';
+    }
     if (done) return 'minted';
     if (st === 'rejected') return 'rejected';
     if (APPROVAL && card.dataset.approved !== '1') {
@@ -1034,7 +1053,10 @@ include 'dhc-nav.php';
     /* Behind you, where you are, and not yet. 'waiting' is its own thing:
        the step is reached but not passed, and nothing you do moves it. */
     var at = ORDER.indexOf(st === 'waiting' ? 'ask' : st);
-    if (st === 'minted') at = ORDER.length;
+    /* Minted, and anything that happens to an already-minted Fighter, has
+       passed every step on this list -- the list is about getting a token,
+       and they have one. */
+    if (st === 'minted' || st === 'stale' || st === 'stale-wait') at = ORDER.length;
 
     /* How far through. A flow with no sense of its own length is one people
        abandon in the middle, and this one has a wallet prompt in it. */
@@ -1094,6 +1116,17 @@ include 'dhc-nav.php';
 
     elAction.innerHTML = '';
 
+    if (st === 'stale-wait') {
+      said('You changed this Fighter after minting it. The new build is waiting for a '
+         + 'look before the token can be updated - the artwork changed too, and that is '
+         + 'what gets checked.');
+      if (elWhy) elWhy.textContent =
+        'Your token is untouched and still says what it said before. Nothing is at risk '
+      + 'while this waits.';
+      button('Check again', function () { location.reload(); }, true);
+      if (card.dataset.tx) link('View on Cardanoscan', SCAN + card.dataset.tx);
+      return;
+    }
     if (st === 'stale') {
       /*
        * THE TOKEN OWES AN UPDATE. This is CIP-68 doing the one thing CIP-25

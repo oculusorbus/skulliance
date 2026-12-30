@@ -1407,6 +1407,32 @@ ok(strpos($rf3, 'affected_rows') < strpos($rf3, 'dhcmint_announce('),
  . 'to prevent');
 
 /*
+ * AND THE REVIEW IT WAITS FOR HAS TO EXIST.
+ *
+ * The server refused an unapproved update with "it is in the queue, and you
+ * will be told the moment it is cleared" -- while the admin page listed those
+ * Fighters in a read-only alarm table headed "should always be empty", with
+ * nothing to press. The refusal promised a queue that could not clear it.
+ */
+$q_src = (string) @file_get_contents(__DIR__ . '/admin-mint-queue.php');
+ok(strpos($q_src, 'should always be empty') === false,
+   'changed Fighters are still filed as an alarm, so the message telling the player they '
+ . 'are in a queue is not true');
+ok(preg_match('~mq_stale.*?value="approve"~s', $q_src) === 1,
+   'a changed Fighter cannot be approved from the review page, so nothing can ever clear '
+ . 'it and the player waits for ever');
+ok(preg_match('~mq_stale.*?mq-zoom~s', $q_src) === 1,
+   'the changed build cannot be inspected, which is the one thing the reviewer needs to '
+ . 'see before clearing it');
+
+/* And the player is told to wait rather than handed a button that refuses. */
+ok(strpos($page_code, "'stale-wait'") !== false,
+   'the page offers Update before the new build has been looked at, so the only way to '
+ . 'learn it is not approved is to press it and collect a refusal');
+ok(strpos($page_code, "approved_hash") !== false || strpos($mint_page, 'approved_hash') !== false,
+   'the card does not know whether THIS build was approved, only that something once was');
+
+/*
  * AN UPDATE GOES THROUGH THE SAME REVIEW AS A MINT. It rewrites the artwork
  * as well as the words, so it can introduce exactly the layer collisions the
  * queue exists to catch -- to a token that is already out in the world.
@@ -1769,10 +1795,24 @@ ok(strpos($uf2, 'dhcmint_holds_nft(') !== false,
 ok(strpos($uf2, 'dhcmint_is_minted(') < strpos($uf2, '$conn->begin_transaction()'),
    'the minted check runs inside the transaction, after traits have been committed');
 
-/* The stale list is now an alarm that should never fire. */
+/*
+ * THE STALE LIST IS A TO-DO LIST NOW, AND THAT IS A REVERSAL.
+ *
+ * It used to be an alarm that should never fire, because a minted Fighter
+ * could not be changed at all -- the database and the chain were kept in step
+ * by refusing the edit. That was abandoned deliberately: CIP-68 exists so a
+ * token can follow its subject, and refusing the edit threw away the one
+ * capability the standard was chosen for.
+ *
+ * So the list is now where changed Fighters wait for a look, and it must
+ * carry the actions that clear them. This check is kept, inverted, rather
+ * than deleted: the wording it guards against is how somebody reading that
+ * page would conclude a full list means something is broken.
+ */
 $qp = (string) @file_get_contents(__DIR__ . '/admin-mint-queue.php');
-ok(strpos($qp, 'should always be empty') !== false,
-   'the stale-datum list still reads as a to-do list rather than an alarm');
+ok(strpos($qp, 'should always be empty') === false,
+   'the changed-Fighter list still calls itself an alarm, so a queue working normally '
+ . 'reads as a fault');
 
 /* ---------------------------------------------------------------- */
 echo "\nthe datum can be rewritten after minting\n";

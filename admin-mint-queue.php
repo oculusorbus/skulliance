@@ -231,28 +231,48 @@ admin_chrome('mintqueue');
 </div>
 
 <div class="adm-card">
-  <h4>Minted, then changed &mdash; should always be empty (<?php echo count($mq_stale); ?>)</h4>
+  <h4>Changed since minting &mdash; needs another look (<?php echo count($mq_stale); ?>)</h4>
   <p class="adm-note">
-    <b>This is an alarm, not a to-do list.</b> A minted Fighter cannot be saved without
-    rewriting its datum in the same step, so the database and the chain cannot drift apart
-    &mdash; that is the rule, and it holds by construction rather than by anyone
-    remembering. Anything appearing here means something changed a Fighter by a route that
-    bypassed it: a direct database edit, an admin tool, or a bug.
-    <?php if ($mq_stale): ?>
-      <br><b class="warn">Something is here, which means the rule was bypassed. Worth
-      finding out how before minting more.</b>
-    <?php endif; ?>
+    These are <b>already on chain</b>, and their owner has changed the build since. The
+    token still describes the old one until they push an update &mdash; and the update
+    rewrites the artwork too, so it can introduce exactly the collisions this page exists
+    to catch, on a token that is already out in the world.
+    <br><b>Approving here clears them to update.</b> It does not re-mint anything and does
+    not move the Fighter: the same approval that gates a first mint gates this, because it
+    records <i>which build</i> was looked at.
   </p>
-  <?php if ($mq_stale): ?>
-    <table class="adm-table">
-      <tr><th>Asset</th><th>Fighter</th><th>Owner</th><th>Minted</th></tr>
-      <?php foreach ($mq_stale as $q): ?>
-        <tr><td><?php echo htmlspecialchars((string) $q['asset_name']); ?></td>
-            <td><?php echo htmlspecialchars((string) $q['fighter_name']); ?></td>
-            <td><?php echo htmlspecialchars((string) $q['username']); ?></td>
-            <td><small><?php echo htmlspecialchars((string) $q['confirmed_at']); ?></small></td></tr>
-      <?php endforeach; ?>
-    </table>
+  <?php if (!$mq_stale): ?>
+    <p class="adm-note">Nothing changed.</p>
+  <?php else: ?>
+    <?php foreach ($mq_stale as $q): ?>
+      <div style="border-top:1px solid rgba(0,200,160,.14);padding:14px 0;margin-top:10px">
+        <p class="adm-note" style="margin:0 0 8px">
+          <b><?php echo htmlspecialchars((string) $q['asset_name']); ?></b>
+          &mdash; <?php echo htmlspecialchars((string) $q['fighter_name']); ?>
+          &middot; held by <?php echo htmlspecialchars((string) $q['username']); ?>
+          &middot; minted <?php echo htmlspecialchars((string) $q['confirmed_at']); ?>
+        </p>
+        <?php /* The composite as it is NOW -- which is the thing being judged,
+                 not what was minted. */ ?>
+        <button type="button" class="mq-zoom"
+                data-full="admin-mint-preview.php?fighter=<?php echo (int) $q['fid']; ?>&amp;w=2500"
+                data-who="<?php echo htmlspecialchars((string) $q['asset_name'] . ' - the CHANGED build'); ?>"
+                title="Click to inspect at full size">
+          <img loading="lazy" alt=""
+               src="admin-mint-preview.php?fighter=<?php echo (int) $q['fid']; ?>&amp;w=900">
+          <span class="mq-zoom-hint">Click to inspect full size</span>
+        </button>
+        <form method="post" style="margin-top:10px">
+          <input type="hidden" name="row" value="<?php echo (int) $q['id']; ?>">
+          <textarea class="adm-input" name="reason" rows="3"
+                    style="width:100%;max-width:46rem;display:block;resize:vertical;
+                           font:inherit;line-height:1.5"
+                    placeholder="For a revise note: what collides in the new build, and what you intend to do about it."><?php echo htmlspecialchars((string) ($q['reject_reason'] ?? '')); ?></textarea>
+          <button class="adm-btn" type="submit" name="act" value="approve">Looks right &mdash; let them update</button>
+          <button class="adm-btn adm-btn-quiet" type="submit" name="act" value="revise">Send a revise note</button>
+        </form>
+      </div>
+    <?php endforeach; ?>
   <?php endif; ?>
 </div>
 
