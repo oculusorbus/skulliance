@@ -341,20 +341,29 @@ define('DHCF_COMPANION_UNDER', array());
  * (DHCF_ARMS_BEHIND_TORSO): those are accents flanking the body, and hoisting
  * them to the very front is the opposite of what they are for.
  *
- * CODE SEA PREDATOR JOINED, off the back of the same report that took it out
- * of DHCF_COMPANION_UNDER: it wants the head and the headgear underneath it,
- * and an arm crossing the body in front of it.
+ * BOTH CODE SEA PREDATORS WERE HERE AND CAME BACK OFF, 2026-12-29.
  *
- * BOTH CODE SEA PREDATORS, since 2026-10-30. The slug used to hold the piece
- * that is not in the collection; the collection's own one is green and took
- * the slug over, so the steel piece is now steel-code-sea-predator. The rule
- * is a property of where the creature sits, and the two are the same creature
- * recoloured -- measured at 78,903px vs 77,771px over the same bounding box --
- * so it applies to both. Leaving the old one off would have changed the
- * layering of every Fighter already wearing it.
+ * They were added because the creature wants the head and the headgear
+ * underneath it and an arm crossing the body in front of it. The warning
+ * above then came true: players reported arms drawing over the headgear,
+ * and it is the hoist that causes it. The default order already puts a
+ * companion above head and headgear -- companion is last in dhcf_slots()
+ * -- so nothing had to move for the creature's sake. The hoist existed
+ * only to get arms above it, and moving arms to the very end necessarily
+ * takes them above head and headgear too.
+ *
+ * The three wants are contradictory in one linear order: companion above
+ * headgear, arms above companion, arms below headgear. Something had to
+ * give, and measuring said which. The hoist BUYS about 13% of the
+ * creature drawing in front of an arm. It COSTS up to ~1,800 sample cells
+ * of headgear covered by the worst arm -- and the two are not equally
+ * bad: a creature drawing over a limb reads as a creature perched in
+ * front of a limb, while an arm drawing over headgear reads as broken.
+ *
+ * The shoulder cam stays. It is small, it is BOLTED to the shoulder, and
+ * an arm passing in front of a mount is the whole point of it being here.
  */
-define('DHCF_ARMS_OVER_COMPANION', array('dh-vision-shoulder-cam',
-	'code-sea-predator', 'steel-code-sea-predator'));
+define('DHCF_ARMS_OVER_COMPANION', array('dh-vision-shoulder-cam'));
 
 /*
  * ARMS THAT STAY BEHIND A COMPANION THAT OTHERWISE DRAWS OVER IT.
@@ -375,12 +384,15 @@ define('DHCF_ARMS_OVER_COMPANION', array('dh-vision-shoulder-cam',
  * Keyed by companion, listing the arms, so this cannot become a blanket rule
  * by accident.
  */
-define('DHCF_ARMS_UNDER_COMPANION', array(
-	'code-sea-predator'       => array('turret-blue-cyborg-limbs'),
-	/* Same creature recoloured, same footprint, same exception -- see the note
-	   on DHCF_ARMS_OVER_COMPANION above. */
-	'steel-code-sea-predator' => array('turret-blue-cyborg-limbs'),
-));
+/*
+ * EMPTIED 2026-12-29, with the sea predators. This list only ever means
+ * anything for a companion that is IN DHCF_ARMS_OVER_COMPANION -- it is
+ * the exception to the hoist -- and both entries named companions that
+ * no longer hoist. Arms draw under them by default now, which is what
+ * these rows were asking for, so leaving them would have been config
+ * that reads like a rule and does nothing.
+ */
+define('DHCF_ARMS_UNDER_COMPANION', array());
 
 /*
  * HEADGEAR THAT DRAWS OVER A PARTICULAR COMPANION.
