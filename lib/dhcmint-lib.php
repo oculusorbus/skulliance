@@ -2208,7 +2208,30 @@ function dhcmint_refresh($conn, $row) {
 	$conf = is_array($t) ? (int) ($t['num_confirmations'] ?? 0) : 0;
 	if ($conf < 1) return array('ok' => true, 'state' => 'submitted', 'changed' => false, 'confirmations' => 0);
 
-	dhcmint_set_state($conn, $row['id'], 'confirmed', array('confirmed_at' => date('Y-m-d H:i:s')));
+	/*
+	 * THE CONFIRM IS A CONDITIONAL UPDATE, AND THAT IS THE LOCK.
+	 *
+	 * Two things call this now and neither knows about the other: the
+	 * site-wide sweep in dhcmint_tick(), and the minting player's own browser
+	 * polling ajax/mint-status.php. Both read the row as 'submitted', both
+	 * ask Koios, both get a confirmation -- and before this, both wrote the
+	 * state and both announced. Two "Minted" posts for one token.
+	 *
+	 * Writing WHERE state='submitted' means exactly one of them changes a
+	 * row, and affected_rows says which. Everything below -- the nfts record,
+	 * the announcement, and eventually the mainnet reward -- hangs off that
+	 * one, so none of it can happen twice. Same shape as dhca_finish()'s
+	 * guard against two clients ending one battle.
+	 */
+	$claimed = @$conn->query(sprintf(
+		"UPDATE dhc_mints SET state='confirmed', confirmed_at=NOW(), updated_at=NOW()
+		 WHERE id=%d AND state='submitted'", (int) $row['id']));
+	if (!$claimed || $conn->affected_rows !== 1) {
+		/* Somebody else got there first. Not an error -- the row is confirmed
+		   either way, and it is their job to announce it. */
+		return array('ok' => true, 'state' => 'confirmed', 'changed' => false,
+		             'confirmations' => $conf);
+	}
 	$row['state'] = 'confirmed';
 	$nftId = dhcmint_reconcile($conn, $row);
 

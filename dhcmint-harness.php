@@ -1368,6 +1368,45 @@ ok(strpos($page_code, 'var WALLETS') < strpos($page_code, 'function render()'),
  . 'Fighter needing a wallet throws before drawing a single button');
 
 /*
+ * EVERY ANNOUNCEMENT, AUDITED AS A SET rather than fixed one report at a
+ * time. Four of them: asked, approved, held, minted. Each must reach the
+ * mints channel, ping the one person who is waiting, and carry a picture.
+ */
+$ann_paths = array(
+	'dhcmint_request' => 'dhcmint_reviewer_id()',   /* whoever reviews is waiting */
+	'dhcmint_approve' => "\$x['discord_id']",        /* the player is waiting */
+	'dhcmint_revise'  => "\$x['discord_id']",
+	'dhcmint_refresh' => 'dhcmint_discord_id(',
+);
+foreach ($ann_paths as $fn => $who) {
+	$bodyf = nocomm(fn_body($mint_src, $fn));
+	ok(strpos($bodyf, 'dhcmint_announce(') !== false, "$fn does not announce at all");
+	ok(strpos($bodyf, $who) !== false,
+	   "$fn announces without pinging the person who is actually waiting on it");
+}
+ok(substr_count(nocomm($mint_src), 'dhcmint_announce(') === 5,
+   'an announcement path has been added or lost without this audit noticing');
+
+/*
+ * AND A CONFIRMATION CAN ONLY BE CLAIMED ONCE.
+ *
+ * Two things call dhcmint_refresh() and neither knows about the other: the
+ * site-wide sweep, and the minting player's browser polling mint-status.
+ * Both read 'submitted', both ask Koios, both get a confirmation -- and
+ * before the conditional write, both announced. Two "Minted" posts for one
+ * token, and eventually two payouts of the mainnet reward.
+ */
+$rf3 = nocomm(fn_body($mint_src, 'dhcmint_refresh'));
+ok(strpos($rf3, "WHERE id=%d AND state='submitted'") !== false,
+   'the confirmation is written unconditionally, so two callers racing both announce '
+ . 'the same mint');
+ok(strpos($rf3, 'affected_rows !== 1') !== false,
+   'nothing checks which caller won the race, so the guard decides nothing');
+ok(strpos($rf3, 'affected_rows') < strpos($rf3, 'dhcmint_announce('),
+   'the announcement fires before the row is claimed, which is the race it is meant '
+ . 'to prevent');
+
+/*
  * AN UPDATE GOES THROUGH THE SAME REVIEW AS A MINT. It rewrites the artwork
  * as well as the words, so it can introduce exactly the layer collisions the
  * queue exists to catch -- to a token that is already out in the world.
