@@ -175,18 +175,25 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
     reference token, <code>000de140</code> for the user token.</small>
   </p>
   <?php
-  /* What shape is asset_id even in -- a unit, or a fingerprint? Answer it
-     here rather than assume, because the search below depends on it. */
+  /*
+   * CARDANO ONLY. The first version of this ordered by id descending and
+   * got four EVM assets -- 0x09d5...:4878, a contract address and a token
+   * id -- because the newest rows on this platform are Polygon. Both the
+   * samples AND the search were looking at the wrong chain.
+   */
   $mv_shape = array();
-  $r = @$conn->query("SELECT asset_id, asset_name FROM nfts
-                       WHERE asset_id <> '' ORDER BY id DESC LIMIT 4");
+  $r = @$conn->query("SELECT n.asset_id, n.asset_name, c.name AS cname
+                        FROM nfts n LEFT JOIN collections c ON c.id = n.collection_id
+                       WHERE n.blockchain_id = 1 AND n.asset_id <> ''
+                       ORDER BY n.id DESC LIMIT 4");
   if ($r) while ($row = $r->fetch_assoc()) $mv_shape[] = $row;
   ?>
   <p class="adm-note"><b>What asset_id looks like here:</b></p>
   <?php foreach ($mv_shape as $row): ?>
     <p class="adm-note"><code style="word-break:break-all"><?php echo htmlspecialchars($row['asset_id']); ?></code>
       <small>(<?php echo strlen($row['asset_id']); ?> chars)
-      &mdash; <?php echo htmlspecialchars($row['asset_name']); ?></small></p>
+      &mdash; <?php echo htmlspecialchars($row['asset_name']); ?>
+      <?php if (!empty($row['cname'])): ?>in <?php echo htmlspecialchars($row['cname']); ?><?php endif; ?></small></p>
   <?php endforeach; ?>
 
   <?php
@@ -194,11 +201,49 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
      tried because asset_id may be policy+name or something else entirely. */
   $mv_hits = array();
   $r = @$conn->query(
-      "SELECT asset_id, asset_name, collection_id FROM nfts
-        WHERE asset_id LIKE '%000643b0%' OR asset_id LIKE '%000de140%'
+      "SELECT n.asset_id, n.asset_name, c.name AS cname FROM nfts n
+         LEFT JOIN collections c ON c.id = n.collection_id
+        WHERE n.blockchain_id = 1
+          AND (n.asset_id LIKE '%000643b0%' OR n.asset_id LIKE '%000de140%')
         LIMIT 10");
   if ($r) while ($row = $r->fetch_assoc()) $mv_hits[] = $row;
+
+  /* The owner's lead: the Apprentices collection is said to be CIP-68.
+     Looked up by name, because a label search only finds it if the
+     asset_id really is policy+name hex -- which is the thing in doubt. */
+  $mv_appr = array();
+  $r = @$conn->query(
+      "SELECT n.asset_id, n.asset_name, c.name AS cname FROM nfts n
+         INNER JOIN collections c ON c.id = n.collection_id
+        WHERE n.blockchain_id = 1 AND c.name LIKE '%pprentice%'
+        LIMIT 6");
+  if ($r) while ($row = $r->fetch_assoc()) $mv_appr[] = $row;
   ?>
+  <?php if ($mv_appr): ?>
+    <p class="adm-note"><b>Apprentices, by collection name:</b></p>
+    <?php foreach ($mv_appr as $a): $isC68 = strpos($a['asset_id'], '000643b0') !== false
+                                           || strpos($a['asset_id'], '000de140') !== false; ?>
+      <p class="adm-note"><code style="word-break:break-all"><?php echo htmlspecialchars($a['asset_id']); ?></code>
+        <small>(<?php echo strlen($a['asset_id']); ?> chars) &mdash;
+        <?php echo htmlspecialchars($a['asset_name']); ?>
+        <?php echo $isC68 ? '<b class="ok-dot">carries a CIP-68 label</b>'
+                          : '<b class="warn">no CIP-68 label in the asset name</b>'; ?></small></p>
+    <?php endforeach; ?>
+    <?php
+    /* Ask the chain what this policy actually holds -- the definitive
+       answer, rather than inferring from how we happened to store it. */
+    $ap = $mv_appr[0]['asset_id'];
+    $apPol = substr($ap, 0, 56);
+    $apList = mv_koios('mainnet', '/policy_asset_list', array('_asset_policy' => $apPol));
+    ?>
+    <p class="adm-note"><b>policy_asset_list for <code><?php echo htmlspecialchars($apPol); ?></code></b>
+      &mdash; HTTP <?php echo (int) $apList['status']; ?>.
+      If this policy is CIP-68, asset names here begin 000643b0 / 000de140.</p>
+    <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:20rem;overflow:auto"><?php
+      echo htmlspecialchars($apList['raw'] !== '' ? $apList['raw'] : '(empty)'); ?></pre>
+  <?php else: ?>
+    <p class="adm-note">No collection here matches "Apprentice".</p>
+  <?php endif; ?>
   <?php if (!$mv_hits): ?>
     <p class="adm-note"><b>No CIP-68 assets found among the tracked NFTs.</b>
       Everything the platform stakes looks to be CIP-25, which is the older and far more
