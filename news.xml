@@ -33,6 +33,21 @@
     <language>en</language>
 
     <item>
+      <title>Trait names cleaned up across the Fighter builder</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-29-fighter-trait-names</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC Fighters</category>
+      <description>Sixty-three trait names in the Fighter builder have been corrected. Misspellings are fixed, stray numbers are gone, numbered sets now run #01 to #09 instead of #1 to #9, and a few traits that were named for the wrong thing have been renamed. Your Fighters have not changed - only the names shown for the parts they are built from.</description>
+      <content:encoded><![CDATA[**Nothing about your Fighters changed.** The art is the same, the parts are the same, the stats are the same. What changed is the names printed under them.
+
+A pass over all 229 traits turned up spelling that had been wrong since the art was delivered - **Sorceror** for Sorcerer, **Centinel** for Sentinel, **Bone robot** without its capital - along with a handful of names that were simply describing the wrong thing. A head called **Broken XLON Repeater** was not broken. An arm called **Perforator Arm Accent** is the whole arm, not an accent.
+
+Numbered sets were the other half. Several of them were counting from a number that did not exist, and several more mixed **#1** with **#01** inside the same set, so they sorted wrong anywhere a list was alphabetical. Every numbered set now runs **#01** upward, and sets with only one member have stopped pretending to be a series.
+
+The one case worth calling out: **Lil Fren** and **Lil Fren 1** had their names the wrong way round. The strap was called Lil Fren and the companion itself was called Lil Fren 1. They now say what they are.]]></content:encoded>
+    </item>
+    <item>
       <title>Share your Sarcophagus runs, and a page to send people to</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-28-sarcophagus-share</guid>

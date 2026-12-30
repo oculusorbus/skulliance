@@ -1,12 +1,12 @@
 {
  "background": {
   "advanced-circuit-1": {
-   "name": "Advanced Circuit #1",
+   "name": "Advanced Circuit #01",
    "file": "advanced-circuit-1.png",
    "source": "Advanced_Circuit_#1.jpg"
   },
   "advanced-circuit-2": {
-   "name": "Advanced Circuit #2",
+   "name": "Advanced Circuit #02",
    "file": "advanced-circuit-2.png",
    "source": "Advanced_Circuit_#2.jpg"
   },
@@ -51,12 +51,12 @@
    "source": "DH_Nebula_#02.jpg"
   },
   "dh-nebula-1": {
-   "name": "DH Nebula #1",
+   "name": "DH Nebula #01",
    "file": "dh-nebula-1.png",
    "source": "DH_Nebula_#1.jpg"
   },
   "dh-nebula-3": {
-   "name": "DH Nebula #3",
+   "name": "DH Nebula #03",
    "file": "dh-nebula-3.png",
    "source": "DH_Nebula_#3.jpg"
   },
@@ -71,12 +71,12 @@
    "source": "Digital_Abyss.jpg"
   },
   "digital-flames-1": {
-   "name": "Digital Flames #1",
+   "name": "Digital Flames #01",
    "file": "digital-flames-1.png",
    "source": "Digital_Flames_#1.jpg"
   },
   "digital-flames-2": {
-   "name": "Digital Flames #2",
+   "name": "Digital Flames #02",
    "file": "digital-flames-2.png",
    "source": "Digital_Flames_#2.jpg"
   },
@@ -96,7 +96,7 @@
    "source": "Digital_Trap_#04.jpg"
   },
   "digital-trap-2": {
-   "name": "Digital Trap #2",
+   "name": "Digital Trap #02",
    "file": "digital-trap-2.png",
    "source": "Digital_Trap_#2.jpg"
   },
@@ -166,62 +166,62 @@
    "source": "Wormhole_Passage.jpg"
   },
   "xlon-ddos-attack": {
-   "name": "XLON Ddos Attack",
+   "name": "XLON DDoS Attack",
    "file": "xlon-ddos-attack.png",
    "source": "XLON_Ddos_Attack.jpg"
   },
   "xlon-s-2yk-attack-01": {
-   "name": "XLON s 2YK Attack #01",
+   "name": "XLON's 2YK Attack #01",
    "file": "xlon-s-2yk-attack-01.png",
    "source": "XLON_s_2YK_Attack_#01.jpg"
   },
   "xlon-s-2yk-attack-02": {
-   "name": "XLON s 2YK Attack #02",
+   "name": "XLON's 2YK Attack #02",
    "file": "xlon-s-2yk-attack-02.png",
    "source": "XLON_s_2YK_Attack_#02.jpg"
   },
   "xlon-s-building-trap": {
-   "name": "XLON s Building Trap",
+   "name": "XLON's Building Trap",
    "file": "xlon-s-building-trap.png",
    "source": "XLON_s_Building_Trap.jpg"
   },
   "xlon-s-digital-smoke-attack": {
-   "name": "XLON s Digital Smoke Attack",
+   "name": "XLON's Digital Smoke Attack",
    "file": "xlon-s-digital-smoke-attack.png",
    "source": "XLON_s_Digital_Smoke_Attack.jpg"
   },
   "xlon-s-disintegrating-bubbles": {
-   "name": "XLON s Disintegrating Bubbles",
+   "name": "XLON's Disintegrating Bubbles",
    "file": "xlon-s-disintegrating-bubbles.png",
    "source": "XLON_s_Disintegrating_Bubbles.jpg"
   },
   "xlon-s-optical-attack": {
-   "name": "XLON s Optical Attack",
+   "name": "XLON's Optical Attack",
    "file": "xlon-s-optical-attack.png",
    "source": "XLON_s_Optical_Attack.jpg"
   },
   "xlon-s-psi-attack": {
-   "name": "XLON s Psi Attack",
+   "name": "XLON's Psi Attack",
    "file": "xlon-s-psi-attack.png",
    "source": "XLON_s_Psi_Attack.jpg"
   },
   "xlons-building-interior": {
-   "name": "XLONs Building Interior",
+   "name": "XLON's Building Interior",
    "file": "xlons-building-interior.png",
    "source": "XLONs_Building_Interior.jpg"
   },
   "xlons-room-entrance": {
-   "name": "XLONs Room Entrance",
+   "name": "XLON's Room Entrance",
    "file": "xlons-room-entrance.png",
    "source": "XLONs Room Entrance.png"
   },
   "xlons-room-entrance-graffiti": {
-   "name": "XLONs Room Entrance Graffiti",
+   "name": "XLON's Room Entrance Graffiti",
    "file": "xlons-room-entrance-graffiti.png",
    "source": "XLONs Room Entrance Graffiti.png"
   },
   "xlons-s-complex": {
-   "name": "XLONs s Complex",
+   "name": "XLON's Complex",
    "file": "xlons-s-complex.png",
    "source": "XLONs_s_Complex.jpg"
   }
@@ -243,7 +243,7 @@
    "source": "Black White Skulliance tee.png"
   },
   "bone-robot": {
-   "name": "Bone robot",
+   "name": "Bone Robot",
    "file": "bone-robot.png",
    "source": "Bone_robot.png"
   },
@@ -268,7 +268,7 @@
    "source": "Cyber_Venom_Predator.png"
   },
   "damaged-dh-cop-1": {
-   "name": "Damaged DH Cop #1",
+   "name": "Damaged DH Cop #01",
    "file": "damaged-dh-cop-1.png",
    "source": "Damaged DH Cop #1.png"
   },
@@ -283,12 +283,12 @@
    "source": "DH_Alien_Punk.png"
   },
   "dh-cop": {
-   "name": "DH Cop",
+   "name": "DH Cop #01",
    "file": "dh-cop.png",
    "source": "DH_Cop.png"
   },
   "dh-cop-2": {
-   "name": "DH Cop #2",
+   "name": "DH Cop #02",
    "file": "dh-cop-2.png",
    "source": "DH_Cop_#2.png"
   },
@@ -383,7 +383,7 @@
    "source": "Yellow Black Skulliance tee.png"
   },
   "zx350-centinel": {
-   "name": "ZX350 Centinel",
+   "name": "ZX350 Sentinel",
    "file": "zx350-centinel.png",
    "source": "ZX350_Centinel.png"
   }
@@ -450,7 +450,7 @@
    "source": "MK100_Blaster_Arms.png"
   },
   "perforator-arm-replacement": {
-   "name": "Perforator Arm Accent",
+   "name": "Perforator",
    "file": "perforator-arm-replacement.png",
    "source": "Perforator_Arm_Replacement.png"
   },
@@ -470,7 +470,7 @@
    "source": "Skeletal_Stabber.png"
   },
   "symbio-flexx": {
-   "name": "symbio-flexx",
+   "name": "Symbio Flexx",
    "file": "symbio-flexx.png",
    "source": "symbio\u0304-flexx_.png"
   },
@@ -482,7 +482,7 @@
  },
  "head": {
   "alien-zombie": {
-   "name": "Alien Zombie",
+   "name": "Alien Zombie #01",
    "file": "alien-zombie.png",
    "source": "Alien_Zombie.png"
   },
@@ -497,7 +497,7 @@
    "source": "Beheaded_Cyborg.png"
   },
   "broken-xlon-repeater": {
-   "name": "Broken XLON Repeater",
+   "name": "XLON Repeater",
    "file": "broken-xlon-repeater.png",
    "source": "Broken_XLON_Repeater.png"
   },
@@ -512,7 +512,7 @@
    "source": "C73.png"
   },
   "cyborg-stryker": {
-   "name": "Cyborg Stryker",
+   "name": "Cyborg Stryker #01",
    "file": "cyborg-stryker.png",
    "source": "Cyborg_Stryker.png"
   },
@@ -542,12 +542,12 @@
    "source": "Dh_Cop_#03.png"
   },
   "dh-cop-03-1": {
-   "name": "DH Cop #03 1",
+   "name": "DH Cop #04",
    "file": "dh-cop-03-1.png",
    "source": "Dh_Cop_#03 1.png"
   },
   "dh-cop-2": {
-   "name": "DH Cop #2",
+   "name": "DH Cop #02",
    "file": "dh-cop-2.png",
    "source": "DH_Cop_#2.png"
   },
@@ -617,12 +617,12 @@
    "source": "Planet_1KZ_Killer_Alien.png"
   },
   "planet-8tz-specter": {
-   "name": "Planet 8TZ Specter",
+   "name": "Planet 8TZ Specter #02",
    "file": "planet-8tz-specter.png",
    "source": "Planet_8TZ_Specter.png"
   },
   "planet-8tz-specter-1": {
-   "name": "Planet 8TZ Specter 1",
+   "name": "Planet 8TZ Specter #01",
    "file": "planet-8tz-specter-1.png",
    "source": "Planet_8TZ_Specter 1.png"
   },
@@ -642,12 +642,12 @@
    "source": "Silver_Cyborg.png"
   },
   "u-e-mutant-01": {
-   "name": "U.E. Mutant #01",
+   "name": "UE Mutant #01",
    "file": "u-e-mutant-01.png",
    "source": "U.E._Mutant_#01.png"
   },
   "u-e-mutant-02": {
-   "name": "U.E. Mutant #02",
+   "name": "UE Mutant #02",
    "file": "u-e-mutant-02.png",
    "source": "U.E._Mutant_#02.png"
   },
@@ -689,7 +689,7 @@
    "source": "Bio_Circuit_Head_Port.png"
   },
   "blue-dh-sorceror": {
-   "name": "Blue DH Sorceror",
+   "name": "Blue DH Sorcerer",
    "file": "dh-sorceror.png",
    "source": "DH_Sorceror.png"
   },
@@ -714,12 +714,12 @@
    "source": "Cyber_Purr_Helmet.png"
   },
   "cyber-voodoo": {
-   "name": "Cyber Voodoo",
+   "name": "Cyber Voodoo #02",
    "file": "cyber-voodoo.png",
    "source": "Cyber_Voodoo.png"
   },
   "cyber-voodoo-1": {
-   "name": "Cyber Voodoo 1",
+   "name": "Cyber Voodoo #01",
    "file": "cyber-voodoo-1.png",
    "source": "Cyber_Voodoo 1.png"
   },
@@ -754,17 +754,17 @@
    "source": "DH_Samurai Helmet.PNG"
   },
   "dh-sorceror": {
-   "name": "Dark DH Sorceror",
+   "name": "Dark DH Sorcerer",
    "file": "dh-sorceror.png",
    "source": "Dark DH Sorcerer.png"
   },
   "dm-mask": {
-   "name": "DM Mask",
+   "name": "D\u00d8\u00d8M Mask",
    "file": "dm-mask.png",
    "source": "D\u00d8\u00d8M_Mask.png"
   },
   "e-pharaoh-head": {
-   "name": "E Pharaoh Head",
+   "name": "E Pharaoh Headdress",
    "file": "e-pharaoh-head.png",
    "source": "E_Pharaoh_Head.png"
   },
@@ -784,7 +784,7 @@
    "source": "Malware_Detecting_Mask.png"
   },
   "merged": {
-   "name": "Merged",
+   "name": "Merged Mask",
    "file": "merged.png",
    "source": "Merged.png"
   },
@@ -839,7 +839,7 @@
    "source": "Steel_Viking_Helmet.png"
   },
   "superbug-3": {
-   "name": "Superbug 3",
+   "name": "Superbug",
    "file": "superbug-3.png",
    "source": "Superbug_3.png"
   },
@@ -876,7 +876,7 @@
    "source": "Axe.png"
   },
   "bio-weapon-strap": {
-   "name": "Bio Weapon Strap",
+   "name": "Bioweapon Strap",
    "file": "bio-weapon-strap.png",
    "source": "Bio Weapon Strap.png"
   },
@@ -906,7 +906,7 @@
    "source": "DH_Spike_Blaster.png"
   },
   "dh-spike-blaster-1": {
-   "name": "DH Spike Blaster 1",
+   "name": "DH Spike Blaster Strap",
    "file": "dh-spike-blaster-1.png",
    "source": "DH_Spike_Blaster 1.png"
   },
@@ -916,12 +916,12 @@
    "source": "Electric Morning Star.png"
   },
   "lil-fren": {
-   "name": "Lil Fren",
+   "name": "Lil Fren Strap",
    "file": "lil-fren.png",
    "source": "Lil_Fren.png"
   },
   "lil-fren-1": {
-   "name": "Lil Fren 1",
+   "name": "Lil Fren",
    "file": "lil-fren-1.png",
    "source": "Lil_Fren 1.png"
   },
@@ -931,7 +931,7 @@
    "source": "Mega_Taser_Cannon.png"
   },
   "mega-taser-cannon-1": {
-   "name": "Mega Taser Cannon 1",
+   "name": "Mega Taser Cannon Strap",
    "file": "mega-taser-cannon-1.png",
    "source": "Mega_Taser_Cannon 1.png"
   },
@@ -988,7 +988,7 @@
    "source": "Green Code Sea Predator.png"
   },
   "demon-companion": {
-   "name": "Demon Companion",
+   "name": "Demon",
    "file": "demon-companion.png",
    "source": "Demon companion back.PNG"
   },
@@ -1028,12 +1028,12 @@
    "source": "Threat_Seeker_Antenna.png"
   },
   "u-vigilance-device-1": {
-   "name": "U. Vigilance Device #1",
+   "name": "U Vigilance Device #01",
    "file": "u-vigilance-device-1.png",
    "source": "U._Vigilance_Device_#1.png"
   },
   "u-vigilance-device-2": {
-   "name": "U. Vigilance Device #2",
+   "name": "U Vigilance Device #02",
    "file": "u-vigilance-device-2.png",
    "source": "U._Vigilance_Device_#2.png"
   }
@@ -1055,27 +1055,27 @@
    "source": "Cyber_Sparks.png"
   },
   "dhc2-comic-cover-1": {
-   "name": "DHC2 Comic Cover #1",
+   "name": "DHC2 Comic Cover #01",
    "file": "dhc2-comic-cover-1.png",
    "source": "DHC2_Comic_Cover_#1.png"
   },
   "dhc2-comic-cover-2": {
-   "name": "DHC2 Comic Cover #2",
+   "name": "DHC2 Comic Cover #02",
    "file": "dhc2-comic-cover-2.png",
    "source": "DHC2_Comic_Cover_#2.png"
   },
   "dhc2-comic-cover-3": {
-   "name": "DHC2 Comic Cover #3",
+   "name": "DHC2 Comic Cover #03",
    "file": "dhc2-comic-cover-3.png",
    "source": "DHC2_Comic_Cover_#3.png"
   },
   "dhc2-comic-cover-4": {
-   "name": "DHC2 Comic Cover #4",
+   "name": "DHC2 Comic Cover #04",
    "file": "dhc2-comic-cover-4.png",
    "source": "DHC2 Comic Cover #4.PNG"
   },
   "dhc2-comic-cover-5": {
-   "name": "DHC2 Comic Cover #5",
+   "name": "DHC2 Comic Cover #05",
    "file": "dhc2-comic-cover-5.png",
    "source": "Comic Cover #5.png"
   },
@@ -1090,17 +1090,17 @@
    "source": "Digital_666_Smoke.png"
   },
   "digital-bubbles-1": {
-   "name": "Digital Bubbles #1",
+   "name": "Digital Bubbles #01",
    "file": "digital-bubbles-1.png",
    "source": "Digital_Bubbles_#1.png"
   },
   "digital-bubbles-2": {
-   "name": "Digital Bubbles #2",
+   "name": "Digital Bubbles #02",
    "file": "digital-bubbles-2.png",
    "source": "Digital_Bubbles_#2.png"
   },
   "digital-bubbles-3": {
-   "name": "Digital Bubbles #3",
+   "name": "Digital Bubbles #03",
    "file": "digital-bubbles-3.png",
    "source": "Digital_Bubbles_#3.png"
   },
@@ -1130,7 +1130,7 @@
    "source": "Lava_Thunder_Attack.png"
   },
   "love-demonstration": {
-   "name": "Love Demonstration",
+   "name": "Love Struck",
    "file": "love-demonstration.png",
    "source": "Love_Demonstration.png"
   },
@@ -1145,17 +1145,17 @@
    "source": "XLON_Digi_Fire_Attack.png"
   },
   "xlon-s-black-fire-attack": {
-   "name": "XLON s Black Fire Attack",
+   "name": "XLON's Black Fire Attack",
    "file": "xlon-s-black-fire-attack.png",
    "source": "XLON_s_Black_Fire_Attack.png"
   },
   "xlon-s-chamber-destruction": {
-   "name": "XLON s Chamber Destruction",
+   "name": "XLON's Chamber Destruction",
    "file": "xlon-s-chamber-destruction.png",
    "source": "XLON_s_Chamber_Destruction.png"
   },
   "xlon-s-code-attack": {
-   "name": "XLON s Code Attack",
+   "name": "XLON's Code Attack",
    "file": "xlon-s-code-attack.png",
    "source": "XLON_s_Code_Attack.png"
   }
