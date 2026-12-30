@@ -433,6 +433,14 @@ foreach (array('lib/anvil-lib.php', 'lib/cardano-lib.php',
 $fl_src   = (string) file_get_contents(__DIR__ . '/dhcfighters-lib.php');
 $fp_src   = (string) file_get_contents(__DIR__ . '/dhcfighters.php');
 $mint_src = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
+/*
+ * THE DISCOUNT RULES LIVE IN THE LIGHT FILE NOW, because the price poll shows
+ * somebody their own discount and loading a transaction builder onto every
+ * DHC page to work out a percentage is the trade that file exists to refuse.
+ * Searched as one body rather than repointed check by check, so moving a
+ * function between the two is not a harness change.
+ */
+$mint_all = $mint_src . "\n" . (string) file_get_contents(__DIR__ . '/lib/dhcmint-state.php');
 
 /* ---------------------------------------------------------------------------
  * FIGHTER NAMES ARE UNIQUE
@@ -716,6 +724,19 @@ ok(dhcmint_tier_discount('member') === 5 && dhcmint_tier_discount('elite') === 1
 /* Inner Circle plus five skulls is exactly the cap, by construction. */
 ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
    'the top of the ladder no longer lands exactly on the 25% cap');
+/*
+ * THE ORIGINAL COLLECTION, added 2026-12-31. Flat, not per piece: the Diamond
+ * Skulls already provide the axis that rewards depth, and somebody with one
+ * original is as much an early supporter as somebody with nine.
+ */
+ok(function_exists('dhcmint_dhc2_discount') && dhcmint_dhc2_discount(1) === 5
+   && dhcmint_dhc2_discount(9) === 5 && dhcmint_dhc2_discount(0) === 0,
+   'holding the original DHC2 collection earns nothing, or scales per piece');
+ok(strpos(nocomm(fn_body($mint_all, 'dhcmint_dhc2_count')), 'collections') !== false,
+   'the original-collection count reads a policy column off nfts, which does not exist -- '
+ . 'suppressed, that returns 0 for ever and every original holder silently gets nothing');
+ok(strpos(nocomm(fn_body($mint_all, 'dhcmint_discount')), 'dhcmint_dhc2_count(') !== false,
+   'the original-collection discount is defined and never applied');
 ok(dhcmint_tier_discount('nonsense') === 0, 'an unknown role grants a discount');
 
 /*
@@ -753,7 +774,7 @@ list($a25, $t25) = $artistAt(25);
 ok($t25 === 0, 'at the cap the treasury should take exactly nothing, not a rounding remainder');
 
 /* The cap must follow the split rather than being a constant. */
-$dsrc = fn_body($mint_src, 'dhcmint_discount');
+$dsrc = fn_body($mint_all, 'dhcmint_discount');
 ok(strpos($dsrc, '100 - dhcmint_artist_share(') !== false,
    'the discount cap is hardcoded, so changing the split would silently start charging '
  . 'the discount to the artist');
@@ -1025,14 +1046,14 @@ ok(strpos($ss, 'SELECT state FROM dhc_mints') !== false,
  * whole share -- which is what makes "the artist is paid in full on every
  * mint" true rather than approximately true.
  */
-ok(strpos($mint_src, "'innercircle' => 20") !== false,
+ok(strpos($mint_all, "'innercircle' => 20") !== false,
    'the Inner Circle discount is not 20%, which is the figure the artist was given');
-ok(strpos($mint_src, "'member' => 5, 'elite' => 10") !== false,
+ok(strpos($mint_all, "'member' => 5, 'elite' => 10") !== false,
    'the member and elite discounts have moved from 5 and 10');
-$sd = fn_body($mint_src, 'dhcmint_skull_discount');
+$sd = fn_body($mint_all, 'dhcmint_skull_discount');
 ok(strpos($sd, 'return $n > 0 ? $n : 0;') !== false,
    'a Diamond Skull is not worth a flat 1%, so the first skull is worth more than the rest');
-ok(strpos(fn_body($mint_src, 'dhcmint_discount'), 'dhcmint_artist_share(') !== false,
+ok(strpos(fn_body($mint_all, 'dhcmint_discount'), 'dhcmint_artist_share(') !== false,
    'the discount cap is not derived from the artist share, so the two can drift and a '
  . 'discount can start eating the artist\'s cut');
 

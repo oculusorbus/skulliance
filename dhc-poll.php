@@ -25,8 +25,21 @@ function dhc_poll_panel($conn, $userId) {
 	if (!$poll) return;
 	$drawn = true;
 
-	$mine = dhcpoll_answer($conn, $poll['slug'], $userId);
-	$res  = $mine !== '' ? dhcpoll_results($conn, $poll['slug']) : null;
+	/*
+	 * ANSWERED ONCE IS ENOUGH. The results are swapped in by script right
+	 * after voting, as the acknowledgement -- but a panel that keeps
+	 * reappearing on every DHC page afterwards is clutter nobody can get rid
+	 * of, and the one thing it could still collect is already collected.
+	 */
+	if (dhcpoll_answer($conn, $poll['slug'], $userId) !== '') return;
+	$mine = '';
+	$res  = null;
+
+	/* The split, read from the same setting the mint charges on, so the
+	   breakdown under the slider is what would actually happen. */
+	require_once __DIR__ . '/lib/dhcmint-state.php';
+	$share = (int) dhcpoll_artist_share($conn);
+	$disc  = dhcpoll_viewer_discount($conn, $userId);
 ?>
 <style>
 .dhcpoll{border:1px solid rgba(0,200,160,.22);background:linear-gradient(180deg,#0c1b2b,#081320);
@@ -35,56 +48,142 @@ function dhc_poll_panel($conn, $userId) {
 .dhcpoll[hidden]{display:none}
 .dhcpoll h3{margin:0 0 6px;font-size:1rem;letter-spacing:.04em;color:#e6f2ff;text-wrap:balance}
 .dhcpoll p{margin:0 0 8px}
-.dhcpoll .note{font-size:12.5px;color:#d7a93b;margin:0 0 12px}
-.dhcpoll .opts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
-.dhcpoll button.opt{font:inherit;font-size:13px;cursor:pointer;padding:9px 14px;min-height:44px;
-  display:flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2;
-  background:transparent;border:1px solid rgba(0,200,160,.25);color:#c8d8e8;
-  transition:border-color .18s,background .18s,color .18s}
-.dhcpoll button.opt:hover{border-color:#00c8a0;color:#00c8a0}
-.dhcpoll button.opt b{font-size:14px;font-weight:600}
-.dhcpoll button.opt span{font-size:10.5px;letter-spacing:.06em;opacity:.6}
-.dhcpoll button.opt.mine{background:#00c8a0;border-color:#00c8a0;color:#07111d}
-.dhcpoll button.opt.mine span{opacity:.75}
-.dhcpoll .shut{position:absolute;top:8px;right:10px;background:none;border:0;cursor:pointer;
-  color:#446074;font-size:18px;line-height:1;padding:6px 8px}
+.dhcpoll .note{font-size:12.5px;color:#d7a93b;margin:0 0 14px}
+.dhcpoll .shut{position:absolute;top:10px;right:12px;background:none;border:0;cursor:pointer;
+  color:#446074;font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:8px 6px;
+  min-height:40px}
 .dhcpoll .shut:hover{color:#9fb6c8}
-/* Results. A bar per option, widths from the server, no library. */
-.dhcpoll .res{margin:10px 0 0;display:grid;grid-template-columns:auto 1fr auto;
-  gap:6px 10px;align-items:center;font-size:12.5px}
-.dhcpoll .res .bar{background:rgba(255,255,255,.07);height:8px;position:relative}
-.dhcpoll .res .bar i{display:block;height:100%;background:#00c8a0;width:0;
-  transition:width .6s cubic-bezier(.3,.8,.3,1)}
-.dhcpoll .res .k{color:#c8d8e8;white-space:nowrap}
-.dhcpoll .res .n{color:#5a7888;font-variant-numeric:tabular-nums;white-space:nowrap}
-.dhcpoll .thanks{color:#00c8a0;margin:0 0 6px}
-@media (prefers-reduced-motion:reduce){.dhcpoll .res .bar i{transition:none}}
+
+/* --- the slider ---------------------------------------------------- */
+.dhcpoll .dial{margin:0 0 14px;max-width:680px}
+.dhcpoll input[type=range]{width:100%;margin:0;accent-color:#00c8a0;cursor:pointer;height:28px}
+.dhcpoll .ends{display:flex;justify-content:space-between;font-size:10.5px;letter-spacing:.1em;
+  text-transform:uppercase;color:#3f5a6c;margin-top:-2px}
+/* Unset until they move it: a thumb parked anywhere is an anchor, and a
+   number under it is a suggestion. */
+.dhcpoll .readout{font-size:1.5rem;color:#3f5a6c;margin:0 0 2px;font-variant-numeric:tabular-nums}
+.dhcpoll.touched .readout{color:#fff}
+.dhcpoll .ada{font-size:12px;color:#5a7888;min-height:1.2em;margin:0 0 10px}
+
+/* --- where it goes ------------------------------------------------- */
+.dhcpoll .split{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;
+  max-width:680px;margin:0 0 14px;font-size:12.5px;opacity:.35;transition:opacity .25s ease}
+.dhcpoll.touched .split{opacity:1}
+.dhcpoll .split .k{white-space:nowrap;color:#c8d8e8}
+.dhcpoll .split .v{text-align:right;font-variant-numeric:tabular-nums;color:#c8d8e8;
+  white-space:nowrap}
+.dhcpoll .split .bar{height:7px;background:rgba(255,255,255,.07)}
+.dhcpoll .split .bar i{display:block;height:100%;width:0;transition:width .25s ease}
+.dhcpoll .split .artist i{background:#00c8a0}
+.dhcpoll .split .treasury i{background:#d7a93b}
+.dhcpoll .split small{grid-column:1/-1;color:#4e6a7c;font-size:11px;line-height:1.5}
+.dhcpoll .split .you{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#00c8a0}
+
+.dhcpoll .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dhcpoll button.go{font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;
+  padding:11px 18px;min-height:44px;cursor:pointer;background:#00c8a0;border:1px solid #00c8a0;
+  color:#07111d}
+.dhcpoll button.go:disabled{background:transparent;border-color:#1d2d3d;color:#2f4557;cursor:default}
+.dhcpoll button.never{font:inherit;font-size:12px;background:none;border:0;cursor:pointer;
+  color:#5a7888;text-decoration:underline;padding:11px 4px;min-height:44px}
+.dhcpoll button.never:hover{color:#ff9a9a}
+.dhcpoll .thanks{color:#00c8a0;margin:0 0 8px}
+
+/* --- results ------------------------------------------------------- */
+.dhcpoll .res{margin:8px 0 0;max-width:680px}
+.dhcpoll .res .big{font-size:1.1rem;color:#e6f2ff;margin:0 0 8px}
+.dhcpoll .res .big b{color:#00c8a0}
+.dhcpoll .hist{display:flex;align-items:flex-end;gap:3px;height:56px;margin:0 0 4px}
+.dhcpoll .hist span{flex:1 1 0;background:rgba(0,200,160,.5);min-height:1px}
+.dhcpoll .hist span.hot{background:#00c8a0}
+.dhcpoll .histx{display:flex;justify-content:space-between;font-size:10.5px;color:#3f5a6c;
+  letter-spacing:.08em}
+@media (prefers-reduced-motion:reduce){
+  .dhcpoll .split,.dhcpoll .split .bar i{transition:none}
+}
 </style>
-<div class="dhcpoll" id="dhcpoll" data-slug="<?php echo htmlspecialchars($poll['slug']); ?>">
-  <button type="button" class="shut" id="dhcpoll-shut" aria-label="Close">&times;</button>
+<div class="dhcpoll" id="dhcpoll" data-slug="<?php echo htmlspecialchars($poll['slug']); ?>"
+     data-share="<?php echo $share; ?>" data-discount="<?php echo (int) $disc['percent']; ?>"
+     data-min="<?php echo (int) $poll['min']; ?>" data-max="<?php echo (int) $poll['max']; ?>">
+  <?php /* A snooze, not a dismissal -- see the script. */ ?>
+  <button type="button" class="shut" id="dhcpoll-shut"
+          title="Hide this for a few days">Not now</button>
   <h3><?php echo htmlspecialchars($poll['title']); ?></h3>
   <p><?php echo htmlspecialchars($poll['intro']); ?></p>
   <p class="note"><?php echo htmlspecialchars($poll['note']); ?></p>
 
-  <div class="opts" id="dhcpoll-opts">
-    <?php foreach ($poll['options'] as $o): ?>
-      <button type="button" class="opt<?php echo $mine === $o['id'] ? ' mine' : ''; ?>"
-              data-id="<?php echo htmlspecialchars($o['id']); ?>">
-        <b><?php echo htmlspecialchars($o['label']); ?></b>
-        <span><?php echo htmlspecialchars($o['sub']); ?></span>
-      </button>
-    <?php endforeach; ?>
+  <div id="dhcpoll-ask"<?php echo $mine !== '' ? ' hidden' : ''; ?>>
+    <p class="readout" id="dhcpoll-read">Drag to set a price</p>
+    <p class="ada" id="dhcpoll-ada"></p>
+    <div class="dial">
+      <input type="range" id="dhcpoll-range" aria-label="A fair price to mint a Fighter, in US dollars"
+             min="<?php echo (int) $poll['min']; ?>" max="<?php echo (int) $poll['max']; ?>"
+             step="<?php echo (int) $poll['step']; ?>" value="<?php echo (int) $poll['min']; ?>">
+      <div class="ends"><span>$<?php echo (int) $poll['min']; ?></span>
+        <span>$<?php echo (int) $poll['max']; ?>+</span></div>
+    </div>
+
+    <?php
+    /*
+     * WHERE IT GOES, MOVING AS THEY DRAG.
+     *
+     * Most of the price is the artist's, and almost nobody knows that --
+     * which makes every number people pick a guess about a thing they have
+     * been told nothing about. Watching the artist's share climb as the
+     * slider moves is the one piece of information that changes the answer,
+     * and it is true rather than persuasive.
+     */
+    ?>
+    <div class="split" id="dhcpoll-split">
+      <span class="k">To the artist</span>
+      <span class="bar artist"><i></i></span>
+      <span class="v" id="dhcpoll-artist">&mdash;</span>
+      <span class="k">To the treasury</span>
+      <span class="bar treasury"><i></i></span>
+      <span class="v" id="dhcpoll-treasury">&mdash;</span>
+      <?php
+      /*
+       * SHOWN WHETHER OR NOT THEY HAVE ONE.
+       *
+       * A holder needs to see the number move -- they are pricing a different
+       * thing from somebody paying list, and an Inner Circle member with
+       * Diamond Skulls knowing they pay 25% less may well say a higher figure
+       * is fair. And somebody with NO discount needs to see the row too,
+       * because this is the first most of them will hear that holding
+       * anything earns one. Hiding it from the people it could recruit is the
+       * worst of both.
+       */
+      ?>
+      <span class="k">You would pay</span>
+      <span class="you" id="dhcpoll-you"><?php
+        echo !empty($disc['percent'])
+          ? 'after your ' . (int) $disc['percent'] . '% off'
+          : 'no discount yet'; ?></span>
+      <span class="v" id="dhcpoll-yours">&mdash;</span>
+      <small><b style="color:#c8d8e8">Maxingo&rsquo;s <?php echo $share; ?>% does not move.</b>
+        Every discount comes out of the treasury&rsquo;s share, and they are capped at exactly
+        that share &mdash; so even the most discounted mint on the platform pays him in full.
+        Watch his figure as you drag: it is the one that never changes.
+        <?php if (!empty($disc['percent'])): ?>
+          <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off:</b>
+          <?php $bits = array();
+                foreach ($disc['parts'] as $pt) $bits[] = $pt['label'] . ' ' . $pt['percent'] . '%';
+                echo implode(' &middot; ', array_map('htmlspecialchars', $bits)); ?>
+        <?php else: ?>
+          <br><b style="color:#d7a93b">You have none yet.</b> Membership earns 5% off, Elite
+          10%, Inner Circle 20%, each Diamond Skull another 1%, and holding anything from the
+          original DHC2 collection 5% &mdash; up to 25% together.
+        <?php endif; ?></small>
+    </div>
+
+    <div class="acts">
+      <button type="button" class="go" id="dhcpoll-go" disabled>Send it</button>
+      <button type="button" class="never" id="dhcpoll-never">I would not mint at any price</button>
+    </div>
   </div>
 
-  <?php
-  /*
-   * RESULTS ONLY AFTER VOTING. Showing the running total first tells people
-   * what the right answer is, and a price poll that does that measures
-   * agreement rather than willingness.
-   */
-  ?>
   <p class="thanks" id="dhcpoll-thanks"<?php echo $mine === '' ? ' hidden' : ''; ?>>
-    Thanks - that is recorded. You can change it.</p>
+    Thanks &mdash; that is recorded. Open this again any time to change it.</p>
   <div class="res" id="dhcpoll-res"<?php echo $mine === '' ? ' hidden' : ''; ?>>
     <?php if ($res) echo dhc_poll_bars($poll, $res); ?>
   </div>
@@ -93,73 +192,166 @@ function dhc_poll_panel($conn, $userId) {
 (function () {
   var box = document.getElementById('dhcpoll');
   if (!box) return;
-  var res = document.getElementById('dhcpoll-res');
-  var ta  = document.getElementById('dhcpoll-thanks');
+  var range = document.getElementById('dhcpoll-range');
+  var read  = document.getElementById('dhcpoll-read');
+  var ada   = document.getElementById('dhcpoll-ada');
+  var go    = document.getElementById('dhcpoll-go');
+  var res   = document.getElementById('dhcpoll-res');
+  var ask   = document.getElementById('dhcpoll-ask');
+  var ta    = document.getElementById('dhcpoll-thanks');
+  var RATE  = <?php echo json_encode(dhcpoll_rate()); ?>;
+  var SHARE = parseInt(box.dataset.share, 10) || 0;
+  var MINE  = parseInt(box.dataset.discount, 10) || 0;
 
-  /* Dismissal is remembered in this browser only. It is a preference about a
-     panel, not a fact about the person, so it does not belong in the
-     database -- and if it fails to save, the worst case is being asked once
-     more on another device. */
-  try { if (localStorage.getItem('dhcpoll:' + box.dataset.slug + ':shut') === '1') box.hidden = true; }
-  catch (e) {}
+  /*
+   * "NOT NOW" IS A SNOOZE, NOT A DISMISSAL.
+   *
+   * Somebody closing this is usually in the middle of something, not
+   * refusing -- and a permanent hide loses their answer for the sake of
+   * their convenience once. It comes back in three days, which is long
+   * enough not to nag and short enough to catch them while the poll is still
+   * open. Answering is what makes it go away for good, and that is decided
+   * on the server, not here.
+   *
+   * Stored as an expiry rather than a flag so there is nothing to clean up
+   * when it lapses, and in localStorage because it is a preference about a
+   * panel on this browser, not a fact about the person.
+   */
+  var SNOOZE_KEY = 'dhcpoll:' + box.dataset.slug + ':until';
+  var SNOOZE_MS  = 3 * 24 * 60 * 60 * 1000;
+  try {
+    var until = parseInt(localStorage.getItem(SNOOZE_KEY) || '0', 10);
+    if (until && Date.now() < until) box.hidden = true;
+  } catch (e) {}
 
   document.getElementById('dhcpoll-shut').onclick = function () {
     box.hidden = true;
-    try { localStorage.setItem('dhcpoll:' + box.dataset.slug + ':shut', '1'); } catch (e) {}
+    try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS)); } catch (e) {}
   };
 
-  document.getElementById('dhcpoll-opts').addEventListener('click', function (e) {
-    var b = e.target.closest('button.opt');
-    if (!b) return;
+  function money(n) { return '$' + n.toFixed(2); }
+
+  function paint() {
+    var v = parseInt(range.value, 10);
+    var top = parseInt(box.dataset.max, 10);
+    read.textContent = '$' + v + (v >= top ? ' or more' : '');
+    ada.textContent  = (RATE > 0 && v > 0)
+      ? 'about ' + Math.round(v / RATE).toLocaleString() + ' ADA at today’s rate'
+      : (v === 0 ? 'Free - the network fee only' : '');
+
+    var artist = v * SHARE / 100, treas = v - artist;
+    document.getElementById('dhcpoll-artist').textContent   = money(artist);
+    document.getElementById('dhcpoll-treasury').textContent = money(treas);
+    box.querySelector('.split .artist i').style.width   = SHARE + '%';
+    box.querySelector('.split .treasury i').style.width = (100 - SHARE) + '%';
+
+    /*
+     * AND WHAT THIS PERSON ACTUALLY PAYS. The discount comes out of the
+     * treasury's part, so the artist's figure above does not move -- which is
+     * the point, and seeing it not move is what makes the claim believable.
+     */
+    /* Always filled: at 0% it simply equals the list price, which is the
+       honest answer and still tells a non-holder what the row means. */
+    var you = document.getElementById('dhcpoll-yours');
+    if (you) you.textContent = money(v * (100 - MINE) / 100);
+  }
+
+  /*
+   * NOTHING IS SET UNTIL THEY MOVE IT. The thumb has to sit somewhere, so it
+   * sits at the floor -- but with no value, no number and no Send until an
+   * input event says they chose it. A slider that already reads $25 has made
+   * the suggestion this poll exists to avoid making.
+   */
+  range.addEventListener('input', function () {
+    box.classList.add('touched');
+    go.disabled = false;
+    paint();
+  });
+
+  function send(choice) {
     var body = new URLSearchParams();
     body.append('slug', box.dataset.slug);
-    body.append('choice', b.dataset.id);
+    body.append('choice', choice);
     fetch('ajax/dhc-poll-vote.php', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString() })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok) return;
-        box.querySelectorAll('button.opt').forEach(function (o) {
-          o.classList.toggle('mine', o.dataset.id === b.dataset.id);
-        });
+        ask.hidden = true;
         res.innerHTML = d.html || '';
         res.hidden = false;
         ta.hidden = false;
-        /* Widths are set after insertion so the bars grow from zero rather
-           than appearing already full. */
         requestAnimationFrame(function () {
           res.querySelectorAll('i[data-w]').forEach(function (i) { i.style.width = i.dataset.w; });
         });
       })
       .catch(function () {});
-  });
+  }
+
+  go.onclick = function () { if (!go.disabled) send(range.value); };
+  document.getElementById('dhcpoll-never').onclick = function () { send('no'); };
 }());
 </script>
 <?php
 }
 
 /**
- * The bars, rendered server-side so the endpoint and the first page load
- * cannot disagree about how a result looks.
+ * The result, for somebody who has just answered.
  *
- * PERCENTAGES OF THE TOTAL, with the raw count beside them: a bar with no
- * number behind it is a bar that reads as authoritative on four votes.
+ * THE MEDIAN IS THE HEADLINE. One person dragging to the ceiling to be
+ * generous, or to the floor to make a point, moves an average and barely
+ * touches a median -- and the number that decides a price should not be
+ * movable by two people with strong opinions.
+ *
+ * The histogram is buckets rather than every dollar: fifty one-pixel columns
+ * is noise, and what anybody wants from it is the shape.
  */
 function dhc_poll_bars($poll, $res) {
-	$total = max(1, (int) $res['total']);
-	$out = '';
-	foreach ($poll['options'] as $o) {
-		$n   = isset($res['by'][$o['id']]) ? (int) $res['by'][$o['id']]['all'] : 0;
-		$h   = isset($res['by'][$o['id']]) ? (int) $res['by'][$o['id']]['holders'] : 0;
-		$pct = round($n / $total * 100);
-		$out .= '<span class="k">' . htmlspecialchars($o['label']) . '</span>'
-		      . '<span class="bar"><i data-w="' . $pct . '%"></i></span>'
-		      . '<span class="n">' . $n . ' &middot; ' . $h . ' with Fighters</span>';
+	$min = (int) $poll['min']; $max = (int) $poll['max'];
+	$buckets = 10;
+	$width   = max(1, (int) ceil(($max - $min + 1) / $buckets));
+	$counts  = array_fill(0, $buckets, 0);
+	$peak    = 0;
+
+	foreach ($res['by'] as $choice => $row) {
+		if (!preg_match('/^\d+$/', (string) $choice)) continue;   /* refusals are not a price */
+		$i = (int) min($buckets - 1, max(0, floor(((int) $choice - $min) / $width)));
+		$counts[$i] += (int) $row['all'];
+		if ($counts[$i] > $peak) $peak = $counts[$i];
 	}
-	$out .= '<span class="k"></span><span class="n" style="grid-column:2/4">'
-	      . (int) $res['total'] . ' answered</span>';
-	return $out;
+
+	$med  = $res['median'];
+	$medH = $res['median_holders'];
+	$hot  = $med === null ? -1 : (int) min($buckets - 1, max(0, floor(($med - $min) / $width)));
+
+	$out = '<p class="big">';
+	if ($med === null) {
+		$out .= 'You are the first to answer.';
+	} else {
+		$out .= 'The middle answer so far is <b>$' . (int) $med . '</b>';
+		if ($medH !== null && $medH !== $med) {
+			$out .= ' &mdash; <b>$' . (int) $medH . '</b> among people who hold Fighters';
+		}
+		$out .= '.';
+	}
+	$out .= '</p>';
+
+	$out .= '<div class="hist">';
+	for ($i = 0; $i < $buckets; $i++) {
+		$h = $peak > 0 ? max(2, (int) round($counts[$i] / $peak * 100)) : 2;
+		$out .= '<span' . ($i === $hot ? ' class="hot"' : '') . ' style="height:' . $h . '%"'
+		      . ' title="$' . ($min + $i * $width) . '-$' . min($max, $min + ($i + 1) * $width - 1)
+		      . ': ' . $counts[$i] . '"></span>';
+	}
+	$out .= '</div><div class="histx"><span>$' . $min . '</span><span>$' . $max . '</span></div>';
+
+	$out .= '<p style="margin-top:8px;font-size:12px;color:#5a7888">'
+	      . (int) $res['priced'] . ' priced it';
+	if (!empty($res['refused'])) {
+		$out .= ' &middot; ' . (int) $res['refused'] . ' would not mint at any price';
+	}
+	return $out . '</p>';
 }
 
-endif;
+endif; ?>

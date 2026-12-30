@@ -54,36 +54,88 @@ function dhcpoll_install($conn) {
 function dhcpoll_current() {
 	return array(
 		'slug'  => 'mint-price-2026-12',
-		'title' => 'What would you pay to mint a Fighter?',
+		/*
+		 * "FAIR", NOT "WOULD YOU PAY". The second asks people to guess the
+		 * lowest number we might accept, and they answer accordingly. The
+		 * first asks what the thing is worth, which is the question we
+		 * actually need answered -- and it is the one somebody can answer
+		 * generously without feeling fleeced for doing it.
+		 */
+		'title' => 'What feels like a fair price to mint a Fighter?',
 		'intro' => 'Minting puts your Fighter on Cardano, in your own wallet, for good. '
 		         . 'Most of what you pay goes straight to Maxingo, who draws every trait. '
-		         . 'We have not set the price yet - this is us asking first.',
+		         . 'We have not set the price yet - this is us asking first. '
+		         . 'Drag it to whatever you think is fair.',
 		/*
 		 * THE DISCOUNT LINE IS SHOWN BEFORE VOTING, because most of the people
 		 * answering will not pay the list price and an answer given without
 		 * knowing that is an answer to a different question.
 		 */
-		'note'  => 'Holders pay less: 5% off for Members, 10% Elite, 20% Inner Circle, '
-		         . 'and 1% more per Diamond Skull, up to 25% off.',
 		/*
-		 * HIGHEST FIRST. Some order has to be chosen and every order biases;
-		 * descending at least stops the cheapest option being where the eye
-		 * comes to rest.
+		 * THE DISCOUNT LINE LEADS WITH WHO PAYS FOR IT.
 		 *
-		 * AND THE LAST OPTION IS THE IMPORTANT ONE. Without "I would not mint
-		 * at any price" the poll cannot tell cheap-enough from not-interested,
-		 * and those call for opposite decisions -- one says lower the price,
-		 * the other says the price is not the problem.
+		 * Said plainly because it is the part people get wrong, and getting
+		 * it wrong changes their answer: a holder who thinks their discount
+		 * comes out of the artist's share either feels bad about using it or
+		 * prices lower to compensate. Discounts are capped at exactly the
+		 * treasury's share, so the artist is paid in full on the most
+		 * discounted mint on the platform -- which is a fact about the
+		 * arithmetic, not a promise.
 		 */
-		'options' => array(
-			array('id' => '20', 'label' => '$20',  'sub' => 'about 160 ADA today'),
-			array('id' => '15', 'label' => '$15',  'sub' => 'about 125 ADA today'),
-			array('id' => '12', 'label' => '$12',  'sub' => 'about 100 ADA today'),
-			array('id' => '8',  'label' => '$8',   'sub' => 'about 65 ADA today'),
-			array('id' => 'no', 'label' => 'I would not mint', 'sub' => 'at any price'),
-		),
+		'note'  => 'Discounts come out of the Skulliance treasury\'s share only - they never '
+		         . 'reduce what Maxingo is paid. Members 5% off, Elite 10%, Inner Circle 20%, '
+		         . '1% more per Diamond Skull, 5% for holding the original DHC2 collection, '
+		         . 'up to 25% in total.',
+		/*
+		 * A SLIDER, NOT A LIST OF PRICES.
+		 *
+		 * Rungs anchor. Whatever numbers we print, people pick from them and
+		 * cluster near the middle of them -- so a ladder can mostly confirm
+		 * the range we already had in mind. A slider asks what they think is
+		 * fair and lets them say it.
+		 *
+		 * IT STARTS UNSET, which is the part that matters. A thumb parked at
+		 * the midpoint is the same anchor as a list with a middle, so there
+		 * is no value and no number until they move it, and nothing to submit
+		 * until they do.
+		 *
+		 * THE CEILING IS GENEROUS ON PURPOSE. Somebody who would pay well
+		 * over the odds because most of it goes to the artist is exactly the
+		 * signal a tight range hides, and the median barely moves for where
+		 * the end sits as long as few people reach it.
+		 *
+		 * AND "I WOULD NOT MINT" IS NOT A PRICE, so it is not on the slider.
+		 * Zero means "only if it is free", which is a different person from
+		 * one who would not do it at any price, and treating them as the same
+		 * answer loses the only distinction that changes what we do next.
+		 */
+		'type' => 'slider',
+		'min'  => 0,
+		'max'  => 50,
+		'step' => 1,
+		'refuse' => array('id' => 'no', 'label' => 'I would not mint at any price'),
 	);
 }
+
+/** ADA for a dollar figure at the live rate, or '' if no rate can be had. */
+function dhcpoll_ada_label($usd) {
+	static $rate = null;
+	if ($rate === null) {
+		$rate = 0;
+		if (!function_exists('adaprice_usd')) @include_once __DIR__ . '/adaprice-lib.php';
+		if (function_exists('adaprice_usd')) {
+			$p = adaprice_usd();
+			if (!empty($p['ok'])) $rate = (float) $p['usd'];
+		}
+	}
+	if ($rate <= 0 || $usd <= 0) return '';
+	$n = (int) round($usd / $rate);
+	/* Rounded: "161 ADA" claims a precision the rate does not have and will
+	   be wrong by tomorrow anyway. */
+	if ($n >= 100) $n = (int) (round($n / 5) * 5);
+	return number_format($n) . ' ADA at today\'s rate';
+}
+
 
 /** Is this poll taking answers? Closed by default, like the mint gate. */
 function dhcpoll_is_open($conn) {
@@ -121,9 +173,18 @@ function dhcpoll_vote($conn, $slug, $userId, $choice, $fighters = 0) {
 	$poll = dhcpoll_current();
 	if (!$poll || $poll['slug'] !== $slug || $userId <= 0) return false;
 
-	$valid = false;
-	foreach ($poll['options'] as $o) if ($o['id'] === $choice) $valid = true;
-	if (!$valid) return false;
+	/*
+	 * A NUMBER IN RANGE, OR THE REFUSAL. There is no list of options to check
+	 * against any more, so the range IS the validation -- and it is checked
+	 * here rather than trusted from a slider, because the slider is markup
+	 * and anybody can post whatever they like.
+	 */
+	if ($choice !== $poll['refuse']['id']) {
+		if (!preg_match('/^\d{1,4}$/', (string) $choice)) return false;
+		$n = (int) $choice;
+		if ($n < (int) $poll['min'] || $n > (int) $poll['max']) return false;
+		$choice = (string) $n;   /* canonical: "07" and "7" must not be two answers */
+	}
 
 	dhcpoll_install($conn);
 	return (bool) @$conn->query(sprintf(
@@ -144,7 +205,8 @@ function dhcpoll_vote($conn, $slug, $userId, $choice, $fighters = 0) {
  */
 function dhcpoll_results($conn, $slug) {
 	dhcpoll_install($conn);
-	$out = array('total' => 0, 'holders' => 0, 'by' => array());
+	$out = array('total' => 0, 'holders' => 0, 'by' => array(),
+	             'median' => null, 'median_holders' => null, 'refused' => 0);
 	$r = @$conn->query(sprintf(
 		"SELECT choice, COUNT(*) n, SUM(fighters > 0) h
 		 FROM dhc_poll_votes WHERE slug='%s' GROUP BY choice",
@@ -156,7 +218,78 @@ function dhcpoll_results($conn, $slug) {
 		$out['total']   += $n;
 		$out['holders'] += $h;
 	}
+
+	/*
+	 * THE MEDIAN IS THE HEADLINE, NOT THE MEAN.
+	 *
+	 * One person dragging to the ceiling to be generous, or to zero to make a
+	 * point, moves an average and barely touches a median. The number that
+	 * decides a price should not be movable by two people with strong
+	 * opinions.
+	 *
+	 * REFUSALS ARE EXCLUDED FROM IT, because "I would not mint at any price"
+	 * is not a low price -- counting it as zero drags the answer down and
+	 * says "charge less", when what those people are saying is that price is
+	 * not the lever.
+	 */
+	$all = array(); $held = array();
+	$r = @$conn->query(sprintf(
+		"SELECT choice, fighters FROM dhc_poll_votes
+		 WHERE slug='%s' AND choice REGEXP '^[0-9]+$'",
+		$conn->real_escape_string($slug)));
+	if ($r) while ($x = $r->fetch_assoc()) {
+		$all[] = (int) $x['choice'];
+		if ((int) $x['fighters'] > 0) $held[] = (int) $x['choice'];
+	}
+	$out['median']         = dhcpoll_median($all);
+	$out['median_holders'] = dhcpoll_median($held);
+	$out['refused']        = isset($out['by']['no']) ? (int) $out['by']['no']['all'] : 0;
+	$out['priced']         = count($all);
 	return $out;
+}
+
+/** Middle value, or null for nothing. Even counts take the lower of the two. */
+function dhcpoll_median($vals) {
+	if (!$vals) return null;
+	sort($vals);
+	return (int) $vals[(int) floor((count($vals) - 1) / 2)];
+}
+
+/** The artist's share of a mint, for the breakdown under the slider. */
+function dhcpoll_artist_share($conn) {
+	require_once __DIR__ . '/dhcmint-state.php';
+	/* preprod and mainnet share a figure in practice; the poll is about the
+	   real one, so it asks for mainnet and falls back to the default. */
+	return function_exists('dhcmint_artist_share') ? dhcmint_artist_share($conn, 'mainnet') : 75;
+}
+
+/** ADA per dollar for the live readout, or 0 if no price can be had. */
+function dhcpoll_rate() {
+	if (!function_exists('adaprice_usd')) @include_once __DIR__ . '/adaprice-lib.php';
+	if (!function_exists('adaprice_usd')) return 0;
+	$p = adaprice_usd();
+	return !empty($p['ok']) ? (float) $p['usd'] : 0;
+}
+
+/**
+ * What THIS person would actually pay, as a percentage off.
+ *
+ * Shown while they drag, because it changes the answer: somebody who knows
+ * they are Inner Circle with Diamond Skulls is pricing a different thing from
+ * somebody paying list, and a poll that hides it collects two incompatible
+ * answers in one column.
+ *
+ * Returns array('percent','parts') -- the parts are itemised because "25%
+ * off" with no reason reads as an arbitrary number, and "5% for your first
+ * Diamond Skull" is the line that makes somebody want a second.
+ */
+function dhcpoll_viewer_discount($conn, $userId) {
+	require_once __DIR__ . '/dhcmint-state.php';
+	if (!function_exists('dhcmint_discount') || $userId <= 0) {
+		return array('percent' => 0, 'parts' => array());
+	}
+	$d = dhcmint_discount($conn, $userId, 'mainnet');
+	return array('percent' => (int) ($d['percent'] ?? 0), 'parts' => $d['parts'] ?? array());
 }
 
 /** How many live Fighters this user has, for the record kept with their vote. */

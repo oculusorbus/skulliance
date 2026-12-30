@@ -26,31 +26,89 @@ $panel = (string) file_get_contents(__DIR__ . '/dhc-poll.php');
 $nav   = (string) file_get_contents(__DIR__ . '/dhc-nav.php');
 $hero  = (string) file_get_contents(__DIR__ . '/dhc-hero.php');
 
-echo "the question is answerable\n";
+echo "the question does not suggest an answer\n";
 $poll = dhcpoll_current();
 ok(is_array($poll) && !empty($poll['slug']), 'there is no poll defined');
-ok(count($poll['options']) >= 3, 'a poll with two options is a yes/no about a price');
 
 /*
- * THE REFUSAL OPTION IS THE IMPORTANT ONE. Without it the poll cannot tell
- * "too expensive" from "not interested at any price", and those call for
- * opposite decisions -- one says lower the price, the other says price is not
- * the lever.
+ * A SLIDER, NOT A LIST OF PRICES. Rungs anchor: whatever numbers are printed,
+ * people pick from them and cluster near the middle of them, so a ladder can
+ * mostly confirm the range we already had in mind.
  */
-$ids = array_map(function ($o) { return $o['id']; }, $poll['options']);
-ok(in_array('no', $ids, true),
-   'there is no "I would not mint" option, so a refusal is indistinguishable from a '
- . 'vote for the cheapest price');
+ok(($poll['type'] ?? '') === 'slider',
+   'the poll offers a list of prices again, which tells people what to think before '
+ . 'asking them what they think');
+ok((int) $poll['max'] >= 40,
+   'the ceiling is tight enough to hide somebody who would pay well over the odds, '
+ . 'which is exactly the signal a narrow range cannot see');
 
-/* And the admin page must read it apart rather than averaging it in. */
-$adm = (string) file_get_contents(__DIR__ . '/admin-dhc-poll.php');
-ok(strpos($adm, "\$dp_res['by']['no']") !== false,
-   'the results page does not separate the refusers, so "would not mint" drags the '
- . 'average down and reads as a vote for cheaper');
+/*
+ * IT STARTS UNSET. A thumb parked at the midpoint is the same anchor as a
+ * list with a middle in it.
+ */
+ok(strpos($panel, "classList.add('touched')") !== false
+   && strpos($panel, 'go.disabled = false') !== false,
+   'the slider has a value before anybody touches it, so the page has made the '
+ . 'suggestion this poll exists to avoid making');
+
+/*
+ * "FAIR", NOT "WOULD YOU PAY". The second asks people to guess the lowest
+ * number we might accept.
+ */
+ok(stripos($poll['title'], 'fair') !== false,
+   'the question asks what somebody would pay rather than what is fair, which invites '
+ . 'them to guess our floor instead of telling us their number');
+
+/*
+ * REFUSAL IS NOT A PRICE. Zero means "only if it is free", which is a
+ * different person from one who would not do it at any price -- and counting
+ * a refusal as zero drags the median down and says "charge less", when what
+ * those people are saying is that price is not the lever.
+ */
+ok(!empty($poll['refuse']['id']),
+   'there is no way to say "not at any price", so a refusal has to be entered as a '
+ . 'low number and silently becomes one');
+ok(strpos($lib, "choice REGEXP '^[0-9]+\$'") !== false,
+   'the median is computed over every answer including refusals, which makes it mean '
+ . 'nothing');
+
+/*
+ * THE MEDIAN, NOT THE MEAN. One person dragging to the ceiling to be
+ * generous, or to the floor to make a point, moves an average and barely
+ * touches a median.
+ */
+ok(function_exists('dhcpoll_median'), 'there is no median, so the headline is an average');
+ok(dhcpoll_median(array(3, 12, 20, 8, 15)) === 12, 'the median is wrong');
+ok(dhcpoll_median(array()) === null, 'an empty poll reports a number anyway');
+
+/*
+ * WHERE THE MONEY GOES, MOVING AS THEY DRAG. Most of the price is the
+ * artist's and almost nobody knows that, which makes every number people pick
+ * a guess about something they have been told nothing about.
+ */
+ok(strpos($panel, 'dhcpoll-artist') !== false && strpos($panel, 'dhcpoll-treasury') !== false,
+   'the slider does not show where the money goes, so people price it blind');
+/* Shown to people who have none, too: it is the first most of them will hear
+   that holding anything earns one, and hiding it from the people it could
+   recruit is the worst of both. */
+ok(strpos($panel, 'You have none yet') !== false,
+   'somebody with no discount is told nothing about them, so the poll keeps a reason to '
+ . 'hold things secret from exactly the people it would persuade');
+ok(strpos($panel, 'does not move') !== false,
+   'the panel does not say the discount comes out of the treasury rather than the artist, '
+ . 'which is the part people get wrong and which changes their answer');
+ok(strpos($panel, 'dhcpoll_viewer_discount(') !== false,
+   'somebody who is Inner Circle with Diamond Skulls prices a different thing from '
+ . 'somebody paying list, and hiding that collects both answers in one column');
 
 echo "\nnobody can stuff it\n";
-ok(strpos(body($lib, 'dhcpoll_vote'), 'foreach ($poll[\'options\']') !== false,
-   'the choice is not checked against the poll, so any string becomes a bar on the chart');
+/* The range IS the validation now: a slider is markup and anybody can post
+   whatever they like past it. */
+ok(strpos(body($lib, 'dhcpoll_vote'), "preg_match('/^\\d{1,4}\$/'") !== false
+   && strpos(body($lib, 'dhcpoll_vote'), "\$n > (int) \$poll['max']") !== false,
+   'the answer is not checked against the range, so any number lands in the median');
+ok(strpos(body($lib, 'dhcpoll_vote'), "\$choice = (string) \$n;") !== false,
+   '"07" and "7" are stored as two different answers');
 ok(strpos($lib, 'PRIMARY KEY (slug, user_id)') !== false,
    'one person can vote many times');
 ok(strpos(body($lib, 'dhcpoll_vote'), 'ON DUPLICATE KEY UPDATE') !== false,
@@ -89,9 +147,17 @@ ok(strpos($nav, 'empty($dhcnav_in_hero)') !== false,
  . 'the artwork');
 ok(strpos($hero, 'dhc_poll_panel(') !== false && strpos($hero, '$dhcnav_in_hero = true') !== false,
    'the banner pages never render the poll at all');
-ok(strpos($panel, 'localStorage') !== false && strpos($panel, 'shut') !== false,
-   'closing the panel does not stick, and a panel that reappears is one people learn '
- . 'to close without reading');
+/*
+ * "NOT NOW" IS A SNOOZE. Somebody closing this is usually mid-something, not
+ * refusing, and a permanent hide trades their answer for their convenience
+ * once. Answering is what ends it, and that is decided on the server.
+ */
+ok(strpos($panel, 'SNOOZE_MS') !== false && strpos($panel, 'Date.now() + SNOOZE_MS') !== false,
+   'dismissing the poll hides it for ever, so anyone who was simply busy is never asked '
+ . 'again');
+ok(strpos($panel, "dhcpoll_answer(\$conn, \$poll['slug'], \$userId) !== '') return;") !== false,
+   'the panel keeps rendering for people who have already answered, which is clutter they '
+ . 'cannot get rid of');
 
 echo "\nnothing is shown to a guest or when it is off\n";
 ok(strpos(body($panel, 'dhc_poll_panel'), 'dhcpoll_is_open($conn)') !== false,

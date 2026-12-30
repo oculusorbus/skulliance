@@ -166,4 +166,185 @@ function dhcmint_card_mint($conn, $serial) {
 	);
 }
 
+/* ------------------------------------------------------------------ *
+ * WHAT A MINT COSTS THIS PERSON
+ *
+ * Moved here from dhcmint-lib.php so a page that is not a mint page can ask.
+ * The price poll shows somebody their own discount as they drag the slider --
+ * an Inner Circle holder with Diamond Skulls answers differently when they
+ * can see they are paying 25% less -- and loading a transaction builder onto
+ * every DHC page to work out a percentage is the trade this file exists to
+ * refuse.
+ *
+ * None of it needed the heavy half: a session role, one count query, and a
+ * setting this file already reads.
+ * ------------------------------------------------------------------ */
+
+function dhcmint_artist_share($conn, $network) {
+	$v = dhcmint_setting($conn, 'artist_share_' . $network);
+	return $v === '' ? 75 : max(0, min(100, (int) $v));
+}
+
+/*
+ * The Discord roles that grant a tier. THESE ARE DUPLICATED FROM
+ * skulliance.php, which resolves them into $member / $elite / $innercircle
+ * for every page -- and the harness asserts the three ids here are the same
+ * three ids there, because two copies of a magic number that nothing
+ * compares is how a tier quietly stops applying.
+ *
+ * Read from the session rather than from those globals so this works in an
+ * ajax endpoint regardless of include order.
+ */
+function dhcmint_tier_roles() {
+	return array(
+		'innercircle' => '949930529841635348',
+		'elite'       => '949930360681140274',
+		'member'      => '949930195584954378',
+	);
+}
+
+function dhcmint_tier() {
+	$roles = (array) ($_SESSION['userData']['roles'] ?? array());
+	if (!$roles) return '';
+	/* Ordered best first, and only the best one counts -- somebody in the
+	   inner circle is also a member, and adding both would pay them twice
+	   for one thing. */
+	foreach (dhcmint_tier_roles() as $name => $id) {
+		if (in_array($id, $roles, true) || in_array($id, array_map('strval', $roles), true)) return $name;
+	}
+	return '';
+}
+
+function dhcmint_tier_discount($tier) {
+	/* 5 / 10 / 20, as put to the artist on 2026-12-31. Inner Circle at 20
+	   plus five Diamond Skulls is exactly the 25% cap, which is the whole
+	   treasury share -- the most generous holder on the platform pays the
+	   artist's cut and nothing else. */
+	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 20);
+	return isset($v[$tier]) ? $v[$tier] : 0;
+}
+
+/*
+ * What Diamond Skulls are worth: 5% for the first, 1% for each one after.
+ *
+ * THE TAPER IS BECAUSE INNER CIRCLE ALREADY REQUIRES ONE. A flat 5% each
+ * would put every Inner Circle member on the 25% ceiling at two skulls, and a
+ * ladder everyone is already standing on top of is not a ladder. Tapered, an
+ * Inner Circle member starts at 20% and reaches the cap at six -- so there is
+ * still a reason to hold a third, a fourth and a fifth.
+ */
+function dhcmint_skull_discount($n) {
+	/*
+	 * ONE PER SKULL, FLAT. This used to be 5 for the first and 1 for each
+	 * after, which made the first skull worth five times the second and gave
+	 * someone holding one a bigger discount than an Elite member. A flat 1%
+	 * is what was put to the artist, and it is the honest shape: every skull
+	 * counts the same, and the tier is what rewards commitment to the
+	 * platform rather than to one asset.
+	 */
+	$n = (int) $n;
+	return $n > 0 ? $n : 0;
+}
+
+/**
+ * How many of the ORIGINAL Digital Hell Citizens 2 collection they hold.
+ *
+ * They paid for the collection this one grows out of, before any of it
+ * existed to be judged on. Recognising that is the cheapest goodwill on the
+ * table, and it costs the artist nothing -- like every discount here, it
+ * comes out of the treasury's share.
+ *
+ * Counted off the nfts table by policy, which is how every other holding on
+ * the platform is counted, rather than by a collection row that somebody
+ * could rename.
+ */
+function dhcmint_dhc2_count($conn, $userId) {
+	if ((int) $userId <= 0 || !defined('DHCF_POLICY')) return 0;
+	/*
+	 * THE POLICY IS ON collections, NOT ON nfts.
+	 *
+	 * The first version of this read nfts.policy_id, which does not exist --
+	 * and with the error suppressed it would have returned 0 for ever, so
+	 * every original holder would have quietly got no discount and nobody
+	 * would ever have seen an error about it. Joined the way the rest of the
+	 * platform counts a holding.
+	 */
+	$r = @$conn->query(sprintf(
+		"SELECT COUNT(*) n FROM nfts n
+		   INNER JOIN collections c ON c.id = n.collection_id
+		  WHERE n.user_id = %d AND c.policy = '%s'",
+		(int) $userId, $conn->real_escape_string(DHCF_POLICY)));
+	if (!$r || !$r->num_rows) return 0;
+	return (int) $r->fetch_assoc()['n'];
+}
+
+/**
+ * What holding the original collection is worth.
+ *
+ * FLAT, not per piece. The Diamond Skulls already provide the axis that
+ * rewards depth; this one is recognition of having been there, and somebody
+ * with one original is as much an early supporter as somebody with nine.
+ */
+function dhcmint_dhc2_discount($n) {
+	return ((int) $n) > 0 ? 5 : 0;
+}
+
+function dhcmint_diamond_count($conn, $userId) {
+	$r = @$conn->query(sprintf(
+		"SELECT COUNT(*) n FROM diamond_skulls d
+		 INNER JOIN nfts n ON n.id = d.nft_id
+		 WHERE n.user_id = %d", (int) $userId));
+	if (!$r || !$r->num_rows) return 0;
+	$row = $r->fetch_assoc();
+	return (int) $row['n'];
+}
+
+/**
+ * Everything this player is owed off the price, and why.
+ *
+ * Returns the parts as well as the total, because a discount nobody can see
+ * the reasoning for reads as an arbitrary number -- and "5% for each of your
+ * 2 Diamond Skulls" is the part that makes somebody want a third.
+ */
+function dhcmint_discount($conn, $userId, $network) {
+	$parts = array();
+
+	$tier = dhcmint_tier();
+	$tp   = dhcmint_tier_discount($tier);
+	if ($tp > 0) {
+		$parts[] = array('label' => ucwords(preg_replace('/([a-z])([A-Z])/', '$1 $2',
+		                      $tier === 'innercircle' ? 'Inner Circle' : $tier)),
+		                 'percent' => $tp);
+	}
+
+	$skulls = dhcmint_diamond_count($conn, $userId);
+	if ($skulls > 0) {
+		$parts[] = array('label' => $skulls . ' Diamond Skull' . ($skulls === 1 ? '' : 's'),
+		                 'percent' => dhcmint_skull_discount($skulls));
+	}
+
+	/* The original collection. Added 2026-12-31: they backed the thing this
+	   one grows out of, before there was anything to judge it on. */
+	$dhc2 = dhcmint_dhc2_count($conn, $userId);
+	if ($dhc2 > 0) {
+		$parts[] = array('label' => 'Original DHC2 holder',
+		                 'percent' => dhcmint_dhc2_discount($dhc2));
+	}
+
+	$raw = 0;
+	foreach ($parts as $p) $raw += $p['percent'];
+
+	/*
+	 * FLOORED AT THE TREASURY'S SHARE, which is what makes the artist's
+	 * number a guarantee rather than an estimate. 100 - artist share is the
+	 * treasury's, so the cap follows the split instead of being a constant
+	 * somebody has to remember to change alongside it.
+	 */
+	$cap     = 100 - dhcmint_artist_share($conn, $network);
+	$applied = min($raw, $cap);
+
+	return array('percent' => $applied, 'raw' => $raw, 'cap' => $cap,
+	             'capped' => $raw > $cap, 'parts' => $parts, 'skulls' => $skulls, 'tier' => $tier);
+}
+
 }
