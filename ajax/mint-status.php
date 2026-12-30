@@ -31,16 +31,24 @@ $out = array('ok' => true, 'state' => $row['state'], 'tx_hash' => $row['tx_hash'
              'asset_name' => $row['asset_name'], 'policy_id' => $row['policy_id'],
              'image_cid' => $row['image_cid'], 'error' => $row['error']);
 
+/*
+ * CONFIRMATION GOES THROUGH dhcmint_refresh(), NOT THROUGH ITS OWN WRITE.
+ *
+ * This used to ask Anvil for a status and flip the row to 'confirmed' itself.
+ * That is the same decision dhcmint_refresh() makes, made a second time and
+ * made less: confirming is not one write, it is the state, the nfts row that
+ * records who holds the token, and the announcement. A mint confirmed by the
+ * PLAYER'S OWN BROWSER -- which is the normal case, because they sit on the
+ * page watching -- got the state and neither of the other two. The platform
+ * then believed the Fighter was minted while nothing linked it to an asset.
+ *
+ * It also asked Anvil on a path that no longer mints through Anvil.
+ */
 if ($row['state'] === 'submitted' && $row['tx_hash'] !== '') {
-	$st = anvil_tx_status($row['tx_hash'], $network);
-	if ($st['ok']) {
-		$status = strtoupper((string) ($st['data']['status'] ?? ''));
-		$out['chain'] = $status;
-		if ($status === 'CONFIRMED' || $status === 'ONCHAIN') {
-			dhcmint_set_state($conn, $row['id'], 'confirmed', array('tx_hash' => $row['tx_hash']));
-			$out['state'] = 'confirmed';
-		}
-	}
+	$res = dhcmint_refresh($conn, $row);
+	$out['state']         = (string) ($res['state'] ?? $row['state']);
+	$out['confirmations'] = (int) ($res['confirmations'] ?? 0);
+	if (empty($res['ok'])) $out['chain_error'] = (string) ($res['error'] ?? '');
 }
 
 dhc_json($out);

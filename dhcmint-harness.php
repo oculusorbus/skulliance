@@ -918,6 +918,44 @@ ok(preg_match('~if \(mi\.tx\).*?\} else if \(mine && mi\.open\)~s', $modal) === 
    'the panel offers Mint to people who do not own the Fighter, or hides a confirmed '
  . 'mint from visitors who should be able to go and look at it');
 
+/*
+ * THE MOMENT IT LANDS. The one irreversible action on the platform used to
+ * end in a line of log text. What matters in these checks is that the
+ * reassurance is not given before it is true.
+ */
+$mint_page = (string) @file_get_contents(__DIR__ . '/dhcmint.php');
+ok(strpos($mint_page, 'mintPending(') !== false && strpos($mint_page, 'mintLanded(') !== false,
+   'there is one ending for submitted and confirmed, so a transaction that was merely '
+ . 'accepted would be celebrated as being on chain');
+ok(strpos($mint_page, "say('SENT.") !== false || strpos($mint_page, "'SENT. Transaction '") !== false,
+   'the submit still reports MINTED, which is a claim the node has not made');
+ok(strpos($mint_page, 'watchForBlock(') !== false,
+   'nothing watches for the block, so the waiting state never resolves on its own');
+ok(strpos($mint_page, "tries >= 36") !== false,
+   'the poll has no limit, so a transaction that never lands spins a ring for ever');
+ok(strpos($mint_page, 'prefers-reduced-motion') !== false,
+   'the celebration animates regardless of whether the viewer can stand it');
+/* The art is cloned from the page, not fetched: a gateway that takes four
+   seconds would put a grey box in the middle of the one screen that must
+   feel certain. */
+ok(strpos($mint_page, "querySelector('.dm-f.sel .dm-art')") !== false,
+   'the overlay does not show the Fighter they minted, which is the only image that '
+ . 'means anything on that screen');
+ok(strpos($mint_page, 'dhcmint_explorer_base(') !== false,
+   'the explorer link is built in the page rather than from the one function that knows '
+ . 'preprod and mainnet are different sites');
+
+/* AND THE PLAYER'S OWN POLL MUST CONFIRM PROPERLY. The normal case is a
+   browser sitting on the page watching -- if that path writes the state and
+   skips reconciliation, the platform believes a Fighter is minted while
+   nothing links it to an asset. */
+$st_src = (string) @file_get_contents(__DIR__ . '/ajax/mint-status.php');
+ok(strpos($st_src, 'dhcmint_refresh(') !== false,
+   'mint-status confirms the row itself, skipping the nfts record and the announcement');
+ok(!preg_match("~dhcmint_set_state\([^)]*'confirmed'~", $st_src),
+   'mint-status still writes confirmed directly, which is the same decision made twice '
+ . 'and made less');
+
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image');
 ok(strpos($pi, 'ipfs_gateways()') !== false,

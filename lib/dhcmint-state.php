@@ -69,8 +69,21 @@ function dhcmint_is_open($conn, $network) {
 function dhcmint_explorer_tx($hash, $network = 'mainnet') {
 	$hash = preg_replace('/[^0-9a-fA-F]/', '', (string) $hash);
 	if ($hash === '') return '';
+	return dhcmint_explorer_base($network) . $hash;
+}
+
+/**
+ * The same URL without a hash, for a page that appends one in JavaScript.
+ *
+ * It exists because the first version of that page got the base by passing a
+ * placeholder through dhcmint_explorer_tx() and stripping it back out -- and
+ * the placeholder was not hex, so the hex filter above removed it and the
+ * whole URL came back as an empty string. A function that needs a trick to
+ * call is a function missing a second entry point.
+ */
+function dhcmint_explorer_base($network = 'mainnet') {
 	$host = $network === 'mainnet' ? 'cardanoscan.io' : 'preprod.cardanoscan.io';
-	return 'https://' . $host . '/transaction/' . $hash;
+	return 'https://' . $host . '/transaction/';
 }
 
 /**

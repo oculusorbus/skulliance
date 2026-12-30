@@ -79,6 +79,80 @@ include 'header.php';
 .dm-art img{position:absolute;inset:0;width:100%;height:100%}
 .dm-f .nm{display:block;font-size:.84rem;margin-top:8px;color:#c8d8e8;word-break:break-word}
 .dm-f .sn{display:block;font-size:.72rem;color:#5a7888;letter-spacing:.06em}
+
+/* ================================================================== *
+ * THE MOMENT IT LANDS
+ *
+ * Minting is the one thing on this platform that cannot be undone, and
+ * the old ending was a line of text in a log. Somebody who has just
+ * signed a transaction with their own wallet needs to be told, without
+ * ambiguity, that it worked and that the thing is theirs.
+ *
+ * IT SHOWS THE ART, not a tick. The Fighter is what they minted and it
+ * is the only image that means anything here. The layers are cloned
+ * from the card they already selected, so there is no second request
+ * and nothing to wait for -- the IPFS copy exists, but a gateway that
+ * takes four seconds would put a grey box in the middle of the one
+ * screen that has to feel certain.
+ *
+ * TWO STAGES, BECAUSE THERE ARE TWO FACTS. "Sent" is not "on chain": a
+ * node accepting a transaction means it is valid, not that it is in a
+ * block. So the overlay opens in a waiting state that says exactly
+ * that, and only the confirmation gets the celebration. Reassurance
+ * that arrives before the thing is true is not reassurance.
+ * ================================================================== */
+#dm-done{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
+  background:rgba(3,8,14,.93);backdrop-filter:blur(3px);padding:20px}
+#dm-done.on{display:flex}
+#dm-done .box{width:100%;max-width:420px;text-align:center;position:relative}
+
+/* The art, and a ring that turns while the chain is deciding. */
+#dm-done .art{position:relative;width:min(300px,72vw);aspect-ratio:1;margin:0 auto 18px;
+  background:#050c14;overflow:hidden;border:1px solid rgba(0,200,160,.3)}
+#dm-done .art img{position:absolute;inset:0;width:100%;height:100%}
+#dm-done .ring{position:absolute;inset:-11px;border:2px solid transparent;
+  border-top-color:#00c8a0;border-radius:50%;animation:dm-spin 1.1s linear infinite}
+#dm-done.landed .ring{display:none}
+@keyframes dm-spin{to{transform:rotate(360deg)}}
+
+/* Confirmed: the art is lit rather than merely shown. */
+#dm-done.landed .art{animation:dm-pop .7s cubic-bezier(.17,.89,.32,1.28) both;
+  border-color:#00c8a0;box-shadow:0 0 0 1px #00c8a0,0 0 42px rgba(0,200,160,.45)}
+@keyframes dm-pop{0%{transform:scale(.92)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
+
+/* A sweep across the art, once, as it lands -- the chain closing. */
+#dm-done .sweep{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%)}
+#dm-done.landed .sweep{animation:dm-sweep .9s ease-out .15s both}
+@keyframes dm-sweep{0%{opacity:0;transform:translateX(-120%)}
+  25%{opacity:1}100%{opacity:0;transform:translateX(120%)}}
+
+#dm-done h3{margin:0 0 6px;font-size:1.3rem;letter-spacing:.04em;color:#e6f2ff}
+#dm-done.landed h3{color:#00c8a0}
+#dm-done .sub{margin:0 0 14px;font-size:.86rem;color:#9fb6c8;line-height:1.5}
+#dm-done .idt{font-size:.74rem;color:#5a7888;letter-spacing:.06em;word-break:break-all;
+  margin:0 0 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+#dm-done .idt b{color:#c8d8e8;font-weight:600}
+#dm-done .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#dm-done .acts a,#dm-done .acts button{font:inherit;font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;text-decoration:none;cursor:pointer;padding:9px 14px;
+  border:1px solid #00c8a0;color:#00c8a0;background:transparent}
+#dm-done .acts a:hover,#dm-done .acts button:hover{background:#00c8a0;color:#07111d}
+
+/* Sparks. Canvas, because sixty DOM nodes animating is sixty layout
+   invalidations, and this fires on a phone the moment a wallet returns. */
+#dm-spark{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/*
+ * NOBODY IS MADE ILL BY A CONFIRMATION. Reduced motion keeps the whole
+ * panel -- the art, the words, the link -- and drops only the movement.
+ * The information was always the point; the animation was the welcome.
+ */
+@media (prefers-reduced-motion:reduce){
+  #dm-done .ring{animation:none;border-top-color:transparent}
+  #dm-done.landed .art,#dm-done.landed .sweep{animation:none}
+  #dm-done .sweep{display:none}
+}
 .dm-tag{display:inline-block;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;
   padding:2px 6px;margin-top:6px;border:1px solid currentColor}
 .dm-minted{color:#00c8a0}.dm-wait{color:#e8b14c}.dm-no{color:#ff5c5c}
@@ -242,6 +316,12 @@ include 'header.php';
 <script>
 (function () {
   var NET = <?php echo json_encode($dm_net); ?>;
+  /* Where to send somebody to see it for themselves. The network is in the
+     HOSTNAME -- preprod.cardanoscan and cardanoscan are separate sites, and a
+     mainnet link to a preprod hash shows "not found", which reads as a failed
+     mint on the one screen that must not be ambiguous. */
+  var SCAN    = <?php echo json_encode(dhcmint_explorer_base($dm_net)); ?>;
+  var TESTNET = <?php echo $dm_test ? 'true' : 'false'; ?>;
   var api = null, tx = null, picked = null;
   var log = document.getElementById('dm-log');
   if (!log) return;
@@ -402,10 +482,180 @@ include 'header.php';
       say('Signed. Sending it to the chain.');
       return post('ajax/mint-submit.php', { fighter_id: picked, network: NET, witness: witness });
     }).then(function (d) {
-      say(d.ok ? 'MINTED. Transaction ' + d.tx_hash : 'No: ' + (d.error || 'could not submit'));
-      if (d.ok) tx = null;
+      say(d.ok ? 'SENT. Transaction ' + d.tx_hash : 'No: ' + (d.error || 'could not submit'));
+      if (!d.ok) return;
+      tx = null;
+      /* "Sent", not "minted" -- and then watch for the block that makes the
+         second word true. */
+      mintPending(String(d.tx_hash || ''));
+      watchForBlock(String(d.tx_hash || ''));
     }).catch(function (e) { say('Wallet problem: ' + (e && e.message ? e.message : e)); });
   };
+
+  /*
+   * THE OVERLAY IS BUILT ONCE AND REUSED, and it is created from script
+   * rather than sitting in the page because it is meaningless until a
+   * transaction exists -- a dialog in the markup is a dialog that shows up in
+   * a screen reader's list of regions on a page where nothing has happened.
+   */
+  var doneEl = null;
+  function doneOverlay() {
+    if (doneEl) return doneEl;
+    doneEl = document.createElement('div');
+    doneEl.id = 'dm-done';
+    doneEl.setAttribute('role', 'dialog');
+    doneEl.setAttribute('aria-modal', 'true');
+    doneEl.setAttribute('aria-labelledby', 'dm-done-h');
+    doneEl.innerHTML =
+        '<canvas id="dm-spark"></canvas>'
+      + '<div class="box">'
+      +   '<div class="art"><div class="ring"></div><div class="sweep"></div></div>'
+      +   '<h3 id="dm-done-h"></h3>'
+      +   '<p class="sub"></p>'
+      +   '<p class="idt"></p>'
+      +   '<div class="acts">'
+      +     '<a class="scan" href="#" target="_blank" rel="noopener">View on Cardanoscan</a>'
+      +     '<button type="button" class="shut">Close</button>'
+      +   '</div>'
+      + '</div>';
+    document.body.appendChild(doneEl);
+    doneEl.querySelector('.shut').onclick = function () { doneEl.classList.remove('on'); };
+    /* Escape closes it. It is celebratory, not a confirmation step -- nothing
+       is pending behind it and trapping somebody in it would be rude. */
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') doneEl.classList.remove('on');
+    });
+    return doneEl;
+  }
+
+  /*
+   * THE ART COMES FROM THE CARD THEY PICKED. Cloned, so the overlay shows the
+   * exact Fighter at the exact layer order the page already drew -- no second
+   * render, no gateway, nothing that can be slow at the one moment that must
+   * not be.
+   */
+  function showArt(el) {
+    var src = document.querySelector('.dm-f.sel .dm-art');
+    var art = el.querySelector('.art');
+    art.querySelectorAll('img').forEach(function (i) { i.remove(); });
+    if (!src) return;
+    src.querySelectorAll('img').forEach(function (i) {
+      var c = i.cloneNode(true);
+      c.removeAttribute('loading');   /* it is on screen; do not defer it */
+      art.appendChild(c);
+    });
+  }
+
+  /* Waiting on a block. Honest about which of the two facts is true. */
+  function mintPending(hash) {
+    var el = doneOverlay();
+    el.classList.remove('landed');
+    showArt(el);
+    el.querySelector('h3').textContent = 'Sent to the chain';
+    el.querySelector('.sub').textContent =
+      'Your wallet signed it and a node accepted it. It is not in a block yet - '
+      + 'that usually takes under a minute. Leave this open.';
+    el.querySelector('.idt').innerHTML = 'TX <b>' + esc(hash.slice(0, 20)) + '...</b>';
+    var scan = el.querySelector('.scan');
+    scan.href = SCAN + hash;
+    el.classList.add('on');
+  }
+
+  /* And the moment it is real. */
+  function mintLanded(d) {
+    var el = doneOverlay();
+    showArt(el);
+    var nm = (document.querySelector('.dm-f.sel .nm') || {}).textContent || 'Your Fighter';
+    el.querySelector('h3').textContent = 'It is on the blockchain';
+    el.querySelector('.sub').textContent =
+      nm + ' is minted. The token is in your wallet and it is yours - not held by '
+      + 'Skulliance, and not something the platform can take back.'
+      + (TESTNET ? ' This is the test network, so it cost nothing and is worth nothing.' : '');
+    el.querySelector('.idt').innerHTML =
+        (d.asset_name ? 'ASSET <b>' + esc(d.asset_name) + '</b><br>' : '')
+      + 'TX <b>' + esc(String(d.tx_hash || '').slice(0, 20)) + '...</b>';
+    el.querySelector('.scan').href = SCAN + (d.tx_hash || '');
+    el.classList.add('on', 'landed');
+    sparks(el);
+  }
+
+  function esc(t) {
+    return String(t).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /*
+   * SPARKS. Thrown from behind the art, falling with a little gravity, over
+   * in a second and a half. Deliberately short: a celebration that outstays
+   * its welcome is one people start clicking through.
+   */
+  function sparks(el) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var cv = el.querySelector('#dm-spark'), ctx = cv.getContext && cv.getContext('2d');
+    if (!ctx) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
+    ctx.scale(dpr, dpr);
+    var w = cv.clientWidth, h = cv.clientHeight, parts = [], i;
+    var box = el.querySelector('.art').getBoundingClientRect();
+    var ox = box.left + box.width / 2, oy = box.top + box.height / 2;
+    for (i = 0; i < 70; i++) {
+      var a = Math.random() * Math.PI * 2, sp = 2.4 + Math.random() * 5.6;
+      parts.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.6,
+                   life: 1, r: 1 + Math.random() * 2.2,
+                   c: Math.random() < 0.22 ? '255,255,255' : '0,200,160' });
+    }
+    var t0 = 0;
+    (function frame(ts) {
+      if (!t0) t0 = ts;
+      ctx.clearRect(0, 0, w, h);
+      var alive = 0;
+      for (i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        if (p.life <= 0) continue;
+        alive++;
+        p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.vx *= 0.99; p.life -= 0.016;
+        ctx.fillStyle = 'rgba(' + p.c + ',' + Math.max(p.life, 0).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      if (alive && ts - t0 < 2600) requestAnimationFrame(frame);
+      else ctx.clearRect(0, 0, w, h);
+    })(0);
+  }
+
+  /*
+   * WATCHING FOR THE BLOCK. Every five seconds for three minutes, then it
+   * stops and says so rather than spinning forever -- a ring that never
+   * resolves is worse than a sentence admitting we lost track of it. The row
+   * is still 'submitted' either way and the hourly sweep will catch it, which
+   * is what the message says.
+   */
+  function watchForBlock(hash) {
+    var tries = 0;
+    (function tick() {
+      post('ajax/mint-status.php', { fighter_id: picked, network: NET })
+        .then(function (d) {
+          if (d.state === 'confirmed') {
+            say('CONFIRMED - it is in a block.');
+            if (!d.tx_hash) d.tx_hash = hash;
+            mintLanded(d);
+            return;
+          }
+          if (++tries >= 36) {
+            say('Still not in a block after three minutes. The transaction was accepted, '
+              + 'so it is almost certainly fine - this page just stopped watching.');
+            var el = doneOverlay();
+            el.querySelector('.sub').textContent =
+              'Still waiting after three minutes. The transaction was accepted, so it is '
+              + 'almost certainly on its way; check Cardanoscan, or come back to this page.';
+            return;
+          }
+          setTimeout(tick, 5000);
+        })
+        .catch(function () { if (++tries < 36) setTimeout(tick, 5000); });
+    })();
+  }
 
   btn('dm-status').onclick = function () {
     post('ajax/mint-status.php', { fighter_id: picked, network: NET })
