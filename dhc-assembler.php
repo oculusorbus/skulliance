@@ -51,15 +51,22 @@ if (!isset($dhca_standalone)) $dhca_standalone = ($dhca_mode === 'sandbox');
 $dhc_base = dhcf_art_dir();
 
 // slot key => [label, directory under <base>/<size>/, optional]
+/*
+ * THE LABELS COME FROM dhcf_slot_label(), not from here. A minted Fighter's
+ * metadata files its traits under these same words, permanently, and while
+ * they were written out in two places the two disagreed -- the mint said
+ * "Effects" where this said "Effects 1", and "Weapon (Back)" where this said
+ * "Weapon (behind)".
+ */
 $dhc_slots = array(
-	'background' => array('Background',      'background', false),
-	'weaponBack' => array('Weapon (behind)', 'weapon',     true),
-	'torso'      => array('Torso',           'torso',      false),
+	'background' => array(dhcf_slot_label('background'), 'background', false),
+	'weaponBack' => array(dhcf_slot_label('weaponBack'), 'weapon',     true),
+	'torso'      => array(dhcf_slot_label('torso'), 'torso',      false),
 	// WEAPON BEFORE ARMS. A weapon is gripped, so the hand and forearm belong in
 	// front of it -- drawing arms first put the grip over the knuckles. Reported
 	// from the sandbox; the guessed order in LAYER-MANIFEST.json had it backwards.
-	'weapon'     => array('Weapon',          'weapon',     true),
-	'arms'       => array('Arms',            'arms',       true),
+	'weapon'     => array(dhcf_slot_label('weapon'), 'weapon',     true),
+	'arms'       => array(dhcf_slot_label('arms'), 'arms',       true),
 	// EFFECTS SIT JUST UNDER THE HEAD. They were behind the whole character for a
 	// while, which kept them off the face but also buried them behind the body.
 	// Here they cross the Fighter and stop short of the face, which is what an
@@ -67,11 +74,11 @@ $dhc_slots = array(
 	//
 	// Effects 2 draws over Effects 1 -- the pair is a bottom/top sandwich, not two
 	// interchangeable slots, so which one a trait goes in decides what covers what.
-	'effects1'   => array('Effects 1',       'effects',    true),
-	'effects2'   => array('Effects 2',       'effects',    true),
-	'head'       => array('Head',            'head',       false),
-	'headgear'   => array('Headgear',        'headgear',   true),
-	'companion'  => array('Companion',       'companion',  true),
+	'effects1'   => array(dhcf_slot_label('effects1'), 'effects',    true),
+	'effects2'   => array(dhcf_slot_label('effects2'), 'effects',    true),
+	'head'       => array(dhcf_slot_label('head'), 'head',       false),
+	'headgear'   => array(dhcf_slot_label('headgear'), 'headgear',   true),
+	'companion'  => array(dhcf_slot_label('companion'), 'companion',  true),
 );
 
 /*

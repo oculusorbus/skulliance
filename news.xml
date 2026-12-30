@@ -33,6 +33,21 @@
     <language>en</language>
 
     <item>
+      <title>Damaged DH Cop keeps its own battered torso</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-29-damaged-cop-armless-plate</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC Fighters</category>
+      <description>Put an Augmented Arms trait on a Damaged DH Cop #01 and the torso underneath was the clean DH Cop, not the damaged one. The damaged version of that cut now exists, so the torso stays battered whatever arms you put on it. The two weapon tabs are also renamed to Weapon Front and Weapon Back.</description>
+      <content:encoded><![CDATA[**When you wear an Augmented Arms trait, the torso underneath is swapped for a version with its own arms erased** - otherwise the torso's arms stick out from behind the new ones. Every torso has one of those cuts.
+
+Damaged DH Cop #01 did not. It borrowed the clean DH Cop's, which was measured at the time and was an exact match everywhere outside the arms, so nothing looked broken. But the damaged torso is damaged, and standing it up under a pair of augmented arms quietly replaced it with the undamaged one.
+
+The damaged cut now exists, at full resolution as well as on the builder, and the borrowing is switched off. If you have a Damaged DH Cop #01 wearing arms, it will look battered again the next time it is drawn - nothing about your Fighter changed, only which torso art it stands in.
+
+**Also:** the two weapon tabs are now **Weapon Front** and **Weapon Back**. They were *Weapon* and *Weapon (behind)*, which made the first one look like the weapon slot and the second like an accessory - they are a pair, and a Fighter can carry a different weapon in each.]]></content:encoded>
+    </item>
+    <item>
       <title>Every Fighter name is now one of a kind</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-29-unique-fighter-names</guid>

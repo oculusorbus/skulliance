@@ -22,7 +22,7 @@ Citizens 2: Fighters* collection.
 ## Building a Fighter
 
 The category tabs are ordered the way a Fighter actually gets built: **Torso,
-Head, Background, Effects 1, Effects 2, Arms, Weapon, Weapon (behind),
+Head, Background, Effects 1, Effects 2, Arms, Weapon Front, Weapon Back,
 Headgear, Companion**, and it opens on Torso. That is deliberately not the
 order the layers are *drawn* in — a background draws first because everything
 sits on it, but picking a backdrop before there is anything to stand on it

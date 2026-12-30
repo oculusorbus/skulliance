@@ -527,8 +527,66 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 		if (!isset($idx[$cat])) $cat = rtrim($slot, '0123456789');
 		if (!isset($idx[$cat])) $cat = $slot;
 
-		$meta[dhcmint_slot_label($slot)] = (string) ($idx[$cat][$slug]['name'] ?? $slug);
+		/*
+		 * AND IT REFUSES RATHER THAN FALLING BACK TO THE SLUG.
+		 *
+		 * This line used to end in `?? $slug`, which is how
+		 * "electric-morning-star" reached a rehearsal's metadata: the slot
+		 * lookup missed, nothing said so, and a slug went in the one place a
+		 * slug must never appear. A metadata key is permanent, so the
+		 * failure has to be loud at build time and not visible for the first
+		 * time on a marketplace.
+		 *
+		 * It throws for the same reason the missing image CID does, two
+		 * dozen lines up: there is no useful partial answer here.
+		 */
+		$label = dhcmint_slot_label($slot);
+		if (!isset($idx[$cat][$slug]['name']) || trim((string) $idx[$cat][$slug]['name']) === '') {
+			throw new RuntimeException("no trait name for $slot/$slug"
+				. " (looked in '$cat'): refusing to mint a slug as $label");
+		}
+		$meta[$label] = (string) $idx[$cat][$slug]['name'];
 	}
+
+	/*
+	 * AND THE SLUGS, under one nested key, because the names above cannot
+	 * rebuild the picture and the slugs can.
+	 *
+	 * WHAT THIS IS FOR. The image is a PNG on IPFS and the whole disaster
+	 * story for that pin is that rendering is byte-deterministic: the same
+	 * trait slugs through dhcf_layers() produce an identical PNG and
+	 * therefore an identical CID. That recovery needs SLUGS. The attributes
+	 * above are display NAMES, which is right for a marketplace and wrong
+	 * for rebuilding -- names are exactly the thing being renamed right now
+	 * (the trait audit changed 63 of them this week, and the artist's pass is
+	 * still outstanding), while a slug is the filename and is never touched.
+	 * A token minted today and read back after the next rename would describe
+	 * art nobody could find.
+	 *
+	 * THE SLOT IS PART OF IT, not just the trait. Effects 2 draws over
+	 * Effects 1, so a pair of effects in the other order is a different
+	 * picture; this records which slot each one was in.
+	 *
+	 * THE RULES VERSION IS THE OTHER HALF. Byte-identical means identical
+	 * under the layering rules of the day -- nudges, the armless-torso swap,
+	 * the arms/companion order. DHCF_RULES_VERSION is already stamped on
+	 * every saved Fighter for that reason; without it on chain, a later rule
+	 * change leaves an old token unreproducible with no way to tell which
+	 * rules it was drawn under.
+	 *
+	 * NESTED under one key so a marketplace iterating the top level shows the
+	 * trait names and not a wall of slugs, the same way `files` is nested.
+	 */
+	$recipe = array();
+	foreach ($traits as $slot => $slug) {
+		if ($slug === '' || $slug === null) continue;
+		$recipe[$slot] = (string) $slug;
+	}
+	$meta['recipe'] = array(
+		'rules'  => defined('DHCF_RULES_VERSION') ? DHCF_RULES_VERSION : '',
+		'traits' => $recipe,
+	);
+
 	return $meta;
 }
 
@@ -540,14 +598,23 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
  * 2"; the first is just "Effects", because "Effects 1" implies a set
  * where there is only sometimes one.
  */
+/*
+ * WHAT A SLOT IS CALLED IN THE METADATA, which is dhcf_slot_label() and
+ * nothing of its own.
+ *
+ * IT HAD ITS OWN LIST AND THE LIST WAS WRONG. It said "Effects" where the
+ * builder says "Effects 1", and "Weapon (Back)" where the builder said
+ * "Weapon (behind)". A minted Fighter's traits would have been filed under
+ * names no page on this platform uses -- permanently, because an attribute
+ * key cannot be corrected after it is minted. The same shape of mistake as
+ * dhcmint_asset_plain() spelling its own serial, found the same way.
+ *
+ * The fallback is kept for a slot added to the renderer and not yet to the
+ * label table; dhcf_slot_label() has the same one, so this is only reachable
+ * when the config is not loaded at all.
+ */
 function dhcmint_slot_label($slot) {
-	$special = array(
-		'weaponBack' => 'Weapon (Back)',
-		'effects1'   => 'Effects',
-		'effects2'   => 'Effects 2',
-	);
-	if (isset($special[$slot])) return $special[$slot];
-	/* camelCase and hyphens both become spaced words. */
+	if (function_exists('dhcf_slot_label')) return dhcf_slot_label($slot);
 	$s = preg_replace('/([a-z])([A-Z])/', '$1 $2', $slot);
 	return ucwords(str_replace('-', ' ', $s));
 }

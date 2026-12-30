@@ -214,9 +214,12 @@ if (!is_array($idx) || empty($idx['effects'])) {
 		array('background' => $bg[0], 'effects1' => $fx[0], 'effects2' => $fx[1]),
 		'bafyTEST', 'preprod');
 
-	ok(isset($meta['Effects']) && isset($meta['Effects 2']),
-	   'the two effects slots become Effects and Effects 2');
-	ok(($meta['Effects'] ?? '') === $idx['effects'][$fx[0]]['name'],
+	/* BOTH NUMBERED. This asserted "Effects" and "Effects 2" until the
+	   labels were unified with the builder's, which had always numbered both
+	   -- the bare one read as THE effects slot beside a numbered second. */
+	ok(isset($meta['Effects 1']) && isset($meta['Effects 2']),
+	   'the two effects slots are not both numbered');
+	ok(($meta['Effects 1'] ?? '') === $idx['effects'][$fx[0]]['name'],
 	   'and carry the trait NAME, not the slug');
 	ok(($meta['Background'] ?? '') === $idx['background'][$bg[0]]['name'],
 	   'an unnumbered slot still resolves');
@@ -371,7 +374,65 @@ $mint_src = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
  * FOUR PLACES HAVE TO HOLD THE LINE and they are checked separately, because
  * a count over the whole file passes while one of them has lost it.
  * ------------------------------------------------------------------------- */
-echo "\nfighter names are unique\n";
+/* ---------------------------------------------------------------- */
+echo "\nthe metadata says what the platform says\n";
+
+/* ONE AUTHORITY FOR SLOT LABELS. The mint kept its own list and it had
+   drifted: "Effects" where the builder says "Effects 1", "Weapon (Back)"
+   where the builder said "Weapon (behind)". An attribute key is permanent. */
+$asm_slots = (string) file_get_contents(__DIR__ . '/dhc-assembler.php');
+preg_match('/\$dhc_slots = array\((.*?)\n\);/s', $asm_slots, $sm);
+ok(!empty($sm[1]), 'could not read $dhc_slots out of the assembler');
+ok(strpos((string)($sm[1] ?? ''), "'Weapon (behind)'") === false
+   && preg_match("/=> array\('/", (string)($sm[1] ?? '')) !== 1,
+   'the assembler writes its slot labels out again instead of taking them from dhcf_slot_label()');
+ok(strpos($mint_src, '$special') === false,
+   'dhcmint_slot_label() keeps its own label list again');
+
+foreach (dhcf_slots() as $slot) {
+	ok(dhcmint_slot_label($slot) === dhcf_slot_label($slot),
+	   "the mint and the builder disagree about what to call $slot");
+}
+ok(dhcf_slot_label('effects1') === 'Effects 1' && dhcf_slot_label('effects2') === 'Effects 2',
+   'the effects slots are not both numbered, so one reads as the effects slot');
+ok(dhcf_slot_label('weapon') === 'Weapon Front' && dhcf_slot_label('weaponBack') === 'Weapon Back',
+   'the weapon slots are not both qualified, so the bare one reads as THE weapon slot');
+
+/* TWO SLOTS MUST NOT SHARE A LABEL. dhcmint_metadata() keys the map on it,
+   so a collision silently drops one trait off a minted Fighter. */
+$seen = array();
+foreach (dhcf_slots() as $slot) $seen[] = dhcf_slot_label($slot);
+ok(count($seen) === count(array_unique($seen)),
+   'two slots share a metadata label, so one trait would overwrite the other');
+
+/* A SLUG IS NEVER A VALUE. The lookup used to end in `?? $slug` and that is
+   how "electric-morning-star" reached a rehearsal's metadata. */
+/* The code, not the comment explaining why it is gone -- strip comments
+   first or this check reports the postmortem as the bug. */
+$mint_code = (string) preg_replace('!/\*.*?\*/!s', '', $mint_src);
+ok(strpos($mint_code, '?? $slug') === false,
+   'dhcmint_metadata() falls back to the slug again when a name does not resolve');
+$threw = false;
+try {
+	dhcmint_metadata(array('serial' => 1, 'name' => 'x'),
+		array('background' => 'not-a-real-trait'), 'QmTest', 'preprod');
+} catch (Exception $e) { $threw = true; }
+ok($threw, 'a trait with no name in the index mints as its slug instead of being refused');
+
+/* THE RECIPE IS WHAT REBUILDS THE PICTURE. The attributes are display names,
+   which is right for a marketplace and useless for recovery -- names are
+   being renamed, slugs never are. */
+$md = dhcmint_metadata(array('serial' => 449, 'name' => 'Red Reaper'),
+	array('torso' => 'dh-cop', 'effects1' => 'digital-bubbles-1'), 'QmTest', 'preprod');
+ok(isset($md['recipe']['traits']['torso']) && $md['recipe']['traits']['torso'] === 'dh-cop',
+   'the metadata carries no slugs, so a lapsed pin cannot be re-rendered from the chain');
+ok(isset($md['recipe']['traits']['effects1']),
+   'the recipe drops which effects slot a trait was in, which is a different picture');
+ok(!empty($md['recipe']['rules']) && $md['recipe']['rules'] === DHCF_RULES_VERSION,
+   'the recipe records no layering rules version, so byte-identical means nothing later');
+ok($md['Torso'] === 'DH Cop #01', 'the attributes are not the display names');
+
+echo "\nfighter names are unique";
 
 /* The canonical form is what makes a plain case-insensitive comparison
    sufficient. If it stops collapsing whitespace, "Red  Reaper" becomes a

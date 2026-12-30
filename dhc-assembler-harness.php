@@ -461,12 +461,21 @@ if (preg_match('/var TRAITS = (\{.*?\});\s*$/m', $out, $tm3)) {
  * asks this list, so these checks are what keeps the two from drifting.
  * ------------------------------------------------------------------------- */
 echo "\ntethered weapon halves\n";
-$front = array();
-if (preg_match('/\$dhc_weapon_front = array\((.*?)\);/s', $asm_src, $m)) {
-	preg_match_all("/'([a-z0-9-]+)'/", $m[1], $mm);
-	$front = $mm[1];
-}
-ok(count($front) >= 9, 'could not read $dhc_weapon_front out of the assembler');
+/*
+ * READ FROM THE CONFIG, NOT SCRAPED OUT OF THE VIEW. This parsed an inline
+ * `$dhc_weapon_front = array(...)` in dhc-assembler.php; the list has since
+ * moved to DHCF_WEAPON_FRONT and the assembler just calls
+ * dhcf_weapon_front(). The regex matched nothing, $front came back empty, and
+ * every check below failed against an empty list -- 26 red lines saying
+ * tethered weapons were drawn on top of each other when nothing was wrong
+ * with them at all. MAINTENANCE.md has the rule: a check that fails wrongly
+ * teaches you to ignore the file.
+ */
+$front = dhcf_weapon_front();
+ok(count($front) >= 9, 'DHCF_WEAPON_FRONT has fewer than 9 front weapons, which it has never had');
+/* And the assembler still ASKS for it, since this no longer reads its source. */
+ok(strpos($asm_src, '$dhc_weapon_front = dhcf_weapon_front();') !== false,
+   'the assembler no longer takes its front-weapon list from dhcf_weapon_front()');
 
 $pairs = array();
 foreach (DHCF_TETHERED as $a => $b) {

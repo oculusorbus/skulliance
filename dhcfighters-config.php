@@ -83,6 +83,66 @@ function dhcf_slots() {
 	             'effects1', 'effects2', 'head', 'headgear', 'companion');
 }
 
+/*
+ * WHAT A SLOT IS CALLED, in the builder's tabs and in a minted Fighter's
+ * metadata, which must be the same words.
+ *
+ * IT LIVES HERE BECAUSE IT HAD DRIFTED. The labels were written out in
+ * dhc-assembler.php's $dhc_slots, and lib/dhcmint-lib.php kept a second list
+ * for the metadata -- which said "Effects" where the builder says "Effects 1",
+ * and "Weapon (Back)" where the builder says "Weapon (behind)". A minted
+ * Fighter's traits would have been filed under names no page on this platform
+ * uses, permanently, which is the same mistake the asset name made.
+ *
+ * BOTH HALVES OF A PAIR ARE NAMED. The effects slots were already Effects 1
+ * and Effects 2 rather than Effects and Effects 2; the weapon slots were
+ * Weapon and Weapon (behind), which reads as a weapon and an accessory rather
+ * than as the pair it is. On a marketplace trait filter those become two
+ * unrelated categories and the bare one looks like THE weapon slot. So both
+ * are qualified, the way both effects slots are numbered.
+ *
+ * NO PARENTHESES ON THEM. "Weapon Front" and "Weapon Back" sit beside
+ * "Effects 1" and "Effects 2" as the same shape of label -- two plain words
+ * with nothing to punctuate -- and a bracket is awkward to type into a
+ * marketplace filter.
+ *
+ * AND THE TWO WEAPON SLOTS ARE NOT CONSOLIDATED INTO ONE, which was
+ * considered on the grounds that a strap is an arbitrary assembly artefact
+ * rather than a weapon. Two reasons it cannot be, and the second is the one
+ * that settles it.
+ *
+ * FIRST, A FIGHTER CAN WEAR TWO INDEPENDENT WEAPONS. Of 22 weapon traits, 16
+ * are halves of the 8 DHCF_TETHERED pairs -- one pick that fills both slots,
+ * which is the case that reads as redundant. That leaves 4 that are front
+ * only (Annihilation Belt, DH Raider Equipment, Plastic Blaster, Skull and
+ * Chains) and 2 that are back only (Axe, Electric Morning Star), so 8
+ * combinations put a genuinely different weapon in each slot. One key cannot
+ * hold both, and those are not fringe builds.
+ *
+ * SECOND, THE PARTITION IS NEWER THAN THE FIGHTERS. Plenty were assembled
+ * before the front/back rule existed and hold placements the assembler would
+ * refuse today. Two keys record what a Fighter actually wears; one key would
+ * have to choose which half to drop, on art the player picked deliberately.
+ */
+function dhcf_slot_label($slot) {
+	$labels = array(
+		'background' => 'Background',
+		'weaponBack' => 'Weapon Back',
+		'torso'      => 'Torso',
+		'weapon'     => 'Weapon Front',
+		'arms'       => 'Arms',
+		'effects1'   => 'Effects 1',
+		'effects2'   => 'Effects 2',
+		'head'       => 'Head',
+		'headgear'   => 'Headgear',
+		'companion'  => 'Companion',
+	);
+	if (isset($labels[$slot])) return $labels[$slot];
+	/* A slot nobody listed still gets a readable name rather than a slug --
+	   companionFront reads as Companion Front. */
+	return ucwords(str_replace('-', ' ', preg_replace('/([a-z])([A-Z])/', '$1 $2', $slot)));
+}
+
 function dhcf_slot_category($slot) {
 	switch ($slot) {
 		case 'weapon': case 'weaponBack': return 'weapon';
@@ -567,10 +627,21 @@ function dhcf_armless_mode($arms) {
  *
  * The hybrid restore layer still uses the torso's OWN art, so a single-sided
  * arm trait puts the damaged arm back, not a clean one.
+ *
+ * AND THE MAP IS NOW EMPTY, which is the right outcome rather than a loss.
+ * damaged-dh-cop-1 was the only row in it, borrowing DH Cop's plate because
+ * it did not have one of its own; the artist cut it on 2026-12-29 and it is
+ * now on disk at 1000px and at full resolution. The alias stopped being a
+ * careful reuse at that moment and became a lie: dhcf_armless_slug() kept
+ * returning 'dh-cop', so a Damaged DH Cop #01 wearing any arms trait rendered
+ * with the CLEAN cop's torso -- and would have minted that way.
+ *
+ * The mechanism stays. A pair measured pixel-identical outside the arms is
+ * still worth reusing, and the harness checks both halves of the bargain:
+ * the borrowed plate exists, and the borrower does not have one of its own.
+ * That second check is what caught this.
  */
-define('DHCF_ARMLESS_ALIAS', array(
-	'damaged-dh-cop-1' => 'dh-cop',
-));
+define('DHCF_ARMLESS_ALIAS', array());
 
 /**
  * Whose armless plate a torso uses. Itself, unless it borrows one.
