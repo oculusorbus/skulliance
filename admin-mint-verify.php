@@ -255,15 +255,39 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
         <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:14rem;overflow:auto"><?php
           echo htmlspecialchars(mb_substr($apList['raw'], 0, 1200)); ?></pre>
       <?php endif; ?>
+      <?php
+      /*
+       * A REAL CIP-68 DATUM. The reference token sits in a UTxO carrying
+       * an inline datum, and that datum is the metadata -- so this is the
+       * exact shape our own decoder has to read. Fetched from mainnet,
+       * from a collection that has been live for a long time, which is a
+       * far better specimen than whatever our first rehearsal produces.
+       */
+      if ($c68 && $names) {
+        $pick = '';
+        foreach ($names as $n) if (strpos($n, '000643b0') === 0) { $pick = $n; break; }
+        if ($pick !== '') {
+          $ut = mv_koios('mainnet', '/asset_utxos',
+                array('_asset_list' => array(array(strtolower($a['policy']), $pick)),
+                      '_extended' => true));
+          echo '<p class="adm-note"><b>A real reference token\'s UTxO</b> &mdash; asset name <code>'
+             . htmlspecialchars($pick) . '</code>, which is "'
+             . htmlspecialchars(@hex2bin(substr($pick, 8)) ?: '?') . '". HTTP '
+             . (int) $ut['status'] . '. The inline datum below is what a CIP-68 decoder reads.</p>';
+          echo '<pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;'
+             . 'max-height:28rem;overflow:auto">'
+             . htmlspecialchars(mb_substr($ut['raw'], 0, 3500)) . '</pre>';
+        }
+      }
+      ?>
     <?php endforeach; ?>
   <?php else: ?>
     <p class="adm-note">No collection here matches "Apprentice" with a policy id on it.</p>
   <?php endif; ?>
   <?php if (!$mv_hits): ?>
-    <p class="adm-note"><b>No CIP-68 assets found among the tracked NFTs.</b>
-      Everything the platform stakes looks to be CIP-25, which is the older and far more
-      common standard &mdash; so there is no local sample and the decoder waits for our own
-      first mint after all.</p>
+    <p class="adm-note"><small>(The fingerprint search finds nothing by design &mdash; a CIP-14
+      fingerprint hashes the policy and name together, so a label cannot show through it.
+      The policy lookup above is the one that answers this.)</small></p>
   <?php else: ?>
     <p class="adm-note"><span class="ok-dot">Found <?php echo count($mv_hits); ?></span>
       &mdash; fetching the first one's datum from mainnet Koios.</p>
