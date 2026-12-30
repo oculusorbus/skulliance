@@ -1125,6 +1125,40 @@ ok(!preg_match("~dhcmint_set_state\([^)]*'confirmed'~", $st_src),
  . 'and made less');
 
 /*
+ * APPROVAL IS A YES TO A BUILD, NOT TO A ROW.
+ *
+ * Without binding it to the trait set, a player could ask, be approved,
+ * rebuild the Fighter into something nobody has looked at, and mint it on the
+ * old yes -- the review bypassed by using it first. Bound to traits_hash,
+ * which is rewritten on every save, so an edit lapses the approval with no
+ * window between the two and nothing to remember to invalidate.
+ */
+ok(strpos($mint_src, "'approved_hash'") !== false,
+   'an approval does not record WHAT was approved, so it covers whatever the Fighter '
+ . 'becomes next');
+$gt = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 14000);
+ok(strpos($gt, 'hash_equals(') !== false,
+   'the gate accepts any approval without checking it is still the same Fighter, so '
+ . 'approve-then-change-then-mint walks straight through the review');
+ok(strpos($gt, "\$approvedHash !== ''") !== false,
+   'rows approved before this existed are refused, which un-approves finished work '
+ . 'instead of closing a hole');
+ok(strpos(fn_body($mint_src, 'dhcmint_approve'), 'traits_hash') !== false,
+   'approving does not record the trait set it approved');
+
+/*
+ * IT IS A TEST AND THE PAGE SAYS SO MORE THAN ONCE. Somebody who skims and
+ * comes away believing they minted a collectible has been misled by us.
+ */
+ok(strpos($mint_page, "'Test Mint a Fighter'") !== false,
+   'the heading does not say this is a test');
+ok(strpos($mint_page, "'Sign and test mint'") !== false,
+   'the button that takes the signature does not say which chain it is on');
+ok(strpos($mint_page, 'whether Skulliance exists or not') === false,
+   'the page tells players their Fighter outlives the platform, which reads as the '
+ . 'platform going away');
+
+/*
  * THE TOKEN MUST NAME WHAT THE PICTURE SHOWS. Driven, not grepped.
  *
  * dhcf_layers() drops a headgear or companion the head refuses, so it never

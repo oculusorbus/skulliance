@@ -307,6 +307,16 @@ function dhcmint_columns() {
 		   reject_reason -- one field for "what I told them", whether it ended
 		   in a revise or, for old rows, a refusal. */
 		'revised_at'    => "DATETIME NULL",
+		/*
+		 * WHAT WAS APPROVED, not merely that something was.
+		 *
+		 * The gate used to accept any non-empty approved_at, so a player could
+		 * ask, be approved, then rebuild the Fighter into something nobody had
+		 * looked at and mint it on the old yes. Binding the approval to the
+		 * trait set closes that: change one piece and the approval no longer
+		 * matches, so it lapses and has to be asked for again.
+		 */
+		'approved_hash' => "CHAR(40) NOT NULL DEFAULT ''",
 		'confirmed_at' => 'DATETIME NULL',
 		/* The nfts row this became, so the platform and the chain agree. */
 		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
@@ -466,6 +476,7 @@ function dhcmint_install($conn) {
 			approved_at   DATETIME NULL,
 			reject_reason TEXT         NULL,
 			revised_at    DATETIME     NULL,
+			approved_hash CHAR(40)     NOT NULL DEFAULT '',
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
 			built_by      INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1506,6 +1517,29 @@ function dhcmint_gate($conn, $userId, $fighterId, $network, $skipApproval = fals
 				? 'this Fighter is waiting to be approved for minting'
 				: 'ask to mint this Fighter first - it needs approving before it can be built');
 		}
+
+		/*
+		 * AND IT MUST STILL BE THE FIGHTER THAT WAS APPROVED.
+		 *
+		 * Without this the approval is a yes to a ROW, not to a build: ask,
+		 * get approved, rebuild into something nobody has looked at, mint it
+		 * on the old yes. The whole review is bypassed by using it first.
+		 *
+		 * Compared against the Fighter's live traits_hash, which is rewritten
+		 * on every save, so changing one piece lapses the approval
+		 * automatically -- there is nothing to remember to invalidate, and no
+		 * window between the edit and the invalidation.
+		 *
+		 * An EMPTY approved_hash is accepted: those are rows approved before
+		 * this existed, and refusing them would silently un-approve work
+		 * already done rather than closing a hole.
+		 */
+		$approvedHash = (string) ($row['approved_hash'] ?? '');
+		$liveHash     = (string) ($f['traits_hash'] ?? '');
+		if ($approvedHash !== '' && $liveHash !== '' && !hash_equals($approvedHash, $liveHash)) {
+			return $no('this Fighter has changed since it was approved, so it needs another '
+			         . 'look - ask to mint it again');
+		}
 	}
 
 	return array('ok' => true, 'error' => '', 'fighter' => $f, 'traits' => $traits);
@@ -1880,9 +1914,22 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 }
 
 function dhcmint_approve($conn, $rowId, $adminId) {
+	/*
+	 * THE APPROVAL IS BOUND TO WHAT WAS LOOKED AT. Read first, because once
+	 * the state is written the chance to record what it applied to is gone --
+	 * and an approval that does not say what it approved is an approval that
+	 * covers whatever the Fighter becomes next.
+	 */
+	$h = @$conn->query(sprintf(
+		"SELECT f.traits_hash FROM dhc_mints m
+		   INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		  WHERE m.id = %d LIMIT 1", (int) $rowId));
+	$hash = $h && $h->num_rows ? (string) $h->fetch_assoc()['traits_hash'] : '';
+
 	$ok = dhcmint_set_state($conn, $rowId, 'approved', array(
 		'approved_by'   => (int) $adminId,
 		'approved_at'   => date('Y-m-d H:i:s'),
+		'approved_hash' => $hash,
 		'reject_reason' => '',
 	));
 	if (!$ok) return false;

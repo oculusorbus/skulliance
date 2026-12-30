@@ -4,8 +4,8 @@
  *
  * WHAT THIS IS. A Fighter lives in this database: assembled from traits you
  * earned, numbered, named, and playable. Minting puts it on Cardano as a
- * CIP-68 token, which makes it yours in a way the platform cannot take back
- * and you can sell to somebody else.
+ * CIP-68 token: a real asset held in the player's own wallet, which they can
+ * keep, trade or sell.
  *
  * TESTNET FIRST, WITH THE COMMUNITY. This runs on preprod before it ever runs
  * on mainnet, deliberately and in public: fifty people with different wallets
@@ -473,12 +473,22 @@ $dhcnav_at = 'mint';
 include 'dhc-nav.php';
 ?>
 <header class="dm-hero">
-  <h1>Mint a Fighter</h1>
-  <p class="dm-lede">Your Fighter lives in this database. Minting puts it on Cardano,
-  in your own wallet, where it is yours whether Skulliance exists or not.</p>
+  <h1><?php echo $dm_test ? 'Test Mint a Fighter' : 'Mint a Fighter'; ?></h1>
+  <p class="dm-lede">Minting turns your Fighter into a real asset on Cardano, held in your
+  own wallet &mdash; yours to keep, to trade, or to sell.</p>
   <?php if ($dm_test): ?>
-    <p class="dm-pill"><span>Test run</span> Cardano&rsquo;s Preprod network. Costs nothing,
-    worth nothing, and you are doing us a favour.</p>
+    <?php
+    /*
+     * SAID THREE TIMES, ON PURPOSE: in the heading, here, and again on the
+     * screen that confirms the mint. Somebody who skims this page and comes
+     * away believing they minted a collectible has been misled by us, and the
+     * one place that cannot happen is the page taking the signature.
+     */
+    ?>
+    <p class="dm-pill"><span>Test mint</span> This is a rehearsal on Cardano&rsquo;s
+    <b>Preprod</b> test network. It costs nothing, what you mint is <b>not</b> the real
+    collectible and is worth nothing, and the real mint comes later. You are doing us a
+    favour by breaking it first.</p>
   <?php endif; ?>
 </header>
 
@@ -951,7 +961,7 @@ include 'dhc-nav.php';
       return;
     }
     /* sign */
-    button('Sign and mint', function (done) { sign(done); });
+    button(TESTNET ? 'Sign and test mint' : 'Sign and mint', function (done) { sign(done); });
   }
 
   /* --- choosing, filtering, changing your mind ---------------------- */
@@ -1213,8 +1223,8 @@ include 'dhc-nav.php';
     var nm = (document.querySelector('.dm-f.sel .nm') || {}).textContent || 'Your Fighter';
     el.querySelector('h3').textContent = 'It is on the blockchain';
     el.querySelector('.sub').textContent =
-      nm + ' is minted. The token is in your wallet and it is yours - not held by '
-      + 'Skulliance, and not something the platform can take back.'
+      nm + ' is minted. The token is in your wallet now - yours to keep, to trade, '
+      + 'or to sell.'
       + (TESTNET ? ' This is the test network, so it cost nothing and is worth nothing.' : '');
     el.querySelector('.idt').innerHTML =
         (d.asset_name ? 'ASSET <b>' + esc(d.asset_name) + '</b><br>' : '')

@@ -1,13 +1,13 @@
 # Minting a Fighter
 
-**Your Fighter lives in this database. Minting puts it on Cardano, where it
-is yours whether Skulliance exists or not.**
+**Minting turns your Fighter into a real asset on Cardano, held in your own
+wallet — yours to keep, to trade, or to sell.**
 
 A Fighter you assemble is a record on this platform: numbered, named, playable
 in the [[games-dhc-arena]] and against [[games-dhc-bosses]]. That record is
-only as permanent as the platform is. Minting turns it into a token on the
-Cardano blockchain — one you hold in your own wallet, can sell to somebody
-else, and that nobody here can take back or edit away.
+a record on this platform. Minting also makes it a token on the Cardano
+blockchain — one you hold in your own wallet, can trade or sell, and that
+travels with you wherever you take it.
 
 Minting is **optional**. Everything a Fighter does on the platform, it does
 whether or not it has ever been minted.
