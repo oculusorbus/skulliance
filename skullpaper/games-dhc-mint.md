@@ -100,13 +100,14 @@ guarantee, not an estimate, so no discount can ever reduce it.
 |---|---|
 | Member | 5% |
 | Elite | 10% |
-| Inner Circle | 20% |
-| Each Diamond Skull | 1% |
+| Inner Circle | 15% |
+| Each Diamond Skull | 2% |
+| Holding the original DHC2 collection | 5% |
 
 They stack, and they are **capped at 25%** — which is exactly the treasury's
 share, so the most discounted mint on the platform still pays the artist in
 full and simply gives the treasury nothing. Inner Circle plus five Diamond
-Skulls reaches the cap. See [[diamond-skulls]] and [[staking-membership]].
+Skulls reaches the cap exactly. See [[diamond-skulls]] and [[staking-membership]].
 
 ---
 

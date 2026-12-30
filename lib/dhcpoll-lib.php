@@ -99,8 +99,8 @@ function dhcpoll_current() {
 		 * arithmetic, not a promise.
 		 */
 		'note'  => 'Discounts come out of the Skulliance treasury\'s share only - they never '
-		         . 'reduce what Maxingo is paid. Members 5% off, Elite 10%, Inner Circle 20%, '
-		         . '1% more per Diamond Skull, 5% for holding the original DHC2 collection, '
+		         . 'reduce what Maxingo is paid. Members 5% off, Elite 10%, Inner Circle 15%, '
+		         . '2% more per Diamond Skull, 5% for holding the original DHC2 collection, '
 		         . 'up to 25% in total.',
 		/*
 		 * A SLIDER, NOT A LIST OF PRICES.

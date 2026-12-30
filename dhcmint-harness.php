@@ -717,10 +717,19 @@ ok(dhcmint_skull_discount(0) === 0, 'no skulls should be no discount');
  * than an Elite member -- the tier is what should reward commitment to the
  * platform, the skulls are a bonus on top.
  */
-ok(dhcmint_skull_discount(1) === 1, 'a Diamond Skull is not a flat 1%');
-ok(dhcmint_skull_discount(6) === 6, 'the skull discount does not scale one per skull');
+/*
+ * TWO PER SKULL, AND INNER CIRCLE AT 15 TO MAKE ROOM FOR IT.
+ *
+ * The cap is the treasury's whole share, 25 -- not a number anybody picked.
+ * Inner Circle at 20 left the skulls five points to share between them, so
+ * every skull HAD to be worth a token 1% and the thing people actually
+ * collect became the least valuable axis on the ladder. At 15 there are ten
+ * points of headroom and two skulls are worth a whole membership tier.
+ */
+ok(dhcmint_skull_discount(1) === 2, 'a Diamond Skull is not worth 2%');
+ok(dhcmint_skull_discount(6) === 12, 'the skull discount does not scale two per skull');
 ok(dhcmint_tier_discount('member') === 5 && dhcmint_tier_discount('elite') === 10
-   && dhcmint_tier_discount('innercircle') === 20, 'the tier ladder has changed');
+   && dhcmint_tier_discount('innercircle') === 15, 'the tier ladder has changed');
 /* Inner Circle plus five skulls is exactly the cap, by construction. */
 ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
    'the top of the ladder no longer lands exactly on the 25% cap');
@@ -1059,13 +1068,14 @@ ok(strpos($ss, 'SELECT state FROM dhc_mints') !== false,
  * whole share -- which is what makes "the artist is paid in full on every
  * mint" true rather than approximately true.
  */
-ok(strpos($mint_all, "'innercircle' => 20") !== false,
-   'the Inner Circle discount is not 20%, which is the figure the artist was given');
+ok(strpos($mint_all, "'innercircle' => 15") !== false,
+   'the Inner Circle discount has moved off 15%, which is what leaves the Diamond Skulls '
+ . 'room to be worth collecting');
 ok(strpos($mint_all, "'member' => 5, 'elite' => 10") !== false,
    'the member and elite discounts have moved from 5 and 10');
 $sd = fn_body($mint_all, 'dhcmint_skull_discount');
-ok(strpos($sd, 'return $n > 0 ? $n : 0;') !== false,
-   'a Diamond Skull is not worth a flat 1%, so the first skull is worth more than the rest');
+ok(strpos($sd, 'return $n > 0 ? $n * 2 : 0;') !== false,
+   'the skull discount tapers again, so the first skull is worth more than the rest');
 ok(strpos(fn_body($mint_all, 'dhcmint_discount'), 'dhcmint_artist_share(') !== false,
    'the discount cap is not derived from the artist share, so the two can drift and a '
  . 'discount can start eating the artist\'s cut');

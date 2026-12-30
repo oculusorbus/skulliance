@@ -216,11 +216,20 @@ function dhcmint_tier() {
 }
 
 function dhcmint_tier_discount($tier) {
-	/* 5 / 10 / 20, as put to the artist on 2026-12-31. Inner Circle at 20
-	   plus five Diamond Skulls is exactly the 25% cap, which is the whole
-	   treasury share -- the most generous holder on the platform pays the
-	   artist's cut and nothing else. */
-	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 20);
+	/*
+	 * 5 / 10 / 15, AND THE REASON IS THE HEADROOM.
+	 *
+	 * Inner Circle sat at 20, and with the cap at 25 -- which is the
+	 * treasury's whole share, not a number anybody picked -- that left the
+	 * Diamond Skulls five points to share between them. Every skull HAD to
+	 * be worth a token 1%, which made the thing people actually collect the
+	 * least valuable axis on the ladder.
+	 *
+	 * At 15 there are ten points of headroom and a skull can be worth 2%, so
+	 * holding two is worth as much as a whole membership tier. Inner Circle
+	 * plus five skulls still lands exactly on the cap.
+	 */
+	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 15);
 	return isset($v[$tier]) ? $v[$tier] : 0;
 }
 
@@ -235,15 +244,20 @@ function dhcmint_tier_discount($tier) {
  */
 function dhcmint_skull_discount($n) {
 	/*
-	 * ONE PER SKULL, FLAT. This used to be 5 for the first and 1 for each
-	 * after, which made the first skull worth five times the second and gave
-	 * someone holding one a bigger discount than an Elite member. A flat 1%
-	 * is what was put to the artist, and it is the honest shape: every skull
-	 * counts the same, and the tier is what rewards commitment to the
-	 * platform rather than to one asset.
+	 * TWO PER SKULL, FLAT.
+	 *
+	 * It was 5 for the first and 1 for each after -- which made the first
+	 * skull worth five times the second and handed a one-skull holder a
+	 * better deal than an Elite member. Then a flat 1%, which was honest but
+	 * worth so little against a 20% tier that collecting them barely
+	 * registered. At 2% a typical holding of two is worth a whole membership
+	 * tier, and five reaches the cap on its own.
+	 *
+	 * Flat rather than tapering: every skull counts the same, and the tier is
+	 * what rewards commitment to the platform rather than to one asset.
 	 */
 	$n = (int) $n;
-	return $n > 0 ? $n : 0;
+	return $n > 0 ? $n * 2 : 0;
 }
 
 /**
