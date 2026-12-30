@@ -471,7 +471,7 @@ if (!defined('DHCM_RENDERED')) {
       mint.className = 'on done';
       mint.href = mi.tx;
       mint.target = '_blank';
-      mint.textContent = '\u26C3 On chain';
+      mint.textContent = '\u26D3 On chain';
       mint.title = mi.asset ? 'Look up ' + mi.asset + ' on Cardanoscan' : 'Look this up on Cardanoscan';
     } else if (mine && mi.open) {
       mint.className = 'on';
@@ -479,7 +479,7 @@ if (!defined('DHCM_RENDERED')) {
          serial, and the database id is nobody's business in a URL. */
       mint.href = 'dhcmint.php?fighter=' + f.serial;
       mint.target = '';
-      mint.textContent = mi.open === 'preprod' ? '\u26C3 Test mint' : '\u26C3 Mint';
+      mint.textContent = mi.open === 'preprod' ? '\u26D3 Test mint' : '\u26D3 Mint';
       mint.title = mi.open === 'preprod'
         ? 'Mint this on the test network - free, and worth nothing'
         : 'Mint this as an NFT on Cardano';

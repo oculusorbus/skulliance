@@ -11,10 +11,13 @@ place on the board.
 The art is by **[Maxingo](https://x.com/MMAXI404)**, from the *Digital Hell
 Citizens 2: Fighters* collection.
 
-> [Maxingo](https://x.com/MMAXI404) shared the trait art so this could be built, and what you assemble
-> here is **not an NFT** — it cannot be minted, and earning a trait gives you no
-> ownership of the artwork. The genuine, ownable Fighters are the
-> [Digital Hell Citizens 2 collection on wayup](https://www.wayup.io/collection/b31a34ca2b08bfc905d2b630c9317d148554303fa7f0d605fd651cb5)
+> [Maxingo](https://x.com/MMAXI404) shared the trait art so this could be built, and earning a trait
+> gives you no ownership of the artwork itself. A Fighter you assemble is a
+> record on this platform — but it **can** now be minted as an NFT, with the
+> artist paid on every mint. See [[games-dhc-mint]].
+>
+> The original, separate collection is
+> [Digital Hell Citizens 2 on wayup](https://www.wayup.io/collection/b31a34ca2b08bfc905d2b630c9317d148554303fa7f0d605fd651cb5)
 > — if this gets you excited about the art, that is where to go.
 
 ---

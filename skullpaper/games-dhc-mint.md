@@ -1,0 +1,124 @@
+# Minting a Fighter
+
+**Your Fighter lives in this database. Minting puts it on Cardano, where it
+is yours whether Skulliance exists or not.**
+
+A Fighter you assemble is a record on this platform: numbered, named, playable
+in the [[games-dhc-arena]] and against [[games-dhc-bosses]]. That record is
+only as permanent as the platform is. Minting turns it into a token on the
+Cardano blockchain — one you hold in your own wallet, can sell to somebody
+else, and that nobody here can take back or edit away.
+
+Minting is **optional**. Everything a Fighter does on the platform, it does
+whether or not it has ever been minted.
+
+> **Right now this runs on the test network.** Preprod tokens cost nothing,
+> are worth nothing, and sit under a different policy from the real
+> collection. We are running it in public on purpose: fifty people with
+> different wallets find in an afternoon what one person clicking through
+> finds in a month.
+
+---
+
+## How to mint one
+
+Open **Mint** from the menu, or press the ⛓ button on any Fighter of yours in
+the [[platform-gallery]]. That link carries the Fighter with it, so the mint
+page opens with the right one already chosen.
+
+1. **Pick the Fighter.** It has to be named — every Fighter in this collection
+   is called something its builder chose, and the name goes into the token.
+2. **Ask to mint it.** A human looks at it first. See below.
+3. **Prepare it.** The full-resolution artwork is rendered and pinned to IPFS,
+   so the token points at a picture that outlives us.
+4. **Connect your wallet and build.** You are shown the price in dollars and
+   in ADA before anything is signed.
+5. **Sign.** Your wallet asks; nothing leaves your wallet until you say yes.
+6. **Wait for the block.** The page watches, and tells you when it has landed
+   rather than when it was sent — those are two different facts.
+
+---
+
+## Every Fighter is looked at first
+
+Minting cannot be undone, and a Fighter is composited from nine independent
+layers. Pieces can collide in ways no rule catches, so each request is
+reviewed by a human before it can be minted.
+
+If a combination is turned down, you are told why. Anyone who already holds
+one keeps it — a bar stops something being **minted**, not built.
+
+Approval is announced in the Discord **⛓ mints** channel, and so is every
+mint that lands. Refusals are not announced; that is between you and whoever
+reviewed it.
+
+---
+
+## Names are unique
+
+No two Fighters on the platform may share a name. The assembler checks while
+you type, and the mint checks again — because the name is written into the
+token and permanent once it is there.
+
+---
+
+## What it costs, and who gets it
+
+The price is set in **US dollars** and converted to ADA at the moment you
+build, using a live rate from two independent sources that must agree. The
+figure you are shown is the figure written into the transaction you sign.
+
+The money is split, on chain, in the same transaction:
+
+- Most of it goes **straight to the artist**, [Maxingo](https://x.com/MMAXI404),
+  who draws every trait. No invoicing, no waiting on us.
+- The rest goes to the **Skulliance treasury**, which is what pays for
+  building and running all of this.
+
+There is also the Cardano network fee itself, a fraction of an ADA, which goes
+to the network and not to us.
+
+### Holder discounts
+
+Discounts come out of the **treasury's share only** — the artist's cut is a
+guarantee, not an estimate, so no discount can ever reduce it.
+
+| | |
+|---|---|
+| Member | 5% |
+| Elite | 10% |
+| Inner Circle | 15% |
+| First Diamond Skull | 5% |
+| Each further Diamond Skull | 1% |
+
+They stack, and they are **capped at 25%** — which is exactly the treasury's
+share. Holding six Diamond Skulls and Inner Circle reaches the cap. See
+[[diamond-skulls]] and [[staking-membership]].
+
+---
+
+## What the token actually is
+
+A **CIP-68** NFT, which is the Cardano standard for a token whose details can
+be updated later. It is really two tokens: a *reference* token that holds the
+Fighter's details, and the *user* token that sits in your wallet. You hold the
+second one.
+
+This is why Fighters can be minted at all. A Fighter can be re-rendered if the
+art is improved or a trait is renamed, and the token follows — without that,
+minting would freeze every Fighter at whatever the art looked like the day it
+was minted.
+
+The details written into the token are only what is necessary: its name, its
+number, the artwork, and its traits. Nothing else.
+
+---
+
+## After it is minted
+
+- **The Fighter is locked.** It cannot be rebuilt, renamed or disassembled,
+  because the chain says what it is and the two must not disagree.
+- **It keeps playing.** Arena, bosses, rarity — all unchanged.
+- **Its number is retired.** No future Fighter takes that serial.
+- **Selling it transfers it.** The platform follows the token: whoever holds
+  it is who the Fighter belongs to here.
