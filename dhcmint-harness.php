@@ -1122,9 +1122,21 @@ ok(strpos($mint_page, 'prefers-reduced-motion') !== false,
 /* The art is cloned from the page, not fetched: a gateway that takes four
    seconds would put a grey box in the middle of the one screen that must
    feel certain. */
-ok(strpos($mint_page, "querySelector('.dm-f.sel .dm-art')") !== false,
+/*
+ * THE CONFIRMATION SHOWED AN EMPTY FRAME. It cloned from '.dm-f.sel .dm-art'
+ * and the rewrite that collapses the grid stopped setting that class, so the
+ * query found nothing and the guard returned early -- a blank box at the one
+ * moment the artwork is the entire point. Caught on a real mint, not here.
+ *
+ * It clones from the card ELEMENT now. A reference cannot fall out of step
+ * with a class name, which is why this asserts the absence of that selector
+ * as well as the presence of the right one.
+ */
+ok(strpos($mint_page, "card ? card.querySelector('.dm-art') : null") !== false,
    'the overlay does not show the Fighter they minted, which is the only image that '
  . 'means anything on that screen');
+ok(strpos($mint_page, "querySelector('.dm-f.sel .dm-art')") === false,
+   'the artwork is found by a CSS class again, which is how it came to show nothing');
 ok(strpos($mint_page, 'dhcmint_explorer_base(') !== false,
    'the explorer link is built in the page rather than from the one function that knows '
  . 'preprod and mainnet are different sites');

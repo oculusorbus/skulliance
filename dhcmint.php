@@ -1012,6 +1012,8 @@ include 'dhc-nav.php';
          + 'its builder chose - name it on the Fighters page first.', 'bad');
       return;
     }
+    cards.forEach(function (o) { o.classList.remove('sel'); });
+    c.classList.add('sel');
     card = c;
     tx = null;
     log.textContent = 'Chose ' + c.querySelector('.nm').textContent;
@@ -1235,7 +1237,19 @@ include 'dhc-nav.php';
    * not be.
    */
   function showArt(el) {
-    var src = document.querySelector('.dm-f.sel .dm-art');
+    /*
+     * FROM THE CARD WE ARE HOLDING, not from a class on it.
+     *
+     * This queried '.dm-f.sel .dm-art' and the rewrite that collapsed the
+     * grid stopped setting that class -- so the query found nothing, the
+     * guard below returned early, and the confirmation screen showed an EMPTY
+     * FRAME at the one moment the artwork is the entire point. Reported from
+     * a real mint.
+     *
+     * `card` is the element itself. A reference cannot fall out of step with
+     * a class name.
+     */
+    var src = card ? card.querySelector('.dm-art') : null;
     var art = el.querySelector('.art');
     art.querySelectorAll('img').forEach(function (i) { i.remove(); });
     if (!src) return;
@@ -1265,7 +1279,7 @@ include 'dhc-nav.php';
   function mintLanded(d) {
     var el = doneOverlay();
     showArt(el);
-    var nm = (document.querySelector('.dm-f.sel .nm') || {}).textContent || 'Your Fighter';
+    var nm = (card && card.querySelector('.nm').textContent) || 'Your Fighter';
     el.querySelector('h3').textContent = 'It is on the blockchain';
     el.querySelector('.sub').textContent =
       nm + ' is minted. The token is in your wallet now - yours to keep, to trade, '
