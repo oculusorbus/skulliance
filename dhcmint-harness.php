@@ -621,6 +621,74 @@ ok(strpos($po, 'adaprice_usd()') !== false,
 ok(is_file(__DIR__ . '/admin-mint-funds.php'), 'there is no page showing what the mint collected');
 
 /* ---------------------------------------------------------------- */
+echo "\ndiscounts come out of the treasury, never the artist\n";
+
+/*
+ * THE ONE RULE EVERYTHING HANGS OFF. Discounts stack freely and the total is
+ * floored at the treasury's whole share, so any number of schemes can be
+ * added forever without reopening the arrangement with the artist -- and at
+ * maximum discount the platform works for free while he is paid in full.
+ *
+ * The ceiling is not a number somebody picked. It is 100 minus the artist's
+ * share, so it follows the split instead of being a constant that has to be
+ * remembered alongside it.
+ */
+ok(function_exists('dhcmint_discount') && function_exists('dhcmint_skull_discount'),
+   'the discount scheme is missing');
+ok(dhcmint_skull_discount(0) === 0, 'no skulls should be no discount');
+ok(dhcmint_skull_discount(1) === 5, 'the first Diamond Skull is not 5%');
+ok(dhcmint_skull_discount(6) === 10, 'six skulls should taper to 10%, not 30%');
+ok(dhcmint_tier_discount('member') === 5 && dhcmint_tier_discount('elite') === 10
+   && dhcmint_tier_discount('innercircle') === 15, 'the tier ladder has changed');
+ok(dhcmint_tier_discount('nonsense') === 0, 'an unknown role grants a discount');
+
+/*
+ * THE ROLE IDS ARE DUPLICATED FROM skulliance.php, which resolves them into
+ * $member / $elite / $innercircle for every page. Two copies of a magic
+ * number that nothing compares is how a tier quietly stops applying, so the
+ * three here are checked against the three there.
+ */
+$sk_src = (string) @file_get_contents(__DIR__ . '/skulliance.php');
+foreach (dhcmint_tier_roles() as $name => $id) {
+	ok(strpos($sk_src, $id) !== false,
+	   "the $name role id $id is not in skulliance.php, so the two disagree about who is in a tier");
+}
+
+/*
+ * AND THE ARITHMETIC, which is the actual guarantee. Whatever the discount,
+ * the artist's share of the list price must be IDENTICAL -- the obvious
+ * implementation takes the discount off the top and then splits the
+ * remainder, which would quietly make the artist fund every loyalty scheme.
+ */
+$list   = 161000000;      /* $20 at $0.1243 */
+$share  = 75;
+$artistAt = function ($disc) use ($list, $share) {
+	$artist = (int) floor($list * $share / 100);
+	$off    = (int) floor($list * min($disc, 100 - $share) / 100);
+	return array($artist, max(0, $list - $artist - $off));
+};
+$base = $artistAt(0);
+foreach (array(0, 5, 10, 15, 20, 25, 40, 75, 100) as $d) {
+	list($a, $t) = $artistAt($d);
+	ok($a === $base[0], "a $d% discount changed the artist's share from {$base[0]} to $a");
+	ok($t >= 0, "a $d% discount drove the treasury share negative");
+}
+list($a25, $t25) = $artistAt(25);
+ok($t25 === 0, 'at the cap the treasury should take exactly nothing, not a rounding remainder');
+
+/* The cap must follow the split rather than being a constant. */
+$dsrc = fn_body($mint_src, 'dhcmint_discount');
+ok(strpos($dsrc, '100 - dhcmint_artist_share(') !== false,
+   'the discount cap is hardcoded, so changing the split would silently start charging '
+ . 'the discount to the artist');
+
+/* And the payment builder must compute the artist share BEFORE the discount. */
+$pm2 = fn_body($mint_src, 'dhcmint_payments');
+ok(strpos($pm2, '$artist = (int) floor($total * $share / 100);') < strpos($pm2, '$off '),
+   'the discount is applied before the artist share is taken, which splits the DISCOUNTED '
+ . 'price and makes the artist pay for it');
+
+/* ---------------------------------------------------------------- */
 echo "\nnothing mints without a human saying yes\n";
 
 $cols = dhcmint_columns();

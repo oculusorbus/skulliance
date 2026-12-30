@@ -383,6 +383,13 @@ registered the wallet holding it, the Fighter moves to them and they can play
 it. Until then it stays with you - the Fighter follows the token when the token
 is *seen* somewhere new, never merely because it has gone from where it was.
 
+**Holders pay less.** A Member mints at 5% off, Elite at 10%, Inner Circle at
+15%, and Diamond Skulls add 5% for the first and 1% for each one after - so an
+Inner Circle holder with six skulls reaches the maximum 25%. Discounts stack
+and the total is capped at 25%, which is exactly the platform's share of the
+price: **every discount comes out of Skulliance's cut, never the artist's.**
+Whatever you pay, the share funding new traits is the same.
+
 **A Fighter has to be named before it can be minted.** The number is a default,
 not a name, and every piece in the collection is called something its builder
 chose. An unnamed Fighter is refused at the mint with a note saying so, rather

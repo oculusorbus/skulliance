@@ -872,7 +872,7 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	 */
 	/* What it costs, at today's rate. Refuses if the price is set and no
 	   current rate can be had -- see dhcmint_payments(). */
-	$pay = dhcmint_payments($conn, $network);
+	$pay = dhcmint_payments($conn, $network, null, (int) ($fighter['user_id'] ?? 0));
 	if (empty($pay['ok'])) return array('ok' => false, 'error' => $pay['error']);
 
 	$r = ctx_build_mint(array(
@@ -893,6 +893,8 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	             'assetName' => $r['asset_name'], 'policyId' => $r['policy_id'],
 	             'fee' => $r['fee'], 'txId' => $r['tx_id'], 'builder' => 'native',
 	             'price_usd' => $pay['usd'], 'ada_rate' => $pay['rate'],
+	             'discount' => $pay['discount'], 'saved' => (int) $pay['saved'],
+	             'list_total' => (int) $pay['list'],
 	             'paid_artist' => (int) ($pay['artist'] ?? 0),
 	             'paid_treasury' => (int) ($pay['treasury'] ?? 0),
 	             'paid_total' => (int) ($pay['total'] ?? 0));
@@ -2103,7 +2105,7 @@ function dhcmint_artist_share($conn, $network) {
  *
  * Returns array('ok','payments'=>[],'usd','rate','error').
  */
-function dhcmint_payments($conn, $network, $usd = null) {
+function dhcmint_payments($conn, $network, $usd = null, $userId = 0) {
 	if (!function_exists('adaprice_usd')) {
 		require_once __DIR__ . '/adaprice-lib.php';
 	}
@@ -2121,8 +2123,24 @@ function dhcmint_payments($conn, $network, $usd = null) {
 
 	$total  = adaprice_usd_to_lovelace($usd, $p['usd']);
 	$share  = dhcmint_artist_share($conn, $network);
+
+	/*
+	 * THE ARTIST'S SHARE IS COMPUTED FROM THE FULL PRICE AND NEVER TOUCHED.
+	 * The discount is then taken entirely out of what is left, which is the
+	 * treasury's -- so a discount reduces what the PLATFORM earns and what
+	 * the PLAYER pays, and changes the artist's number by nothing at all.
+	 *
+	 * That ordering is the whole guarantee. Taking the discount off the top
+	 * and then splitting the remainder would be the obvious implementation
+	 * and would quietly make the artist fund every loyalty scheme.
+	 */
 	$artist = (int) floor($total * $share / 100);
-	$treas  = $total - $artist;
+
+	$disc    = $userId > 0 ? dhcmint_discount($conn, $userId, $network)
+	                       : array('percent' => 0, 'parts' => array(), 'raw' => 0, 'cap' => 0, 'capped' => false);
+	$off     = (int) floor($total * $disc['percent'] / 100);
+	$treas   = max(0, $total - $artist - $off);
+	$charged = $artist + $treas;
 
 	$out = array();
 	$aAddr = dhcmint_payee($conn, $network, 'artist');
@@ -2139,7 +2157,8 @@ function dhcmint_payments($conn, $network, $usd = null) {
 
 	return array('ok' => true, 'payments' => $out, 'usd' => $usd, 'rate' => $p['usd'],
 	             'artist' => $aAddr !== '' ? $artist : 0, 'treasury' => $tAddr !== '' ? $treas : 0,
-	             'total' => $total, 'error' => '');
+	             'total' => $charged, 'list' => $total, 'discount' => $disc,
+	             'saved' => $off, 'error' => '');
 }
 
 /** The payout log. Created on demand, like the rest of the mint tables. */
@@ -2232,4 +2251,122 @@ function dhcmint_accrual($conn, $network) {
 		$out['treasury']['usd_then'] += $rate > 0 ? ($t / 1000000) * $rate : 0;
 	}
 	return $out;
+}
+
+/* ================================================================== *
+ * DISCOUNTS
+ *
+ * THE ONE RULE EVERYTHING ELSE HANGS OFF: the treasury absorbs every
+ * discount and the artist's share is never reduced. The total is floored
+ * at whatever percentage the treasury takes, so any number of schemes can
+ * be added forever without reopening the arrangement with the artist --
+ * and at maximum discount the platform works for free while he is paid in
+ * full. That is a thing worth being able to say plainly to both him and
+ * the people getting the discount.
+ *
+ * The ceiling is therefore not a number somebody picked. It is the
+ * treasury's share, and it moves if that does.
+ * ================================================================== */
+
+/*
+ * The Discord roles that grant a tier. THESE ARE DUPLICATED FROM
+ * skulliance.php, which resolves them into $member / $elite / $innercircle
+ * for every page -- and the harness asserts the three ids here are the same
+ * three ids there, because two copies of a magic number that nothing
+ * compares is how a tier quietly stops applying.
+ *
+ * Read from the session rather than from those globals so this works in an
+ * ajax endpoint regardless of include order.
+ */
+function dhcmint_tier_roles() {
+	return array(
+		'innercircle' => '949930529841635348',
+		'elite'       => '949930360681140274',
+		'member'      => '949930195584954378',
+	);
+}
+
+/** The highest tier this session holds, or '' for none. */
+function dhcmint_tier() {
+	$roles = (array) ($_SESSION['userData']['roles'] ?? array());
+	if (!$roles) return '';
+	/* Ordered best first, and only the best one counts -- somebody in the
+	   inner circle is also a member, and adding both would pay them twice
+	   for one thing. */
+	foreach (dhcmint_tier_roles() as $name => $id) {
+		if (in_array($id, $roles, true) || in_array($id, array_map('strval', $roles), true)) return $name;
+	}
+	return '';
+}
+
+/** What each tier is worth, as a percentage. */
+function dhcmint_tier_discount($tier) {
+	$v = array('member' => 5, 'elite' => 10, 'innercircle' => 15);
+	return isset($v[$tier]) ? $v[$tier] : 0;
+}
+
+/** How many Diamond Skulls this player holds. */
+function dhcmint_diamond_count($conn, $userId) {
+	$r = @$conn->query(sprintf(
+		"SELECT COUNT(*) n FROM diamond_skulls d
+		 INNER JOIN nfts n ON n.id = d.nft_id
+		 WHERE n.user_id = %d", (int) $userId));
+	if (!$r || !$r->num_rows) return 0;
+	$row = $r->fetch_assoc();
+	return (int) $row['n'];
+}
+
+/*
+ * What Diamond Skulls are worth: 5% for the first, 1% for each one after.
+ *
+ * THE TAPER IS BECAUSE INNER CIRCLE ALREADY REQUIRES ONE. A flat 5% each
+ * would put every Inner Circle member on the 25% ceiling at two skulls, and a
+ * ladder everyone is already standing on top of is not a ladder. Tapered, an
+ * Inner Circle member starts at 20% and reaches the cap at six -- so there is
+ * still a reason to hold a third, a fourth and a fifth.
+ */
+function dhcmint_skull_discount($n) {
+	$n = (int) $n;
+	if ($n <= 0) return 0;
+	return 5 + ($n - 1);
+}
+
+/**
+ * Everything this player is owed off the price, and why.
+ *
+ * Returns the parts as well as the total, because a discount nobody can see
+ * the reasoning for reads as an arbitrary number -- and "5% for each of your
+ * 2 Diamond Skulls" is the part that makes somebody want a third.
+ */
+function dhcmint_discount($conn, $userId, $network) {
+	$parts = array();
+
+	$tier = dhcmint_tier();
+	$tp   = dhcmint_tier_discount($tier);
+	if ($tp > 0) {
+		$parts[] = array('label' => ucwords(preg_replace('/([a-z])([A-Z])/', '$1 $2',
+		                      $tier === 'innercircle' ? 'Inner Circle' : $tier)),
+		                 'percent' => $tp);
+	}
+
+	$skulls = dhcmint_diamond_count($conn, $userId);
+	if ($skulls > 0) {
+		$parts[] = array('label' => $skulls . ' Diamond Skull' . ($skulls === 1 ? '' : 's'),
+		                 'percent' => dhcmint_skull_discount($skulls));
+	}
+
+	$raw = 0;
+	foreach ($parts as $p) $raw += $p['percent'];
+
+	/*
+	 * FLOORED AT THE TREASURY'S SHARE, which is what makes the artist's
+	 * number a guarantee rather than an estimate. 100 - artist share is the
+	 * treasury's, so the cap follows the split instead of being a constant
+	 * somebody has to remember to change alongside it.
+	 */
+	$cap     = 100 - dhcmint_artist_share($conn, $network);
+	$applied = min($raw, $cap);
+
+	return array('percent' => $applied, 'raw' => $raw, 'cap' => $cap,
+	             'capped' => $raw > $cap, 'parts' => $parts, 'skulls' => $skulls, 'tier' => $tier);
 }

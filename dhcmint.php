@@ -353,9 +353,22 @@ include 'header.php';
     }).then(function (d) {
       if (!d.ok) { say('No: ' + (d.error || 'could not build')); return; }
       tx = d.transaction;
-      say('Ready to sign.', d.price_usd
-        ? { cost: '$' + d.price_usd + ' (' + d.price_ada + ' ADA)', network_fee: d.fee_ada + ' ADA' }
-        : { network_fee: d.fee_ada + ' ADA' });
+      if (!d.price_usd) { say('Ready to sign.', { network_fee: d.fee_ada + ' ADA' }); return; }
+      say('Ready to sign.', { cost: '$' + d.price_usd + ' (' + d.price_ada + ' ADA)',
+                              network_fee: d.fee_ada + ' ADA' });
+      /*
+       * SAY WHY IT IS CHEAPER, ITEM BY ITEM. A discount nobody can see the
+       * reasoning for reads as an arbitrary number -- and "5% for your first
+       * Diamond Skull, 1% for each after" is the part that makes somebody
+       * want a third.
+       */
+      if (d.discount && d.discount.percent > 0) {
+        var lines = (d.discount.parts || []).map(function (p) {
+          return '  ' + p.label + ': ' + p.percent + '%';
+        });
+        if (d.discount.capped) lines.push('  (capped at ' + d.discount.cap + '%)');
+        say('You saved ' + d.discount.percent + '% as a holder:\n' + lines.join('\n'));
+      }
     }).catch(function (e) { say('Wallet problem: ' + (e && e.message ? e.message : e)); });
   };
 
