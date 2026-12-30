@@ -1685,6 +1685,27 @@ function dhcmint_readiness($conn, $network) {
 	 * mints still work and nobody watching knows they happened, which looks
 	 * exactly like nothing working.
 	 */
+	/*
+	 * THE TABLE CAN ACCEPT EVERY STATE THE CODE WRITES.
+	 *
+	 * Not advisory. A mint request was lost to exactly this: `state` is an
+	 * ENUM, the live table predated the approval values, and MySQL outside
+	 * strict mode stores '' for a value it does not know and only warns -- so
+	 * the write succeeded, the player was told "waiting for review", and the
+	 * queue found nothing. dhcmint_reconcile_columns() widens it on install;
+	 * this row is how anybody can see that it did, because the symptom is
+	 * invisible everywhere else.
+	 */
+	$want = dhcmint_enum_values(dhcmint_columns()['state']);
+	$liveEnum = array(); $sr = @$conn->query('SHOW COLUMNS FROM dhc_mints LIKE \'state\'');
+	if ($sr && $sr->num_rows) $liveEnum = dhcmint_enum_values((string) $sr->fetch_assoc()['Type']);
+	$missing = array_diff($want, $liveEnum);
+	$add('Mint table accepts every state', $liveEnum && !$missing,
+	     !$liveEnum ? 'could not read the column'
+	       : ($missing ? 'MISSING ' . implode(', ', $missing)
+	                   . ' -- those writes store nothing and the request disappears'
+	                   : count($liveEnum) . ' states, including the approval ones'));
+
 	$hook = function_exists('getMintsWebhook') ? trim((string) getMintsWebhook()) : '';
 	$add('Mint announcements (Discord)', $hook !== '',
 	     !function_exists('getMintsWebhook')
