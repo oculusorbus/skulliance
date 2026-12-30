@@ -869,7 +869,19 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 	if ($userId <= 0)                     return $no('not signed in');
 	try { anvil_network_guard($network); } catch (Exception $e) { return $no('unknown network'); }
 	if (!dhcmint_is_open($conn, $network)) return $no('minting is not open on ' . $network);
-	if (!dhcmint_ready($conn, $network))   return $no('the mint is not configured on ' . $network);
+	/*
+	 * AND IT SAYS WHICH ROW. "the mint is not configured on preprod" is a
+	 * dead end: readiness is ten checks and the message named none of them,
+	 * so the next move was to go and load another page. Four times this week
+	 * a null result has cost an hour by not saying which stage ran out.
+	 */
+	if (!dhcmint_ready($conn, $network)) {
+		$bad = array();
+		foreach (dhcmint_readiness($conn, $network) as $r) {
+			if (!$r['ok']) $bad[] = $r['label'] . ($r['detail'] !== '' ? ' (' . $r['detail'] . ')' : '');
+		}
+		return $no('the mint is not configured on ' . $network . ': ' . implode('; ', $bad));
+	}
 
 	$f = dhcmint_fighter_for_user($conn, $userId, $fighterId);
 	if (!$f) return $no('no such Fighter, or it is not yours');
