@@ -1446,8 +1446,18 @@ ok(strpos($mint_page, '@MMAXI404') !== false,
    'the share does not credit the artist whose work is in the picture');
 ok(strpos($mint_page, '@skulliance') !== false,
    'the share does not tag the project, so it reaches nobody who is not already here');
-ok(strpos($mint_page, '$dm_uid === 1') !== false,
-   'the Skulliance account would post "Join @skulliance", tagging itself');
+/*
+ * ALWAYS TAGGED, with no exception for the owner. The showcase variant in
+ * dhc-fighter-modal.php is for user 1 sharing SOMEBODY ELSE'S Fighter; on
+ * this page you can only mint your own, so it cannot arise -- and gating it
+ * on "is user 1" sent the owner's first share out tagging nobody, because
+ * being user 1 here is not the same as posting as the project on X.
+ */
+ok(strpos($page_code, 'SHARE_TAIL') !== false
+   && strpos($page_code, 'Join @skulliance') !== false,
+   'the share tail is conditional again, so somebody posts without tagging the project');
+ok(preg_match('~SHARE_TAIL[^;]*\?~s', $page_code) !== 1,
+   'the tail has a branch in it, and the branch is how the tags went missing');
 /* One builder, because two copies of the wording is how one loses the tags. */
 ok(substr_count($page_code, 'x.com/intent/post') === 1,
    'the post is assembled in more than one place, which is how the tags went missing '

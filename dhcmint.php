@@ -342,7 +342,19 @@ include 'header.php';
  * buried the rail the steps are supposed to be threaded on. A scoped
  * component has to re-state what the global sheet assumes.
  */
-.dm-stepper li{counter-increment:dmstep;position:relative;padding:9px 0 9px 38px;
+/*
+ * z-index LIFTS THE DOTS ABOVE THE RAIL.
+ *
+ * Both the rail and the dots are absolutely positioned with z-index auto, so
+ * paint order is tree order -- and ::after is the LAST child of the <ol>,
+ * which put the lit rail on top of every circle it passed through. With the
+ * glow on it that read as a line drawn straight through each checkmark.
+ *
+ * The <li> is already position:relative, so one z-index on it takes its
+ * ::before circle with it. The rail still shows in the gaps, because only
+ * the circle is opaque.
+ */
+.dm-stepper li{counter-increment:dmstep;position:relative;z-index:1;padding:9px 0 9px 38px;
   font-size:.92rem;color:#3f5a6c;line-height:1.4;border:0;margin:0;list-style:none;
   transition:color .3s ease}
 .dm-stepper li::before{content:counter(dmstep);position:absolute;left:0;top:7px;
@@ -800,16 +812,23 @@ include 'dhc-nav.php';
   var GATEWAY = <?php echo json_encode(dhcmint_gateway_base()); ?>;
   var APPROVAL = <?php echo $dm_appr ? 'true' : 'false'; ?>;
   /*
-   * THE SAME TAIL THE FIGHTER PANEL USES. A share with no tags is a post
-   * nobody can follow back -- the artist gets no credit and the project gets
-   * no reach, which are the two reasons to post it at all. Lifted from
-   * dhc-fighter-modal.php's X_HANDLE / X_SHOWCASE rather than written again,
-   * including the showcase variant: "Join @skulliance" posted BY the
-   * Skulliance account is the account inviting people to join itself.
+   * THE SAME TAIL THE FIGHTER PANEL USES, and ALWAYS the one that tags the
+   * project.
+   *
+   * The panel has two: "Join @skulliance ..." for a player sharing, and a
+   * showcase variant without it. I copied the showcase gate as `user 1`,
+   * which is wrong about what it is for. In the panel it is `ME === 1 &&
+   * !mine` -- the Skulliance account sharing SOMEBODY ELSE'S Fighter, where
+   * "Join @skulliance" would be the account inviting people to join itself.
+   *
+   * On this page you can only mint your own Fighter, so that case cannot
+   * arise, and the owner posts from his personal account like everybody
+   * else. Being user 1 on the platform is not the same as being the project
+   * account on X -- which is exactly how the first share from here went out
+   * tagging nobody.
    */
-  var SHARE_TAIL = <?php echo json_encode($dm_uid === 1
-    ? "\n\nAssemble your own Fighter and battle other players in the Arena.\n\nArt by @MMAXI404"
-    : "\n\nJoin @skulliance to assemble your own Fighter and battle other players in the Arena!\n\nArt by @MMAXI404"); ?>;
+  var SHARE_TAIL = "\n\nJoin @skulliance to assemble your own Fighter and battle other "
+                 + "players in the Arena!\n\nArt by @MMAXI404";
 
   /*
    * ONE PLACE BUILDS THE POST. It is offered from two -- the confirmation
