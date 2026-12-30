@@ -672,10 +672,20 @@ function ta_creative() {
 		'Same creature as the two Isopunks, named outside their set',
 		'The art is the same segmented centipede as Golden Isopunk and Silver Isopunk, in orange. As "MK100 Insekt" it reads as a different creature from a different line.',
 		'Orange Isopunk'),
+	/*
+	 * THIS FINDING WAS RIGHT AND ITS DESCRIPTION WAS WRONG. It read "the art
+	 * is a gold pharaoh headdress worn over a skull" and proposed Headdress.
+	 * The owner looked at it: a headdress is cloth and ornament, and this is
+	 * a moulded shell with panel seams, a temple fastener and a chin and neck
+	 * guard, with three skulls mounted on the brow. The side flare is the
+	 * pharaoh reference; the object is armour. It is also the only Headdress
+	 * in the collection against twelve Helmets, so the name was a category of
+	 * one for no reason.
+	 */
 	'headgear/e-pharaoh-head' => array(
-		'A headdress named as a head',
-		'This is in the headgear slot and the art is a gold pharaoh headdress worn over a skull - it is the headdress, not the head. The name only needs the last word changed.',
-		'E Pharaoh Headdress'),
+		'A helmet named as a head',
+		'This is in the headgear slot and the art is a hard gold helmet - panelled shell, chin and neck guard, three skulls across the brow, with a pharaoh-style flare at the sides. It is the helmet, not the head, and Helmet is what the other twelve hard headpieces are called.',
+		'E Pharaoh Helmet'),
 
 	/* --- which member of a pair carries the adjective --- */
 	'head/broken-xlon-repeater' => array(
@@ -760,12 +770,13 @@ function ta_conventions() {
 				array('background', 'digital-trap-01'))),
 
 		array('key' => 'what-is-ue',
-			'question' => 'What do U and U.E. stand for?',
-			'plain' => 'Genuine curiosity rather than a correction - nobody here knows. UE is an established prefix: the original collection minted UE Mutant #1 and #2, UE Mutant Pirate and UE Punk, 27 pieces between them, and never with periods. U. on its own appears once, on the Vigilance Device, and nowhere in the original at all - so it may be the same thing shortened, or something else entirely. If the letters stand for words, spelling them out would read better than either punctuation. Please write what they are in the box below whichever you pick.',
+			'question' => 'What do U, U.E. and the E on E Pharaoh stand for?',
+			'plain' => 'Genuine curiosity rather than a correction - nobody here knows. UE is an established prefix: the original collection minted UE Mutant #1 and #2, UE Mutant Pirate and UE Punk, 27 pieces between them, and never with periods. U. on its own appears once, on the Vigilance Device, and nowhere in the original at all - so it may be the same thing shortened, or something else entirely. There is a third: E Pharaoh, a single E with no explanation anywhere, and those three are the only bare initials in all 229 names. If the letters stand for words, spelling them out would read better than either punctuation. Please write what they are in the box below whichever you pick.',
 			'options' => array('Spell them out', 'Keep the initials'),
 			'examples' => array(
 				array('head', 'u-e-mutant-01'), array('head', 'u-e-mutant-02'),
-				array('companion', 'u-vigilance-device-1'), array('companion', 'u-vigilance-device-2'))),
+				array('companion', 'u-vigilance-device-1'), array('companion', 'u-vigilance-device-2'),
+				array('headgear', 'e-pharaoh-head'))),
 
 		array('key' => 'insekt-or-insekto',
 			'question' => 'Insekt or Insekto?',
