@@ -485,18 +485,41 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	$name   = trim((string) ($fighter['name'] ?? ''));
 	if ($name === '') $name = 'Fighter #' . $serial;
 
+	/*
+	 * ONLY WHAT IS NECESSARY. Four fields and the traits, and every one of
+	 * them had to earn its place, because a key here is permanent.
+	 *
+	 * CIP-68 requires `name` and `image` for a 222 token and makes
+	 * mediaType, description and files optional. mediaType stays because a
+	 * wallet needs to know how to render the thing. `serial` stays for one
+	 * reason: the asset name is DHC2F449 unpadded, so DHC2F1000 sorts before
+	 * it anywhere ordering by name -- a numeric field is the only way to put
+	 * the collection in its real order, and it is the cheapest field here.
+	 *
+	 * WHAT WAS CUT AND WHY:
+	 *
+	 *   description  Held the collection name, which is not a description of
+	 *                anything. Duplicated `collection` exactly.
+	 *   collection   Not a CIP-68 field. Marketplaces group by POLICY ID and
+	 *                carry their own verified name for it, so this was a
+	 *                string nobody reads.
+	 *   files        A single PNG already fully described by `image` and
+	 *                `mediaType`. The array exists for assets with several
+	 *                media or a high-resolution variant; ours has one file,
+	 *                so it restated the two fields above and the name.
+	 *   recipe       The slugs and the layering rules version. Re-rendering a
+	 *                lapsed pin does need them, but dhc_mints.traits already
+	 *                freezes them at Prepare, so the chain was insurance
+	 *                against losing the database as well.
+	 *
+	 * The key set is asserted in dhcmint-harness.php. Adding to it is a
+	 * decision, not a convenience.
+	 */
 	$meta = array(
-		'name'        => $name,
-		'image'       => 'ipfs://' . $imageCid,
-		'mediaType'   => 'image/png',
-		'description' => dhcmint_collection_name(),
-		'collection'  => dhcmint_collection_name(),
-		'serial'      => $serial,
-		'files'       => array(array(
-			'name'      => $name,
-			'mediaType' => 'image/png',
-			'src'       => 'ipfs://' . $imageCid,
-		)),
+		'name'      => $name,
+		'image'     => 'ipfs://' . $imageCid,
+		'mediaType' => 'image/png',
+		'serial'    => $serial,
 	);
 
 	/*
@@ -549,44 +572,18 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	}
 
 	/*
-	 * AND THE SLUGS, under one nested key, because the names above cannot
-	 * rebuild the picture and the slugs can.
+	 * AND NOTHING ELSE. A `recipe` key carrying the slugs and
+	 * DHCF_RULES_VERSION was added here and removed: re-rendering a lapsed pin
+	 * byte-identically does need the slugs, but dhc_mints.traits already
+	 * freezes them server-side at Prepare ("the slugs that made this picture"),
+	 * so the chain was only insurance against losing the database as well. That
+	 * is not worth a nested map of slugs in a record whose whole point this
+	 * week has been that it reads in clean display names.
 	 *
-	 * WHAT THIS IS FOR. The image is a PNG on IPFS and the whole disaster
-	 * story for that pin is that rendering is byte-deterministic: the same
-	 * trait slugs through dhcf_layers() produce an identical PNG and
-	 * therefore an identical CID. That recovery needs SLUGS. The attributes
-	 * above are display NAMES, which is right for a marketplace and wrong
-	 * for rebuilding -- names are exactly the thing being renamed right now
-	 * (the trait audit changed 63 of them this week, and the artist's pass is
-	 * still outstanding), while a slug is the filename and is never touched.
-	 * A token minted today and read back after the next rename would describe
-	 * art nobody could find.
-	 *
-	 * THE SLOT IS PART OF IT, not just the trait. Effects 2 draws over
-	 * Effects 1, so a pair of effects in the other order is a different
-	 * picture; this records which slot each one was in.
-	 *
-	 * THE RULES VERSION IS THE OTHER HALF. Byte-identical means identical
-	 * under the layering rules of the day -- nudges, the armless-torso swap,
-	 * the arms/companion order. DHCF_RULES_VERSION is already stamped on
-	 * every saved Fighter for that reason; without it on chain, a later rule
-	 * change leaves an old token unreproducible with no way to tell which
-	 * rules it was drawn under.
-	 *
-	 * NESTED under one key so a marketplace iterating the top level shows the
-	 * trait names and not a wall of slugs, the same way `files` is nested.
+	 * The key set above is asserted in dhcmint-harness.php. Anything new here
+	 * is permanent and unremovable, so it has to be argued for, not added
+	 * because it was cheap.
 	 */
-	$recipe = array();
-	foreach ($traits as $slot => $slug) {
-		if ($slug === '' || $slug === null) continue;
-		$recipe[$slot] = (string) $slug;
-	}
-	$meta['recipe'] = array(
-		'rules'  => defined('DHCF_RULES_VERSION') ? DHCF_RULES_VERSION : '',
-		'traits' => $recipe,
-	);
-
 	return $meta;
 }
 

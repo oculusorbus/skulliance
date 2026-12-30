@@ -426,18 +426,34 @@ try {
 } catch (Exception $e) { $threw = true; }
 ok($threw, 'a trait with no name in the index mints as its slug instead of being refused');
 
-/* THE RECIPE IS WHAT REBUILDS THE PICTURE. The attributes are display names,
-   which is right for a marketplace and useless for recovery -- names are
-   being renamed, slugs never are. */
+/*
+ * AND NOTHING ELSE IS IN THERE.
+ *
+ * Every key in this map is permanent and unremovable, so the guard is the
+ * whole SET rather than the presence of the ones we want. A `recipe` key
+ * holding the slugs and the rules version was added and removed on the
+ * owner's call -- extraneous, since dhc_mints.traits already freezes the slugs
+ * server-side -- and an exact-set check is what makes the next such addition a
+ * decision instead of a drift.
+ */
 $md = dhcmint_metadata(array('serial' => 449, 'name' => 'Red Reaper'),
 	array('torso' => 'dh-cop', 'effects1' => 'digital-bubbles-1'), 'QmTest', 'preprod');
-ok(isset($md['recipe']['traits']['torso']) && $md['recipe']['traits']['torso'] === 'dh-cop',
-   'the metadata carries no slugs, so a lapsed pin cannot be re-rendered from the chain');
-ok(isset($md['recipe']['traits']['effects1']),
-   'the recipe drops which effects slot a trait was in, which is a different picture');
-ok(!empty($md['recipe']['rules']) && $md['recipe']['rules'] === DHCF_RULES_VERSION,
-   'the recipe records no layering rules version, so byte-identical means nothing later');
 ok($md['Torso'] === 'DH Cop #01', 'the attributes are not the display names');
+
+$want = array('name', 'image', 'mediaType', 'serial');
+foreach (array('torso', 'effects1') as $slot) $want[] = dhcf_slot_label($slot);
+$extra = array_diff(array_keys($md), $want);
+$short = array_diff($want, array_keys($md));
+ok(!$extra, 'the datum carries keys nobody argued for: ' . implode(', ', $extra));
+ok(!$short, 'the datum has lost a key it needs: ' . implode(', ', $short));
+/* FLAT. Every value is a string or an int -- `files` and `recipe` were both
+   nested arrays and both are gone, so a nested value now means something
+   crept back in. */
+ok(!array_filter($md, 'is_array'), 'a nested structure is back in the datum');
+/* And the two CIP-68 actually requires, named so a future trim cannot take
+   them for redundant the way it took `collection`. */
+ok(!empty($md['name']) && !empty($md['image']),
+   'CIP-68 requires name and image on a 222 token and one of them is missing');
 
 /* ---------------------------------------------------------------- */
 echo "\na minted number is permanent\n";
