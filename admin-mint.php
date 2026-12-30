@@ -35,6 +35,44 @@ admin_chrome('mint');
 <?php
 dhcmint_install($conn);
 
+/*
+ * THE GATE, OPENED AND CLOSED FROM HERE.
+ *
+ * Not a general "run some SQL" page, deliberately. admin-deploy.php
+ * calls itself the only page on the platform that runs a command and
+ * wraps that in a great deal of care; an arbitrary-SQL page would be a
+ * second one with a far larger blast radius, reachable by anyone who
+ * ever got this session. The gate is one setting with two values, so
+ * it gets one control with two values.
+ *
+ * POST ONLY, because a GET is something a prefetch, a restored bookmark
+ * or a crawler can do on your behalf -- the same reason the deploy
+ * button is POST.
+ *
+ * AND MAINNET HAS TO BE TYPED OUT. Opening preprod costs nothing;
+ * opening mainnet means the public can put real assets on chain under
+ * a policy that never closes. A button that does both with the same
+ * gesture is a button that will eventually do the wrong one.
+ */
+$mx_msg = ''; $mx_ok = false;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gate'])) {
+	$net  = (string) $_POST['gate'];
+	$open = !empty($_POST['open']);
+	$ok   = in_array($net, anvil_networks(), true);
+
+	if ($ok && $open && $net === 'mainnet' && trim((string) ($_POST['confirm'] ?? '')) !== 'MAINNET') {
+		$mx_msg = 'Type MAINNET in the box to open mainnet minting.';
+	} else if (!$ok) {
+		$mx_msg = 'Unknown network.';
+	} else {
+		dhcmint_set_setting($conn, "open_$net", $open ? 'yes' : 'no');
+		$mx_ok  = true;
+		$mx_msg = 'Minting is now ' . ($open ? 'OPEN' : 'CLOSED') . ' on ' . $net . '.';
+		error_log('dhcmint: gate ' . ($open ? 'opened' : 'closed') . " on $net by user "
+		          . (int) ($_SESSION['userData']['user_id'] ?? 0));
+	}
+}
+
 /* Counts per network, so the page says what has actually happened. */
 $mx_counts = array();
 $r = @$conn->query("SELECT network, state, COUNT(*) n FROM dhc_mints GROUP BY network, state");
@@ -199,15 +237,40 @@ signs or submits anything.</p>
   <?php endif; ?>
 </div>
 
+<?php if ($mx_msg !== ''): ?>
+  <p class="adm-msg <?php echo $mx_ok ? 'good' : 'bad'; ?>"><?php echo htmlspecialchars($mx_msg); ?></p>
+<?php endif; ?>
+
+<div class="adm-card">
+  <h4>The gate</h4>
+  <p class="adm-note">Readiness says the machinery works. This says we meant it. Closed by
+  default, and a mint endpoint refuses while it is shut whatever else is green.</p>
+  <?php foreach (anvil_networks() as $net): $isOpen = dhcmint_is_open($conn, $net); ?>
+    <form method="post" style="margin:0 0 10px">
+      <input type="hidden" name="gate" value="<?php echo htmlspecialchars($net); ?>">
+      <p class="adm-note"><b><?php echo strtoupper($net); ?></b> is
+        <b class="<?php echo $isOpen ? 'warn' : ''; ?>"><?php echo $isOpen ? 'OPEN' : 'closed'; ?></b>.
+        <?php if (!$isOpen && $net === 'mainnet'): ?>
+          <br><input class="adm-input" type="text" name="confirm" placeholder="type MAINNET to confirm"
+                     autocomplete="off" style="max-width:16rem">
+        <?php endif; ?>
+      </p>
+      <?php if ($isOpen): ?>
+        <button class="adm-btn" type="submit" name="open" value="">Close <?php echo $net; ?></button>
+      <?php else: ?>
+        <button class="adm-btn" type="submit" name="open" value="1">Open <?php echo $net; ?></button>
+      <?php endif; ?>
+    </form>
+  <?php endforeach; ?>
+</div>
+
 <div class="adm-card">
   <h4>Rehearsal</h4>
   <p class="adm-note">
     <a href="admin-mint-rehearsal.php"><b>Mint one Fighter on preprod</b></a> &mdash; walks a
     Fighter of yours through prepare, build and submit with a real wallet paying testnet ADA.
     That page is locked to preprod and cannot be pointed at mainnet.
-    <br><small>The preprod gate also has to be open:
-    <code>INSERT INTO dhc_mint_settings (k,v) VALUES ('open_preprod','yes')
-    ON DUPLICATE KEY UPDATE v='yes';</code></small>
+    <br><small>The preprod gate has to be open &mdash; the control is above.</small>
   </p>
 </div>
 

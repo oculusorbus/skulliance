@@ -307,6 +307,18 @@ ok(preg_match("~\\\$rh_net\s*=\s*'preprod'~", $rh), 'the server half is pinned t
 ok(preg_match("~var NET = 'preprod'~", $rh), 'the browser half is pinned to preprod');
 ok(strpos($rh, 'admin_require()') !== false, 'and it is admin-only');
 
+echo "\nthe gate control cannot be tripped by accident\n";
+$mp = (string) @file_get_contents(__DIR__ . '/admin-mint.php');
+ok(strpos($mp, "REQUEST_METHOD'] === 'POST'") !== false,
+   'the gate only moves on a POST, so a prefetch cannot open it');
+ok(strpos($mp, "!== 'MAINNET'") !== false,
+   'opening mainnet requires typing MAINNET');
+ok(strpos($mp, 'admin_require()') !== false, 'and the page is admin-only');
+ok(strpos($mp, 'error_log(') !== false, 'every change to the gate leaves a log line');
+/* A general SQL runner is exactly what this must not become. */
+ok(!preg_match('~\$conn->query\(\s*\$_(POST|GET|REQUEST)~', $mp),
+   'no request value ever reaches a query');
+
 echo "\nthe gate is closed by default\n";
 $lib = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
 ok(preg_match("~open_\\\$network.*===\s*'yes'~", $lib),
