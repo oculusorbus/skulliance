@@ -1415,8 +1415,13 @@ function dhcmint_already_done($row) {
  */
 function dhcmint_masters_present() {
 	$root = dirname(__DIR__) . '/dhc';
+	/* companion-front was absent from this list, so the whole directory could
+	   have gone missing and the check would still have passed -- it holds the
+	   Demon's claws, which draw OVER the face, so losing it is visible on
+	   every Fighter wearing one. Found by the count disagreeing with the
+	   directory by exactly one file. */
 	$dirs = array('background', 'torso', 'torso-noarms', 'arms', 'head',
-	              'headgear', 'weapon', 'companion', 'effects', 'neckfill');
+	              'headgear', 'weapon', 'companion', 'companion-front', 'effects', 'neckfill');
 	$files = 0; $absent = array();
 	foreach ($dirs as $d) {
 		$g = @glob("$root/mint/masters/$d/*.{png,PNG,jpg,JPG,jpeg,webp}", GLOB_BRACE);
@@ -1424,12 +1429,54 @@ function dhcmint_masters_present() {
 		$files += count($g);
 	}
 	if ($absent) {
-		return array('ok' => false, 'files' => $files,
+		return array('ok' => false, 'files' => $files, 'missing' => array(),
 		             'detail' => 'dhc/mint/masters/ is missing ' . implode(', ', $absent)
 		                       . ' -- build it with `php dhc/collect-masters.php` and upload it;'
 		                       . ' dhc/ is gitignored, so it does not arrive by pushing');
 	}
-	return array('ok' => true, 'files' => $files, 'detail' => $files . ' files in dhc/mint/masters/');
+
+	/*
+	 * AND WHICH ONES, not just how many.
+	 *
+	 * This counted files and compared nothing. The server reported 262 against
+	 * 263 locally, which says a file is missing and not a word about which --
+	 * and a missing master is not an error until somebody mints the one
+	 * Fighter that needs it, by which point they have paid a fee.
+	 *
+	 * The index names every trait; the derived layers (armless plates, the
+	 * companion front, neckfill) are not in it and are found by looking, the
+	 * same way dhc-assembler.php finds them.
+	 */
+	$missing = array();
+	$idx = json_decode(@file_get_contents($root . '/web/trait-index.json'), true);
+	if (is_array($idx)) {
+		foreach ($idx as $cat => $items) {
+			if (!is_array($items)) continue;
+			foreach ($items as $slug => $v) {
+				if (!@glob("$root/mint/masters/$cat/$slug.{png,PNG,jpg,JPG,jpeg,JPEG,webp}", GLOB_BRACE)) {
+					$missing[] = "$cat/$slug";
+				}
+			}
+		}
+	}
+	/* The derived layers, which no index lists. */
+	foreach (array('torso-noarms', 'companion-front') as $d) {
+		foreach (@glob("$root/web/1000/$d/*.png") ?: array() as $f) {
+			$slug = basename($f, '.png');
+			if (!@glob("$root/mint/masters/$d/$slug.{png,PNG,jpg,JPG,jpeg,JPEG,webp}", GLOB_BRACE)) {
+				$missing[] = "$d/$slug";
+			}
+		}
+	}
+
+	if ($missing) {
+		return array('ok' => false, 'files' => $files, 'missing' => $missing,
+		             'detail' => count($missing) . ' master(s) missing: ' . implode(', ', array_slice($missing, 0, 8))
+		                       . (count($missing) > 8 ? ' and ' . (count($missing) - 8) . ' more' : '')
+		                       . ' -- upload them to dhc/mint/masters/, which is gitignored');
+	}
+	return array('ok' => true, 'files' => $files, 'missing' => array(),
+	             'detail' => $files . ' files in dhc/mint/masters/, every trait accounted for');
 }
 
 function dhcmint_readiness($conn, $network) {
