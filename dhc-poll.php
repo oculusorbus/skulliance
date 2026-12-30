@@ -59,6 +59,8 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
 .dhcpoll[hidden]{display:none}
 .dhcpoll h3{margin:0 0 6px;font-size:1rem;letter-spacing:.04em;color:#e6f2ff;text-wrap:balance}
 .dhcpoll p{margin:0 0 8px}
+.dhcpoll .why{font-size:13px;color:#c8d8e8;margin:0 0 8px;border-left:2px solid #00c8a0;
+  padding-left:11px;line-height:1.55}
 .dhcpoll .note{font-size:12.5px;color:#d7a93b;margin:0 0 14px}
 .dhcpoll .shut{position:absolute;top:10px;right:12px;background:none;border:0;cursor:pointer;
   color:#446074;font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:8px 6px;
@@ -122,6 +124,9 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
           title="Hide this for a few days">Not now</button>
   <h3><?php echo htmlspecialchars($poll['title']); ?></h3>
   <p><?php echo htmlspecialchars($poll['intro']); ?></p>
+  <?php /* The commissioning point sits above the discount line, because it
+           is the one that changes what somebody thinks is fair. */ ?>
+  <p class="why"><?php echo htmlspecialchars($poll['why']); ?></p>
   <p class="note"><?php echo htmlspecialchars($poll['note']); ?></p>
 
   <div id="dhcpoll-ask"<?php echo $mine !== '' ? ' hidden' : ''; ?>>
@@ -174,8 +179,9 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
       <span class="v" id="dhcpoll-yours">&mdash;</span>
       <small><b style="color:#c8d8e8">Maxingo&rsquo;s <?php echo $share; ?>% does not move.</b>
         Every discount comes out of the treasury&rsquo;s share, and they are capped at exactly
-        that share &mdash; so even the most discounted mint on the platform pays him in full.
-        Watch his figure as you drag: it is the one that never changes.
+        that share, so even the most discounted mint on the platform pays him in full.
+        Watch his figure as you drag: it is the one that never changes, and it is the one
+        that turns into new traits.
         <?php if (!empty($disc['percent'])): ?>
           <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off:</b>
           <?php $bits = array();

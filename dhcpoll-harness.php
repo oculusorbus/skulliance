@@ -38,9 +38,23 @@ ok(is_array($poll) && !empty($poll['slug']), 'there is no poll defined');
 ok(($poll['type'] ?? '') === 'slider',
    'the poll offers a list of prices again, which tells people what to think before '
  . 'asking them what they think');
-ok((int) $poll['max'] >= 40,
+ok((int) $poll['max'] >= 100,
    'the ceiling is tight enough to hide somebody who would pay well over the odds, '
- . 'which is exactly the signal a narrow range cannot see');
+ . 'which is exactly the signal a narrow range cannot see -- and a low one quietly '
+ . 'tells a generous answer it is off the scale');
+
+/*
+ * WHAT THE MONEY BUYS, WHICH IS NOT THE TOKEN. The artist's share is not
+ * payment for work already done, it is what commissions the NEXT traits --
+ * so the price is really a budget for how fast the collection grows, and
+ * somebody pricing it without knowing that is answering a smaller question
+ * than the one being asked.
+ */
+ok(!empty($poll['why']) && stripos($poll['why'], 'next traits') !== false,
+   'the poll does not say that paying the artist is what commissions new traits, so '
+ . 'people price the token rather than the collection');
+ok(strpos($panel, "\$poll['why']") !== false,
+   'the commissioning point is defined and never shown');
 
 /*
  * IT STARTS UNSET. A thumb parked at the midpoint is the same anchor as a

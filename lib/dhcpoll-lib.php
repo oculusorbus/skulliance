@@ -63,9 +63,25 @@ function dhcpoll_current() {
 		 */
 		'title' => 'What feels like a fair price to mint a Fighter?',
 		'intro' => 'Minting puts your Fighter on Cardano, in your own wallet, for good. '
-		         . 'Most of what you pay goes straight to Maxingo, who draws every trait. '
 		         . 'We have not set the price yet - this is us asking first. '
 		         . 'Drag it to whatever you think is fair.',
+		/*
+		 * WHAT THE MONEY BUYS, WHICH IS NOT THE TOKEN.
+		 *
+		 * The artist's share is not payment for work already done -- it is
+		 * what commissions the NEXT traits. Everything anyone assembles comes
+		 * out of that, so the price is really a budget for how fast the
+		 * collection grows, and somebody pricing it without knowing that is
+		 * answering a smaller question than the one being asked.
+		 *
+		 * Said separately from the intro because it is the part that changes
+		 * the answer, and burying it in a paragraph about wallets is how it
+		 * gets skimmed.
+		 */
+		'why'   => 'Most of what you pay goes straight to Maxingo, and it is what pays for '
+		         . 'the NEXT traits. Every piece in the assembler was commissioned this way. '
+		         . 'More going his way means more to earn and build with - so this is less a '
+		         . 'fee than a budget for how fast the collection grows.',
 		/*
 		 * THE DISCOUNT LINE IS SHOWN BEFORE VOTING, because most of the people
 		 * answering will not pay the list price and an answer given without
@@ -111,7 +127,13 @@ function dhcpoll_current() {
 		 */
 		'type' => 'slider',
 		'min'  => 0,
-		'max'  => 50,
+		/*
+		 * 100, NOT 50. The ceiling is a claim about what we think the top of
+		 * the range is, and a tight one quietly tells generous people their
+		 * answer is off the scale. Few will reach it, and the median barely
+		 * moves for where it sits.
+		 */
+		'max'  => 100,
 		'step' => 1,
 		'refuse' => array('id' => 'no', 'label' => 'I would not mint at any price'),
 	);
