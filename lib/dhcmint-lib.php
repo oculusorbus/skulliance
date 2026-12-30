@@ -281,7 +281,12 @@ function dhcmint_columns() {
 		'requested_at' => 'DATETIME NULL',
 		'approved_by'  => 'INT UNSIGNED NOT NULL DEFAULT 0',
 		'approved_at'  => 'DATETIME NULL',
-		'reject_reason' => "VARCHAR(300) NOT NULL DEFAULT ''",
+		/* TEXT, not VARCHAR(300). The reason is read by the player, and what
+		   it has to carry is the conflict AND what will be done about it --
+		   "the left arm draws over the weapon at full size; I am reordering
+		   those two layers, try again after the next art drop" does not fit
+		   in a tweet. */
+		'reject_reason' => "TEXT NULL",
 		'confirmed_at' => 'DATETIME NULL',
 		/* The nfts row this became, so the platform and the chain agree. */
 		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
@@ -344,6 +349,30 @@ function dhcmint_reconcile_columns($conn) {
 	 * it -- which is the exact failure this is here to repair.
 	 */
 	$widened = array();
+
+	/*
+	 * A COLUMN CAN ALSO BE TOO SMALL RATHER THAN TOO NARROW. Same family as
+	 * the ENUM below and the same rule: WIDENING ONLY. Growing a VARCHAR, or
+	 * promoting one to TEXT, cannot lose a stored row; shrinking silently
+	 * truncates every row that was longer, which is the damage this whole
+	 * function exists to avoid causing.
+	 */
+	foreach (dhcmint_columns() as $col => $def) {
+		if (!isset($live[$col])) continue;
+		$wantText = stripos($def, 'text') === 0;
+		$isText   = stripos($live[$col], 'text') !== false;
+		$wantLen  = preg_match('~varchar\((\d+)\)~i', $def, $a1) ? (int) $a1[1] : 0;
+		$haveLen  = preg_match('~varchar\((\d+)\)~i', $live[$col], $a2) ? (int) $a2[1] : 0;
+		$grow = ($wantText && !$isText) || ($wantLen && $haveLen && $wantLen > $haveLen);
+		if (!$grow) continue;
+		if (@$conn->query("ALTER TABLE dhc_mints MODIFY `$col` $def")) {
+			$widened[] = $col;
+			error_log("dhcmint: widened dhc_mints.$col to $def");
+		} else {
+			error_log("dhcmint: could not widen dhc_mints.$col: " . $conn->error);
+		}
+	}
+
 	foreach (dhcmint_columns() as $col => $def) {
 		if (!isset($live[$col]) || stripos($def, 'enum(') !== 0) continue;
 		$wantVals = dhcmint_enum_values($def);
@@ -415,7 +444,7 @@ function dhcmint_install($conn) {
 			requested_at  DATETIME NULL,
 			approved_by   INT UNSIGNED NOT NULL DEFAULT 0,
 			approved_at   DATETIME NULL,
-			reject_reason VARCHAR(300) NOT NULL DEFAULT '',
+			reject_reason TEXT         NULL,
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
 			built_by      INT UNSIGNED NOT NULL DEFAULT 0,

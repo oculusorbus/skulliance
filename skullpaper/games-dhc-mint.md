@@ -47,14 +47,19 @@ do. Everything before the signature is reversible and costs nothing.
 
 ---
 
-## Every Fighter is looked at first
+## Every Fighter gets a quick look first
 
-Minting cannot be undone, and a Fighter is composited from nine independent
-layers. Pieces can collide in ways no rule catches, so each request is
-reviewed by a human before it can be minted.
+This is not a test you can fail. A Fighter is composited from nine independent
+layers, and pieces can collide in ways no rule catches — a weapon drawn over
+an arm, headgear sitting wrong on a head — but only at full resolution, which
+is not the size you built it at. So each one is looked at before it mints.
 
-If a combination is turned down, you are told why. Anyone who already holds
-one keeps it — a bar stops something being **minted**, not built.
+**Nearly everything goes straight through.** The check is about the collection
+staying visually coherent, not about whether your Fighter deserves to exist.
+
+If one is held back you are told exactly what collides and what is being done
+about it — usually reordering those two layers at our end, after which you can
+mint it. A hold is almost always our bug, not your build.
 
 Approval is announced in the Discord **⛓ mints** channel, and so is every
 mint that lands. Refusals are not announced; that is between you and whoever

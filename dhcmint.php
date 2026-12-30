@@ -291,7 +291,11 @@ include 'header.php';
   box-shadow:0 0 0 4px rgba(232,177,76,.12)}
 .dm-stepper li.wait{color:var(--dm-gold)}
 
-.dm-said{font-size:1rem;line-height:1.55;color:var(--dm-text);margin:0 0 14px;min-height:1.5em}
+/* pre-line: a refusal now explains the conflict and the remedy, and the
+   admin writes it across several lines. Collapsing them turns a plan into a
+   paragraph. */
+.dm-said{font-size:1rem;line-height:1.55;color:var(--dm-text);margin:0 0 14px;min-height:1.5em;
+  white-space:pre-line}
 .dm-said.bad{color:#ff9a9a}
 .dm-said.good{color:var(--dm-teal)}
 .dm-reassure{font-size:.8rem;line-height:1.6;color:#54707f;margin:12px 0 0;max-width:40em}
@@ -538,8 +542,9 @@ include 'dhc-nav.php';
       default, not a name, and everything in this collection is called something its
       builder chose. <a href="dhcfighters.php">Name them here</a>.
       <?php if ($dm_appr): ?>
-        <br>Each one is <b>looked at by a human</b> before it mints. Nine layers of art can
-        collide in ways no rule catches, and a bad token is forever.
+        <br>Each one gets <b>a quick look</b> before it mints. Nine layers of art can collide
+        in ways no rule catches, and that is what the check is for &mdash; not whether your
+        Fighter is good enough. Nearly everything goes straight through.
       <?php endif; ?>
     </p>
 
@@ -852,18 +857,22 @@ include 'dhc-nav.php';
       return;
     }
     if (st === 'rejected') {
+      /* "Held back", not "rejected". The usual cause is two layers of ours in
+         the wrong order, which is something to go and fix rather than
+         something the player did -- and the reason says what happens next. */
       said(card.dataset.reason
-             ? 'Not approved: ' + card.dataset.reason
-             : 'This one was not approved to mint.', 'bad');
+             ? 'Held back: ' + card.dataset.reason
+             : 'Held back for now - something in the art needs sorting out first.', 'bad');
       return;
     }
     if (st === 'waiting') {
-      said('Asked. You will be told in Discord when it has been looked at.');
+      said('Asked. You will be told in Discord as soon as it has been looked at.');
       button('Check again', function () { location.reload(); }, true);
       return;
     }
     if (st === 'ask') {
-      said('A human looks at every Fighter before it can be minted.');
+      said('We take a quick look at every Fighter first - checking the layers sit right '
+         + 'at full size, not whether it is worth minting. Nearly everything goes through.');
       button('Ask to mint', function (done) {
         say('--- asking for this Fighter to be reviewed');
         post('ajax/mint-request.php', { fighter_id: picked(), network: NET })

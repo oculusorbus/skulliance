@@ -1355,6 +1355,9 @@ function admin_tab_groups() {
 			   everyone. Minting is permanent and nine layers can collide in
 			   ways no rule catches, so a person looks first. */
 			'mintqueue'  => array('admin-mint-queue.php', 'Mint Queue'),
+			/* What players said the mint should cost, split by whether they
+			   hold a Fighter -- the only column that is evidence. */
+			'dhcpoll'    => array('admin-dhc-poll.php', 'Mint Price Poll'),
 			/* What the mint has collected, in ADA and in the dollars it
 			   represented at the time, and what has been paid out to the
 			   artist against delivered traits. */

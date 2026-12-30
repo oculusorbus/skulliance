@@ -181,10 +181,14 @@ function dhc_hero_open($art, $navAt, $guest = false) {
 <div class="dhc-hero">
   <div class="dhc-hero-top">
 <?php
-	/* dhc-nav.php reads these two out of its including scope, which is this
-	   function's -- it declares everything else it needs itself. */
+	/* dhc-nav.php reads these three out of its including scope, which is
+	   this function's -- it declares everything else it needs itself. */
 	$dhcnav_at    = $navAt;
 	$dhcnav_guest = $guest;
+	/* The strip is INSIDE the banner frame here, standing on the artwork, so
+	   the poll panel must not be drawn with it -- it would land on top of the
+	   painting. dhc_hero_close() renders it below the frame instead. */
+	$dhcnav_in_hero = true;
 	include __DIR__ . '/dhc-nav.php';
 ?>
   </div>
@@ -194,4 +198,16 @@ function dhc_hero_open($art, $navAt, $guest = false) {
 
 function dhc_hero_close() {
 	echo "  </div>\n</div>\n";
+
+	/*
+	 * AND THE POLL, now that the frame is shut and we are back in normal
+	 * flow. Every DHC page gets it from dhc-nav.php; the ones with a banner
+	 * get it here instead, because there it would be drawn over the art.
+	 * dhc_poll_panel() draws at most once per request either way.
+	 */
+	global $conn;
+	if (isset($conn) && $conn) {
+		require_once __DIR__ . '/dhc-poll.php';
+		dhc_poll_panel($conn, (int) ($_SESSION['userData']['user_id'] ?? 0));
+	}
 }

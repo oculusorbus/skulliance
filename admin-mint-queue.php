@@ -2,10 +2,21 @@
 /*
  * admin-mint-queue.php -- what is waiting on a human before it is minted.
  *
- * WHY A HUMAN AT ALL. Minting is permanent and the art is composited from
- * nine independent layers, so a combination can be wrong in a way no rule
+ * THIS IS TRIAGE, NOT JUDGEMENT, AND THE DEFAULT ANSWER IS YES.
+ *
+ * The point is not to decide who deserves to mint -- everybody does, and a
+ * mint is the platform working. The point is that the art is composited from
+ * nine independent layers and a combination can be wrong in a way no rule
  * catches: pieces that collide only at full resolution, a pairing that reads
- * as something it should not. A review is cheap and a bad token is forever.
+ * as something it should not. What this queue protects is the VISUAL
+ * INTEGRITY OF THE COLLECTION, and almost everything in it should be waved
+ * through.
+ *
+ * SO A TURN-DOWN IS USUALLY OUR BUG, NOT THEIRS. The common case is two
+ * traits whose layer order is wrong, which is something to go and fix rather
+ * than something the player did. That is why the reason box asks for the
+ * remedy as well as the conflict: refused with a plan is a player who comes
+ * back, refused with a verdict is one who does not.
  *
  * THE REVIEW IS OF THE FULL-RESOLUTION COMPOSITE, not the 250px card. The
  * armless torso plates are stamped onto the 2500px masters, so the thing the
@@ -60,6 +71,15 @@ include 'header.php';
 admin_chrome('mintqueue');
 ?>
 <?php include 'admin-css.php'; ?>
+<style>
+/* The hold-back button is deliberately quieter than Approve. They are not
+   two equal choices: one is what happens to almost everything in this queue
+   and the other is the exception. Scoped here rather than added to the shared
+   admin sheet, because nowhere else has this asymmetry. */
+.adm .adm-btn-quiet{background:transparent;border:1px solid rgba(255,255,255,.18);
+  color:#9fb6c8;box-shadow:none}
+.adm .adm-btn-quiet:hover{border-color:#ff8c8c;color:#ff8c8c}
+</style>
 
 <h1 class="adm-h1">MINT QUEUE &mdash; <?php echo strtoupper($mq_net); ?></h1>
 <p class="adm-note">
@@ -83,8 +103,13 @@ admin_chrome('mintqueue');
   <?php if (!$mq_waiting): ?>
     <p class="adm-note">Nothing waiting.</p>
   <?php else: ?>
-    <p class="adm-note">The picture below is the <b>full-resolution composite</b>, rendered
-    the same way the mint renders it &mdash; not the card the player built against.</p>
+    <p class="adm-note">
+      <b>Approving is the normal answer.</b> You are looking for layers that collide at full
+      size, not for Fighters that deserve it &mdash; everything else goes through.
+      <br>The picture below is the <b>full-resolution composite</b>, rendered the same way
+      the mint renders it &mdash; not the card the player built against, which is drawn from
+      a different set of files and can look fine while this one does not.
+    </p>
     <?php foreach ($mq_waiting as $q): ?>
       <div style="border-top:1px solid rgba(0,200,160,.14);padding:14px 0;margin-top:10px">
         <p class="adm-note" style="margin:0 0 8px">
@@ -116,11 +141,29 @@ admin_chrome('mintqueue');
         </a>
         <form method="post" style="margin-top:10px">
           <input type="hidden" name="row" value="<?php echo (int) $q['id']; ?>">
-          <input class="adm-input" type="text" name="reason" style="max-width:26rem"
-                 placeholder="reason, if you are turning it down" autocomplete="off">
-          <br>
-          <button class="adm-btn" type="submit" name="act" value="approve">Approve</button>
-          <button class="adm-btn" type="submit" name="act" value="reject">Turn down</button>
+          <?php
+          /*
+           * A TEXTAREA, BECAUSE THE PLAYER READS THIS. A one-line box got a
+           * one-line answer -- "arms clip" -- which tells somebody their
+           * Fighter was refused and nothing they can do with it. What belongs
+           * here is the conflict AND the remedy: which two traits fight, at
+           * what size, and whether the fix is reordering those layers or
+           * barring that pair, so the refusal reads as a plan rather than a
+           * verdict.
+           */
+          ?>
+          <textarea class="adm-input" name="reason" rows="4"
+                    style="width:100%;max-width:46rem;display:block;resize:vertical;
+                           font:inherit;line-height:1.5"
+                    placeholder="If you are turning it down: what collides, and what you intend to do about it - reorder those layers, or bar that pair of traits. The player reads this."></textarea>
+          <?php /* Approve first and alone on its row: it is what happens to
+                   almost everything here, and a refusal sitting beside it as
+                   an equal makes the queue read as a decision rather than a
+                   check. */ ?>
+          <button class="adm-btn" type="submit" name="act" value="approve">Looks right &mdash; approve</button>
+          <button class="adm-btn adm-btn-quiet" type="submit" name="act" value="reject"
+                  title="Only when something actually collides. Say what, and what you will do about it.">
+            Hold it back</button>
         </form>
       </div>
     <?php endforeach; ?>

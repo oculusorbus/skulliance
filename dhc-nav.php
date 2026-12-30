@@ -226,3 +226,21 @@ $dhcnav_items = array(
 	echo $locked ? 'sign in' : $hint; ?></span></a>
 <?php endforeach; ?>
 </nav>
+<?php
+/*
+ * THE POLL, UNDER THE STRIP.
+ *
+ * Here because this is the one file every DHC page already includes exactly
+ * once -- the same reason the strip itself lives in one file. On the pages
+ * whose nav sits INSIDE the banner frame it would be drawn over the artwork,
+ * so dhc-hero.php sets $dhcnav_in_hero and renders it after closing the frame
+ * instead. dhc_poll_panel() is idempotent either way.
+ *
+ * It renders nothing at all unless a poll is open and this person has not
+ * answered it.
+ */
+if (empty($dhcnav_in_hero) && isset($conn) && !$dhcnav_guest) {
+	require_once __DIR__ . '/dhc-poll.php';
+	dhc_poll_panel($conn, (int) ($_SESSION['userData']['user_id'] ?? 0));
+}
+?>
