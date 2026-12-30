@@ -63,6 +63,58 @@
 .adm button{background:#00c8a0;color:#07111d;border:0;padding:11px 20px;font-weight:bold;
             cursor:pointer;align-self:flex-start;font-size:.85rem}
 .adm button:hover{background:#00e0b4}
+
+/*
+ * BUTTONS MUST BE PRESSABLE ON THE WORD, NOT JUST THE PADDING.
+ *
+ * REPORTED, repeatedly: "when you click on the font it prevents you from
+ * pressing the button, so you have to hover around the font in the blank
+ * space and then it highlights and then it works." Two separate causes, and
+ * neither is obvious from reading the markup -- every admin button is a plain
+ * <button> with a text node inside it.
+ *
+ * 1. THE TEXT IS SELECTABLE. A button label is ordinary selectable text, so a
+ *    press that moves a pixel becomes a text-selection drag instead of a
+ *    click, and a press that lands on an existing selection clears it rather
+ *    than activating. Padding has no text, so clicking there always works --
+ *    which is exactly the reported workaround, and the reason this looks like
+ *    an intermittent fault rather than a rule.
+ *
+ * 2. CHILD ELEMENTS BECOME THE TARGET. Measured on admin-mint.php: the wallet
+ *    button's click resolved to IMG.wallet-nav-icon, not the button. It
+ *    bubbles, so a plain onclick survives -- but any handler reading
+ *    e.target, and every :hover styled on the button itself, does not.
+ *
+ * touch-action and the tap-highlight line are for the phone, where the owner
+ * usually is: without them a tap waits ~300ms for a possible double-tap and
+ * paints a grey box that reads as a glitch.
+ */
+.adm button, .adm .adm-btn, .adm input[type=submit]{
+  -webkit-user-select:none;user-select:none;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* The icon, the span, the svg -- the press belongs to the button. */
+.adm button > *, .adm .adm-btn > *{pointer-events:none}
+
+/*
+ * AND IT HAS TO SAY IT HEARD YOU. The other half of the same report: "there's
+ * not enough feedback to tell if it happened." A hover colour is not feedback
+ * on a phone, which has no hover at all -- so the press itself is what has to
+ * answer, immediately, before any request comes back.
+ */
+.adm button:active, .adm .adm-btn:active, .adm input[type=submit]:active{
+  transform:translateY(1px);filter:brightness(.88)}
+.adm button:focus-visible, .adm .adm-btn:focus-visible{
+  outline:2px solid #00e0b4;outline-offset:2px}
+/* A disabled control must not look pressable, and must not eat the press. */
+.adm button:disabled, .adm .adm-btn:disabled{
+  opacity:.45;cursor:not-allowed;transform:none;filter:none}
+
+/*
+ * A COMFORTABLE TARGET. The owner is usually on a phone; 44px is the size a
+ * thumb hits without aiming. It is a MINIMUM, so nothing already larger moves.
+ */
+.adm button, .adm .adm-btn, .adm input[type=submit]{min-height:44px}
+.adm-table button, .adm-table .adm-btn{min-height:0}
 .adm-note{font-size:.84rem;color:#5a7888;margin:10px 0 0}
 .adm-note .warn{color:#e8b14c}
 .adm-icon{width:26px;height:26px;vertical-align:middle;margin-left:6px}
