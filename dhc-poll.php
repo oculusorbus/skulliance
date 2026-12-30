@@ -197,18 +197,19 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
            * and the original collection had taken their share. Reported as
            * misleading, and it was: no part of that 60% ever existed.
            *
-           * Capped, the parts are named without percentages and the total is
-           * explained. Uncapped, every figure is real and is shown.
+           * AND THE RAW TOTAL IS NOT NAMED EITHER. Saying "these come to 80%,
+           * capped at 25%" reads as being denied 55 points -- it turns the
+           * most generous outcome on the platform into a takeaway. The cap
+           * is already explained a sentence above; what this line should do
+           * is say they cleared it, not quantify what was trimmed.
            */
           ?>
           <?php if (!empty($disc['capped'])): ?>
             <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off</b> &mdash;
-            the most anyone can get.
+            the most anyone can get, and you clear it several times over:
             <?php $bits = array();
                   foreach ($disc['parts'] as $pt) $bits[] = $pt['label'];
-                  echo htmlspecialchars(implode(', ', $bits)); ?>
-            come to <?php echo (int) $disc['raw']; ?>% between them, which is capped at
-            <?php echo (int) $disc['cap']; ?>% &mdash; the treasury&rsquo;s whole share.
+                  echo htmlspecialchars(implode(', ', $bits)); ?>.
           <?php else: ?>
             <br><b style="color:#00c8a0">Your <?php echo (int) $disc['percent']; ?>% off:</b>
             <?php $bits = array();

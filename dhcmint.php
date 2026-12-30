@@ -1573,10 +1573,12 @@ include 'dhc-nav.php';
            Diamond Skulls read as 60% against a 25% discount. Named without
            numbers in that case; itemised in full when every figure is real. */
         if (d.discount.capped) {
-          say('You saved ' + d.discount.percent + '% as a holder - the maximum.\n'
-            + '  ' + (d.discount.parts || []).map(function (p) { return p.label; }).join(', ')
-            + '\n  come to ' + d.discount.raw + '% between them, capped at '
-            + d.discount.cap + '%.');
+          /* The raw total is deliberately not named: "these come to 80%,
+             capped at 25%" reads as being denied 55 points, which turns the
+             most generous outcome on the platform into a takeaway. */
+          say('You saved ' + d.discount.percent + '% as a holder - the maximum, '
+            + 'and you clear it several times over:\n  '
+            + (d.discount.parts || []).map(function (p) { return p.label; }).join(', '));
         } else {
           say('You saved ' + d.discount.percent + '% as a holder:\n'
             + (d.discount.parts || []).map(function (p) {
