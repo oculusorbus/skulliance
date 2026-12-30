@@ -765,3 +765,182 @@ function ctx_submit($txHex, $network) {
 	}
 	return array('ok' => true, 'error' => '', 'tx_hash' => strtolower($id));
 }
+
+/* ------------------------------------------------------------------ *
+ * The update.
+ *
+ * THE REASON CIP-68 WAS CHOSEN. A Fighter's traits change when a player
+ * re-kits it, and CIP-25 metadata is frozen at mint -- so the chain would
+ * have shown whatever the Fighter looked like on the day it was minted,
+ * forever. CIP-68 keeps the metadata in a DATUM on the reference token,
+ * which can be spent and recreated with new contents.
+ *
+ * WHAT MAKES IT OURS TO DO. dhcmint_ref_address() derives an enterprise
+ * address from the policy KEY, so the reference token sits behind the same
+ * credential that signs mints. One key, one backup, and no second thing to
+ * lose -- and spending it needs only a vkey witness, no script, because
+ * nothing is being minted.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Find the UTxO holding a reference token, as an input we can spend.
+ *
+ * Returned in the same shape as ctx_parse_utxo(), so the builder does not
+ * care that one input came from a wallet and the other from a chain query.
+ */
+function ctx_find_asset_utxo($network, $policyId, $assetNameHex) {
+	$r = ctx_koios($network, '/asset_utxos',
+		array('_asset_list' => array(array($policyId, $assetNameHex)), '_extended' => true));
+	if (!$r['ok']) return array('ok' => false, 'error' => 'looking for the reference token: ' . $r['error']);
+
+	$u = is_array($r['data']) ? ($r['data'][0] ?? null) : null;
+	if (!is_array($u) || empty($u['tx_hash'])) {
+		return array('ok' => false, 'error' => 'no UTxO holds that reference token - has it been minted?');
+	}
+	$assets = array();
+	foreach ((array) ($u['asset_list'] ?? array()) as $a) {
+		$assets[$a['policy_id'] . $a['asset_name']] = (int) $a['quantity'];
+	}
+	return array('ok' => true, 'error' => '', 'utxo' => array(
+		'hash'     => (string) $u['tx_hash'],
+		'index'    => (int) $u['tx_index'],
+		'address'  => (string) $u['address'],
+		'lovelace' => (int) $u['value'],
+		'assets'   => $assets,
+	));
+}
+
+/**
+ * Rewrite a reference token's datum.
+ *
+ * Spends the UTxO holding the (100) token and recreates it at the same
+ * address with the same token and new metadata. Nothing is minted, nothing
+ * moves to a player, and the (222) token in their wallet is untouched -- it
+ * points at the reference token by NAME, so it follows automatically.
+ *
+ * IT NEEDS A FUNDING INPUT. The reference UTxO carries only its own min-ADA,
+ * so after a fee it can no longer meet that minimum -- an update funded
+ * purely from it would shrink the output below what the ledger allows, every
+ * time, until it could not be updated at all. So a wallet pays, and gets its
+ * change back.
+ */
+function ctx_build_update($cfg) {
+	try { return ctx_build_update_inner($cfg); }
+	catch (Throwable $e) { return array('ok' => false, 'error' => 'update: ' . $e->getMessage()); }
+}
+
+function ctx_build_update_inner($cfg) {
+	$no = function ($why) { return array('ok' => false, 'error' => $why); };
+
+	foreach (array('network','policy_id','asset_name','metadata','change_address') as $k) {
+		if (empty($cfg[$k])) return $no('update: missing ' . $k);
+	}
+	if (empty($cfg['utxos'])) return $no('the wallet returned no UTxOs to pay the fee with');
+
+	$cfg['change_address'] = ctx_address_hex($cfg['change_address']);
+	if ($cfg['change_address'] === '') return $no('update: change_address is not a readable address');
+
+	$p = isset($cfg['params']) ? $cfg['params'] : ctx_params($cfg['network']);
+	if (empty($p['ok'])) return $no($p['error'] ?? 'no protocol parameters');
+
+	$refName = cardano_cip68_asset_name(100, $cfg['asset_name']);
+	$refUnit = $cfg['policy_id'] . $refName;
+
+	/* Where the reference token is now. Asked of the chain rather than
+	   remembered, because an update is not necessarily the first one. */
+	$found = isset($cfg['ref_utxo'])
+	       ? array('ok' => true, 'utxo' => $cfg['ref_utxo'])
+	       : ctx_find_asset_utxo($cfg['network'], $cfg['policy_id'], $refName);
+	if (empty($found['ok'])) return $no($found['error']);
+	$refIn = $found['utxo'];
+
+	if (($refIn['assets'][$refUnit] ?? 0) < 1) {
+		return $no('the UTxO found does not actually hold the reference token');
+	}
+	$refAddrHex = ctx_address_hex($refIn['address']);
+	if ($refAddrHex === '') return $no('update: the reference token sits at an address we cannot read');
+
+	$wallet = array();
+	foreach ($cfg['utxos'] as $hex) {
+		try { $wallet[] = ctx_parse_utxo($hex); } catch (Exception $e) { /* skip */ }
+	}
+	if (!$wallet) return $no('none of the wallet\'s UTxOs could be read');
+
+	$datum = ctx_cip68_datum($cfg['metadata']);
+	$ttl   = isset($cfg['tip_slot']) ? (int) $cfg['tip_slot'] : ctx_tip_slot($cfg['network']);
+	if ($ttl > 0) $ttl += 7200;
+
+	/* The recreated reference output, and what it must carry. */
+	$refMin = ctx_min_utxo_for($refAddrHex, array($refUnit => 1), $datum, $p['utxo_cost']);
+
+	$fee = 400000;
+	for ($pass = 0; $pass < 8; $pass++) {
+		/*
+		 * The reference UTxO's own ADA counts towards the new output, so the
+		 * wallet only covers the shortfall and the fee.
+		 */
+		$needFromWallet = max(0, $refMin - $refIn['lovelace']) + $fee + 1000000;
+		$sel = ctx_select_inputs($wallet, $needFromWallet);
+		if (!$sel['ok']) {
+			return $no(sprintf('not enough ADA to pay for the update: the wallet holds %s and about %s is needed',
+				ctx_ada($sel['total']), ctx_ada($needFromWallet)));
+		}
+
+		$totalIn = $refIn['lovelace'] + $sel['total'];
+		$change  = $totalIn - $refMin - $fee;
+		if ($change < 0) { $fee += 200000; continue; }
+
+		/* Everything the wallet's inputs carried, plus the reference token's
+		   own UTxO minus the reference token itself, which is re-output. */
+		$changeAssets = $sel['carry'];
+		foreach ($refIn['assets'] as $unit => $qty) {
+			if ($unit === $refUnit) continue;
+			$changeAssets[$unit] = ($changeAssets[$unit] ?? 0) + $qty;
+		}
+
+		$outputs = array(ctx_output($refAddrHex, $refMin, array($refUnit => 1), $datum));
+		$changeOut = ctx_output($cfg['change_address'], $change, $changeAssets, '');
+		$changeMin = ctx_min_utxo($changeOut, $p['utxo_cost']);
+		if ($change < $changeMin) {
+			if ($changeAssets) { $fee += 200000; continue; }
+			$fee += $change; $change = 0;
+		} else {
+			$outputs[] = $changeOut;
+		}
+
+		/* The reference input first, so its position is predictable in a log. */
+		$inputs = array_merge(array($refIn), $sel['inputs']);
+		$body   = ctx_body($inputs, $outputs, $fee, $ttl, '');
+
+		/*
+		 * TWO SIGNATURES AND NO SCRIPT. The reference token sits at an
+		 * enterprise address whose payment credential is the policy key hash,
+		 * so spending it is an ordinary key witness -- the native script is
+		 * only needed when something is being MINTED, and nothing here is.
+		 */
+		$wits = ctx_witness_set(array(ctx_dummy_witness(), ctx_dummy_witness()), array());
+		$tx   = ctx_transaction($body, $wits);
+
+		$size = strlen($tx);
+		if ($size > $p['max_tx_size']) return $no('the update is too large (' . $size . ' bytes)');
+
+		$want = ctx_fee($size, $p);
+		if ($want <= $fee && $fee - $want < 2000) {
+			return array(
+				'ok'          => true, 'error' => '',
+				'transaction' => bin2hex($tx),
+				'body'        => bin2hex($body),
+				'tx_id'       => bin2hex(cardano_blake2b($body, 32)),
+				'fee'         => $fee,
+				'change'      => $change,
+				'ref_min'     => $refMin,
+				'ref_input'   => $refIn['hash'] . '#' . $refIn['index'],
+				'inputs'      => count($inputs),
+				'asset_name'  => $cfg['asset_name'],
+				'policy_id'   => $cfg['policy_id'],
+			);
+		}
+		$fee = $want + 500;
+	}
+	return $no('could not settle on a fee for the update');
+}

@@ -528,6 +528,56 @@ ok(strpos($mint_page, "isset(\$_POST['builder'])") !== false,
    'admin-mint.php has no control to switch the builder, so a failover needs a deploy');
 
 /* ---------------------------------------------------------------- */
+echo "\nthe datum can be rewritten after minting\n";
+
+/*
+ * THE REASON FOR CIP-68. A Fighter's traits change when a player re-kits it;
+ * CIP-25 freezes at mint, so the chain would show the build from minting day
+ * forever. The update spends the reference token and recreates it.
+ */
+ok(function_exists('ctx_build_update') && function_exists('ctx_find_asset_utxo'),
+   'the native update builder is missing');
+ok(strpos($mint_src, 'function dhcmint_build_update_native(') !== false,
+   'there is no native update path, so an update needs Anvil even when the mint does not');
+$bu = substr($mint_src, strpos($mint_src, 'function dhcmint_build_update('), 700);
+ok(strpos($bu, 'dhcmint_builder(') !== false, 'the update ignores the builder setting');
+
+/* An update is a SECOND transaction against the same row. Reusing tx_body
+   would overwrite the mint, which is the one thing that must stay
+   recoverable. */
+$cols = dhcmint_columns();
+foreach (array('update_body', 'update_tx', 'updated_cid') as $c) {
+	ok(isset($cols[$c]), "dhc_mints has no $c column, so an update would overwrite the mint's own record");
+}
+
+/*
+ * THE TRANSACTION IS NEVER TAKEN FROM THE BROWSER. Signing whatever a client
+ * hands back would let one substitute a transaction spending the reference
+ * token to itself -- and our policy key would authorise it. The reference
+ * token IS the collection's metadata.
+ */
+$us = (string) @file_get_contents(__DIR__ . '/ajax/mint-update-submit.php');
+ok($us !== '', 'ajax/mint-update-submit.php is missing');
+ok(strpos($us, "\$row['update_body']") !== false,
+   'the update submit does not read the transaction from the database');
+ok(strpos($us, "\$_POST['transaction']") === false,
+   'the update submit accepts a transaction from the browser, which our policy key would then sign');
+
+/* And it must refuse to update something that was never minted. */
+$ub = (string) @file_get_contents(__DIR__ . '/ajax/mint-update.php');
+ok(strpos($ub, 'dhcmint_already_done($row)') !== false,
+   'the update does not check the Fighter was actually minted, so there is no token to update');
+ok(strpos($ub, 'ipfs_pin(') !== false,
+   'the update never re-pins, so a Fighter whose build changed would point at the old picture');
+
+/* No script on an update: nothing is minted and the reference token sits at
+   an address with a KEY credential. */
+$su = substr($mint_src, strpos($mint_src, 'function dhcmint_submit_update('), 900);
+ok(strpos($su, 'ctx_attach_witnesses(') !== false, 'the update submit does not merge witnesses');
+ok(strpos($su, 'cardano_native_script_cbor') === false,
+   'the update includes the policy script, which is only needed when minting');
+
+/* ---------------------------------------------------------------- */
 echo "\nevery mint endpoint can answer readiness\n";
 
 /*

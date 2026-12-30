@@ -139,6 +139,18 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
     <button class="adm-btn" id="rh-submit"  disabled>Sign &amp; submit</button>
     <button class="adm-btn" id="rh-status"  disabled>Check status</button>
   </p>
+  <p class="adm-note" style="margin-top:14px">
+    <b>After it is minted:</b> a Fighter's traits change when it is re-kitted, and the
+    chain has to follow. <b>Update</b> rewrites the reference token's datum to match the
+    Fighter as it stands now &mdash; re-rendering and re-pinning the artwork first if the
+    build changed. The token in the wallet is never touched; it finds its metadata by
+    name. This is the whole reason the collection is CIP-68 rather than CIP-25, which
+    freezes at mint.
+  </p>
+  <p>
+    <button class="adm-btn" id="rh-update"     disabled>Build update</button>
+    <button class="adm-btn" id="rh-update-sub" disabled>Sign &amp; submit update</button>
+  </p>
   <pre class="adm-pre" id="rh-log" style="white-space:pre-wrap;word-break:break-word;max-height:26rem;overflow:auto">ready.</pre>
 </div>
 
@@ -193,7 +205,7 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
           document.getElementById('rh-wallet-state').textContent =
             'Connected to ' + k + ' (network id ' + id + ', ' + (id === 1 ? 'MAINNET' : 'testnet') + ').';
           if (id === 1) { say('this wallet is on mainnet; switch it to preprod'); return; }
-          ['rh-prepare','rh-build','rh-submit','rh-status'].forEach(function (x) {
+          ['rh-prepare','rh-build','rh-submit','rh-status','rh-update','rh-update-sub'].forEach(function (x) {
             document.getElementById(x).disabled = false;
           });
           say('wallet connected: ' + k);
@@ -247,6 +259,40 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
       return post('ajax/mint-submit.php', { fighter_id: fid(), network: NET, witness: witness });
     }).then(function (d) {
       say(d.ok ? 'SUBMITTED ' + d.tx_hash : 'failed', d);
+    }).catch(function (e) { say('wallet error: ' + (e && e.message ? e.message : e)); });
+  };
+
+  /*
+   * THE UPDATE. Same two-step shape as the mint, and for the same reason: the
+   * transaction is built and KEPT server-side, and the browser only ever
+   * sends back a witness. Signing a transaction a client handed back would
+   * let one substitute a transaction spending the reference token to itself.
+   */
+  var upd = null;
+  document.getElementById('rh-update').onclick = function () {
+    if (!api) return say('connect a wallet first');
+    say('--- update: re-render if needed, then rewrite the datum');
+    Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
+      return post('ajax/mint-update.php', {
+        fighter_id: fid(), network: NET, change_address: res[1], utxos: res[0] || [] });
+    }).then(function (d) {
+      if (!d.ok) { say('failed', d); return; }
+      upd = d.transaction;
+      say('built an update' + (d.traits_changed ? ' (the build changed, so the art was re-pinned)' : ''),
+          { image_cid: d.image_cid, ref_input: d.ref_input, fee: d.fee });
+      say('--- the NEW datum:', d.metadata);
+    }).catch(function (e) { say('wallet error: ' + (e && e.message ? e.message : e)); });
+  };
+
+  document.getElementById('rh-update-sub').onclick = function () {
+    if (!api || !upd) return say('build the update first');
+    say('--- update: asking the wallet to sign (partial)');
+    api.signTx(upd, true).then(function (witness) {
+      say('wallet signed; adding the policy witness server-side');
+      return post('ajax/mint-update-submit.php', { fighter_id: fid(), network: NET, witness: witness });
+    }).then(function (d) {
+      say(d.ok ? 'UPDATE SUBMITTED ' + d.tx_hash : 'failed', d);
+      if (d.ok) upd = null;
     }).catch(function (e) { say('wallet error: ' + (e && e.message ? e.message : e)); });
   };
 

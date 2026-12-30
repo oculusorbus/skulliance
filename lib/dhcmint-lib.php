@@ -252,6 +252,12 @@ function dhcmint_columns() {
 		'dest_addr'  => "VARCHAR(140) NOT NULL DEFAULT ''",
 		'tx_body'    => 'MEDIUMTEXT NULL',
 		'tx_hash'    => "CHAR(64) NOT NULL DEFAULT ''",
+		/* The datum update is a SECOND transaction against the same row, so it
+		   needs its own body and hash -- reusing tx_body would overwrite the
+		   mint, which is the one thing that must stay recoverable. */
+		'update_body' => 'MEDIUMTEXT NULL',
+		'update_tx'   => "CHAR(64) NOT NULL DEFAULT ''",
+		'updated_cid' => "VARCHAR(128) NOT NULL DEFAULT ''",
 		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
 		'created_at' => 'DATETIME NOT NULL',
 		'updated_at' => 'DATETIME NOT NULL',
@@ -311,6 +317,9 @@ function dhcmint_install($conn) {
 			dest_addr   VARCHAR(140) NOT NULL DEFAULT '',
 			tx_body     MEDIUMTEXT   NULL,
 			tx_hash     CHAR(64)     NOT NULL DEFAULT '',
+			update_body MEDIUMTEXT   NULL,
+			update_tx   CHAR(64)     NOT NULL DEFAULT '',
+			updated_cid VARCHAR(128) NOT NULL DEFAULT '',
 			error       VARCHAR(500) NOT NULL DEFAULT '',
 			created_at  DATETIME     NOT NULL,
 			updated_at  DATETIME     NOT NULL,
@@ -876,6 +885,11 @@ function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $play
  * pays, as with the mint.
  */
 function dhcmint_build_update($conn, $fighter, $traits, $imageCid, $network, $utxos, $changeAddr) {
+	/* Same seam as the mint: see dhcmint_builder(). */
+	if (dhcmint_builder($conn, $network) === 'native') {
+		return dhcmint_build_update_native($conn, $fighter, $traits, $imageCid,
+		                                   $network, $utxos, $changeAddr);
+	}
 	$policyId = dhcmint_policy_id($conn, $network);
 	$cfg      = dhcmint_config($network);
 	if ($policyId === '') return array('ok' => false, 'error' => 'policy not configured');
@@ -926,6 +940,61 @@ function dhcmint_submit($conn, $txHex, $playerWitness, $network) {
 	$hash = (string) ($r['data']['transactionHash'] ?? '');
 	if ($hash === '') return array('ok' => false, 'error' => 'no transaction hash returned');
 	return array('ok' => true, 'tx_hash' => $hash);
+}
+
+/**
+ * Rewrite a minted Fighter's datum to match what it looks like NOW.
+ *
+ * THE CAPABILITY CIP-68 WAS CHOSEN FOR. A Fighter's traits change when a
+ * player re-kits it; CIP-25 would have frozen the chain's idea of it at the
+ * moment of minting. This spends the reference token and recreates it with
+ * fresh metadata, and the (222) token in the player's wallet is untouched --
+ * it finds its metadata by NAME, so it follows automatically.
+ *
+ * THE ARTWORK FOLLOWS THE TRAITS. If the build changed, the picture changed,
+ * so it is re-rendered and re-pinned before the datum is written. Rendering
+ * is byte-deterministic, so an UNCHANGED build produces the identical CID and
+ * nothing is pinned twice -- which is why this can simply always check.
+ */
+function dhcmint_build_update_native($conn, $fighter, $traits, $imageCid, $network, $utxos, $changeAddr) {
+	$policyId = dhcmint_policy_id($conn, $network);
+	if ($policyId === '') return array('ok' => false, 'error' => 'policy not configured');
+
+	try { $meta = dhcmint_metadata($fighter, $traits, $imageCid, $network); }
+	catch (Exception $e) { return array('ok' => false, 'error' => $e->getMessage()); }
+
+	$r = ctx_build_update(array(
+		'network'        => $network,
+		'policy_id'      => $policyId,
+		'asset_name'     => dhcmint_asset_plain($fighter['serial']),
+		'metadata'       => $meta,
+		'change_address' => $changeAddr,
+		'utxos'          => array_values((array) $utxos),
+	));
+	if (empty($r['ok'])) return array('ok' => false, 'error' => $r['error']);
+	$r['metadata'] = $meta;
+	return $r;
+}
+
+/**
+ * Submit an update. Our key alone authorises the reference input, and the
+ * wallet's authorises whatever it put in to pay the fee.
+ *
+ * NO NATIVE SCRIPT. Nothing is minted, and the reference token sits at an
+ * enterprise address whose payment credential is the policy key hash -- so
+ * spending it is an ordinary key witness. Including the script would not be
+ * wrong, only larger, but saying why it is absent is worth more than the
+ * bytes.
+ */
+function dhcmint_submit_update($txHex, $walletWitness, $network) {
+	try {
+		$body = cardano_tx_body_bytes($txHex);
+		$ours = dhcmint_sign_pair($body, $network);
+		$full = ctx_attach_witnesses($txHex, (string) $walletWitness, array($ours), array());
+	} catch (Exception $e) {
+		return array('ok' => false, 'error' => $e->getMessage());
+	}
+	return ctx_submit($full, $network);
 }
 
 /**
