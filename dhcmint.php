@@ -193,8 +193,9 @@ include 'header.php';
   padding:9px 10px;min-height:38px;background:var(--dm-ink);color:var(--dm-text);
   border:1px solid var(--dm-line);cursor:pointer}
 .dm-sort select:focus{outline:none;border-color:var(--dm-teal)}
-.dm-f .st{display:block;font-size:.66rem;color:#3f5a6c;letter-spacing:.06em;margin-top:3px;
-  font-variant-numeric:tabular-nums}
+.dm-f .st{display:block;font-size:.66rem;color:#3f5a6c;letter-spacing:.06em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-f .st:first-of-type{margin-top:4px}
 .dm-chip{font:inherit;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;
   padding:9px 12px;min-height:38px;cursor:pointer;background:transparent;
   border:1px solid var(--dm-line);color:var(--dm-dim);display:inline-flex;gap:7px;
@@ -660,8 +661,11 @@ include 'dhc-nav.php';
           </div>
           <span class="nm"><?php echo htmlspecialchars($nm !== '' ? $nm : 'Not named yet'); ?></span>
           <span class="sn"><?php echo htmlspecialchars(dhcf_default_name((int) $f['serial'])); ?></span>
-          <span class="st"><?php echo (int) $f['pow']; ?> POW &middot; <?php echo (int) $f['hp']; ?> HP
-            &middot; <?php echo (int) $f['rarity_score']; ?> RARITY</span>
+          <?php /* Two deliberate lines rather than one that wraps: at this card
+                   width all three never fit, and the orphan it produced put the
+                   word RARITY alone on the second line. */ ?>
+          <span class="st"><?php echo (int) $f['pow']; ?> POW &middot; <?php echo (int) $f['hp']; ?> HP</span>
+          <span class="st"><?php echo number_format((int) $f['rarity_score']); ?> RARITY</span>
           <?php if ($done): ?>
             <span class="dm-tag dm-minted">Minted</span>
           <?php elseif ($state === 'requested'): ?>
