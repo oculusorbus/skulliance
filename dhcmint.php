@@ -51,7 +51,8 @@ $dm_appr  = dhcmint_approval_required($conn, $dm_net);
 $dm_rows = array();
 $r = @$conn->query(sprintf(
 	"SELECT f.id, f.serial, f.name, f.traits, f.rarity_score, f.created_at,
-	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid
+	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid,
+	        m.datum_stale
 	   FROM dhc_fighters f
 	   LEFT JOIN dhc_mints m ON m.fighter_id = f.id AND m.network = '%s'
 	  WHERE f.user_id = %d AND f.invalid = 0 AND f.disassembled_at IS NULL
@@ -656,6 +657,7 @@ include 'dhc-nav.php';
              data-approved="<?php echo !empty($f['approved_at']) ? '1' : '0'; ?>"
              data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
+             data-stale="<?php echo !empty($f['datum_stale']) ? '1' : '0'; ?>"
              data-reason="<?php echo htmlspecialchars((string) $f['reject_reason']); ?>"
              data-state="<?php echo htmlspecialchars($state); ?>">
           <div class="dm-art">
@@ -842,6 +844,13 @@ include 'dhc-nav.php';
   function stage() {
     if (!card) return 'pick';
     var st = card.dataset.state || '';
+    /*
+     * CHANGED SINCE IT WAS MINTED comes BEFORE 'minted', because it is the
+     * more specific truth: the token exists and no longer describes the
+     * Fighter. Reading it as merely minted would offer a Cardanoscan link to
+     * a datum that is out of date and nothing to do about it.
+     */
+    if (st === 'confirmed' && card.dataset.stale === '1') return 'stale';
     if (st === 'submitted' || st === 'confirmed') return 'minted';
     if (st === 'rejected') return 'rejected';
     if (APPROVAL && card.dataset.approved !== '1') {
@@ -957,6 +966,32 @@ include 'dhc-nav.php';
 
     elAction.innerHTML = '';
 
+    if (st === 'stale') {
+      /*
+       * THE TOKEN OWES AN UPDATE. This is CIP-68 doing the one thing CIP-25
+       * cannot, so the words say that plainly rather than treating it as an
+       * error: nothing is wrong, the Fighter moved and the token has not
+       * caught up yet.
+       */
+      said('You changed this Fighter after minting it. The token still describes the old '
+         + 'build - update it and the NFT catches up, artwork and all.');
+      if (elWhy) elWhy.textContent =
+        'Nothing is re-minted and you keep the same token. This rewrites what it says, '
+      + 'which is the whole reason it was minted as CIP-68.';
+      /* The update spends from their wallet and they sign it, so the wallet
+         comes first here exactly as it does for a mint. */
+      if (!api) {
+        if (!WALLETS.length) {
+          link('Install Lace', 'https://www.lace.io/');
+        } else {
+          WALLETS.forEach(function (k) { button(k, function (done) { connect(k, done); }); });
+        }
+      } else {
+        button('Update the token', function (done) { updateToken(done); });
+      }
+      if (card.dataset.tx) link('View on Cardanoscan', SCAN + card.dataset.tx);
+      return;
+    }
     if (st === 'minted') {
       said('This one is already minted.', 'good');
       /*
@@ -1313,6 +1348,45 @@ include 'dhc-nav.php';
                + d.fee_ada + ' ADA network fee.'
              : 'Ready to sign. Network fee ' + d.fee_ada + (TESTNET ? ' tADA.' : ' ADA.'), 'good');
     }).catch(function (e) { done(); said('Wallet problem: ' + (e && e.message ? e.message : e), 'bad'); });
+  }
+
+  /*
+   * THE UPDATE: re-render, re-pin, rewrite the datum, in three calls that
+   * mirror the mint's own prepare/build/sign.
+   *
+   * The player signs because they hold the (222) token and the transaction
+   * spends from their wallet to pay for it. We sign too, with the policy key,
+   * because the (100) reference token lives at an address only we can spend
+   * -- which is exactly the arrangement that makes updating possible at all,
+   * and why mint-update-submit.php keeps the transaction server-side rather
+   * than trusting whatever the browser hands back.
+   */
+  function updateToken(done) {
+    say('--- re-rendering and rebuilding the datum');
+    working('Re-rendering the artwork and rebuilding what the token says.',
+      post('ajax/mint-update.php', { fighter_id: picked(), network: NET }),
+      120000,
+      'That is taking longer than it should. Your token is untouched and still says what '
+    + 'it said before - press Update again.')
+      .then(function (d) {
+        if (!d.ok) { done(); return said('No: ' + (d.error || 'could not build the update'), 'bad'); }
+        say('Update built.', { image: d.image_cid, traits_changed: d.traits_changed });
+        said('Your wallet is asking you to sign the update.');
+        return api.signTx(d.transaction, true).then(function (witness) {
+          return post('ajax/mint-update-submit.php',
+                      { fighter_id: picked(), network: NET, witness: witness });
+        }).then(function (r) {
+          done();
+          if (!r.ok) return said('No: ' + (r.error || 'could not submit the update'), 'bad');
+          say('UPDATE SENT. Transaction ' + r.tx_hash);
+          /* The datum is current again, so the Fighter stops owing one. */
+          card.dataset.stale = '0';
+          render();
+          said('Updated. The token now describes this build - it can take a minute to '
+             + 'show in your wallet.', 'good');
+        });
+      })
+      .catch(function (e) { done(); said('Wallet problem: ' + (e && e.message ? e.message : e), 'bad'); });
   }
 
   function sign(done) {

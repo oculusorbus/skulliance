@@ -46,6 +46,20 @@ $fail = 0;
  * So: presence checks tolerate a generous window and absence checks do not,
  * and the only window that is right for both is the function itself.
  */
+/*
+ * STRIP COMMENTS BEFORE LOOKING FOR CODE.
+ *
+ * Five checks in this file have now passed or failed on their own
+ * explanation: a comment saying why Escape was removed contains "Escape", a
+ * comment saying stale is tested before minted contains "minted", a require
+ * that names the file it deliberately does NOT load matches a search for that
+ * file. A substring search cannot tell an explanation from an instruction, so
+ * anything asserting what the CODE does goes through here first.
+ */
+function nocomm($src) {
+	return (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', (string) $src);
+}
+
 function fn_body($src, $name) {
 	$at = strpos($src, 'function ' . $name . '(');
 	if ($at === false) return '';
@@ -1343,6 +1357,35 @@ ok(substr_count($mint_page, 'x.com/intent/post') >= 2,
    'sharing exists only on the confirmation overlay, so losing that screen loses the '
  . 'only route to posting it');
 
+/*
+ * A MINTED FIGHTER CAN CHANGE, AND THEN THE TOKEN OWES AN UPDATE.
+ *
+ * dhcf_update_fighter() used to refuse outright and tell the player to "use
+ * Update on the mint page" -- a page with no Update on it. The only route was
+ * the admin rehearsal page, so the advice was a loop with no exit, and
+ * dhcmint_mark_stale() sat below a return that could never be passed.
+ */
+$fl2 = (string) @file_get_contents(__DIR__ . '/dhcfighters-lib.php');
+ok(strpos($fl2, 'changing it means rewriting its record') === false,
+   'a minted Fighter still cannot be changed, so the CIP-68 update path is unreachable');
+ok(strpos($fl2, 'dhcmint_holds_nft(') !== false,
+   'anyone can change a minted Fighter, not only whoever holds the token');
+ok(strpos($mint_page, "=== 'stale'") !== false || strpos($mint_page, "'stale'") !== false,
+   'the mint page has no state for a Fighter whose token is behind');
+ok(strpos($page_code, 'mint-update.php') !== false
+   && strpos($page_code, 'mint-update-submit.php') !== false,
+   'the player cannot build or submit an update, so only an admin can ever exercise '
+ . 'the one capability CIP-68 was chosen for');
+/* Stale is MORE specific than minted, so it has to be tested first. */
+$stg2 = nocomm(fn_body($mint_page, 'stage'));
+ok(strpos($stg2, "'stale'") < strpos($stg2, "'minted'"),
+   'a stale Fighter reads as merely minted, so it offers an explorer link to a datum '
+ . 'that is out of date and nothing to do about it');
+/* And the flag has to clear, or it offers Update for ever. */
+ok(strpos((string) @file_get_contents(__DIR__ . '/ajax/mint-update-submit.php'), "'datum_stale' => 0") !== false,
+   'a successful update leaves the Fighter marked stale, so it keeps asking to be '
+ . 'updated and never leaves the admin alarm list');
+
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image') . fn_body($mint_src, 'dhcmint_gateway_base');
 ok(strpos($pi, 'ipfs_gateways()') !== false,
@@ -1435,7 +1478,10 @@ ok(strpos($rf, 'dhcmint_reconcile(') !== false,
  */
 ok(strpos($fl_src, 'dhcmint_mark_stale(') !== false,
    'the stale-datum safety net is gone from dhcfighters-lib.php');
-$uf = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 12000);
+/* Comments stripped: the refusal block above the save now EXPLAINS that
+   dhcmint_mark_stale() runs below, and the explanation sits before the
+   commit -- so a raw search found the comment, not the call. */
+$uf = nocomm(substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 12000));
 ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
    'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
 

@@ -41,10 +41,19 @@ $newCid = (string) $row['updated_cid'] !== '' ? (string) $row['updated_cid'] : $
 
 /* The mint's own tx_hash and state are left alone: this is a second
    transaction against the same token, not a replacement for the first. */
+/*
+ * AND THE FIGHTER STOPS OWING AN UPDATE.
+ *
+ * datum_stale is what put it in front of the player and on the review list;
+ * leaving it set would offer Update for ever and keep a finished Fighter in
+ * the admin's "minted, then changed" list permanently. The whole point of
+ * this transaction is that the chain has caught up.
+ */
 dhcmint_set_state($conn, $row['id'], $row['state'], array(
 	'update_tx'   => $res['tx_hash'],
 	'image_cid'   => $newCid,
 	'update_body' => '',
+	'datum_stale' => 0,
 ));
 
 /*

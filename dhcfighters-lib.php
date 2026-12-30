@@ -1362,9 +1362,29 @@ function dhcf_update_fighter($conn, $user_id, $fighter_id, $traits) {
 					. 'registered - if it is listed for sale, cancel the listing first. A minted '
 					. 'Fighter can only be changed by whoever holds it.', null);
 			}
-			return array(false, 'This Fighter is minted, so changing it means rewriting its record '
-				. 'on chain. Use Update on the mint page - it re-renders the artwork and updates the '
-				. 'NFT in the same step, so what you own always matches what you see.', null);
+			/*
+			 * CHANGING IT IS ALLOWED, AND THEN THE TOKEN OWES AN UPDATE.
+			 *
+			 * This used to refuse outright and tell the player to "use Update
+			 * on the mint page" -- a page with no Update on it. The only way
+			 * to change a minted Fighter was to be an admin on the rehearsal
+			 * page, so the advice was a loop with no exit.
+			 *
+			 * The save goes through now and dhcmint_mark_stale() below flags
+			 * the mint, which is what that function and the datum_stale column
+			 * were built for. CIP-68 exists precisely so a token can follow
+			 * its subject; refusing the edit threw that away to keep the two
+			 * in step, when the whole point is that they can be PUT back in
+			 * step.
+			 *
+			 * THE WINDOW IS THE COST AND IT IS DELIBERATE. Between the save
+			 * and the update transaction, the chain describes what this
+			 * Fighter WAS. That is visible to the player, announced, and
+			 * listed for review -- and on preprod it is the thing being
+			 * tested. Before mainnet opens, decide whether a changed Fighter
+			 * should also go back through approval: the art changes, which is
+			 * exactly what the review exists to look at.
+			 */
 		}
 	}
 
