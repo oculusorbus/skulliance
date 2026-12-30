@@ -381,11 +381,34 @@ function ctx_datum_value($v) {
 	return ctx_datum_bytes((string) $v);
 }
 
-/** A string as one byte string, or as a list of 64-byte chunks if it is long. */
+/**
+ * A string as one byte string, or as a list of chunks if it exceeds 64 bytes.
+ *
+ * CHUNKED ON CHARACTER BOUNDARIES, NOT BYTE BOUNDARIES. str_split() counts
+ * bytes, so a two-byte character straddling byte 64 is cut in half and BOTH
+ * chunks become invalid UTF-8 -- a viewer that decodes each chunk separately
+ * shows mojibake, and only one that concatenates first survives.
+ *
+ * Not hypothetical here: the collection already contains DOOM Mask with two
+ * multi-byte characters, a Fighter name may be 48 characters, and 48
+ * multi-byte characters is well past 64 bytes. Found by comparing against
+ * Apprentices, whose description chunks at 62/63/56 rather than 64 -- word
+ * boundaries, which avoids this by accident.
+ *
+ * The limit is 64 BYTES, which is what Plutus caps a byte string at, so each
+ * chunk takes as many whole characters as fit under it.
+ */
 function ctx_datum_bytes($s) {
 	if (strlen($s) <= 64) return cbor_bytes($s);
-	$chunks = array();
-	foreach (str_split($s, 64) as $c) $chunks[] = cbor_bytes($c);
+
+	$chunks = array(); $cur = '';
+	$len = function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
+	for ($i = 0; $i < $len; $i++) {
+		$ch = function_exists('mb_substr') ? mb_substr($s, $i, 1, 'UTF-8') : $s[$i];
+		if (strlen($cur) + strlen($ch) > 64) { $chunks[] = cbor_bytes($cur); $cur = ''; }
+		$cur .= $ch;
+	}
+	if ($cur !== '') $chunks[] = cbor_bytes($cur);
 	return cbor_array($chunks);
 }
 

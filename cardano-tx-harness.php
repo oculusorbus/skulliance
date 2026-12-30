@@ -118,6 +118,31 @@ ok(strpos($lv, '82') === 0, 'a value over 64 bytes is not split into chunks, so 
 ok(strlen(ctx_datum_bytes(str_repeat('y', 64))) === 64 + 2,
    'exactly 64 bytes should still be a single byte string');
 
+/*
+ * AND A CHUNK NEVER CUTS A CHARACTER IN HALF. str_split() counts bytes, so a
+ * two-byte character straddling byte 64 was split and BOTH chunks became
+ * invalid UTF-8 -- mojibake in any viewer that decodes a chunk at a time.
+ * The collection already has DOOM Mask with two multi-byte characters and a
+ * Fighter name may be 48 of them.
+ */
+foreach (array(
+	'a two-byte character across the boundary' => str_repeat('a', 63) . str_repeat("\xc3\x98", 5),
+	'all multi-byte'                           => str_repeat("D\xc3\x98\xc3\x98M ", 10),
+	'plain ASCII well over the limit'          => str_repeat('x', 200),
+) as $what => $str) {
+	$chunks = cbor_decode_hex(bin2hex(ctx_datum_value($str)));
+	ok(is_array($chunks), "$what did not chunk at all");
+	$rejoined = '';
+	foreach ((array) $chunks as $c) {
+		$raw = hex2bin($c);
+		$rejoined .= $raw;
+		ok(strlen($raw) <= 64, "$what produced a chunk over the 64-byte Plutus limit");
+		ok(!function_exists('mb_check_encoding') || mb_check_encoding($raw, 'UTF-8'),
+		   "$what cut a character in half -- the chunk is not valid UTF-8 on its own");
+	}
+	ok($rejoined === $str, "$what does not rejoin to the original string");
+}
+
 /* ---------------------------------------------------------------------------
  * Min-ADA.
  * ------------------------------------------------------------------------- */
