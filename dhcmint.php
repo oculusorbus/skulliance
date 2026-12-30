@@ -455,6 +455,19 @@ include 'header.php';
 </style>
 
 <div class="dm-wrap">
+<?php
+/*
+ * THE STRIP THE REST OF DHC CARRIES, and it goes AFTER the stylesheet rather
+ * than before it. Opening the wrapper above <style> renders the chips once
+ * unstyled and then again correctly, which is a flash on the first thing a
+ * player sees on the page that is supposed to feel the most finished.
+ *
+ * Minting is the last thing you do with a Fighter, so arriving here should
+ * not feel like leaving the game.
+ */
+$dhcnav_at = 'mint';
+include 'dhc-nav.php';
+?>
 <header class="dm-hero">
   <h1>Mint a Fighter</h1>
   <p class="dm-lede">Your Fighter lives in this database. Minting puts it on Cardano,

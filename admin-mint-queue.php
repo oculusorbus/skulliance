@@ -46,24 +46,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act'])) {
 		$mq_ok  = dhcmint_approve($conn, $id, $mq_me);
 		$mq_msg = $mq_ok ? 'Approved ' . $row['asset_name'] . '. The player can mint it now.'
 		                 : 'Could not approve that.';
-	} else if ($act === 'reject' || $act === 'reject_block') {
+	} else if ($act === 'reject') {
 		$mq_ok = dhcmint_reject($conn, $id, $mq_me, $why);
 		$mq_msg = $mq_ok ? 'Turned down.' : 'Could not record that.';
-		if ($mq_ok && $act === 'reject_block' && !empty($row['traits_hash'])) {
-			dhcmint_block_combination($conn, (string) $row['traits_hash'],
-				$why !== '' ? $why : 'this combination cannot be minted', $mq_me);
-			$mq_msg .= ' This COMBINATION is now barred, so nobody else can request it either.';
-		}
-	} else if ($act === 'unblock') {
-		dhcmint_unblock_combination($conn, (string) ($_POST['hash'] ?? ''));
-		$mq_ok = true; $mq_msg = 'That combination can be requested again.';
 	}
 	if ($mq_ok) error_log("dhcmint: $act on row $id by user $mq_me");
 }
 
 $mq_waiting = dhcmint_queue($conn, $mq_net, array('requested'));
 $mq_stale   = dhcmint_stale_list($conn, $mq_net);
-$mq_blocked = dhcmint_blocked_list($conn);
 
 include 'header.php';
 admin_chrome('mintqueue');
@@ -130,9 +121,6 @@ admin_chrome('mintqueue');
           <br>
           <button class="adm-btn" type="submit" name="act" value="approve">Approve</button>
           <button class="adm-btn" type="submit" name="act" value="reject">Turn down</button>
-          <button class="adm-btn" type="submit" name="act" value="reject_block"
-                  title="Turn this one down AND bar the combination for everyone">
-            Turn down &amp; bar the combination</button>
         </form>
       </div>
     <?php endforeach; ?>
@@ -165,27 +153,5 @@ admin_chrome('mintqueue');
   <?php endif; ?>
 </div>
 
-<div class="adm-card">
-  <h4>Combinations nobody may mint (<?php echo count($mq_blocked); ?>)</h4>
-  <p class="adm-note">
-    Barred by trait combination rather than by Fighter, so the next player to assemble the
-    same thing is told at the gate instead of after asking. Anyone already holding one keeps
-    it &mdash; this stops it being minted, not built.
-  </p>
-  <?php if ($mq_blocked): ?>
-    <table class="adm-table">
-      <tr><th>Reason</th><th>Example</th><th></th></tr>
-      <?php foreach ($mq_blocked as $b): ?>
-        <tr>
-          <td><?php echo htmlspecialchars((string) $b['reason']); ?></td>
-          <td><small><?php echo htmlspecialchars((string) ($b['name'] ?: '-')); ?></small></td>
-          <td><form method="post" style="margin:0">
-            <input type="hidden" name="hash" value="<?php echo htmlspecialchars((string) $b['traits_hash']); ?>">
-            <button class="adm-btn" type="submit" name="act" value="unblock">Allow again</button>
-          </form></td>
-        </tr>
-      <?php endforeach; ?>
-    </table>
-  <?php endif; ?>
-</div>
+
 </html>

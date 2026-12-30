@@ -755,10 +755,17 @@ ok(strpos($cols['state'], "'requested'") !== false && strpos($cols['state'], "'a
 $gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 12000);
 ok(strpos($gate, 'dhcmint_approval_required(') !== false,
    'the gate does not check approval, so a player mints straight through');
-ok(strpos($gate, 'dhcmint_combination_blocked(') !== false,
-   'the gate does not check barred combinations');
-ok(strpos($gate, 'dhcmint_combination_blocked(') < strpos($gate, 'dhcmint_approval_required('),
-   'a barred combination is reviewed before it is refused, which wastes the review');
+/*
+ * BARRING A COMBINATION IS GONE, and these checks go with it rather than
+ * being left to pass against dead code. What goes wrong is two traits that do
+ * not sit together; barring the exact nine-trait set punished the other seven
+ * choices and did nothing about the same pair in any other set. If it returns
+ * it is a PAIR rule, in the assembler, and it gets its own checks.
+ */
+ok(strpos($mint_src, 'dhcmint_combination_blocked') === false,
+   'the combination blocker is back without the pair rule that was the actual problem');
+ok(strpos((string) @file_get_contents(__DIR__ . '/admin-mint-queue.php'), 'reject_block') === false,
+   'the bar-the-combination button is back on the review page');
 
 /*
  * APPROVAL KEYS ON approved_at, NOT ON THE STATE. dhcmint_set_state()

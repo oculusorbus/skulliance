@@ -10,8 +10,8 @@
  * ONE FILE, INCLUDED ON EVERY DHC PAGE, so the strip cannot drift into four
  * slightly different strips. Set $dhcnav_at before including:
  *
- *     $dhcnav_at = 'fighters' | 'collection' | 'arena' | 'bosses' | 'rivalries'
- *                | 'siege' | 'portal' | 'sandbox';
+ *     $dhcnav_at = 'fighters' | 'collection' | 'mint' | 'arena' | 'bosses'
+ *                | 'tournament' | 'rivalries' | 'siege' | 'portal' | 'sandbox';
  *     include 'dhc-nav.php';
  *
  * SIGNED OUT, ONE OF THE THREE IS A TRAP. The Arena and the Collection are
@@ -51,6 +51,25 @@ $dhcnav_items = array(
 	'fighters'   => array('dhcfighters.php', 'Fighters',   'build',  1, 0),
 	'status'     => array('dhcfighters.php#drops', 'Games', 'review', 1, 1),
 	'collection' => array('dhcgallery.php',  'Collection', 'browse', 0, 0),
+	/*
+	 * AFTER COLLECTION, BECAUSE THAT IS THE ORDER IT HAPPENS IN: you build
+	 * one, you look at what you have, you decide one of them is worth
+	 * keeping for good. It sits with Fighters and Collection -- the "what is
+	 * mine" half of the strip -- rather than with the places you fight.
+	 *
+	 * THE LABEL DOES NOT SAY CARDANO, and that is deliberate rather than
+	 * squeamish. This strip renders on the Collection, the Arena, Rivalries
+	 * and the Siege, all of which a signed-out stranger can reach, and the
+	 * platform's standing rule is to keep crypto wording off public pages --
+	 * the funnel is meant to show art first and chain second. The mint page
+	 * itself says Cardano in its first sentence, where the only people
+	 * reading are signed in and have chosen to be there.
+	 *
+	 * `own` is the verb, and it is the honest one: minting is not a feature
+	 * you use, it is how a Fighter stops being a row in our database. It is
+	 * gated, because a guest has nothing to mint.
+	 */
+	'mint'       => array('dhcmint.php',     'Mint',       'own',    1, 0),
 	'arena'      => array('dhcarena.php',    'Arena',      'fight',  0, 0),
 	/* NEXT TO THE ARENA, because it is the Arena: dhcbosses.php is the same
 	   file with $DHC_MODE set, and what a player is choosing between here is
@@ -109,10 +128,10 @@ $dhcnav_items = array(
      Wrapping costs a row and shows all of them. The strip sits below the
      navbar in normal flow, so nothing here can reach the burger.
 
-     It was five chips when this was written and is eight now, which is
-     three rows on a narrow phone. Still every chip visible, which is the
-     property that matters; if it grows again the answer is fewer entries,
-     not a scroller. */
+     It was five chips when this was written and is ten now (eleven on a
+     phone, where Games appears), which is three or four rows on a narrow
+     one. Still every chip visible, which is the property that matters; if
+     it grows again the answer is fewer entries, not a scroller. */
   .dhcnav{flex-wrap:wrap;overflow-x:visible}
   .dhcnav a{flex:1 1 auto;align-items:center}
   .dhcnav a.only-mobile{display:flex}

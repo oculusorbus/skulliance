@@ -1340,16 +1340,6 @@ function dhcmint_gate($conn, $userId, $fighterId, $network, $skipApproval = fals
 	}
 
 	/*
-	 * A COMBINATION THAT MAY NEVER BE MINTED. Checked before approval,
-	 * because there is no point reviewing something already decided -- and
-	 * the player gets told at the gate rather than after a wait.
-	 */
-	if (!empty($f['traits_hash'])) {
-		$why = dhcmint_combination_blocked($conn, (string) $f['traits_hash']);
-		if ($why !== '') return $no($why);
-	}
-
-	/*
 	 * AND A HUMAN HAS TO HAVE SAID YES.
 	 *
 	 * KEYED ON approved_at, NOT ON THE STATE. dhcmint_set_state() overwrites
@@ -1665,58 +1655,25 @@ function dhcmint_approval_required($conn, $network) {
  * Keyed on the TRAIT HASH, not the Fighter, because the Fighter is one
  * instance of a combination that anybody could build.
  */
-function dhcmint_block_install($conn) {
-	static $done = false;
-	if ($done) return true;
-	$done = true;
-	@$conn->query(
-		"CREATE TABLE IF NOT EXISTS dhc_mint_blocked (
-			traits_hash CHAR(64)     NOT NULL,
-			reason      VARCHAR(300) NOT NULL DEFAULT '',
-			blocked_by  INT UNSIGNED NOT NULL DEFAULT 0,
-			created_at  DATETIME     NOT NULL,
-			PRIMARY KEY (traits_hash)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-	return true;
-}
-
-function dhcmint_block_combination($conn, $traitsHash, $reason, $byUserId) {
-	dhcmint_block_install($conn);
-	return (bool) @$conn->query(sprintf(
-		"INSERT INTO dhc_mint_blocked (traits_hash, reason, blocked_by, created_at)
-		 VALUES ('%s','%s',%d,NOW())
-		 ON DUPLICATE KEY UPDATE reason = VALUES(reason), blocked_by = VALUES(blocked_by)",
-		$conn->real_escape_string($traitsHash),
-		$conn->real_escape_string(mb_substr((string) $reason, 0, 300)),
-		(int) $byUserId));
-}
-
-function dhcmint_unblock_combination($conn, $traitsHash) {
-	dhcmint_block_install($conn);
-	return (bool) @$conn->query(sprintf("DELETE FROM dhc_mint_blocked WHERE traits_hash = '%s'",
-		$conn->real_escape_string($traitsHash)));
-}
-
-/** The reason this combination is barred, or '' if it is not. */
-function dhcmint_combination_blocked($conn, $traitsHash) {
-	dhcmint_block_install($conn);
-	$r = @$conn->query(sprintf("SELECT reason FROM dhc_mint_blocked WHERE traits_hash = '%s' LIMIT 1",
-		$conn->real_escape_string($traitsHash)));
-	if (!$r || !$r->num_rows) return '';
-	$row = $r->fetch_assoc();
-	return (string) ($row['reason'] !== '' ? $row['reason'] : 'this combination cannot be minted');
-}
-
-function dhcmint_blocked_list($conn) {
-	dhcmint_block_install($conn);
-	$out = array();
-	$r = @$conn->query("SELECT b.*, f.serial, f.name
-	                    FROM dhc_mint_blocked b
-	                    LEFT JOIN dhc_fighters f ON f.traits_hash = b.traits_hash
-	                    ORDER BY b.created_at DESC");
-	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
-	return $out;
-}
+/*
+ * BARRING A WHOLE COMBINATION IS GONE, AND THE SHAPE OF THE PROBLEM IS WHY.
+ *
+ * There used to be a "turn down AND bar the combination" button here, which
+ * blocked an exact nine-trait set for everybody. Removed 2026-12-31 as
+ * disproportionate: what actually goes wrong is TWO TRAITS that do not sit
+ * together -- a weapon through an arm, a headgear over the wrong head -- and
+ * barring the whole set punishes the other seven choices while doing nothing
+ * about the same pair appearing in any of the thousands of other sets that
+ * contain it. It barred one Fighter and called it a rule.
+ *
+ * If this comes back it should be a PAIR rule, keyed on two trait slugs, and
+ * it belongs in the assembler where the pair is chosen rather than at the
+ * mint where it is too late to do anything but refuse.
+ *
+ * The dhc_mint_blocked table is left alone rather than dropped: nothing reads
+ * it now, and an empty unused table costs less than a migration that throws
+ * away the record of anything that was barred while the button existed.
+ */
 
 /**
  * A player asks to mint. Nothing is built, rendered or pinned yet.
