@@ -47,12 +47,22 @@ $dm_ready = dhcmint_ready($conn, $dm_net);
 $dm_price = dhcmint_price_usd($conn, $dm_net);
 $dm_appr  = dhcmint_approval_required($conn, $dm_net);
 
+/*
+ * CATCH UP ANY MINT STILL RECORDED AS MERELY SUBMITTED, before reading the
+ * rows. There is no cron here, so the sweep rides on this page load -- which
+ * is the right place, because this is the page where somebody would notice
+ * that their finished mint still says "sent". Throttled to one run a minute
+ * across the whole site by a conditional update that doubles as the lock, so
+ * a hundred people opening the page is still one sweep.
+ */
+dhcmint_tick($conn, $dm_net);
+
 /* Their Fighters, with whatever each one's mint record says. */
 $dm_rows = array();
 $r = @$conn->query(sprintf(
 	"SELECT f.id, f.serial, f.name, f.traits, f.rarity_score, f.created_at,
 	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid,
-	        m.datum_stale
+	        m.datum_stale, m.traits AS minted_traits, f.traits_hash
 	   FROM dhc_fighters f
 	   LEFT JOIN dhc_mints m ON m.fighter_id = f.id AND m.network = '%s'
 	  WHERE f.user_id = %d AND f.invalid = 0 AND f.disassembled_at IS NULL
@@ -657,7 +667,11 @@ include 'dhc-nav.php';
              data-approved="<?php echo !empty($f['approved_at']) ? '1' : '0'; ?>"
              data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
-             data-stale="<?php echo !empty($f['datum_stale']) ? '1' : '0'; ?>"
+             <?php /* The flag OR the comparison. Either says the token is behind;
+                      the comparison is the one that cannot be forgotten. */ ?>
+             data-stale="<?php echo (!empty($f['datum_stale'])
+                 || dhcmint_datum_behind($f['minted_traits'] ?? '', $f['traits_hash'] ?? ''))
+                 ? '1' : '0'; ?>"
              data-reason="<?php echo htmlspecialchars((string) $f['reject_reason']); ?>"
              data-state="<?php echo htmlspecialchars($state); ?>">
           <div class="dm-art">
@@ -753,6 +767,33 @@ include 'dhc-nav.php';
      wrong and it gets noticed once rather than never. */
   var GATEWAY = <?php echo json_encode(dhcmint_gateway_base()); ?>;
   var APPROVAL = <?php echo $dm_appr ? 'true' : 'false'; ?>;
+  /*
+   * THE SAME TAIL THE FIGHTER PANEL USES. A share with no tags is a post
+   * nobody can follow back -- the artist gets no credit and the project gets
+   * no reach, which are the two reasons to post it at all. Lifted from
+   * dhc-fighter-modal.php's X_HANDLE / X_SHOWCASE rather than written again,
+   * including the showcase variant: "Join @skulliance" posted BY the
+   * Skulliance account is the account inviting people to join itself.
+   */
+  var SHARE_TAIL = <?php echo json_encode($dm_uid === 1
+    ? "\n\nAssemble your own Fighter and battle other players in the Arena.\n\nArt by @MMAXI404"
+    : "\n\nJoin @skulliance to assemble your own Fighter and battle other players in the Arena!\n\nArt by @MMAXI404"); ?>;
+
+  /*
+   * ONE PLACE BUILDS THE POST. It is offered from two -- the confirmation
+   * overlay and the Fighter once it is minted -- and two copies of the
+   * wording is how one of them quietly loses the tags.
+   */
+  function shareUrl(nm, serial) {
+    var url = 'https://skulliance.io/staking/dhcgallery.php?fighter=' + serial;
+    var txt = (TESTNET
+      ? 'Just test-minted ' + nm + ' from Digital Hell Citizens 2: Skulliance Fighters. '
+        + 'Helping shake the mint out before it goes live.'
+      : 'Just minted ' + nm + ' - Digital Hell Citizens 2: Skulliance Fighters. '
+        + 'Assembled from traits I earned, now on Cardano.') + SHARE_TAIL;
+    return 'https://x.com/intent/post?text=' + encodeURIComponent(txt)
+         + '&url=' + encodeURIComponent(url);
+  }
 
   var api = null, tx = null, card = null;
   var log = document.getElementById('dm-log');
@@ -850,8 +891,16 @@ include 'dhc-nav.php';
      * Fighter. Reading it as merely minted would offer a Cardanoscan link to
      * a datum that is out of date and nothing to do about it.
      */
-    if (st === 'confirmed' && card.dataset.stale === '1') return 'stale';
-    if (st === 'submitted' || st === 'confirmed') return 'minted';
+    /*
+     * SUBMITTED COUNTS AS MINTED HERE, and therefore as stale-able. A token
+     * is on chain the moment the transaction lands, whatever this database
+     * has got round to recording -- and the first Fighter edited after
+     * minting was refused an update for exactly that reason: six
+     * confirmations on chain, 'submitted' in the row.
+     */
+    var done = (st === 'submitted' || st === 'confirmed');
+    if (done && card.dataset.stale === '1') return 'stale';
+    if (done) return 'minted';
     if (st === 'rejected') return 'rejected';
     if (APPROVAL && card.dataset.approved !== '1') {
       return st === 'requested' ? 'waiting' : 'ask';
@@ -1002,15 +1051,8 @@ include 'dhc-nav.php';
        * for as long as they want it.
        */
       if (card.dataset.serial) {
-        var nmv = card.querySelector('.nm').textContent;
-        var url = 'https://skulliance.io/staking/dhcgallery.php?fighter=' + card.dataset.serial;
-        var txt = TESTNET
-          ? 'Just test-minted ' + nmv + ' from Digital Hell Citizens 2: Skulliance Fighters. '
-            + 'Helping shake the mint out before it goes live.'
-          : 'Just minted ' + nmv + ' - Digital Hell Citizens 2: Skulliance Fighters. '
-            + 'Assembled from traits I earned, now on Cardano.';
-        link('\uD835\uDD4F Share', 'https://x.com/intent/post?text='
-           + encodeURIComponent(txt) + '&url=' + encodeURIComponent(url));
+        link('\uD835\uDD4F Share',
+             shareUrl(card.querySelector('.nm').textContent, card.dataset.serial));
       }
       if (card.dataset.tx) link('View on Cardanoscan', SCAN + card.dataset.tx);
       return;
@@ -1548,14 +1590,7 @@ include 'dhc-nav.php';
     var serial = card ? card.dataset.serial : '';
     if (!serial) { a.hidden = true; return; }
     a.hidden = false;
-    var url  = 'https://skulliance.io/staking/dhcgallery.php?fighter=' + serial;
-    var text = TESTNET
-      ? 'Just test-minted ' + nm + ' from Digital Hell Citizens 2: Skulliance Fighters. '
-        + 'Helping shake the mint out before it goes live.'
-      : 'Just minted ' + nm + ' - Digital Hell Citizens 2: Skulliance Fighters. '
-        + 'Assembled from traits I earned, now on Cardano.';
-    a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(text)
-           + '&url=' + encodeURIComponent(url);
+    a.href = shareUrl(nm, serial);
 
     /*
      * WARM THE CARD NOW, not when X asks for it. dhc-card.php renders on

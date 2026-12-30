@@ -1353,9 +1353,24 @@ ok(strpos($mint_page, "doneEl.querySelector('.shut').onclick") !== false,
    'there is no way to close the confirmation at all');
 
 /* And the share survives losing that screen, because a reload still will. */
-ok(substr_count($mint_page, 'x.com/intent/post') >= 2,
+ok(substr_count($page_code, 'shareUrl(') >= 3,
    'sharing exists only on the confirmation overlay, so losing that screen loses the '
  . 'only route to posting it');
+/*
+ * A SHARE WITH NO TAGS IS A POST NOBODY CAN FOLLOW BACK -- the artist gets no
+ * credit and the project gets no reach, which are the two reasons to post it.
+ * The first mint shared from this page went out with neither.
+ */
+ok(strpos($mint_page, '@MMAXI404') !== false,
+   'the share does not credit the artist whose work is in the picture');
+ok(strpos($mint_page, '@skulliance') !== false,
+   'the share does not tag the project, so it reaches nobody who is not already here');
+ok(strpos($mint_page, '$dm_uid === 1') !== false,
+   'the Skulliance account would post "Join @skulliance", tagging itself');
+/* One builder, because two copies of the wording is how one loses the tags. */
+ok(substr_count($page_code, 'x.com/intent/post') === 1,
+   'the post is assembled in more than one place, which is how the tags went missing '
+ . 'from one of them');
 
 /*
  * A MINTED FIGHTER CAN CHANGE, AND THEN THE TOKEN OWES AN UPDATE.

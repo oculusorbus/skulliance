@@ -2236,6 +2236,44 @@ function dhcmint_refresh($conn, $row) {
 }
 
 /** Every submitted row on a network, asked at once. For the admin page or a cron. */
+/**
+ * Advance any mint still sitting at 'submitted', at most once a minute.
+ *
+ * NOTHING WAS CALLING dhcmint_refresh_all(). The only thing that ever moved a
+ * row to 'confirmed' was the minting player's own browser polling while the
+ * overlay was open -- so closing the tab, or a poll that failed, left a token
+ * that is ON CHAIN recorded here as merely submitted. No nfts row, no
+ * ownership follow, no "Minted" announcement, and -- once updates existed --
+ * no way to mark it stale either, because that only matched confirmed rows.
+ *
+ * It was found exactly that way: a Fighter minted with six confirmations on
+ * chain, still 'submitted' here, and therefore refusing to offer an update
+ * after its traits changed.
+ *
+ * THROTTLED BY A CONDITIONAL UPDATE, which is also the lock. Several page
+ * loads at once all read the same old timestamp; only the one whose UPDATE
+ * matches it does the work. The same shape as dhcat_tick(), and for the same
+ * reason -- there is no cron here, so the work has to ride on page loads
+ * without every load paying for it.
+ */
+function dhcmint_tick($conn, $network, $everySeconds = 60) {
+	dhcmint_install($conn);
+	$key  = 'tick_' . $network;
+	$now  = time();
+	$last = (int) dhcmint_setting($conn, $key);
+	if ($last > 0 && ($now - $last) < $everySeconds) return array('skipped' => true);
+
+	/* INSERT IGNORE first so the conditional UPDATE below has a row to match
+	   against the very first time this ever runs. */
+	@$conn->query(sprintf("INSERT IGNORE INTO dhc_mint_settings (k,v) VALUES ('%s','0')",
+		$conn->real_escape_string($key)));
+	@$conn->query(sprintf("UPDATE dhc_mint_settings SET v='%d' WHERE k='%s' AND v='%s'",
+		$now, $conn->real_escape_string($key), $conn->real_escape_string((string) $last)));
+	if (!$conn->affected_rows) return array('skipped' => true);   /* somebody else has it */
+
+	return dhcmint_refresh_all($conn, $network);
+}
+
 function dhcmint_refresh_all($conn, $network) {
 	$out = array('checked' => 0, 'confirmed' => 0, 'errors' => array());
 	$r = @$conn->query(sprintf(
@@ -2302,10 +2340,35 @@ function dhcmint_holds_nft($conn, $userId, $fighterId) {
  * exists that bypasses the rule, and an empty alarm costs nothing to leave
  * armed.
  */
+/**
+ * Is this token's datum behind the Fighter? DERIVED, not trusted.
+ *
+ * datum_stale is a flag somebody has to remember to set, and the first time
+ * it mattered it was not set: dhcmint_mark_stale() only matched rows in state
+ * 'confirmed', the row in question said 'submitted' because nothing had ever
+ * swept it, and so a Fighter whose head had been changed offered no update at
+ * all. A flag that is wrong is worse than no flag, because everything
+ * downstream believes it.
+ *
+ * The mint row already stores the traits that were minted -- prepare writes
+ * them, and so does an update. Comparing that against the Fighter's live
+ * hash answers the question from the data instead of from a reminder, and
+ * repairs itself the moment anything looks.
+ *
+ * The flag stays as a cheap index for the admin list; this is the truth.
+ */
+function dhcmint_datum_behind($mintedTraitsJson, $liveHash) {
+	$minted = json_decode((string) $mintedTraitsJson, true);
+	if (!is_array($minted) || !$minted) return false;   /* never prepared: nothing to be behind */
+	if (trim((string) $liveHash) === '')  return false;
+	if (!function_exists('dhcf_traits_hash')) return false;
+	return !hash_equals(dhcf_traits_hash($minted), (string) $liveHash);
+}
+
 function dhcmint_mark_stale($conn, $fighterId) {
 	return (bool) @$conn->query(sprintf(
 		"UPDATE dhc_mints SET datum_stale = 1, updated_at = NOW()
-		 WHERE fighter_id = %d AND state = 'confirmed'", (int) $fighterId));
+		 WHERE fighter_id = %d AND state IN ('submitted','confirmed')", (int) $fighterId));
 }
 
 /** Minted Fighters whose on-chain datum no longer matches the Fighter. */
