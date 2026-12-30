@@ -101,6 +101,10 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
   color:#5a7888;text-decoration:underline;padding:11px 4px;min-height:44px}
 .dhcpoll button.never:hover{color:#ff9a9a}
 .dhcpoll .thanks{color:#00c8a0;margin:0 0 8px}
+.dhcpoll .again{font:inherit;font-size:12px;background:none;border:0;cursor:pointer;
+  color:#5a7888;text-decoration:underline;padding:6px 4px;margin-left:4px}
+.dhcpoll .again:hover{color:#00c8a0}
+.dhcpoll .bad{color:#ff9a9a;margin:6px 0 0;font-size:12.5px}
 
 /* --- results ------------------------------------------------------- */
 .dhcpoll .res{margin:8px 0 0;max-width:680px}
@@ -202,7 +206,8 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
   </div>
 
   <p class="thanks" id="dhcpoll-thanks"<?php echo $mine === '' ? ' hidden' : ''; ?>>
-    Thanks &mdash; that is recorded. Open this again any time to change it.</p>
+    Thanks &mdash; that is recorded.
+    <button type="button" class="again" id="dhcpoll-again">Change my answer</button></p>
   <div class="res" id="dhcpoll-res"<?php echo $mine === '' ? ' hidden' : ''; ?>>
     <?php if ($res) echo dhc_poll_bars($poll, $res); ?>
   </div>
@@ -296,7 +301,21 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
       body: body.toString() })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d.ok) return;
+        /*
+         * A FAILED VOTE USED TO DO NOTHING AT ALL -- no message, no change,
+         * the button simply stopping. A poll that silently drops answers
+         * collects a biased sample and looks broken while doing it, and the
+         * person who hit it has no way to know which.
+         */
+        if (!d.ok) {
+          var bad = document.createElement('p');
+          bad.className = 'bad';
+          bad.textContent = d.error || 'That did not save. Try again in a moment.';
+          var old = box.querySelector('.bad');
+          if (old) old.remove();
+          ask.appendChild(bad);
+          return;
+        }
         ask.hidden = true;
         res.innerHTML = d.html || '';
         res.hidden = false;
@@ -311,6 +330,21 @@ function dhc_poll_panel($conn, $userId, $preview = false) {
   /* In preview nothing is recorded: the point is to see the panel, and an
      admin checking it over should not become one of its answers. */
   var PREVIEW = box.dataset.preview === '1';
+  /*
+   * CHANGING YOUR MIND IS WHAT THE SERVER WAS BUILT FOR -- the vote is an
+   * upsert precisely so a first instinct is not the measurement. The UI had
+   * removed the route and then promised it in the thanks line, which was the
+   * worst of both. It reopens within the same visit; after that the panel
+   * stays away, because a result that reappears on every DHC page is clutter
+   * nobody can get rid of.
+   */
+  var again = document.getElementById('dhcpoll-again');
+  if (again) again.onclick = function () {
+    ask.hidden = false;
+    res.hidden = true;
+    ta.hidden  = true;
+  };
+
   go.onclick = function () {
     if (go.disabled) return;
     if (PREVIEW) { go.textContent = 'Nothing sent - this is the preview'; return; }

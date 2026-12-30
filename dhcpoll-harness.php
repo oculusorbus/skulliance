@@ -126,6 +126,20 @@ ok(strpos($adm2, 'dhc_poll_panel($conn') !== false && strpos($adm2, ', true)') !
 ok(strpos($panel, '$preview') !== false && strpos($panel, "box.dataset.preview === '1'") !== false,
    'the preview records answers, so checking it over makes the reviewer one of its votes');
 
+/*
+ * A FAILED VOTE MUST SAY SO. It used to do nothing at all -- no message, no
+ * change, the button simply stopping -- which collects a biased sample and
+ * looks broken while doing it.
+ */
+ok(strpos($panel, "d.error || 'That did not save") !== false,
+   'a vote that fails is silent, so the answer is dropped and the person cannot tell');
+/* And the thanks line must not promise a route that does not exist. */
+ok(strpos($panel, 'Open this again any time') === false,
+   'the thanks line promises they can reopen it, and the panel never renders again');
+ok(strpos($panel, 'dhcpoll-again') !== false,
+   'there is no way to change an answer, though the vote is an upsert precisely so a '
+ . 'first instinct is not the measurement');
+
 echo "\nnobody can stuff it\n";
 /* The range IS the validation now: a slider is markup and anybody can post
    whatever they like past it. */
