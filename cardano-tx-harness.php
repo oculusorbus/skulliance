@@ -336,6 +336,38 @@ foreach (array(
 	ok(isset($r['ok']), "ctx_build_mint() returned nothing usable for $what");
 }
 
+echo "\nreading a datum back\n";
+/*
+ * THE AUTHORITATIVE VIEW. Wallets disagree about CIP-68 -- Eternl decodes the
+ * byte strings to text, Lace prints their raw CBOR as hex -- so neither is
+ * evidence about whether a token is correct. The decoder is, and it is the
+ * exact inverse of the writer.
+ */
+$rt = array('name' => 'Skulliance', 'Arms' => 'Silver Cyborg',
+            'Effects 1' => "XLON's Code Attack", 'Headgear' => "D\xc3\x98\xc3\x98M Mask",
+            'image' => 'ipfs://QmcTomAfFcGbJSQk8FWsC24S1mAZUDu5gT1dLFgL1YbGn6');
+$back = ctx_decode_cip68_datum(bin2hex(ctx_cip68_datum($rt)));
+ok(!empty($back['ok']), 'a datum we just wrote does not decode: ' . ($back['error'] ?? ''));
+$a1 = $rt; $b1 = $back['metadata'] ?? array(); ksort($a1); ksort($b1);
+ok($a1 === $b1, 'the datum does not round-trip through the decoder');
+ok(($back['version'] ?? null) === 1 && ($back['fields'] ?? 0) === 3,
+   'the decoder reports the wrong version or field count');
+
+/* A long value chunks on the way in and must rejoin on the way out. */
+$long = str_repeat('Reaper ', 20);
+$lr   = ctx_decode_cip68_datum(bin2hex(ctx_cip68_datum(array('d' => $long))));
+ok(($lr['metadata']['d'] ?? '') === $long, 'a chunked value does not rejoin when decoded');
+
+/* Binary that is not text stays hex rather than being mangled into
+   nonsense -- Apprentices stores a DNA hash exactly like that. */
+$bin = ctx_decode_cip68_datum(bin2hex(ctx_cip68_datum(array('dna' => "\x00\x01\x02\xff"))));
+ok(($bin['metadata']['dna'] ?? '') === '000102ff',
+   'binary that is not valid text was mangled instead of being left as hex');
+
+/* And it refuses what is not a CIP-68 datum, rather than inventing one. */
+$bad = ctx_decode_cip68_datum(bin2hex(cbor_array(array(cbor_uint(1)))));
+ok(empty($bad['ok']), 'a plain array decoded as if it were a CIP-68 datum');
+
 echo "\ndeterminism\n";
 $again = ctx_build_mint($cfg);
 ok(!empty($again['ok']) && $again['transaction'] === $b['transaction'],

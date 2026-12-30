@@ -150,10 +150,88 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
     <?php endif; ?></p>
 </div>
 
+<?php
+/*
+ * WHAT THE CHAIN SAYS, DECODED -- and this is the authoritative view.
+ *
+ * WALLETS DISAGREE ABOUT CIP-68 and neither is evidence. Eternl decodes the
+ * byte strings and shows text; Lace prints their raw CBOR as hex, header byte
+ * and all, while rendering the KEYS as text. Looking at the same token in two
+ * wallets produced two different answers and an hour of chasing a difference
+ * that was not in the token.
+ *
+ * So the question "what does the chain actually say" gets an answer that does
+ * not depend on anybody's client. The datum is fetched by its hash and
+ * decoded here, by the inverse of the function that wrote it.
+ *
+ * BY HASH, because /tx_info returns inline_datum as null for some outputs
+ * while still reporting datum_hash -- /datum_info serves the bytes.
+ */
+$mv_decoded = null; $mv_datum_hash = ''; $mv_datum_err = '';
+if (!empty($mv_sel['tx_hash'])) {
+	$ti = json_decode($txInfo['raw'], true);
+	$t  = is_array($ti) ? ($ti[0] ?? null) : null;
+	foreach ((array) ($t['outputs'] ?? array()) as $o) {
+		if (!empty($o['datum_hash'])) { $mv_datum_hash = (string) $o['datum_hash']; break; }
+	}
+	if ($mv_datum_hash !== '') {
+		$dr = ctx_koios((string) $mv_sel['network'], '/datum_info', array('_datum_hashes' => array($mv_datum_hash)));
+		$db = $dr['ok'] && is_array($dr['data']) ? ($dr['data'][0]['bytes'] ?? '') : '';
+		if ($db === '') $mv_datum_err = $dr['ok'] ? 'the chain has the hash but not yet the bytes' : $dr['error'];
+		else $mv_decoded = ctx_decode_cip68_datum($db);
+	}
+}
+?>
+<div class="adm-card">
+  <h4>What the chain says, decoded</h4>
+  <p class="adm-note">
+    Read off the chain by datum hash and decoded here, not taken from a wallet.
+    <b>Eternl and Lace disagree about CIP-68</b> &mdash; one decodes the byte strings to
+    text, the other prints their raw CBOR as hex &mdash; so neither is evidence about
+    whether a token is right. This is.
+  </p>
+  <?php if ($mv_datum_hash !== ''): ?>
+    <p class="adm-note">datum hash <code><?php echo htmlspecialchars($mv_datum_hash); ?></code></p>
+  <?php endif; ?>
+  <?php if ($mv_decoded && !empty($mv_decoded['ok'])): ?>
+    <p class="adm-note">constructor 121, <b><?php echo (int) $mv_decoded['fields']; ?></b> fields,
+      version <b><?php echo htmlspecialchars((string) $mv_decoded['version']); ?></b>
+      <?php if ((int) $mv_decoded['fields'] !== 3): ?>
+        &mdash; <b class="warn">CIP-68 wants three (metadata, version, extra)</b>
+      <?php endif; ?></p>
+    <table class="adm-table">
+      <tr><th>Key</th><th>Value</th></tr>
+      <?php foreach ($mv_decoded['metadata'] as $k => $v): ?>
+        <tr><td><?php echo htmlspecialchars((string) $k); ?></td>
+            <td><?php echo htmlspecialchars((string) $v); ?></td></tr>
+      <?php endforeach; ?>
+    </table>
+    <?php
+      /* The strongest check available: does the chain agree with what we
+         meant to write? Not "does it look right" but "is it the same". */
+      $stored = json_decode((string) $mv_sel['metadata'], true);
+      $same = is_array($stored) && count($stored) === count($mv_decoded['metadata']);
+      if ($same) foreach ($stored as $k => $v) {
+        if (!array_key_exists($k, $mv_decoded['metadata'])
+            || (string) $mv_decoded['metadata'][$k] !== (string) $v) { $same = false; break; }
+      }
+    ?>
+    <p class="adm-note"><b class="<?php echo $same ? 'ok-dot' : 'warn'; ?>">
+      <?php echo $same ? 'Identical to what we built.'
+                       : 'DIFFERENT from what we built - compare against the card above.'; ?></b></p>
+  <?php elseif ($mv_decoded): ?>
+    <p class="adm-note"><b class="warn">Could not decode:</b>
+      <?php echo htmlspecialchars((string) $mv_decoded['error']); ?></p>
+  <?php else: ?>
+    <p class="adm-note"><?php echo htmlspecialchars($mv_datum_err !== '' ? $mv_datum_err
+      : 'No datum found for this transaction yet.'); ?></p>
+  <?php endif; ?>
+</div>
+
 <div class="adm-card">
   <h4>What the chain says, raw</h4>
-  <p class="adm-note">Unparsed on purpose. The CIP-68 datum decoder gets written against this
-  once there is a real one to read, not before.</p>
+  <p class="adm-note">Kept because a decoder can only show what it understands, and the
+  raw bytes are what you fall back to when something unexpected arrives.</p>
   <?php foreach (array('tx_info' => $txInfo, 'asset_info (100)' => $refInfo,
                        'asset_info (222)' => $usrInfo) as $label => $res): ?>
     <p class="adm-note"><b><?php echo htmlspecialchars($label); ?></b>

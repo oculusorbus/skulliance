@@ -944,3 +944,70 @@ function ctx_build_update_inner($cfg) {
 	}
 	return $no('could not settle on a fee for the update');
 }
+
+/**
+ * Read a CIP-68 datum back into something a person can check.
+ *
+ * WHY THIS IS THE AUTHORITATIVE VIEW. Wallets disagree about CIP-68: Eternl
+ * decodes the byte strings and shows text, Lace prints their raw CBOR as hex.
+ * Neither is evidence about whether a token is correct, and chasing one
+ * wallet's rendering is chasing something we do not control. This decodes the
+ * datum the way the standard defines it, so "what does the chain actually
+ * say" has an answer that does not depend on anyone's client.
+ *
+ * It is the inverse of ctx_cip68_datum() and is checked against it, and
+ * against two real on-chain datums -- our own and the Apprentices collection.
+ *
+ * Returns array('ok','metadata'=>k=>v,'version','fields','error').
+ */
+function ctx_decode_cip68_datum($hex) {
+	try { $d = cbor_decode_hex($hex); }
+	catch (Throwable $e) { return array('ok' => false, 'error' => 'not readable CBOR: ' . $e->getMessage()); }
+
+	if (!is_array($d) || !isset($d['_tag']) || !isset($d['value'])) {
+		return array('ok' => false, 'error' => 'not a Plutus constructor');
+	}
+	if ((int) $d['_tag'] !== 121) {
+		return array('ok' => false, 'error' => 'constructor is tag ' . $d['_tag'] . ', CIP-68 wants 121');
+	}
+	$f = (array) $d['value'];
+	if (!count($f)) return array('ok' => false, 'error' => 'the constructor is empty');
+
+	$out = array();
+	foreach ((array) $f[0] as $pair) {
+		if (!is_array($pair) || count($pair) !== 2) continue;
+		$out[ctx_decode_datum_text($pair[0])] = ctx_decode_datum_text($pair[1]);
+	}
+	return array('ok' => true, 'error' => '', 'metadata' => $out,
+	             'version' => $f[1] ?? null, 'fields' => count($f),
+	             'extra' => isset($f[2]));
+}
+
+/**
+ * One decoded datum value as text.
+ *
+ * Byte strings come out of the decoder as hex, which is the right default for
+ * data that may be binary -- a DNA hash, say. Here it is turned back into
+ * text when it IS text, and left as hex when it is not, so a value that
+ * cannot be read is visibly unreadable rather than quietly mangled. Chunked
+ * values are rejoined, which is what a reader is supposed to do with them.
+ */
+function ctx_decode_datum_text($v) {
+	if (is_int($v) || is_bool($v) || $v === null) return $v;
+	if (is_array($v)) {
+		/* a chunked string, or a nested structure */
+		$joined = '';
+		foreach ($v as $c) {
+			if (!is_string($c)) return $v;
+			$joined .= (string) ctx_decode_datum_text($c);
+		}
+		return $joined;
+	}
+	$s = (string) $v;
+	if (!ctype_xdigit($s) || strlen($s) % 2 !== 0) return $s;
+	$raw = @hex2bin($s);
+	if ($raw === false) return $s;
+	if (function_exists('mb_check_encoding') && !mb_check_encoding($raw, 'UTF-8')) return $s;
+	/* Printable, or it is binary that happens to decode -- keep the hex. */
+	return preg_match('/[\x00-\x08\x0e-\x1f\x7f]/', $raw) ? $s : $raw;
+}
