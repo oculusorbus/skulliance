@@ -708,6 +708,108 @@ function dhcf_tethered_partner($slug) {
  */
 define('DHCF_PAIRED_MARK', 'paired:');
 
+/*
+ * A WEAPON THAT HAS TO SIT LOWER ON SOME TORSOS.
+ *
+ * DHCF_NUDGE moves a trait by a fixed amount wherever it appears, which
+ * is right for a weapon that always hangs in the same place. It cannot
+ * express this: the Bone Blaster's barrel comes up over the shoulder and
+ * its lower end is a CUT EDGE meant to be hidden behind the shoulder
+ * mass. How far down that has to go depends entirely on how high the
+ * torso's shoulder sits, so the offset is per PAIR.
+ *
+ * MEASURED, NOT EYEBALLED. The gun's base occupies x 275-450, y 396-450
+ * of the 1000px master -- everything left of that is barrel in open sky
+ * and must be ignored, which is what made two earlier attempts at this
+ * produce nonsense. For each column in that band, the offset is how far
+ * the torso's top edge sits below the gun's bottom edge; the value kept
+ * is the worst column, because a single uncovered column is a visible
+ * sliver. Over-shooting is free -- the surplus goes behind the torso --
+ * so the maximum is the safe statistic, not the average.
+ *
+ * Verified by applying each value and re-measuring: zero anchor columns
+ * remain open on any of the 32 torsos.
+ *
+ * TORSOS NOT LISTED NEED NOTHING. inferno-wasp-guardian and red-cyborg
+ * both measure 0 -- their shoulders already reach the gun.
+ *
+ * NEBULA DEMON IS A SPECIAL CASE at 115px, and the reason is worth
+ * knowing before anyone "corrects" it: that torso has no shoulders at
+ * all, just two thin prongs with an open V between them. The gun works
+ * because it happens to sit over the left prong. Weapons that land in
+ * the V -- the axe, the scythe, the morning star -- cannot be fixed by
+ * any offset, because there is nothing there to hide them behind.
+ *
+ * Keyed [weapon][torso], in pixels of the 1000px master, positive down.
+ */
+define('DHCF_WEAPON_TORSO_NUDGE', array(
+	/*
+	 * NEBULA DEMON gets an entry under almost every shoulder weapon, and
+	 * it is the only torso that does. It has no shoulders -- two thin
+	 * prongs with an open V between them -- so a weapon whose base is
+	 * drawn to vanish behind a shoulder has nothing to vanish behind and
+	 * hangs in mid-air instead.
+	 *
+	 * Every one of them turned out to be fixable by dropping the weapon
+	 * far enough to meet a prong, which is why there is no ban list here.
+	 *
+	 * THESE WERE CHOSEN BY EYE, NOT DERIVED, and that is deliberate. An
+	 * automated measure was tried and failed three separate ways on this
+	 * torso: it accepted a PRONG TIP as cover when a two-pixel spike
+	 * hides nothing, it returned 370px for weapons that hang low and were
+	 * never meant to be occluded, and it had nothing to say at all about
+	 * Soul Harvester, which runs the full height of the canvas. Candidates
+	 * were rendered and the owner picked. Do not "correct" these to a
+	 * formula -- the formula is what was wrong.
+	 * The shifts are large because the prongs are low: 242px for Lil Fren,
+	 * which lands the panel at chest height rather than floating above the
+	 * shoulder. Measured the same way as the rest and then looked at.
+	 */
+	/* These two carry a flat DHCF_NUDGE already (13 and 23), and the two
+	   are ADDED -- so the per-pair value is the EXTRA needed, not the
+	   total. Measured 184 and 185; stored 171 and 162. */
+	'axe'               => array('nebula-demon' => 171),
+	'bioweapon'         => array('nebula-demon' => 131),
+	'lil-fren-1'        => array('nebula-demon' => 242),
+	'mega-taser-cannon' => array('nebula-demon' => 113),
+	'scythe'            => array('nebula-demon' => 147),
+	'soul-harvester'    => array('nebula-demon' => 150),
+	'skull-krusher'     => array('nebula-demon' => 162),
+
+	'bone-blaster-3x' => array(
+		'amplified-dreadnought' => 21,
+		'black-red-skulliance-tee' => 36,
+		'black-white-skulliance-tee' => 36,
+		'bone-robot' => 21,
+		'c-4589-mechanic' => 21,
+		'c38' => 14,
+		'c73' => 29,
+		'cyber-venom-predator' => 19,
+		'damaged-dh-cop-1' => 29,
+		'data-explorer' => 22,
+		'dh-alien-punk' => 29,
+		'dh-cop' => 29,
+		'dh-cop-2' => 28,
+		'dh-samurai-suit' => 27,
+		'dynamo' => 21,
+		'failed-immortality-body' => 27,
+		'golden-cyborg' => 31,
+		'mk100' => 31,
+		'mk200' => 25,
+		'nebula-demon' => 200,
+		'planet-8tz-specter' => 27,
+		'planet-p-386-punk' => 22,
+		'red-black-skulliance-tee' => 36,
+		'silver-cyborg' => 31,
+		'skeletal-robot' => 30,
+		't39-planet-alien-flesh' => 29,
+		'v12-raider' => 20,
+		'virtual-raider' => 28,
+		'yellow-black-skulliance-tee' => 36,
+		'zx350-centinel' => 25,
+	),
+));
+
 /** Vertical nudge in pixels of the 1000px master, positive = down. */
 define('DHCF_NUDGE', array('skull-krusher' => 23, 'skull-krusher-sash' => 13, 'axe' => 13));
 

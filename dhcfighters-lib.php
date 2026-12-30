@@ -1619,6 +1619,14 @@ function dhcf_layers($traits, $webroot = '') {
 		$cat   = dhcf_slot_category($slot);
 		$nudge = isset(DHCF_NUDGE[$slug]) ? (float)DHCF_NUDGE[$slug] / 10 : 0;
 
+		/* A weapon whose base has to tuck behind THIS torso's shoulder.
+		   Added to the flat nudge rather than replacing it, so a trait
+		   with both keeps its own offset and gains the per-pair one. */
+		if (dhcf_slot_category($slot) === 'weapon' && !empty($traits['torso'])
+		    && isset(DHCF_WEAPON_TORSO_NUDGE[$slug][$traits['torso']])) {
+			$nudge += (float) DHCF_WEAPON_TORSO_NUDGE[$slug][$traits['torso']] / 10;
+		}
+
 		/* A torso may borrow another's armless plate when the two differ only
 		   in the arms -- see DHCF_ARMLESS_ALIAS. The borrowed slug is what the
 		   path is built from, so it has to be resolved here and not just

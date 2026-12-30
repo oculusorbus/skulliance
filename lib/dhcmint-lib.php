@@ -410,8 +410,16 @@ function dhcmint_render($traits, $serial, $outPath, $size = 2500) {
 		}
 		$dx = (int) round($sx * $size / $lw);
 		$dw = (int) round($sw * $size / $lw);
-		/* NUDGE is a vertical offset in tenths of a percent of height. */
-		$dy = (int) round(((float) ($L['nudge'] ?? 0) / 1000) * $size);
+		/*
+		 * NUDGE IS A PERCENTAGE OF HEIGHT, not a per-mille. dhcf_layers()
+		 * returns DHCF_NUDGE's pixels-of-1000 already divided by ten, and
+		 * the sandbox applies it as translateY(n%). Dividing by 1000 here
+		 * made every nudge a tenth of what the platform draws -- 6px where
+		 * the canvas moves 57 -- so a minted Fighter would not have matched
+		 * the one the player built. Invisible until a per-torso weapon
+		 * offset made the numbers big enough to notice.
+		 */
+		$dy = (int) round(((float) ($L['nudge'] ?? 0) / 100) * $size);
 
 		imagecopyresampled($im, $layer, $dx, $dy, $sx, 0, $dw, $size, $sw, $lh);
 	}
