@@ -528,6 +528,71 @@ ok(strpos($mint_page, "isset(\$_POST['builder'])") !== false,
    'admin-mint.php has no control to switch the builder, so a failover needs a deploy');
 
 /* ---------------------------------------------------------------- */
+echo "\nwhat a mint costs\n";
+
+require_once __DIR__ . '/lib/adaprice-lib.php';
+
+/*
+ * PRICED IN DOLLARS, COLLECTED IN ADA. The artist converts on arrival and
+ * cannot carry crypto risk, so his commissioning budget has to accrue in
+ * predictable dollars. The treasury takes the other side on purpose: a USD
+ * peg collects MORE ada while ADA is cheap, which is the right way round for
+ * accumulating.
+ */
+ok(function_exists('adaprice_usd') && function_exists('adaprice_usd_to_lovelace'),
+   'there is no price feed, so a dollar price cannot be charged');
+ok(adaprice_usd_to_lovelace(20, 0.125) === 160000000, 'the USD to lovelace conversion is wrong');
+ok(adaprice_usd_to_lovelace(20, 0) === 0, 'a zero rate must convert to zero, not divide by it');
+ok(adaprice_usd_to_lovelace(20, 0.1243) % 1000000 === 0,
+   'the price is not rounded to whole ADA, so the figure shown cannot be checked against a wallet');
+
+/*
+ * A STALE PRICE CHARGED TO A REAL PLAYER IS WORSE THAN A MINT THAT WAITS.
+ * The fallback everybody reaches for -- "use the last price we saw" -- is
+ * exactly how somebody pays half or double.
+ */
+$ap = (string) file_get_contents(__DIR__ . '/lib/adaprice-lib.php');
+ok(strpos($ap, 'adaprice_ttl') !== false && strpos($ap, 'adaprice_tolerance') !== false,
+   'the price has no freshness or sanity limit');
+ok(strpos($ap, 'sources disagree') !== false,
+   'two sources that disagree are not caught -- a source that is up and WRONG is the '
+ . 'failure that costs money');
+
+$pm = substr($mint_src, strpos($mint_src, 'function dhcmint_payments('), 2400);
+ok(strpos($pm, 'we cannot price this right now') !== false,
+   'the mint guesses a price when the rate is unavailable instead of refusing');
+ok(strpos($pm, "\$aAddr !== ''") !== false && strpos($pm, "\$tAddr !== ''") !== false,
+   'an unset payee address silently redirects its share to the other wallet');
+
+/* The payments must be covered by the selection and must clear min-ADA. */
+$tx = (string) file_get_contents(__DIR__ . '/lib/cardano-tx-lib.php');
+ok(strpos($tx, '$payTotal') !== false,
+   'the builder does not add the payments to what the inputs must cover, so the change '
+ . 'would go negative or the fee would absorb them');
+ok(strpos($tx, 'below the %s minimum an output must carry') !== false,
+   'a payment below min-ADA is left for the node to refuse, with a number instead of a reason');
+
+/* And the accrual has to be answerable later. Columns read here rather than
+   from $cols, which is not set until further down -- a check that silently
+   tests an empty array passes nothing. */
+$priceCols = dhcmint_columns();
+foreach (array('price_usd','ada_rate','paid_artist','paid_treasury') as $c) {
+	ok(isset($priceCols[$c]), "dhc_mints has no $c, so what was charged cannot be reconciled later");
+}
+ok(function_exists('dhcmint_accrual') && function_exists('dhcmint_record_payout'),
+   'there is no way to see what accrued or record what was paid');
+$ac = substr($mint_src, strpos($mint_src, 'function dhcmint_accrual('), 1600);
+ok(strpos($ac, "state = 'confirmed'") !== false,
+   'accrual counts mints that have not confirmed, showing the artist money that can evaporate');
+ok(strpos($ac, '$rate > 0 ?') !== false,
+   'the dollar column uses one rate for everything rather than each mint\'s own');
+$po = substr($mint_src, strpos($mint_src, 'function dhcmint_record_payout('), 1400);
+ok(strpos($po, 'adaprice_usd()') !== false,
+   'a payout records no rate, so it can never be reconciled against what was owed');
+
+ok(is_file(__DIR__ . '/admin-mint-funds.php'), 'there is no page showing what the mint collected');
+
+/* ---------------------------------------------------------------- */
 echo "\nnothing mints without a human saying yes\n";
 
 $cols = dhcmint_columns();

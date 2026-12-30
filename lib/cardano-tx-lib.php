@@ -642,13 +642,16 @@ function ctx_build_mint_inner($cfg) {
 	$fee  = 500000;
 	$last = null;
 	for ($pass = 0; $pass < 8; $pass++) {
-		$sel = ctx_select_inputs($utxos, $refMin + $userMin + $fee + 1000000);
+		$payTotal = 0;
+		foreach ((array) ($cfg['payments'] ?? array()) as $pay) $payTotal += (int) ($pay['lovelace'] ?? 0);
+
+		$sel = ctx_select_inputs($utxos, $refMin + $userMin + $payTotal + $fee + 1000000);
 		if (!$sel['ok']) {
 			return $no(sprintf('not enough ADA in the wallet: it holds %s and this mint needs about %s',
-				ctx_ada($sel['total']), ctx_ada($refMin + $userMin + $fee + 1000000)));
+				ctx_ada($sel['total']), ctx_ada($refMin + $userMin + $payTotal + $fee + 1000000)));
 		}
 
-		$change = $sel['total'] - $refMin - $userMin - $fee;
+		$change = $sel['total'] - $refMin - $userMin - $payTotal - $fee;
 		if ($change < 0) { $fee += 200000; continue; }
 
 		/* Everything the inputs carried, minus nothing -- the minted tokens
@@ -659,6 +662,36 @@ function ctx_build_mint_inner($cfg) {
 			ctx_output($cfg['ref_address'],    $refMin,  array($refUnit => 1),  $datum),
 			ctx_output($cfg['player_address'], $userMin, array($userUnit => 1), ''),
 		);
+
+		/*
+		 * WHAT THE MINT COSTS, PAID IN THE SAME TRANSACTION.
+		 *
+		 * No separate payment, no invoice, no trusting anybody to forward
+		 * anything: the player signs one transaction that mints the token and
+		 * pays for it, and every recipient is visible in the bytes they
+		 * signed. A second output is about forty bytes -- roughly two
+		 * hundredths of an ADA in fee -- so splitting on chain costs
+		 * essentially nothing and is self-evidencing.
+		 *
+		 * Each payment must clear its own min-ADA or the ledger refuses the
+		 * whole transaction, which at these amounts it comfortably does; a
+		 * payment configured absurdly small is refused here with a reason
+		 * rather than by the node with a number.
+		 */
+		$paid = 0;
+		foreach ((array) ($cfg['payments'] ?? array()) as $pay) {
+			$to  = ctx_address_hex($pay['address'] ?? '');
+			$amt = (int) ($pay['lovelace'] ?? 0);
+			if ($to === '' || $amt <= 0) continue;
+			$enc  = ctx_output($to, $amt, array(), '');
+			$need = ctx_min_utxo($enc, $p['utxo_cost']);
+			if ($amt < $need) {
+				return $no(sprintf('the %s payment of %s is below the %s minimum an output must carry',
+					(string) ($pay['label'] ?? 'mint'), ctx_ada($amt), ctx_ada($need)));
+			}
+			$outputs[] = $enc;
+			$paid += $amt;
+		}
 		/* A change output below its own min-ADA cannot exist. Rather than
 		   produce an invalid transaction, fold it into the fee -- which is
 		   what every builder does, and is still the player's ADA going to
@@ -693,6 +726,7 @@ function ctx_build_mint_inner($cfg) {
 				'inputs'      => count($sel['inputs']),
 				'ref_min'     => $refMin,
 				'user_min'    => $userMin,
+				'paid'        => $paid,
 				'ttl'         => $ttl,
 				'asset_name'  => $cfg['asset_name'],
 				'policy_id'   => $cfg['policy_id'],

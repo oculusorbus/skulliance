@@ -1355,6 +1355,10 @@ function admin_tab_groups() {
 			   everyone. Minting is permanent and nine layers can collide in
 			   ways no rule catches, so a person looks first. */
 			'mintqueue'  => array('admin-mint-queue.php', 'Mint Queue'),
+			/* What the mint has collected, in ADA and in the dollars it
+			   represented at the time, and what has been paid out to the
+			   artist against delivered traits. */
+			'mintfunds'  => array('admin-mint-funds.php', 'Mint Funds'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is

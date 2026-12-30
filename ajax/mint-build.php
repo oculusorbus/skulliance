@@ -73,15 +73,39 @@ if (!$built['ok']) {
 	dhc_json(array('ok' => false, 'error' => $built['error']));
 }
 
-dhcmint_set_state($conn, $row['id'], 'built', array(
+/*
+ * WHAT IT COST AND WHAT THAT WAS WORTH, recorded against the row at the
+ * moment of the build. The price is in dollars and the payment is in ADA, so
+ * three numbers diverge from here on: what was charged, what was received,
+ * and what that is worth today. Without the rate, "what does the artist's
+ * fund actually owe him" stops being answerable.
+ */
+$priced = array();
+if (!empty($built['price_usd'])) {
+	$priced = array(
+		'price_usd'     => (string) $built['price_usd'],
+		'ada_rate'      => (string) $built['ada_rate'],
+		'paid_artist'   => (string) (int) $built['paid_artist'],
+		'paid_treasury' => (string) (int) $built['paid_treasury'],
+	);
+}
+
+dhcmint_set_state($conn, $row['id'], 'built', array_merge(array(
 	'tx_body'    => $built['transaction'],
 	'dest_addr'  => $change,
 	'policy_id'  => $built['policyId'],
 	'asset_name' => $built['assetName'],
 	'metadata'   => json_encode($built['metadata']),
-));
+), $priced));
 
+/* The player is told what they are about to sign, in both currencies. They
+   think in ADA and the price is set in dollars, so showing one without the
+   other is showing them a number they cannot check. */
 dhc_json(array('ok' => true, 'state' => 'built',
                'transaction' => $built['transaction'],
                'asset_name'  => $built['assetName'],
-               'policy_id'   => $built['policyId']));
+               'policy_id'   => $built['policyId'],
+               'price_usd'   => (float) ($built['price_usd'] ?? 0),
+               'price_ada'   => round(((int) ($built['paid_total'] ?? 0)) / 1000000, 2),
+               'ada_rate'    => (float) ($built['ada_rate'] ?? 0),
+               'fee_ada'     => round(((int) ($built['fee'] ?? 0)) / 1000000, 2)));

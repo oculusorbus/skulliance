@@ -272,6 +272,15 @@ function dhcmint_columns() {
 		   permanently, so the ledger needs to remember whose they were long
 		   after the Fighter belongs to somebody else. */
 		'built_by'     => 'INT UNSIGNED NOT NULL DEFAULT 0',
+		/* WHAT IT COST AND WHAT THAT WAS WORTH AT THE TIME. The price is set
+		   in dollars and collected in ADA, so three numbers diverge from the
+		   moment of the mint: what was charged, what was received, and what
+		   that is worth now. Recording the rate is what makes "how much does
+		   the artist's fund actually owe him" answerable later. */
+		'price_usd'     => "DECIMAL(10,2) NOT NULL DEFAULT 0",
+		'ada_rate'      => "DECIMAL(16,8) NOT NULL DEFAULT 0",
+		'paid_treasury' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+		'paid_artist'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
 		/* Set when a minted Fighter is re-kitted: the chain is now behind. */
 		'datum_stale'  => 'TINYINT(1) NOT NULL DEFAULT 0',
 		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
@@ -343,6 +352,10 @@ function dhcmint_install($conn) {
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
 			built_by      INT UNSIGNED NOT NULL DEFAULT 0,
+			price_usd     DECIMAL(10,2) NOT NULL DEFAULT 0,
+			ada_rate      DECIMAL(16,8) NOT NULL DEFAULT 0,
+			paid_treasury BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			paid_artist   BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			datum_stale   TINYINT(1) NOT NULL DEFAULT 0,
 			error       VARCHAR(500) NOT NULL DEFAULT '',
 			created_at  DATETIME     NOT NULL,
@@ -857,6 +870,11 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	 * returns. ctx_address_hex() now takes either, so the knowledge lives in
 	 * one place instead of at every call site.
 	 */
+	/* What it costs, at today's rate. Refuses if the price is set and no
+	   current rate can be had -- see dhcmint_payments(). */
+	$pay = dhcmint_payments($conn, $network);
+	if (empty($pay['ok'])) return array('ok' => false, 'error' => $pay['error']);
+
 	$r = ctx_build_mint(array(
 		'network'        => $network,
 		'policy_id'      => $policyId,
@@ -867,12 +885,17 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 		'player_address' => $playerAddr,
 		'change_address' => $changeAddr !== '' ? $changeAddr : $playerAddr,
 		'utxos'          => array_values((array) $utxos),
+		'payments'       => $pay['payments'],
 	));
 	if (empty($r['ok'])) return array('ok' => false, 'error' => $r['error']);
 
 	return array('ok' => true, 'transaction' => $r['transaction'], 'metadata' => $meta,
 	             'assetName' => $r['asset_name'], 'policyId' => $r['policy_id'],
-	             'fee' => $r['fee'], 'txId' => $r['tx_id'], 'builder' => 'native');
+	             'fee' => $r['fee'], 'txId' => $r['tx_id'], 'builder' => 'native',
+	             'price_usd' => $pay['usd'], 'ada_rate' => $pay['rate'],
+	             'paid_artist' => (int) ($pay['artist'] ?? 0),
+	             'paid_treasury' => (int) ($pay['treasury'] ?? 0),
+	             'paid_total' => (int) ($pay['total'] ?? 0));
 }
 
 function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
@@ -1971,4 +1994,185 @@ function dhcmint_release_cid($conn, $cid, $exceptRowId = 0) {
 	if (!$r['ok']) return array('ok' => false, 'freed' => false, 'error' => $r['error']);
 	error_log('dhcmint: released superseded image ' . $cid);
 	return array('ok' => true, 'freed' => true, 'error' => '');
+}
+
+/* ================================================================== *
+ * WHAT A MINT COSTS
+ *
+ * Priced in DOLLARS and collected in ADA. The artist is a working artist
+ * who converts on arrival and cannot carry crypto risk, so his
+ * commissioning budget has to accrue in predictable dollars. The treasury
+ * takes the other side of that on purpose: a USD peg collects MORE ada
+ * while ADA is cheap and less while it is dear, which is the right way
+ * round for accumulating.
+ *
+ * TWO WALLETS, BOTH OURS. The treasury funds the platform; the artist fund
+ * accrues against trait batches and is paid out on delivery. Holding the
+ * artist's share rather than sending it straight to him is the whole lever
+ * -- money already paid cannot buy anything -- and giving him the address
+ * means he can watch it fill, which makes the lever visible rather than a
+ * matter of trust.
+ * ================================================================== */
+
+/** The mint price in USD, or 0 while it is unset and nothing is charged. */
+function dhcmint_price_usd($conn, $network) {
+	return (float) dhcmint_setting($conn, 'price_usd_' . $network);
+}
+
+/** What an UPDATE costs: far less, because it buys storage and not art. */
+function dhcmint_update_price_usd($conn, $network) {
+	return (float) dhcmint_setting($conn, 'update_price_usd_' . $network);
+}
+
+/** Where the money goes. Either may be unset, in which case it is not paid. */
+function dhcmint_payee($conn, $network, $which) {
+	return trim((string) dhcmint_setting($conn, $which . '_address_' . $network));
+}
+
+/** The artist's share of the mint price, as a percentage. */
+function dhcmint_artist_share($conn, $network) {
+	$v = dhcmint_setting($conn, 'artist_share_' . $network);
+	return $v === '' ? 75 : max(0, min(100, (int) $v));
+}
+
+/**
+ * Work out the payments for one mint, at today's rate.
+ *
+ * REFUSES RATHER THAN GUESSES. If the price is set and no current rate can
+ * be had, this fails and the build fails with it -- a stale rate charged to
+ * a real player is worse than a mint that waits five minutes, and the
+ * fallback everybody reaches for ("use the last price we saw") is exactly
+ * how somebody pays half or double.
+ *
+ * Returns array('ok','payments'=>[],'usd','rate','error').
+ */
+function dhcmint_payments($conn, $network, $usd = null) {
+	if (!function_exists('adaprice_usd')) {
+		require_once __DIR__ . '/adaprice-lib.php';
+	}
+	$usd = $usd === null ? dhcmint_price_usd($conn, $network) : (float) $usd;
+	if ($usd <= 0) {
+		/* No price set: minting is free and nothing is collected. */
+		return array('ok' => true, 'payments' => array(), 'usd' => 0, 'rate' => 0, 'error' => '');
+	}
+
+	$p = adaprice_usd();
+	if (empty($p['ok']) || $p['usd'] <= 0) {
+		return array('ok' => false, 'payments' => array(), 'usd' => $usd, 'rate' => 0,
+		             'error' => 'we cannot price this right now - please try again shortly');
+	}
+
+	$total  = adaprice_usd_to_lovelace($usd, $p['usd']);
+	$share  = dhcmint_artist_share($conn, $network);
+	$artist = (int) floor($total * $share / 100);
+	$treas  = $total - $artist;
+
+	$out = array();
+	$aAddr = dhcmint_payee($conn, $network, 'artist');
+	$tAddr = dhcmint_payee($conn, $network, 'treasury');
+
+	/*
+	 * AN UNSET ADDRESS DOES NOT SILENTLY REDIRECT ITS SHARE. If the artist
+	 * fund has no address the artist's share is not collected at all, rather
+	 * than quietly going to the treasury -- money arriving somewhere nobody
+	 * decided on is the kind of thing found months later.
+	 */
+	if ($aAddr !== '' && $artist > 0) $out[] = array('label' => 'artist fund', 'address' => $aAddr, 'lovelace' => $artist);
+	if ($tAddr !== '' && $treas  > 0) $out[] = array('label' => 'treasury',    'address' => $tAddr, 'lovelace' => $treas);
+
+	return array('ok' => true, 'payments' => $out, 'usd' => $usd, 'rate' => $p['usd'],
+	             'artist' => $aAddr !== '' ? $artist : 0, 'treasury' => $tAddr !== '' ? $treas : 0,
+	             'total' => $total, 'error' => '');
+}
+
+/** The payout log. Created on demand, like the rest of the mint tables. */
+function dhcmint_payouts_install($conn) {
+	static $done = false;
+	if ($done) return true;
+	$done = true;
+	@$conn->query(
+		"CREATE TABLE IF NOT EXISTS dhc_mint_payouts (
+			id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+			network    ENUM('preprod','mainnet') NOT NULL,
+			ada        DECIMAL(18,6) NOT NULL DEFAULT 0,
+			usd_then   DECIMAL(12,2) NOT NULL DEFAULT 0,
+			ada_rate   DECIMAL(16,8) NOT NULL DEFAULT 0,
+			note       VARCHAR(300)  NOT NULL DEFAULT '',
+			tx_hash    VARCHAR(64)   NOT NULL DEFAULT '',
+			paid_by    INT UNSIGNED  NOT NULL DEFAULT 0,
+			created_at DATETIME      NOT NULL,
+			PRIMARY KEY (id),
+			KEY by_network (network, created_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+	return true;
+}
+
+/**
+ * Record a payment to the artist, with what it was worth when it left.
+ *
+ * THE RATE IS TAKEN NOW, not looked up later. The whole arrangement is
+ * dollars accrued against ADA held, so a payment recorded without the rate of
+ * the day it was sent cannot be reconciled against what was owed -- and the
+ * rate of the day is not recoverable six months on without more work than
+ * anyone will do.
+ */
+function dhcmint_record_payout($conn, $network, $ada, $note, $txHash, $byUserId) {
+	dhcmint_payouts_install($conn);
+	if (!function_exists('adaprice_usd')) require_once __DIR__ . '/adaprice-lib.php';
+
+	$p    = adaprice_usd();
+	$rate = !empty($p['ok']) ? (float) $p['usd'] : 0;
+	$usd  = $rate > 0 ? ((float) $ada) * $rate : 0;
+
+	return (bool) @$conn->query(sprintf(
+		"INSERT INTO dhc_mint_payouts (network, ada, usd_then, ada_rate, note, tx_hash, paid_by, created_at)
+		 VALUES ('%s', %f, %f, %f, '%s', '%s', %d, NOW())",
+		$conn->real_escape_string($network), (float) $ada, $usd, $rate,
+		$conn->real_escape_string(mb_substr((string) $note, 0, 300)),
+		$conn->real_escape_string(preg_match('/^[0-9a-f]{64}$/i', (string) $txHash) ? $txHash : ''),
+		(int) $byUserId));
+}
+
+function dhcmint_payouts($conn, $network) {
+	dhcmint_payouts_install($conn);
+	$out = array();
+	$r = @$conn->query(sprintf(
+		"SELECT * FROM dhc_mint_payouts WHERE network = '%s' ORDER BY created_at DESC LIMIT 200",
+		$conn->real_escape_string($network)));
+	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+	return $out;
+}
+
+/**
+ * What each wallet has taken in, in ADA and in the dollars it represented.
+ *
+ * COUNTED FROM CONFIRMED MINTS ONLY. A built-but-unsubmitted transaction has
+ * paid nobody, and treating it as income would show the artist a figure that
+ * can still evaporate.
+ *
+ * The dollar column is the sum of what each mint CHARGED, at the rate of its
+ * own moment -- not today's rate applied to the total. Those are different
+ * numbers and only the first one is what was owed.
+ */
+function dhcmint_accrual($conn, $network) {
+	$out = array('mints' => 0,
+	             'artist'   => array('ada' => 0.0, 'usd_then' => 0.0),
+	             'treasury' => array('ada' => 0.0, 'usd_then' => 0.0));
+	$r = @$conn->query(sprintf(
+		"SELECT paid_artist, paid_treasury, ada_rate, price_usd FROM dhc_mints
+		 WHERE network = '%s' AND state = 'confirmed'", $conn->real_escape_string($network)));
+	if (!$r) return $out;
+
+	while ($row = $r->fetch_assoc()) {
+		$rate = (float) $row['ada_rate'];
+		$a    = (int) $row['paid_artist'];
+		$t    = (int) $row['paid_treasury'];
+		if ($a === 0 && $t === 0) continue;       /* a free mint collected nothing */
+		$out['mints']++;
+		$out['artist']['ada']        += $a / 1000000;
+		$out['treasury']['ada']      += $t / 1000000;
+		$out['artist']['usd_then']   += $rate > 0 ? ($a / 1000000) * $rate : 0;
+		$out['treasury']['usd_then'] += $rate > 0 ? ($t / 1000000) * $rate : 0;
+	}
+	return $out;
 }
