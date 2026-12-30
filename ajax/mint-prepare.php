@@ -48,7 +48,7 @@ if ($row['image_cid'] !== '') {
  * file is only worth keeping once it has a CID to be named by -- and
  * ipfs_pin() does that copy itself on success.
  */
-$tmp = sys_get_temp_dir() . '/dhcmint-' . (int) $fighter['id'] . '-' . bin2hex(random_bytes(4)) . '.png';
+$tmp = sys_get_temp_dir() . '/dhcmint-' . (int) $fighter['id'] . '-' . bin2hex(random_bytes(4)) . '.webp';
 $r   = dhcmint_render($g['traits'], (int) $fighter['serial'], $tmp, 2500);
 if (!$r['ok']) {
 	@unlink($tmp);
@@ -74,7 +74,7 @@ $bytes = filesize($tmp);
  * CID, and a pin list keyed by CID counts that once.
  */
 $pinName = dhcmint_asset_plain($fighter['serial'])
-         . ($network === 'preprod' ? '-PREPROD-TEST' : '') . '.png';
+         . ($network === 'preprod' ? '-PREPROD-TEST' : '') . '.webp';
 $pin   = ipfs_pin($tmp, $pinName);
 @unlink($tmp);
 

@@ -570,7 +570,32 @@ function dhcmint_render($traits, $serial, $outPath, $size = 2500) {
 	if ($missing) return array('ok' => false, 'path' => '', 'missing' => $missing);
 
 	@mkdir(dirname($outPath), 0775, true);
-	$ok = imagepng($im, $outPath, 6);
+
+	/*
+	 * LOSSLESS WEBP, NOT PNG, AND NOT LOSSY WEBP.
+	 *
+	 * MEASURED ON A REAL FIGHTER at 2500px: PNG 4.44 MB, WebP lossless
+	 * 2.33 MB -- 48% smaller and PIXEL-IDENTICAL, which is a guarantee of the
+	 * format rather than a judgement about how it looks. That nearly doubles
+	 * what fits in the IPFS allowance: storage, not file count, is what binds,
+	 * and 1 GB holds 225 PNGs against 428 of these. The platform already has
+	 * more than 400 Fighters, so PNG could not have minted even the ones that
+	 * exist.
+	 *
+	 * LOSSY WAS OFFERED AND REFUSED, correctly. q90 is 0.73 MB and the mean
+	 * error is only 1.05/255 -- but the WORST single channel moved by 100,
+	 * and this art is hard-edged line work where that lands exactly on the
+	 * edges. An average is the wrong statistic for a picture.
+	 *
+	 * THE FORMAT IS PERMANENT PER TOKEN, so this changes nothing already
+	 * minted. The preprod rehearsal token keeps its PNG, which is what a
+	 * rehearsal is for.
+	 */
+	if (!function_exists('imagewebp') || !defined('IMG_WEBP_LOSSLESS')) {
+		return array('ok' => false, 'path' => '', 'missing' => array(),
+		             'error' => 'this PHP build cannot write lossless WebP');
+	}
+	$ok = imagewebp($im, $outPath, IMG_WEBP_LOSSLESS);
 	return array('ok' => (bool) $ok, 'path' => $ok ? $outPath : '', 'missing' => array());
 }
 
@@ -654,7 +679,7 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	$meta = array(
 		'name'      => $name,
 		'image'     => 'ipfs://' . $imageCid,
-		'mediaType' => 'image/png',
+		'mediaType' => 'image/webp',
 	);
 
 	/*
@@ -1398,6 +1423,16 @@ function dhcmint_readiness($conn, $network) {
 	 * missing while the same render worked locally. Without them the
 	 * mint cannot produce the picture at all.
 	 */
+	/*
+	 * THE SERVER'S GD MUST BE ABLE TO WRITE LOSSLESS WEBP. My shell PHP can
+	 * and the web PHP is a different build entirely, so this is checked where
+	 * the mint actually runs rather than where it was written.
+	 */
+	$webp = function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
+	$add('GD can write lossless WebP', $webp,
+	     $webp ? 'yes - the minted image is lossless WebP, half the size of PNG and identical'
+	           : 'this PHP build cannot write WebP, so nothing can be rendered for a mint');
+
 	$have = dhcmint_masters_present();
 	$add('Full-resolution masters on this server', $have['ok'],
 	     $have['ok'] ? $have['files'] . ' files' : $have['detail']);

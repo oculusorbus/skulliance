@@ -68,7 +68,7 @@ if (!$d || cardano_addr_network(bin2hex($d['bytes'])) !== $network) {
 $cid = (string) $row['image_cid'];
 $sameTraits = json_encode($g['traits']) === (string) $row['traits'];
 if (!$sameTraits || $cid === '') {
-	$tmp = sys_get_temp_dir() . '/dhcupd-' . (int) $fighter['id'] . '-' . bin2hex(random_bytes(4)) . '.png';
+	$tmp = sys_get_temp_dir() . '/dhcupd-' . (int) $fighter['id'] . '-' . bin2hex(random_bytes(4)) . '.webp';
 	$r   = dhcmint_render($g['traits'], (int) $fighter['serial'], $tmp, 2500);
 	if (!$r['ok']) {
 		@unlink($tmp);
@@ -76,7 +76,7 @@ if (!$sameTraits || $cid === '') {
 		               'missing' => $r['missing']));
 	}
 	$pinName = dhcmint_asset_plain($fighter['serial'])
-	         . ($network === 'preprod' ? '-PREPROD-TEST' : '') . '.png';
+	         . ($network === 'preprod' ? '-PREPROD-TEST' : '') . '.webp';
 	$pin = ipfs_pin($tmp, $pinName);
 	@unlink($tmp);
 	if (!$pin['ok']) dhc_json(array('ok' => false, 'error' => 'could not pin the new artwork: ' . $pin['error']));

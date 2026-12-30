@@ -189,6 +189,14 @@ function ipfs_pin($path, $name = '') {
 	return $r;
 }
 
+/** The media type of a file we are about to pin, from its extension. */
+function ipfs_media_type($path) {
+	$ext = strtolower(pathinfo((string) $path, PATHINFO_EXTENSION));
+	$map = array('webp' => 'image/webp', 'png' => 'image/png',
+	             'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif');
+	return isset($map[$ext]) ? $map[$ext] : 'application/octet-stream';
+}
+
 function ipfs_pin_pinata($path, $name, $jwt) {
 	$ch = curl_init('https://api.pinata.cloud/pinning/pinFileToIPFS');
 	curl_setopt_array($ch, array(
@@ -197,7 +205,13 @@ function ipfs_pin_pinata($path, $name, $jwt) {
 		CURLOPT_TIMEOUT        => 180,
 		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $jwt),
 		CURLOPT_POSTFIELDS     => array(
-			'file'          => new CURLFile($path, 'image/png', $name),
+			/*
+			 * THE TYPE FOLLOWS THE FILE. This said image/png always, which
+			 * was true until the mint moved to lossless WebP -- and a pin
+			 * declared as PNG while holding WebP bytes is a gateway serving
+			 * the wrong Content-Type to every viewer of that token.
+			 */
+			'file'          => new CURLFile($path, ipfs_media_type($path), $name),
 			'pinataMetadata' => json_encode(array('name' => $name)),
 		),
 	));

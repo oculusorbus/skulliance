@@ -626,6 +626,47 @@ ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
    'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
 
 /* ---------------------------------------------------------------- */
+echo "\nthe minted image is lossless\n";
+
+/*
+ * MEASURED ON A REAL FIGHTER at 2500px: PNG 4.44 MB, WebP lossless 2.33 MB --
+ * 48% smaller and pixel-identical. Storage, not file count, is what binds the
+ * free IPFS tier, so that is 225 mints against 428, and the platform already
+ * has more than 400 Fighters.
+ *
+ * LOSSY WAS OFFERED AND REFUSED. q90 is 0.73 MB with a mean error of
+ * 1.05/255, but the worst single channel moved by 100 -- and this is
+ * hard-edged line art, where that lands on the edges. An average is the wrong
+ * statistic for a picture.
+ */
+$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_render('), 9000);
+ok(strpos($rd, 'IMG_WEBP_LOSSLESS') !== false,
+   'the minted image is not written as LOSSLESS WebP');
+ok(strpos($rd, 'imagepng(') === false,
+   'the mint still writes PNG, which is twice the size for an identical picture');
+ok(strpos($mint_src, "'mediaType' => 'image/webp'") !== false,
+   'the datum still declares image/png while the bytes are WebP');
+
+/* The pin must declare what it is actually holding. */
+$ipfs_src = (string) file_get_contents(__DIR__ . '/lib/ipfs-lib.php');
+ok(strpos($ipfs_src, 'ipfs_media_type($path)') !== false,
+   'the pin hard-codes image/png, so a gateway would serve WebP bytes as a PNG');
+ok(ipfs_media_type('/tmp/x.webp') === 'image/webp' && ipfs_media_type('/tmp/x.png') === 'image/png',
+   'ipfs_media_type() does not map extensions correctly');
+
+/* And nothing may still ask for a .png temp file or pin name. */
+foreach (array('mint-prepare', 'mint-update') as $ep) {
+	$src = (string) @file_get_contents(__DIR__ . '/ajax/' . $ep . '.php');
+	ok(strpos($src, "'.png'") === false,
+	   "ajax/$ep.php still names its file .png, so the pin is labelled wrongly");
+}
+
+/* The server's GD is a different build from the shell's -- checked where the
+   mint runs, not where it was written. */
+ok(strpos($mint_src, 'GD can write lossless WebP') !== false,
+   'readiness does not check the server can write WebP at all');
+
+/* ---------------------------------------------------------------- */
 echo "\na superseded image is only dropped when nothing points at it\n";
 
 /*
