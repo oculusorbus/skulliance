@@ -33,10 +33,30 @@
     <language>en</language>
 
     <item>
+      <title>Mint a Fighter on Cardano &#8212; open now, on the test network</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-30-fighter-mint-preprod-open</guid>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC Fighters</category>
+      <description>You can mint a Fighter as an NFT right now. It is running on Cardano's test network first, so it costs nothing and what you mint is not the real collectible - the point is to find everything that breaks before the real one. Everything you need is on the Mint page, under NFTs. There is also a poll asking what a fair price would be for the real mint.</description>
+      <content:encoded><![CDATA[**Open now. Go and try it.** The Mint page is live under NFTs, and you can mint a Fighter in the next few minutes if you want to.
+
+It runs on **Preprod**, Cardano's test network. That means it costs nothing, what you mint is not the real collectible and is worth nothing, and the real mint comes later. We are doing it in public on purpose: fifty people with fifty different wallets find in an afternoon what one person clicking through alone would take a month to meet. If something breaks, that is the point - say so in Discord, with what you clicked and what it said.
+
+**What you need.** Any Cardano wallet pointed at Preprod, and free test ADA from the Cardano faucet. If you already have a Preprod wallet somewhere, use it. The Mint page walks you through the rest, including the one trap worth knowing: Cardano has two testnets, and picking Preview instead of Preprod connects perfectly and then fails at the very last step.
+
+**Every mint gets a quick look first.** A Fighter is nine independent layers composited together, and pieces can collide in ways no rule catches - but only at full resolution, which is not the size you built it at. Nearly everything goes straight through. The check is about the collection staying coherent, not about whether your Fighter deserves to exist, and you are told the moment it is cleared.
+
+**Then change it, and the token follows.** This is the part most worth breaking. These are CIP-68 tokens, which means the token can be updated after it is minted: rebuild your Fighter, push an update, and the NFT catches up with new artwork and new traits under the same token. Almost nothing on Cardano does this. It has been tested end to end and it works - now try to make it fail.
+
+**And there is a price poll.** It is on the Fighters pages, asking what feels like a fair price for the real mint. Most of what you pay goes straight to Maxingo, who draws every trait, and it is what pays for new ones - three batches have been paid for by donation so far and the collection has never earned anything. Drag it to whatever you think is fair. The results will be posted before the price is set.]]></content:encoded>
+    </item>
+
+    <item>
       <title>Gauntlet now tells you when your fighters are just resting</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-30-gauntlet-resting-fighters</guid>
-      <pubDate>Tue, 30 Dec 2026 00:00:00 +0000</pubDate>
+      <pubDate>Wed, 30 Dec 2026 00:00:00 +0000</pubDate>
       <category>Gauntlets</category>
       <description>If you had played all your NFTs for the week, Gauntlet told you to go and stake some - even though yours were already staked. Nothing was wrong with your NFTs. The page now says plainly that your fighters are resting until the weekly rewards pay out, and says it before you press New Run rather than after.</description>
       <content:encoded><![CDATA[**NFTs you have already played are held back from future hands until the weekly rewards pay out.** That is on purpose - it is what makes you rotate through your collection instead of running the same six every day.

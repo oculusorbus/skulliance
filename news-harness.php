@@ -525,5 +525,32 @@ ok(preg_match('~if \(\$name !== null && \$sk_did && \$sk_avatar\)~', $nv_news) =
    'news.php builds an avatar URL without checking there is a hash to build it from, so a '
  . 'member with no avatar gets a broken image instead of the placeholder');
 
+
+/*
+ * AND THE SAME CHECK AGAINST THE RAW FILE, because the parsed list cannot
+ * see the items most likely to be wrong.
+ *
+ * news.php drops anything dated in the future, and a lying weekday is
+ * exactly what puts an item there: "Tue, 30 Dec 2026" resolves to 5 January
+ * 2027, so that item was published, hidden from the live page, and invisible
+ * to every check in this file -- which only ever iterated what the parser
+ * returned. The newest item on the platform sat unseen and everything
+ * reported green.
+ */
+$raw_xml = (string) @file_get_contents(__DIR__ . '/news.xml');
+if (preg_match_all('~<pubDate>\s*([A-Za-z]{3}),\s*(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})[^<]*</pubDate>~',
+                   $raw_xml, $pm, PREG_SET_ORDER)) {
+	foreach ($pm as $k => $m) {
+		$named = strtotime($m[0] === '' ? '' : $m[1] . ', ' . $m[2] . ' 00:00:00 +0000');
+		$plain = strtotime($m[2] . ' 00:00:00 +0000');
+		ok($named !== false && $plain !== false && gmdate('Y-m-d', $named) === gmdate('Y-m-d', $plain),
+		   'news.xml pubDate #' . ($k + 1) . " says '" . $m[1] . ', ' . $m[2]
+		 . "' which resolves to " . gmdate('j F Y', (int) $named)
+		 . ' -- the day name is not that date, and an item pushed into the future is '
+		 . 'dropped by news.php without appearing anywhere');
+	}
+	ok(count($pm) > 0, 'no pubDate could be read out of news.xml at all');
+}
+
 echo "\n" . ($fails ? "$fails FAILED\n" : "all passed\n");
 exit($fails ? 1 : 0);
