@@ -57,9 +57,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act'])) {
 		$mq_ok  = dhcmint_approve($conn, $id, $mq_me);
 		$mq_msg = $mq_ok ? 'Approved ' . $row['asset_name'] . '. The player can mint it now.'
 		                 : 'Could not approve that.';
-	} else if ($act === 'reject') {
-		$mq_ok = dhcmint_reject($conn, $id, $mq_me, $why);
-		$mq_msg = $mq_ok ? 'Turned down.' : 'Could not record that.';
+	} else if ($act === 'revise') {
+		/* NOT a refusal and NOT a state change -- the row stays in this queue,
+		   because what is being waited on is usually our own art. */
+		$mq_ok  = dhcmint_revise($conn, $id, $mq_me, $why);
+		$mq_msg = $mq_ok
+			? 'Told them what to expect. It stays in the queue until you approve it.'
+			: ($why === '' ? 'Say what needs sorting out first - a delay with no explanation '
+			               . 'is just a delay.'
+			               : 'Could not record that.');
 	}
 	if ($mq_ok) error_log("dhcmint: $act on row $id by user $mq_me");
 }
@@ -106,6 +112,10 @@ admin_chrome('mintqueue');
     <p class="adm-note">
       <b>Approving is the normal answer.</b> You are looking for layers that collide at full
       size, not for Fighters that deserve it &mdash; everything else goes through.
+      <br>The other option is a <b>revise note</b>: it is not a refusal and it does not move
+      the Fighter anywhere. It tells the player what has to be sorted out and roughly when,
+      and the request <b>stays on this list</b> until you approve it &mdash; because what is
+      usually being waited on is our own art, not their build.
       <br>The picture below is the <b>full-resolution composite</b>, rendered the same way
       the mint renders it &mdash; not the card the player built against, which is drawn from
       a different set of files and can look fine while this one does not.
@@ -155,15 +165,20 @@ admin_chrome('mintqueue');
           <textarea class="adm-input" name="reason" rows="4"
                     style="width:100%;max-width:46rem;display:block;resize:vertical;
                            font:inherit;line-height:1.5"
-                    placeholder="If you are turning it down: what collides, and what you intend to do about it - reorder those layers, or bar that pair of traits. The player reads this."></textarea>
+                    placeholder="For a revise note: what collides, what you are going to do about it, and roughly when. The player reads this word for word."><?php echo htmlspecialchars((string) ($q['reject_reason'] ?? '')); ?></textarea>
+          <?php if (!empty($q['revised_at'])): ?>
+            <p class="adm-note" style="margin:6px 0 0"><b class="warn">Revise note sent
+              <?php echo htmlspecialchars((string) $q['revised_at']); ?></b> &mdash; the text above
+              is what they were told. Edit and send again, or approve once it is sorted.</p>
+          <?php endif; ?>
           <?php /* Approve first and alone on its row: it is what happens to
                    almost everything here, and a refusal sitting beside it as
                    an equal makes the queue read as a decision rather than a
                    check. */ ?>
           <button class="adm-btn" type="submit" name="act" value="approve">Looks right &mdash; approve</button>
-          <button class="adm-btn adm-btn-quiet" type="submit" name="act" value="reject"
-                  title="Only when something actually collides. Say what, and what you will do about it.">
-            Hold it back</button>
+          <button class="adm-btn adm-btn-quiet" type="submit" name="act" value="revise"
+                  title="Tells them what needs sorting out and roughly when. It stays in this queue.">
+            Send a revise note</button>
         </form>
       </div>
     <?php endforeach; ?>

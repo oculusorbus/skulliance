@@ -303,6 +303,10 @@ function dhcmint_columns() {
 		   those two layers, try again after the next art drop" does not fit
 		   in a tweet. */
 		'reject_reason' => "TEXT NULL",
+		/* When the last revise note was sent. The note itself lives in
+		   reject_reason -- one field for "what I told them", whether it ended
+		   in a revise or, for old rows, a refusal. */
+		'revised_at'    => "DATETIME NULL",
 		'confirmed_at' => 'DATETIME NULL',
 		/* The nfts row this became, so the platform and the chain agree. */
 		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
@@ -461,6 +465,7 @@ function dhcmint_install($conn) {
 			approved_by   INT UNSIGNED NOT NULL DEFAULT 0,
 			approved_at   DATETIME NULL,
 			reject_reason TEXT         NULL,
+			revised_at    DATETIME     NULL,
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
 			built_by      INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1898,6 +1903,56 @@ function dhcmint_approve($conn, $rowId, $adminId) {
  * A REJECTION WITH NO REASON IS AN ARGUMENT LATER, so the reason is a
  * required argument rather than an optional field nobody fills in.
  */
+/**
+ * Tell the player what has to be sorted out first, and KEEP IT IN THE QUEUE.
+ *
+ * THIS IS NOT A REFUSAL AND IT IS NOT A STATE CHANGE. The row stays
+ * 'requested', because the thing being waited on is usually US -- two layers
+ * of ours drawn in the wrong order -- and the Fighter is fine. Moving it to
+ * 'rejected' would drop it off the review list, which is exactly where it
+ * needs to stay: the queue is the to-do list, and the item is not done.
+ *
+ * So the player gets an explanation and a timeframe, the note is recorded
+ * against the row, and it sits in the queue until whoever reviews it has
+ * fixed the art and can approve it. It can be sent more than once; the latest
+ * note replaces the last.
+ */
+function dhcmint_revise($conn, $rowId, $adminId, $note) {
+	$note = trim((string) $note);
+	if ($note === '') return false;   /* a delay with no explanation is just a delay */
+
+	$row = @$conn->query('SELECT * FROM dhc_mints WHERE id = ' . (int) $rowId . ' LIMIT 1');
+	$row = $row && $row->num_rows ? $row->fetch_assoc() : null;
+	if (!$row) return false;
+
+	/* State deliberately unchanged -- re-stated rather than omitted, so the
+	   next person to read this cannot mistake it for an oversight. */
+	$ok = dhcmint_set_state($conn, $rowId, (string) $row['state'], array(
+		'reject_reason' => $note,
+		'revised_at'    => date('Y-m-d H:i:s'),
+		'approved_by'   => (int) $adminId,
+	));
+	if (!$ok) return false;
+
+	$r = @$conn->query(sprintf(
+		"SELECT f.name, f.serial, u.username, u.discord_id
+		   FROM dhc_mints m
+		   INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		   LEFT  JOIN users u ON u.id = m.user_id
+		  WHERE m.id = %d LIMIT 1", (int) $rowId));
+	if ($r && $r->num_rows) {
+		$x   = $r->fetch_assoc();
+		$who = trim((string) $x['name']) ?: dhcf_default_name((int) $x['serial']);
+		dhcmint_announce('Hold on ' . $who,
+			'**' . $who . '** is not refused - there is something to sort out first, '
+			. 'and it is probably at our end.' . "\n\n" . $note . "\n\n"
+			. 'It stays in the queue. You will be pinged again the moment it is cleared.',
+			'', (string) $row['network'],
+			preg_replace('/[^0-9]/', '', (string) $x['discord_id']));
+	}
+	return true;
+}
+
 function dhcmint_reject($conn, $rowId, $adminId, $reason) {
 	$reason = trim((string) $reason);
 	if ($reason === '') $reason = 'not approved for minting';

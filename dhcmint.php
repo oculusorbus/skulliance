@@ -866,7 +866,18 @@ include 'dhc-nav.php';
       return;
     }
     if (st === 'waiting') {
-      said('Asked. You will be told in Discord as soon as it has been looked at.');
+      /*
+       * A REVISE NOTE IS NOT A REFUSAL, and the wording has to carry that.
+       * It means something has to be sorted out first -- usually our own
+       * layer order -- and the Fighter keeps its place in the queue. Saying
+       * "not approved" here would read as a verdict on their build.
+       */
+      if (card.dataset.reason) {
+        said('Something to sort out first - it is still in the queue:\n\n'
+           + card.dataset.reason);
+      } else {
+        said('Asked. You will be told in Discord as soon as it has been looked at.');
+      }
       button('Check again', function () { location.reload(); }, true);
       return;
     }

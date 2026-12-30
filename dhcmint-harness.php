@@ -897,7 +897,8 @@ foreach (array('dhcmint_request' => 'asked', 'dhcmint_approve' => 'approved') as
  * player and whoever turned it down; posting it publicly turns a review into
  * a humiliation and stops people asking.
  */
-ok(strpos(fn_body($mint_src, 'dhcmint_reject'), 'dhcmint_announce(') === false,
+ok(strpos(fn_body($mint_src, 'dhcmint_revise'), 'Hold on ') !== false
+   && strpos(fn_body($mint_src, 'dhcmint_reject'), 'dhcmint_announce(') === false,
    'a rejection is announced publicly, which would stop people asking');
 
 /* Minted means IN A BLOCK, not accepted by a node. */
@@ -1122,6 +1123,29 @@ ok(strpos($st_src, 'dhcmint_refresh(') !== false,
 ok(!preg_match("~dhcmint_set_state\([^)]*'confirmed'~", $st_src),
    'mint-status still writes confirmed directly, which is the same decision made twice '
  . 'and made less');
+
+/*
+ * REVISE IS NOT A REFUSAL AND NOT A STATE CHANGE.
+ *
+ * The row stays 'requested' and stays on the review list, because what is
+ * usually being waited on is OUR art -- two layers in the wrong order -- and
+ * the Fighter is fine. Moving it to 'rejected' would drop it off the queue,
+ * which is exactly where it has to stay: the queue is the to-do list and the
+ * item is not done.
+ */
+ok(function_exists('dhcmint_revise'), 'there is no way to say "not yet" without refusing');
+$rv = fn_body($mint_src, 'dhcmint_revise');
+ok(strpos($rv, "'rejected'") === false,
+   'a revise note rejects the Fighter, which drops it off the queue it needs to stay on');
+ok(strpos($rv, "(string) \$row['state']") !== false,
+   'the state is written as a literal rather than preserved, so a revise silently moves '
+ . 'the row somewhere');
+ok(strpos($rv, "\$note === ''") !== false,
+   'a revise note can be sent empty, and a delay with no explanation is just a delay');
+ok(strpos($rv, "\$x['discord_id']") !== false,
+   'the player is not told, so the note exists only on a page they have no reason to open');
+ok(strpos((string) @file_get_contents(__DIR__ . '/admin-mint-queue.php'), "value=\"revise\"") !== false,
+   'the review page has no revise button');
 
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image') . fn_body($mint_src, 'dhcmint_gateway_base');
