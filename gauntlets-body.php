@@ -315,8 +315,20 @@ if ($g_wins_due > 0) {
 			<p class="gauntlet-note" style="max-width:34rem;margin:0 auto 12px;opacity:.85">
 				<?php if ($gb_why['reason'] === 'rested'): ?>
 					<b>Your fighters are resting.</b> Every one of them has been played this week,
-					so there is no hand to deal. They come back when the weekly rewards pay out
-					&mdash; that is the rotation working, not a fault.
+					so there is no hand to deal. That is the rotation working, not a fault.
+					<br>They are back in
+					<b class="gaunt-countdown" data-at="<?php echo (int) gauntletNextResetTs(); ?>">
+						<?php
+						  /* Server-rendered first, so it reads correctly with no JavaScript
+						     and does not flash a placeholder. The script only keeps it
+						     ticking. */
+						  $gb_left = max(0, gauntletNextResetTs() - time());
+						  $gb_d = intdiv($gb_left, 86400);
+						  $gb_h = intdiv($gb_left % 86400, 3600);
+						  $gb_m = intdiv($gb_left % 3600, 60);
+						  echo $gb_d > 0 ? "{$gb_d}d {$gb_h}h" : ($gb_h > 0 ? "{$gb_h}h {$gb_m}m" : "{$gb_m}m");
+						?>
+					</b>, when the weekly rewards pay out.
 				<?php else: ?>
 					<b>No fighters yet.</b> Stake some NFTs from a character collection and they
 					will be dealt into your hand.
@@ -328,6 +340,33 @@ if ($g_wins_due > 0) {
 			<button type="submit" class="btn-start"<?php echo $gb_dry ? ' disabled' : ''; ?>>New Run</button>
 		</form>
 	</div>
+	<?php if ($gb_dry && $gb_why['reason'] === 'rested'): ?>
+	<script>
+	/*
+	 * The countdown is already correct when this runs -- it is rendered
+	 * server-side. This only keeps it honest for somebody who leaves the page
+	 * open, which on a roguelike people do.
+	 *
+	 * The target is a UTC timestamp, so the player's own clock and timezone
+	 * never enter into it, and neither does the server's -- which is not UTC.
+	 */
+	(function () {
+	  var el = document.querySelector('.gaunt-countdown');
+	  if (!el) return;
+	  var at = parseInt(el.getAttribute('data-at'), 10) * 1000;
+	  if (!at) return;
+	  function tick() {
+	    var s = Math.max(0, Math.floor((at - Date.now()) / 1000));
+	    if (s <= 0) { el.textContent = 'moments'; return; }
+	    var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600),
+	        m = Math.floor((s % 3600) / 60);
+	    el.textContent = d > 0 ? d + 'd ' + h + 'h' : (h > 0 ? h + 'h ' + m + 'm' : m + 'm');
+	    setTimeout(tick, 30000);
+	  }
+	  setTimeout(tick, 30000);
+	}());
+	</script>
+	<?php endif; ?>
 
 	<?php
 	// ── State: pick card ────────────────────────────────────

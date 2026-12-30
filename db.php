@@ -13968,6 +13968,38 @@ function gauntletWhyNoHand($conn, $user_id) {
 	return array('reason' => 'rested', 'used' => count($used));
 }
 
+/*
+ * WHEN SPENT FIGHTERS COME BACK: Thursday at 4pm Central, when the weekly
+ * rewards run and resetGauntlets() flips reward = 1.
+ *
+ * COMPUTED IN America/Chicago, NOT AS A FIXED OFFSET. Central is UTC-6 in
+ * winter and UTC-5 in summer, so a hardcoded offset is right for half the
+ * year and an hour out for the other half -- and the half it is wrong in is
+ * the half nobody checks, because the countdown still looks plausible. The
+ * timezone database already knows when the change happens.
+ *
+ * Returns a DateTime in UTC, which is what a countdown wants: the browser
+ * renders it in whatever the player's own clock says, and the server's local
+ * timezone -- which is NOT UTC here -- never enters into it.
+ */
+function gauntletNextReset() {
+	$tz   = new DateTimeZone('America/Chicago');
+	$now  = new DateTime('now', $tz);
+	$next = clone $now;
+	$next->setTime(16, 0, 0);
+
+	/* Today, if today is Thursday and four o'clock has not passed yet. */
+	if ((int) $next->format('N') !== 4 || $next <= $now) {
+		$next->modify('next thursday');
+		$next->setTime(16, 0, 0);
+	}
+	$next->setTimezone(new DateTimeZone('UTC'));
+	return $next;
+}
+
+/** The same moment as a unix timestamp, for a countdown. */
+function gauntletNextResetTs() { return gauntletNextReset()->getTimestamp(); }
+
 function gauntletStartRun($conn, $user_id) {
 	$uid  = intval($user_id);
 	$used = gauntletGetUsedNFTIds($conn, $uid);

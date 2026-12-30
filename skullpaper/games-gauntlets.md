@@ -13,7 +13,7 @@ Gauntlets is an **NFT roguelike**. Each run, you draw a hand of your NFTs and ba
   still standing.
 * **Health carries between encounters.** A fighter that comes out at 20 goes
   into the next encounter at 20, and one that goes down is out of the run.
-* NFTs you've already played in an unrewarded run are excluded from future hands that week, so you rotate through your collection.
+* NFTs you've already played in an unrewarded run are excluded from future hands that week, so you rotate through your collection. **They come back on Thursday at 4pm Central**, when the weekly rewards pay out. If you have played all of yours, the page says so and counts down to the moment they return - New Run is greyed out until then rather than letting you click into an error.
 
 ## Matchups (Weakness Chain)
 

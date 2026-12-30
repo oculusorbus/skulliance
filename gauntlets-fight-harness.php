@@ -1802,4 +1802,29 @@ ok(strpos($GB, 'gauntletWhyNoHand(') !== false,
 ok(strpos($GB, "\$gb_dry ? ' disabled' : ''") !== false,
    'New Run is still pressable when there is provably no hand to deal');
 
+/*
+ * AND IT SAYS WHEN. "They come back when the weekly rewards pay out" is true
+ * and useless -- the player asked "when will I get them back", and a date he
+ * cannot work out is the same as no answer.
+ *
+ * COMPUTED IN America/Chicago, NOT AS AN OFFSET. Central is UTC-6 in winter
+ * and UTC-5 in summer, so a fixed offset is right for half the year and an
+ * hour out for the other half -- and the wrong half is the one nobody checks,
+ * because the countdown still looks plausible.
+ */
+ok(strpos($DB, 'function gauntletNextReset') !== false, 'nothing knows when the week turns over');
+$nr = substr($DB, (int) strpos($DB, 'function gauntletNextReset'), 1200);
+ok(strpos($nr, "America/Chicago") !== false,
+   'the reset time is a fixed offset, which is an hour wrong for half the year');
+ok(strpos($nr, "setTimezone(new DateTimeZone('UTC'))") !== false,
+   'the reset is not returned in UTC, so it depends on the server clock -- which is not UTC here');
+ok(strpos($nr, "'next thursday'") !== false, 'the weekly cutoff is no longer Thursday');
+ok(strpos($nr, 'setTime(16, 0, 0)') !== false, 'the cutoff is no longer 4pm');
+
+ok(strpos($GB, 'gaunt-countdown') !== false, 'the page does not show when fighters return');
+ok(strpos($GB, 'gauntletNextResetTs()') !== false, 'the countdown has no target');
+ok(strpos($GB, '$gb_d > 0 ?') !== false,
+   'the countdown is rendered only by JavaScript, so it flashes a placeholder and says '
+ . 'nothing at all without a script');
+
 exit($fail ? 1 : 0);
