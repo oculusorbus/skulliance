@@ -51,7 +51,7 @@ $dm_appr  = dhcmint_approval_required($conn, $dm_net);
 $dm_rows = array();
 $r = @$conn->query(sprintf(
 	"SELECT f.id, f.serial, f.name, f.traits,
-	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name
+	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid
 	   FROM dhc_fighters f
 	   LEFT JOIN dhc_mints m ON m.fighter_id = f.id AND m.network = '%s'
 	  WHERE f.user_id = %d AND f.invalid = 0 AND f.disassembled_at IS NULL
@@ -59,26 +59,261 @@ $r = @$conn->query(sprintf(
 	$conn->real_escape_string($dm_net), $dm_uid));
 if ($r) while ($row = $r->fetch_assoc()) $dm_rows[] = $row;
 
+/*
+ * MINTABLE FIRST, AND THE REST BEHIND A FILTER.
+ *
+ * Reported from the live page: "they have to scroll through every single
+ * fighter that they own to get to the bottom of the screen where the buttons
+ * are". The owner has 107. Serial order is the order they were built, which
+ * has nothing to do with which ones can be minted today -- so the one thing
+ * the page is for was below a hundred cards that cannot do it.
+ *
+ * Ranked: ready, then waiting on a review, then needing a name, then done.
+ * The sort is STABLE on serial within each group (PHP's sort is not stable,
+ * so the serial is the tiebreaker explicitly) -- a grid that reshuffles
+ * between visits is one nobody learns the shape of.
+ */
+function dm_rank($f) {
+	$state = (string) $f['state'];
+	if (in_array($state, array('submitted', 'confirmed'), true)) return 4;  /* done */
+	if (trim((string) $f['name']) === '')                        return 3;  /* unnameable */
+	if ($state === 'rejected')                                   return 3;
+	if ($state === 'requested')                                  return 1;  /* nearly */
+	return 0;                                                               /* ready */
+}
+usort($dm_rows, function ($a, $b) {
+	$ra = dm_rank($a); $rb = dm_rank($b);
+	if ($ra !== $rb) return $ra - $rb;
+	return (int) $a['serial'] - (int) $b['serial'];
+});
+
+$dm_counts = array('ready' => 0, 'waiting' => 0, 'blocked' => 0, 'done' => 0);
+foreach ($dm_rows as $f) {
+	$r = dm_rank($f);
+	$dm_counts[$r === 0 ? 'ready' : ($r === 1 ? 'waiting' : ($r === 3 ? 'blocked' : 'done'))]++;
+}
+
 $dm_art = dhcf_art_dir();
 
 include 'header.php';
 ?>
 <style>
-.dm-wrap{max-width:1100px;margin:0 auto;padding:0 16px 48px;text-align:left}
-.dm-wrap h1{letter-spacing:.08em;text-transform:uppercase;margin:18px 0 6px}
-.dm-note{font-size:.9rem;color:#8fa6b8;line-height:1.5;margin:8px 0}
-.dm-note b{color:#c8d8e8}
-.dm-card{background:#0a1724;border:1px solid rgba(0,200,160,.16);padding:16px;margin:16px 0}
-.dm-card h2{font-size:1rem;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px;color:#00c8a0}
-.dm-test{border-color:rgba(232,177,76,.4);background:#1a1508}
-.dm-test h2{color:#e8b14c}
-.dm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:12px}
-.dm-f{border:1px solid rgba(0,200,160,.16);background:#07111d;padding:10px;position:relative}
-.dm-f.sel{border-color:#00c8a0;box-shadow:0 0 0 1px #00c8a0 inset}
-.dm-art{position:relative;width:100%;aspect-ratio:1;background:#050c14;overflow:hidden}
+/* ==================================================================
+ * THE MINT STAGE
+ *
+ * This is the page where somebody parts with money for a thing that
+ * cannot be un-bought, so it has to carry itself differently from the
+ * rest of the platform: fewer boxes, one subject, and the artwork as
+ * the light source rather than a thumbnail beside some controls.
+ *
+ * THE RULES IT IS BUILT ON. One thing on screen at a time. The Fighter
+ * is always the largest element. Every motion is slow and small --
+ * nothing bounces, nothing races -- because confidence reads as calm.
+ * And every animation is a VISIBLE RESTING STATE first, so the page is
+ * correct and complete before a single frame runs.
+ * ================================================================== */
+:root{
+  --dm-ink:#050b12;        /* the ground, darker than the platform's */
+  --dm-panel:#0a1724;
+  --dm-line:rgba(0,200,160,.14);
+  --dm-teal:#00c8a0;
+  --dm-gold:#e8b14c;
+  --dm-text:#dce9f5;
+  --dm-dim:#7e97aa;
+  --dm-faint:#44607450;
+}
+.dm-wrap{max-width:1080px;margin:0 auto;padding:0 16px 64px;text-align:left}
+
+/* --- the opening ------------------------------------------------- */
+.dm-hero{padding:34px 0 10px}
+.dm-hero h1{font-size:clamp(1.9rem,5vw,2.9rem);letter-spacing:.14em;text-transform:uppercase;
+  margin:0 0 12px;color:#fff;text-wrap:balance;line-height:1.05}
+.dm-lede{font-size:clamp(.98rem,2.1vw,1.12rem);line-height:1.62;color:var(--dm-dim);
+  margin:0 0 18px;max-width:46em}
+.dm-pill{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;
+  font-size:.84rem;color:#c7b184;line-height:1.5;
+  border:1px solid rgba(232,177,76,.3);background:rgba(232,177,76,.06);padding:9px 14px}
+.dm-pill span{font-size:.64rem;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--dm-ink);background:var(--dm-gold);padding:3px 8px;white-space:nowrap}
+
+.dm-note{font-size:.9rem;color:var(--dm-dim);line-height:1.6;margin:8px 0}
+.dm-note b{color:var(--dm-text)}
+.dm-card{background:var(--dm-panel);border:1px solid var(--dm-line);padding:20px;margin:18px 0}
+.dm-card h2{font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;margin:0 0 12px;
+  color:var(--dm-teal)}
+
+/* The setup, folded away. Styled as a quiet aside, not a warning. */
+.dm-setup{border:1px solid var(--dm-line);background:rgba(10,23,36,.6);margin:18px 0}
+.dm-setup summary{cursor:pointer;padding:15px 18px;font-size:.84rem;color:var(--dm-text);
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
+.dm-setup summary::-webkit-details-marker{display:none}
+.dm-setup summary::before{content:"\203A";color:var(--dm-teal);font-size:1.2rem;line-height:1;
+  transition:transform .25s ease}
+.dm-setup[open] summary::before{transform:rotate(90deg)}
+.dm-setup summary i{font-style:normal;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--dm-faint);margin-left:auto}
+.dm-setup ol{margin:0;padding:0 18px 4px 38px;line-height:1.75;color:var(--dm-dim);font-size:.9rem}
+.dm-setup ol b{color:var(--dm-text)}
+.dm-setup ol a,.dm-setup p a{color:var(--dm-teal)}
+.dm-setup > .dm-note{padding:0 18px 16px}
+.dm-setup code{font-size:.85em;color:var(--dm-teal)}
+
+/* --- choosing ----------------------------------------------------- */
+.dm-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 6px}
+.dm-filter #dm-search{flex:1 1 190px;min-width:0;font:inherit;font-size:.86rem;
+  padding:11px 13px;background:var(--dm-ink);border:1px solid var(--dm-line);
+  color:var(--dm-text);transition:border-color .2s ease}
+.dm-filter #dm-search:focus{outline:none;border-color:var(--dm-teal)}
+.dm-filter #dm-search::placeholder{color:#446074}
+.dm-chip{font:inherit;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;
+  padding:9px 12px;min-height:38px;cursor:pointer;background:transparent;
+  border:1px solid var(--dm-line);color:var(--dm-dim);display:inline-flex;gap:7px;
+  align-items:center;transition:color .2s ease,border-color .2s ease,background .2s ease}
+.dm-chip:hover{border-color:rgba(0,200,160,.4);color:var(--dm-text)}
+.dm-chip i{font-style:normal;font-variant-numeric:tabular-nums;opacity:.55}
+.dm-chip.on{background:var(--dm-teal);border-color:var(--dm-teal);color:var(--dm-ink)}
+.dm-chip.on i{opacity:.7}
+
+.dm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:16px;
+  margin-top:14px}
+/* A card is a <button>, so the browser's own styling has to be undone. */
+.dm-f{font:inherit;color:inherit;text-align:left;display:block;width:100%;cursor:pointer;
+  border:1px solid var(--dm-line);background:var(--dm-ink);padding:10px;position:relative;
+  transition:transform .22s cubic-bezier(.2,.7,.3,1),border-color .22s ease,box-shadow .22s ease}
+.dm-f:hover{transform:translateY(-4px);border-color:rgba(0,200,160,.45);
+  box-shadow:0 12px 28px rgba(0,0,0,.5),0 0 0 1px rgba(0,200,160,.12)}
+.dm-f:focus-visible{outline:2px solid var(--dm-teal);outline-offset:2px}
+.dm-f[hidden]{display:none}
+.dm-f[data-group="done"],.dm-f[data-group="blocked"]{opacity:.55}
+.dm-f[data-group="done"]:hover,.dm-f[data-group="blocked"]:hover{opacity:1}
+.dm-art{position:relative;width:100%;aspect-ratio:1;background:#040a10;overflow:hidden}
 .dm-art img{position:absolute;inset:0;width:100%;height:100%}
-.dm-f .nm{display:block;font-size:.84rem;margin-top:8px;color:#c8d8e8;word-break:break-word}
-.dm-f .sn{display:block;font-size:.72rem;color:#5a7888;letter-spacing:.06em}
+.dm-f .nm{display:block;font-size:.86rem;margin-top:9px;color:var(--dm-text);word-break:break-word}
+.dm-f .sn{display:block;font-size:.7rem;color:#4e6a7c;letter-spacing:.08em;
+  font-variant-numeric:tabular-nums}
+
+/* --- the stage ---------------------------------------------------- */
+/*
+ * The one panel that matters. Lit from above with a hairline, a slow
+ * bloom behind the artwork, and nothing else competing for attention.
+ */
+.dm-stage{position:relative;overflow:hidden;padding:0;
+  background:linear-gradient(180deg,#0c1b2b 0%,#081320 60%,#06111c 100%);
+  border-color:rgba(0,200,160,.22);
+  box-shadow:0 24px 60px rgba(0,0,0,.45);
+  animation:dm-rise .45s cubic-bezier(.2,.7,.3,1) both}
+@keyframes dm-rise{from{opacity:0;transform:translateY(10px) scale(.992)}
+  to{opacity:1;transform:none}}
+/* The lit top edge. */
+.dm-stage::before{content:"";position:absolute;inset:0 0 auto;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(0,200,160,.55),transparent)}
+
+.dm-bar{height:2px;background:rgba(255,255,255,.05);position:relative;z-index:1}
+.dm-bar i{display:block;height:100%;width:0;background:var(--dm-teal);
+  box-shadow:0 0 12px rgba(0,200,160,.8);transition:width .55s cubic-bezier(.3,.8,.3,1)}
+
+.dm-stage-grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);
+  gap:30px;padding:28px}
+@media (max-width:760px){.dm-stage-grid{grid-template-columns:1fr;gap:22px;padding:20px}}
+
+.dm-stage-art{position:relative;text-align:center}
+/* The bloom. Behind the art, never over it. */
+.dm-stage-art::before{content:"";position:absolute;left:50%;top:38%;width:116%;padding-bottom:116%;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(0,200,160,.22) 0%,rgba(0,200,160,.06) 42%,transparent 68%)}
+.dm-stage-art .dm-art{position:relative;z-index:1;border:1px solid rgba(0,200,160,.3);
+  box-shadow:0 18px 40px rgba(0,0,0,.6);animation:dm-float 7s ease-in-out infinite}
+@keyframes dm-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.dm-stage-art b{position:relative;z-index:1;display:block;margin:16px 0 2px;
+  font-size:1.18rem;color:#fff;letter-spacing:.02em;word-break:break-word}
+.dm-stage-art .sn{position:relative;z-index:1;display:block;font-size:.72rem;color:#4e6a7c;
+  letter-spacing:.14em;font-variant-numeric:tabular-nums}
+#dm-change{position:relative;z-index:1;margin-top:14px;font:inherit;font-size:.66rem;
+  letter-spacing:.12em;text-transform:uppercase;padding:9px 14px;min-height:40px;
+  cursor:pointer;background:transparent;border:1px solid var(--dm-line);color:var(--dm-dim);
+  transition:color .2s ease,border-color .2s ease}
+#dm-change:hover{color:var(--dm-teal);border-color:rgba(0,200,160,.45)}
+
+/* --- the steps ---------------------------------------------------- */
+/*
+ * A rail with the dots threaded on it, filling as you pass each one.
+ * The rail is what makes it read as a journey rather than a checklist,
+ * and it is drawn on the <ol> so the dots cannot drift off it.
+ */
+.dm-stepper{list-style:none;counter-reset:dmstep;margin:0 0 22px;padding:0;position:relative}
+.dm-stepper::before{content:"";position:absolute;left:12px;top:14px;bottom:14px;width:1px;
+  background:rgba(255,255,255,.08)}
+.dm-stepper li{counter-increment:dmstep;position:relative;padding:9px 0 9px 38px;
+  font-size:.92rem;color:#3f5a6c;line-height:1.4;
+  transition:color .3s ease}
+.dm-stepper li::before{content:counter(dmstep);position:absolute;left:0;top:7px;
+  width:25px;height:25px;box-sizing:border-box;border:1px solid currentColor;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-size:.68rem;
+  background:#08141f;font-variant-numeric:tabular-nums;
+  transition:background .3s ease,border-color .3s ease,color .3s ease,transform .3s ease}
+.dm-stepper li.done{color:var(--dm-teal)}
+.dm-stepper li.done::before{content:"\2713";background:var(--dm-teal);color:var(--dm-ink);
+  border-color:var(--dm-teal);animation:dm-tick .4s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes dm-tick{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.dm-stepper li.now{color:#fff;font-weight:600}
+.dm-stepper li.now::before{border-color:var(--dm-teal);color:var(--dm-teal);
+  box-shadow:0 0 0 4px rgba(0,200,160,.13)}
+/* Waiting on somebody else: reached, not passed, and nothing you press moves it. */
+.dm-stepper li.wait::before{border-style:dashed;border-color:var(--dm-gold);color:var(--dm-gold);
+  box-shadow:0 0 0 4px rgba(232,177,76,.12)}
+.dm-stepper li.wait{color:var(--dm-gold)}
+
+.dm-said{font-size:1rem;line-height:1.55;color:var(--dm-text);margin:0 0 14px;min-height:1.5em}
+.dm-said.bad{color:#ff9a9a}
+.dm-said.good{color:var(--dm-teal)}
+.dm-reassure{font-size:.8rem;line-height:1.6;color:#54707f;margin:12px 0 0;max-width:40em}
+
+#dm-action{display:flex;flex-wrap:wrap;gap:10px}
+#dm-action button,#dm-action a{font:inherit;font-size:.76rem;letter-spacing:.14em;
+  text-transform:uppercase;padding:15px 26px;min-height:50px;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
+  border:1px solid var(--dm-teal);background:var(--dm-teal);color:var(--dm-ink);
+  position:relative;overflow:hidden;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation;
+  transition:transform .15s ease,box-shadow .25s ease,filter .2s ease}
+#dm-action button:not(:disabled):hover,#dm-action a:hover{
+  box-shadow:0 10px 26px rgba(0,200,160,.3)}
+#dm-action button:active:not(:disabled){transform:translateY(1px);filter:brightness(.92)}
+#dm-action .ghost{background:transparent;color:var(--dm-teal)}
+#dm-action .ghost:hover{background:rgba(0,200,160,.1)}
+#dm-action button:disabled{background:transparent;color:#2f4557;border-color:#1b2d3c;
+  cursor:wait;box-shadow:none}
+/*
+ * A SHEEN ACROSS THE ONE BUTTON THAT IS THE NEXT THING TO DO. Slow, every
+ * four seconds, and only on the solid primary -- it says "this one" without
+ * a colour nothing else on the page uses, and it stops on the disabled
+ * state so a request in flight does not look idle-and-inviting.
+ */
+#dm-action button:not(.ghost):not(:disabled)::after{content:"";position:absolute;
+  top:0;bottom:0;width:38%;left:-45%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.4),transparent);
+  animation:dm-sheen 4s ease-in-out 1.2s infinite}
+@keyframes dm-sheen{0%{left:-45%}22%,100%{left:125%}}
+
+.dm-details{margin-top:18px;border-top:1px solid rgba(255,255,255,.05)}
+.dm-details summary{cursor:pointer;font-size:.66rem;letter-spacing:.14em;
+  text-transform:uppercase;color:#3f5a6c;padding:12px 0 8px;list-style:none}
+.dm-details summary::-webkit-details-marker{display:none}
+.dm-details summary:hover{color:var(--dm-dim)}
+
+/*
+ * NOBODY IS MADE ILL BY A MINT. Everything above is decoration on a page
+ * that is already correct without it: the float, the sheen, the rise and
+ * the tick all stop, and the progress bar jumps instead of sliding.
+ */
+@media (prefers-reduced-motion:reduce){
+  .dm-stage,.dm-stage-art .dm-art,.dm-stepper li.done::before{animation:none}
+  #dm-action button:not(.ghost):not(:disabled)::after{display:none}
+  .dm-bar i{transition:none}
+  .dm-f{transition:none}
+  .dm-f:hover{transform:none}
+}
+
 
 /* ================================================================== *
  * THE MOMENT IT LANDS
@@ -149,6 +384,10 @@ include 'header.php';
   margin:0 0 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 #dm-done .idt b{color:#c8d8e8;font-weight:600}
 #dm-done .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+/* X gets white rather than the teal, so the two links beside each other are
+   telling you they go to different places. */
+#dm-done .acts .share{border-color:#fff;color:#fff}
+#dm-done .acts .share:hover{background:#fff;color:#07111d}
 #dm-done .acts a,#dm-done .acts button{font:inherit;font-size:11px;letter-spacing:.08em;
   text-transform:uppercase;text-decoration:none;cursor:pointer;padding:9px 14px;
   border:1px solid #00c8a0;color:#00c8a0;background:transparent}
@@ -167,7 +406,6 @@ include 'header.php';
   #dm-done .ring{animation:none;border-top-color:transparent}
   #dm-done.landed .art,#dm-done.landed .sweep{animation:none}
   #dm-done .sweep{display:none}
-}
 .dm-tag{display:inline-block;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;
   padding:2px 6px;margin-top:6px;border:1px solid currentColor}
 .dm-minted{color:#00c8a0}.dm-wait{color:#e8b14c}.dm-no{color:#ff5c5c}
@@ -185,25 +423,31 @@ include 'header.php';
 </style>
 
 <div class="dm-wrap">
-<h1>Mint a Fighter</h1>
+<header class="dm-hero">
+  <h1>Mint a Fighter</h1>
+  <p class="dm-lede">Your Fighter lives in this database. Minting puts it on Cardano,
+  in your own wallet, where it is yours whether Skulliance exists or not.</p>
+  <?php if ($dm_test): ?>
+    <p class="dm-pill"><span>Test run</span> Cardano&rsquo;s Preprod network. Costs nothing,
+    worth nothing, and you are doing us a favour.</p>
+  <?php endif; ?>
+</header>
 
 <?php if ($dm_test): ?>
-<div class="dm-card dm-test">
-  <h2>This is a test on Cardano's testnet</h2>
-  <p class="dm-note">
-    Nothing here is real and nothing here costs money. These tokens are minted on
-    <b>Preprod</b>, a practice network, under a <b>different policy</b> from the real
-    collection &mdash; they are not the collectible and they will never be worth anything.
-    <br><br>
-    We are doing this in public because fifty people with different wallets find problems
-    in an afternoon that one person clicking through alone would take a month to meet.
-    If something breaks, that is the point. <b>Please say so in Discord</b> &mdash; what you
-    clicked and what it said.
-  </p>
-</div>
-
-<div class="dm-card">
-  <h2>Setting up, once</h2>
+<?php
+/*
+ * THE SETUP IS FOLDED AWAY, NOT DELETED.
+ *
+ * It is five paragraphs about wallets and faucets, and it was the first thing
+ * on the page -- so everybody read a manual before seeing the thing they came
+ * for, including everybody who had already done it. Open on a first visit is
+ * the wrong default too: most people arrive from a Fighter panel having
+ * already decided. It stays one click away, and the step that needs it says
+ * so at the moment it is needed.
+ */
+?>
+<details class="dm-setup">
+  <summary>First time? Set your wallet to Preprod <i>about two minutes</i></summary>
   <ol>
     <li>Install <a href="https://www.lace.io/" target="_blank" rel="noopener">Lace</a> if you
       do not have it. <b>Use Lace for this</b> &mdash; Eternl asks for your seed phrase when
@@ -217,13 +461,17 @@ include 'header.php';
       <a href="https://docs.cardano.org/cardano-testnets/tools/faucet" target="_blank" rel="noopener">Cardano faucet</a>
       &mdash; paste the address, choose <b>Preprod</b>, and it sends 10,000 tADA. A mint
       costs about <b>4 tADA</b>, so one request covers you for the whole test.</li>
-    <li>Come back here and connect.</li>
+    <li>Come back here and pick a Fighter.</li>
   </ol>
   <p class="dm-note">
-    When you are done testing, switch Lace back to Mainnet and your real wallet returns.
-    It is the same wallet either way &mdash; the network is just a view of it.
+    When you are done, switch Lace back to Mainnet and your real wallet returns. It is the
+    same wallet either way &mdash; the network is just a view of it. These tokens are minted
+    under a <b>different policy</b> from the real collection, so nothing you make here can
+    ever be confused for the collectible.
+    <br><br>If something breaks, <b>that is the point</b> &mdash; say so in Discord: what you
+    clicked and what it said.
   </p>
-</div>
+</details>
 <?php endif; ?>
 
 <?php if (!$dm_open || !$dm_ready): ?>
@@ -234,7 +482,7 @@ include 'header.php';
 </div>
 <?php else: ?>
 
-<div class="dm-card">
+<div class="dm-card" id="dm-pick">
   <h2>1. Choose a Fighter</h2>
   <?php if (!$dm_rows): ?>
     <p class="dm-note">You have not built a Fighter yet.
@@ -249,16 +497,50 @@ include 'header.php';
         collide in ways no rule catches, and a bad token is forever.
       <?php endif; ?>
     </p>
-    <div class="dm-grid">
+
+    <?php
+    /*
+     * THE FILTER DEFAULTS TO WHAT CAN BE MINTED. With a hundred Fighters,
+     * "all of them" is not a useful first view -- most cannot be minted
+     * today, and the ones that can are what the page is for. Every other
+     * group is one click away and says how many it holds, so nothing is
+     * hidden, it is just not first.
+     */
+    ?>
+    <div class="dm-filter">
+      <input type="search" id="dm-search" placeholder="Search by name" autocomplete="off"
+             aria-label="Search your Fighters by name">
+      <button type="button" class="dm-chip on" data-filter="ready">Ready <i><?php echo $dm_counts['ready']; ?></i></button>
+      <?php if ($dm_counts['waiting']): ?>
+        <button type="button" class="dm-chip" data-filter="waiting">In review <i><?php echo $dm_counts['waiting']; ?></i></button>
+      <?php endif; ?>
+      <?php if ($dm_counts['blocked']): ?>
+        <button type="button" class="dm-chip" data-filter="blocked">Not yet <i><?php echo $dm_counts['blocked']; ?></i></button>
+      <?php endif; ?>
+      <?php if ($dm_counts['done']): ?>
+        <button type="button" class="dm-chip" data-filter="done">Minted <i><?php echo $dm_counts['done']; ?></i></button>
+      <?php endif; ?>
+      <button type="button" class="dm-chip" data-filter="all">All <i><?php echo count($dm_rows); ?></i></button>
+    </div>
+
+    <div class="dm-grid" id="dm-grid">
       <?php foreach ($dm_rows as $f):
         $nm     = trim((string) $f['name']);
         $state  = (string) $f['state'];
         $done   = in_array($state, array('submitted', 'confirmed'), true);
+        $rank   = dm_rank($f);
+        $group  = $rank === 0 ? 'ready' : ($rank === 1 ? 'waiting' : ($rank === 3 ? 'blocked' : 'done'));
         $traits = json_decode((string) $f['traits'], true) ?: array();
       ?>
-        <div class="dm-f" data-id="<?php echo (int) $f['id']; ?>"
+        <button type="button" class="dm-f" data-id="<?php echo (int) $f['id']; ?>"
              data-serial="<?php echo (int) $f['serial']; ?>"
              data-named="<?php echo $nm !== '' ? '1' : '0'; ?>"
+             data-group="<?php echo $group; ?>"
+             data-name="<?php echo htmlspecialchars(strtolower($nm)); ?>"
+             data-approved="<?php echo !empty($f['approved_at']) ? '1' : '0'; ?>"
+             data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
+             data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
+             data-reason="<?php echo htmlspecialchars((string) $f['reject_reason']); ?>"
              data-state="<?php echo htmlspecialchars($state); ?>">
           <div class="dm-art">
             <?php foreach (dhcf_layers($traits, __DIR__ . '/' . $dm_art) as $L) {
@@ -281,49 +563,55 @@ include 'header.php';
           <?php elseif (!empty($f['approved_at'])): ?>
             <span class="dm-tag dm-minted">Approved</span>
           <?php endif; ?>
-        </div>
+        </button>
       <?php endforeach; ?>
     </div>
+    <p class="dm-note" id="dm-empty" hidden>Nothing here. Try another filter.</p>
   <?php endif; ?>
 </div>
 
-<div class="dm-card">
-  <h2>2. Connect your wallet</h2>
-  <p class="dm-note">
-    <?php if ($dm_test): ?>
-      It must be on <b>Preprod</b>. A mainnet wallet is refused by the server, which reads
-      the network out of your address rather than trusting the page.
-    <?php else: ?>
-      Your Fighter's token is sent to this wallet, and it pays the network fee.
-    <?php endif; ?>
-  </p>
-  <div id="dm-wallets" class="dm-steps"></div>
-  <p class="dm-note" id="dm-wallet-state">Not connected.</p>
-</div>
+<?php
+/*
+ * ONCE CHOSEN, THE GRID GETS OUT OF THE WAY.
+ *
+ * This is the other half of the scrolling complaint: even having found the
+ * Fighter, the thing you do next was still below a hundred cards. The picker
+ * collapses to this one line, and the step you are actually on moves up to
+ * where you are looking.
+ */
+?>
+<div class="dm-card dm-stage" id="dm-chosen" hidden>
+  <?php /* Fills as the steps are passed. A flow with no sense of how far
+           through it you are is a flow people abandon in the middle. */ ?>
+  <div class="dm-bar"><i id="dm-bar-fill"></i></div>
 
-<div class="dm-card">
-  <h2>3. Mint it</h2>
-  <p class="dm-note">
-    <?php if ($dm_price > 0): ?>
-      <b>$<?php echo number_format($dm_price, 2); ?></b>, charged in ADA at the rate when you
-      build. You will see the exact figure before you sign anything.
-    <?php else: ?>
-      Free for this test &mdash; you pay only the network's own fee, a fraction of a tADA.
-    <?php endif; ?>
-    <br>About <b>4 <?php echo $dm_test ? 't' : ''; ?>ADA</b> of your wallet goes with the
-    token itself: Cardano requires a small amount to sit alongside any asset. That is not a
-    charge, it is how the ledger works.
-  </p>
-  <div class="dm-steps">
-    <?php if ($dm_appr): ?>
-      <button id="dm-request" disabled>Ask to mint</button>
-    <?php endif; ?>
-    <button id="dm-prepare" disabled>Prepare artwork</button>
-    <button id="dm-build"   disabled>Build</button>
-    <button id="dm-submit"  disabled>Sign and mint</button>
-    <button id="dm-status"  disabled>Check</button>
+  <div class="dm-stage-grid">
+    <div class="dm-stage-art">
+      <div class="dm-art" id="dm-chosen-art"></div>
+      <b id="dm-chosen-name"></b>
+      <span class="sn" id="dm-chosen-serial"></span>
+      <button type="button" id="dm-change">Choose a different one</button>
+    </div>
+
+    <div class="dm-stage-steps" id="dm-flow">
+      <ol class="dm-stepper" id="dm-stepper">
+        <?php if ($dm_appr): ?><li data-step="ask">Approved to mint</li><?php endif; ?>
+        <li data-step="wallet">Wallet connected</li>
+        <li data-step="prepare">Artwork stored</li>
+        <li data-step="build">Transaction built</li>
+        <li data-step="sign">Signed and sent</li>
+      </ol>
+
+      <p class="dm-said" id="dm-said"></p>
+      <div id="dm-action"></div>
+      <p class="dm-reassure" id="dm-reassure"></p>
+
+      <details class="dm-details">
+        <summary>What the page is doing</summary>
+        <pre class="dm-log" id="dm-log">Pick a Fighter to begin.</pre>
+      </details>
+    </div>
   </div>
-  <pre class="dm-log" id="dm-log">Pick a Fighter to begin.</pre>
 </div>
 <?php endif; ?>
 </div>
@@ -341,14 +629,38 @@ include 'header.php';
      the same one the Discord announcement uses, so if one is wrong both are
      wrong and it gets noticed once rather than never. */
   var GATEWAY = <?php echo json_encode(dhcmint_gateway_base()); ?>;
-  var api = null, tx = null, picked = null;
+  var APPROVAL = <?php echo $dm_appr ? 'true' : 'false'; ?>;
+
+  var api = null, tx = null, card = null;
   var log = document.getElementById('dm-log');
   if (!log) return;
+
+  var elPick    = document.getElementById('dm-pick');
+  var elChosen  = document.getElementById('dm-chosen');
+  var elAction  = document.getElementById('dm-action');
+  var elBar     = document.getElementById('dm-bar-fill');
+  var elWhy     = document.getElementById('dm-reassure');
+  var elSaid    = document.getElementById('dm-said');
+  var elStepper = document.getElementById('dm-stepper');
 
   function say(s, obj) {
     log.textContent += '\n' + s + (obj !== undefined ? '\n' + JSON.stringify(obj, null, 2) : '');
     log.scrollTop = log.scrollHeight;
   }
+
+  /*
+   * THE LOG IS NOT THE INTERFACE. It stays, because "what you clicked and
+   * what it said" is exactly what a tester needs to paste into Discord -- but
+   * it is behind a disclosure, and the one line that matters is said() in
+   * plain words above the button. A scrolling <pre> as the only feedback
+   * makes a working step look like a stack trace.
+   */
+  function said(msg, kind) {
+    elSaid.textContent = msg || '';
+    elSaid.className = 'dm-note' + (kind ? ' ' + kind : '');
+    if (msg) say(msg);
+  }
+
   function post(url, data) {
     var body = new URLSearchParams();
     Object.keys(data).forEach(function (k) {
@@ -359,125 +671,310 @@ include 'header.php';
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString() }).then(function (r) { return r.json(); });
   }
-  function btn(id) { return document.getElementById(id); }
-  function sync() {
-    /* Nothing is pressable until a Fighter is chosen AND a wallet is
-       connected -- the server refuses either way, but a button you can press
-       into a refusal is a button that reads as broken. */
-    ['dm-request','dm-prepare','dm-build','dm-submit','dm-status'].forEach(function (id) {
-      var b = btn(id); if (b) b.disabled = !picked || !api;
-    });
-  }
 
-  document.querySelectorAll('.dm-f').forEach(function (card) {
-    card.addEventListener('click', function () {
-      if (card.dataset.named !== '1') {
-        say('That Fighter has no name yet. Everything in this collection is called '
-          + 'something its builder chose - name it on the Fighters page first.');
-        return;
-      }
-      document.querySelectorAll('.dm-f').forEach(function (c) { c.classList.remove('sel'); });
-      card.classList.add('sel');
-      picked = card.dataset.id;
-      log.textContent = 'Chose ' + (card.querySelector('.nm') || {}).textContent;
-      sync();
-    });
-  });
+  function picked() { return card ? card.dataset.id : null; }
 
   /*
-   * ARRIVING FROM A FIGHTER PANEL. ?fighter=<serial> preselects that one and
-   * scrolls to it, because somebody who clicked Mint on a specific Fighter
-   * has already chosen -- being dropped at the top of a grid of two hundred
-   * and asked to find it again is the platform forgetting what they just did.
+   * ONE PLACE DECIDES WHERE YOU ARE.
    *
-   * It CLICKS the card rather than setting `picked` directly, so the landing
-   * goes through the same checks as a click: an unnamed Fighter says so here
-   * instead of silently selecting and failing three buttons later. The serial
-   * is only ever used to find a card already on this page, and the page only
-   * draws this user's Fighters -- so a hand-typed serial selects nothing
-   * rather than reaching somebody else's.
+   * It reads the Fighter's own state -- which the server already sent down on
+   * the card and the old page threw away -- plus the two things only the
+   * browser knows: whether a wallet is connected, and whether a transaction
+   * has been built and not yet spent. Every button is drawn from this, so
+   * there is no way to be shown an action the gate would refuse.
+   */
+  function stage() {
+    if (!card) return 'pick';
+    var st = card.dataset.state || '';
+    if (st === 'submitted' || st === 'confirmed') return 'minted';
+    if (st === 'rejected') return 'rejected';
+    if (APPROVAL && card.dataset.approved !== '1') {
+      return st === 'requested' ? 'waiting' : 'ask';
+    }
+    if (!api) return 'wallet';
+    if (card.dataset.prepared !== '1') return 'prepare';
+    if (!tx) return 'build';
+    return 'sign';
+  }
+
+  /* The order the stepper is drawn in, and therefore what counts as behind
+     you. 'ask' is only in it when approval is switched on for this network. */
+  var ORDER = (APPROVAL ? ['ask'] : []).concat(['wallet', 'prepare', 'build', 'sign']);
+
+  function button(label, fn, ghost) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (ghost) b.className = 'ghost';
+    b.onclick = function () {
+      b.disabled = true;
+      var done = function () { b.disabled = false; };
+      try { fn(done); } catch (e) { done(); said(String(e && e.message || e), 'bad'); }
+    };
+    elAction.appendChild(b);
+    return b;
+  }
+
+  function link(label, href) {
+    var a = document.createElement('a');
+    a.href = href; a.textContent = label;
+    a.target = '_blank'; a.rel = 'noopener';
+    elAction.appendChild(a);
+    return a;
+  }
+
+  function render() {
+    var st = stage();
+
+    elPick.hidden   = !!card;
+    elChosen.hidden = !card;
+    if (!card) { if (elBar) elBar.style.width = '0%'; return; }
+
+    /* The chosen Fighter, where the grid was. */
+    document.getElementById('dm-chosen-art').innerHTML =
+      card.querySelector('.dm-art').innerHTML;
+    document.getElementById('dm-chosen-name').textContent =
+      card.querySelector('.nm').textContent;
+    document.getElementById('dm-chosen-serial').textContent =
+      card.querySelector('.sn').textContent;
+
+    /* Behind you, where you are, and not yet. 'waiting' is its own thing:
+       the step is reached but not passed, and nothing you do moves it. */
+    var at = ORDER.indexOf(st === 'waiting' ? 'ask' : st);
+    if (st === 'minted') at = ORDER.length;
+
+    /* How far through. A flow with no sense of its own length is one people
+       abandon in the middle, and this one has a wallet prompt in it. */
+    if (elBar) elBar.style.width = Math.round(Math.max(at, 0) / ORDER.length * 100) + '%';
+
+    /*
+     * WHAT THIS STEP WILL AND WILL NOT DO.
+     *
+     * Every step before the signature is reversible and costs nothing, and
+     * saying so at each one is the difference between a flow people finish
+     * and a flow people close. The one step that IS irreversible says that
+     * too, in the same voice, so the warning carries weight by contrast
+     * rather than by shouting.
+     */
+    if (elWhy) elWhy.textContent = ({
+      ask:     'Nothing is built or charged by asking. You can change your mind afterwards.',
+      waiting: 'Nothing has been charged and nothing is on chain yet.',
+      wallet:  'Connecting lets the page read what your wallet holds. It cannot move anything, '
+             + 'and it cannot spend without you signing.',
+      prepare: 'This stores the picture the token will point at. Still nothing on chain, '
+             + 'and still nothing charged.',
+      build:   'This writes the transaction and shows you the exact cost. Nothing is sent '
+             + 'until you sign it in your wallet.',
+      sign:    TESTNET
+                 ? 'This is the step that goes on chain. On the test network it costs nothing '
+                 + 'real, which is the whole point of doing it here first.'
+                 : 'This is the step that cannot be undone. Your wallet will show you the '
+                 + 'exact amount before you approve it.'
+    }[st] || '');
+    [].forEach.call(elStepper.children, function (li, i) {
+      li.className = '';
+      if (i < at) li.className = 'done';
+      else if (i === at) li.className = st === 'waiting' ? 'now wait' : 'now';
+    });
+
+    elAction.innerHTML = '';
+
+    if (st === 'minted') {
+      said('This one is already minted.', 'good');
+      if (card.dataset.tx) link('View on Cardanoscan', SCAN + card.dataset.tx);
+      return;
+    }
+    if (st === 'rejected') {
+      said(card.dataset.reason
+             ? 'Not approved: ' + card.dataset.reason
+             : 'This one was not approved to mint.', 'bad');
+      return;
+    }
+    if (st === 'waiting') {
+      said('Asked. You will be told in Discord when it has been looked at.');
+      button('Check again', function () { location.reload(); }, true);
+      return;
+    }
+    if (st === 'ask') {
+      said('A human looks at every Fighter before it can be minted.');
+      button('Ask to mint', function (done) {
+        say('--- asking for this Fighter to be reviewed');
+        post('ajax/mint-request.php', { fighter_id: picked(), network: NET })
+          .then(function (d) {
+            done();
+            if (!d.ok) return said('No: ' + (d.error || 'could not ask'), 'bad');
+            card.dataset.state = 'requested';
+            render();
+          }).catch(function (e) { done(); said(String(e), 'bad'); });
+      });
+      return;
+    }
+    if (st === 'wallet') {
+      if (!WALLETS.length) {
+        said('No Cardano wallet found in this browser.', 'bad');
+        link('Install Lace', 'https://www.lace.io/');
+        return;
+      }
+      said(TESTNET ? 'Connect a wallet that is switched to Preprod.'
+                   : 'Connect the wallet the token should go to.');
+      WALLETS.forEach(function (k) { button(k, function (done) { connect(k, done); }); });
+      return;
+    }
+    if (st === 'prepare') {
+      said('Draws it at full size and stores the picture the token points at.');
+      button('Prepare artwork', function (done) {
+        say('--- drawing it at full size and storing the picture');
+        said('Drawing it. This takes a few seconds.');
+        post('ajax/mint-prepare.php', { fighter_id: picked(), network: NET })
+          .then(function (d) {
+            done();
+            if (!d.ok) return said('No: ' + (d.error || 'could not prepare'), 'bad');
+            say('Artwork stored.', { image: d.image_cid, asset: d.asset_name });
+            card.dataset.prepared = '1';
+            render();
+            said('Artwork stored.', 'good');
+          }).catch(function (e) { done(); said(String(e), 'bad'); });
+      });
+      return;
+    }
+    if (st === 'build') {
+      said('Builds the transaction against what is in your wallet right now.');
+      button('Build the transaction', function (done) { build(done); });
+      return;
+    }
+    /* sign */
+    button('Sign and mint', function (done) { sign(done); });
+  }
+
+  /* --- choosing, filtering, changing your mind ---------------------- */
+
+  var cards = [].slice.call(document.querySelectorAll('.dm-f'));
+
+  function choose(c) {
+    if (c.dataset.named !== '1') {
+      said('That one has no name yet. Everything in this collection is called something '
+         + 'its builder chose - name it on the Fighters page first.', 'bad');
+      return;
+    }
+    card = c;
+    tx = null;
+    log.textContent = 'Chose ' + c.querySelector('.nm').textContent;
+    said('');
+    render();
+    try { elChosen.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
+  }
+
+  cards.forEach(function (c) { c.addEventListener('click', function () { choose(c); }); });
+
+  var changeBtn = document.getElementById('dm-change');
+  if (changeBtn) changeBtn.onclick = function () {
+    card = null; tx = null; said(''); render();
+    try { elPick.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {}
+  };
+
+  /*
+   * THE FILTER. Defaults to what can be minted, because with a hundred
+   * Fighters "all of them" is not a useful first view. The search is on the
+   * name the player gave it, lowercased on the server so this does no work
+   * per keystroke beyond indexOf.
+   */
+  var filter = 'ready', search = '';
+  function applyFilter() {
+    var shown = 0;
+    cards.forEach(function (c) {
+      var ok = (filter === 'all' || c.dataset.group === filter)
+            && (search === '' || (c.dataset.name || '').indexOf(search) !== -1);
+      c.hidden = !ok;
+      if (ok) shown++;
+    });
+    var none = document.getElementById('dm-empty');
+    if (none) none.hidden = shown > 0;
+  }
+  document.querySelectorAll('.dm-chip').forEach(function (chip) {
+    chip.onclick = function () {
+      document.querySelectorAll('.dm-chip').forEach(function (c) { c.classList.remove('on'); });
+      chip.classList.add('on');
+      filter = chip.dataset.filter;
+      applyFilter();
+    };
+  });
+  var searchEl = document.getElementById('dm-search');
+  if (searchEl) searchEl.oninput = function () {
+    search = searchEl.value.trim().toLowerCase();
+    /* A search is across everything -- hunting for a name you remember and
+       being told it does not exist, because it was minted last week and the
+       filter was on Ready, is the worst possible answer. */
+    if (search !== '' && filter !== 'all') {
+      document.querySelectorAll('.dm-chip').forEach(function (c) {
+        c.classList.toggle('on', c.dataset.filter === 'all');
+      });
+      filter = 'all';
+    }
+    applyFilter();
+  };
+  applyFilter();
+
+  /*
+   * ARRIVING FROM A FIGHTER PANEL. ?fighter=<serial> chooses that one, which
+   * also collapses the grid -- somebody who clicked Mint on a specific
+   * Fighter has already chosen, and being dropped at the top of a grid of a
+   * hundred and asked to find it again is the platform forgetting what they
+   * just did.
+   *
+   * It goes through choose() rather than setting the card directly, so the
+   * landing gets the same checks as a click: an unnamed Fighter says so here
+   * instead of failing three steps later. The serial only ever finds a card
+   * already on this page, and the page only draws this user's Fighters.
    */
   (function () {
     var want = (location.search.match(/[?&]fighter=(\d+)/) || [])[1];
     if (!want) return;
-    var card = document.querySelector('.dm-f[data-serial="' + want + '"]');
-    if (!card) return;
-    card.click();
-    try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    var c = document.querySelector('.dm-f[data-serial="' + want + '"]');
+    if (c) choose(c);
   })();
 
-  /* The wallets this browser actually has. CIP-30 puts them on
-     window.cardano keyed by name, each with enable(). */
-  var box = document.getElementById('dm-wallets');
-  var found = [];
+  /* --- the wallet ---------------------------------------------------- */
+
+  /* CIP-30 puts wallets on window.cardano keyed by name, each with enable(). */
+  var WALLETS = [];
   if (window.cardano) {
     Object.keys(window.cardano).forEach(function (k) {
       var w = window.cardano[k];
-      if (w && typeof w.enable === 'function' && k !== 'enable') found.push(k);
-    });
-  }
-  if (!box) { /* page closed */ }
-  else if (!found.length) {
-    box.innerHTML = '<p class="dm-note">No Cardano wallet found in this browser. '
-                  + '<a href="https://www.lace.io/" target="_blank" rel="noopener">Install Lace</a>, '
-                  + 'then reload this page.</p>';
-  } else {
-    found.forEach(function (k) {
-      var b = document.createElement('button');
-      b.textContent = k;
-      b.onclick = function () {
-        b.disabled = true;
-        window.cardano[k].enable().then(function (a) {
-          api = a; return api.getNetworkId();
-        }).then(function (id) {
-          var isMain = id === 1;
-          document.getElementById('dm-wallet-state').textContent =
-            'Connected to ' + k + ' - ' + (isMain ? 'MAINNET' : 'testnet') + '.';
-          if (isMain && NET === 'preprod') {
-            say('That wallet is on mainnet. Switch it to Testnet > Preprod and reload.');
-            b.disabled = false; api = null; return;
-          }
-          say('Wallet connected: ' + k);
-          sync();
-        }).catch(function (e) {
-          b.disabled = false;
-          say('The wallet would not connect: ' + (e && e.message ? e.message : e));
-        });
-      };
-      box.appendChild(b);
+      if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
     });
   }
 
-  if (btn('dm-request')) btn('dm-request').onclick = function () {
-    say('--- asking for this Fighter to be reviewed');
-    post('ajax/mint-request.php', { fighter_id: picked, network: NET })
-      .then(function (d) {
-        say(d.ok ? 'Asked. You will be told in Discord when it has been looked at.'
-                 : 'No: ' + (d.error || 'could not ask'));
-      });
-  };
+  function connect(k, done) {
+    window.cardano[k].enable().then(function (a) {
+      api = a; return api.getNetworkId();
+    }).then(function (id) {
+      if (id === 1 && NET === 'preprod') {
+        api = null; done();
+        return said('That wallet is on mainnet. Switch it to Testnet > Preprod and reload.', 'bad');
+      }
+      done();
+      say('Wallet connected: ' + k);
+      render();
+      said('Connected to ' + k + '.', 'good');
+    }).catch(function (e) {
+      done();
+      said('The wallet would not connect: ' + (e && e.message ? e.message : e), 'bad');
+    });
+  }
 
-  btn('dm-prepare').onclick = function () {
-    say('--- drawing it at full size and storing the picture');
-    post('ajax/mint-prepare.php', { fighter_id: picked, network: NET })
-      .then(function (d) {
-        say(d.ok ? 'Artwork stored.' : 'No: ' + (d.error || 'could not prepare'),
-            d.ok ? { image: d.image_cid, asset: d.asset_name } : undefined);
-      });
-  };
-
-  btn('dm-build').onclick = function () {
-    if (!api) return say('Connect a wallet first.');
+  function build(done) {
     say('--- building the transaction');
+    said('Building. Your wallet may ask permission to list what it holds.');
     Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
       return post('ajax/mint-build.php', {
-        fighter_id: picked, network: NET, change_address: res[1], utxos: res[0] || [] });
+        fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [] });
     }).then(function (d) {
-      if (!d.ok) { say('No: ' + (d.error || 'could not build')); return; }
+      done();
+      if (!d.ok) return said('No: ' + (d.error || 'could not build'), 'bad');
       tx = d.transaction;
-      if (!d.price_usd) { say('Ready to sign.', { network_fee: d.fee_ada + ' ADA' }); return; }
-      say('Ready to sign.', { cost: '$' + d.price_usd + ' (' + d.price_ada + ' ADA)',
-                              network_fee: d.fee_ada + ' ADA' });
+      if (!d.price_usd) say('Ready to sign.', { network_fee: d.fee_ada + ' ADA' });
+      else say('Ready to sign.', { cost: '$' + d.price_usd + ' (' + d.price_ada + ' ADA)',
+                                   network_fee: d.fee_ada + ' ADA' });
       /*
        * SAY WHY IT IS CHEAPER, ITEM BY ITEM. A discount nobody can see the
        * reasoning for reads as an arbitrary number -- and "5% for your first
@@ -491,25 +988,40 @@ include 'header.php';
         if (d.discount.capped) lines.push('  (capped at ' + d.discount.cap + '%)');
         say('You saved ' + d.discount.percent + '% as a holder:\n' + lines.join('\n'));
       }
-    }).catch(function (e) { say('Wallet problem: ' + (e && e.message ? e.message : e)); });
-  };
+      render();
+      /* The price is said in both currencies, because they think in ADA and
+         it is set in dollars -- one without the other is a number they
+         cannot check against their own wallet. */
+      said(d.price_usd
+             ? 'Ready to sign: $' + d.price_usd + ' (' + d.price_ada + ' ADA), plus '
+               + d.fee_ada + ' ADA network fee.'
+             : 'Ready to sign. Network fee ' + d.fee_ada + (TESTNET ? ' tADA.' : ' ADA.'), 'good');
+    }).catch(function (e) { done(); said('Wallet problem: ' + (e && e.message ? e.message : e), 'bad'); });
+  }
 
-  btn('dm-submit').onclick = function () {
-    if (!api || !tx) return say('Build it first.');
+  function sign(done) {
     say('--- your wallet will ask you to sign');
+    said('Your wallet is asking you to sign.');
     api.signTx(tx, true).then(function (witness) {
       say('Signed. Sending it to the chain.');
-      return post('ajax/mint-submit.php', { fighter_id: picked, network: NET, witness: witness });
+      said('Signed. Sending it to the chain.');
+      return post('ajax/mint-submit.php', { fighter_id: picked(), network: NET, witness: witness });
     }).then(function (d) {
-      say(d.ok ? 'SENT. Transaction ' + d.tx_hash : 'No: ' + (d.error || 'could not submit'));
-      if (!d.ok) return;
+      done();
+      if (!d.ok) { say('No: ' + (d.error || 'could not submit')); return said('No: ' + (d.error || 'could not submit'), 'bad'); }
+      say('SENT. Transaction ' + d.tx_hash);
       tx = null;
+      card.dataset.state = 'submitted';
+      card.dataset.tx = d.tx_hash || '';
+      render();
       /* "Sent", not "minted" -- and then watch for the block that makes the
          second word true. */
       mintPending(String(d.tx_hash || ''));
       watchForBlock(String(d.tx_hash || ''));
-    }).catch(function (e) { say('Wallet problem: ' + (e && e.message ? e.message : e)); });
-  };
+    }).catch(function (e) { done(); said('Wallet problem: ' + (e && e.message ? e.message : e), 'bad'); });
+  }
+
+  render();
 
   /*
    * THE OVERLAY IS BUILT ONCE AND REUSED, and it is created from script
@@ -533,6 +1045,7 @@ include 'header.php';
       +   '<p class="sub"></p>'
       +   '<p class="idt"></p>'
       +   '<div class="acts">'
+      +     '<a class="share" href="#" target="_blank" rel="noopener">\uD835\uDD69 Share</a>'
       +     '<a class="scan" href="#" target="_blank" rel="noopener">View on Cardanoscan</a>'
       +     '<button type="button" class="shut">Close</button>'
       +   '</div>'
@@ -595,8 +1108,54 @@ include 'header.php';
       + 'TX <b>' + esc(String(d.tx_hash || '').slice(0, 20)) + '...</b>';
     el.querySelector('.scan').href = SCAN + (d.tx_hash || '');
     el.classList.add('on', 'landed');
+    shareOn(el, nm);
     sparks(el);
     realArt(el, d.image_cid);
+  }
+
+  /*
+   * SHARE IT, AT THE ONLY MOMENT ANYONE WILL.
+   *
+   * The minute somebody has minted is the minute they want to show it. An
+   * hour later nobody goes looking for a share button.
+   *
+   * THE LINK IS THE GALLERY PAGE FOR THAT FIGHTER, not this one. That page
+   * already renders a 1200x630 card for crawlers, so X unfurls the artwork;
+   * a link to the mint page would unfurl nothing, and a post about an NFT
+   * with no picture is a post nobody stops on. It is also a page a stranger
+   * can open, where this one would send them to a login.
+   *
+   * THE TESTNET WORDING IS DIFFERENT, DELIBERATELY. Boasting about owning
+   * something free and worthless is a claim the poster has to live with;
+   * boasting about testing it first is true, is the thing worth saying out
+   * loud right now, and still carries the artwork.
+   */
+  function shareOn(el, nm) {
+    var a = el.querySelector('.share');
+    if (!a) return;
+    var serial = card ? card.dataset.serial : '';
+    if (!serial) { a.hidden = true; return; }
+    a.hidden = false;
+    var url  = 'https://skulliance.io/staking/dhcgallery.php?fighter=' + serial;
+    var text = TESTNET
+      ? 'Just test-minted ' + nm + ' from Digital Hell Citizens 2: Skulliance Fighters. '
+        + 'Helping shake the mint out before it goes live.'
+      : 'Just minted ' + nm + ' - Digital Hell Citizens 2: Skulliance Fighters. '
+        + 'Assembled from traits I earned, now on Cardano.';
+    a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(text)
+           + '&url=' + encodeURIComponent(url);
+
+    /*
+     * WARM THE CARD NOW, not when X asks for it. dhc-card.php renders on
+     * demand the first time -- a full composite, then the 1200x630 crop, then
+     * a disk write, which is seconds. X's crawler fetches once, shortly after
+     * the composer opens, and if it does not get an answer quickly it shows
+     * no card AND caches that nothing for the URL, so the next person to open
+     * the same link sees no card either. One throwaway fetch here means the
+     * file is on disk before the crawler arrives.
+     */
+    var warm = new Image();
+    warm.src = 'dhc-card.php?serial=' + serial;
   }
 
   /*
@@ -713,10 +1272,6 @@ include 'header.php';
     })();
   }
 
-  btn('dm-status').onclick = function () {
-    post('ajax/mint-status.php', { fighter_id: picked, network: NET })
-      .then(function (d) { say('Where it has got to:', d); });
-  };
 }());
 </script>
 </html>

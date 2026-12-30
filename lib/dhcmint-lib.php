@@ -1984,6 +1984,24 @@ function dhcmint_refresh($conn, $row) {
 	 * transaction means it is valid, not that it is in a block -- announcing
 	 * at submit would occasionally celebrate something that never landed.
 	 */
+	/*
+	 * TODO, MAINNET ONLY: REWARD THE MINTER HERE.
+	 *
+	 * Somebody has just parted with real money for a token, and the platform
+	 * gives them nothing back but the token. Points, items, weapons, armour,
+	 * traits -- whatever makes it obvious the mint is appreciated and feeds
+	 * the games rather than sitting beside them. Decided 2026-12-31; what and
+	 * how much is not designed yet.
+	 *
+	 * NOT ON PREPROD. A test mint costs nothing, so paying rewards for one is
+	 * a free faucet, and the public test would quietly become an economy
+	 * exploit. Gate it on $network === 'mainnet'.
+	 *
+	 * AND IT GOES HERE, on confirmation, for the same reason the announcement
+	 * does -- a node accepting a transaction is not a transaction in a block.
+	 * It must be idempotent per mint row: dhcmint_refresh_all() sweeps every
+	 * 'submitted' row and a retry must not pay twice.
+	 */
 	$meta = json_decode((string) $row['metadata'], true);
 	$name = is_array($meta) && !empty($meta['name']) ? (string) $meta['name'] : (string) $row['asset_name'];
 	dhcmint_announce('Minted: ' . $name,
