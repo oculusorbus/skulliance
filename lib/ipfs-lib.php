@@ -231,38 +231,83 @@ function ipfs_pin_nftstorage($path, $key) {
 }
 
 /*
- * READ IT BACK. A pin that cannot be fetched is not a pin.
+ * DID THE PROVIDER ACTUALLY KEEP IT.
  *
- * Only the HEAD and only the size, so this stays cheap enough to run on
- * every mint. Gateways are slow and occasionally lie about a cold CID,
- * so a failure here is reported rather than fatal -- the caller decides
- * whether to proceed, and dhcmint only proceeds when it succeeds.
+ * This is the authoritative check and it runs first. Asking Pinata
+ * whether it holds the CID is weaker evidence than fetching the bytes
+ * from somewhere else -- it is the same party answering for its own
+ * work -- but it is immediate and it catches the failure that actually
+ * happens: an upload that returns 200 and stores nothing.
+ *
+ * pinList is why that permission was enabled on the key. The key still
+ * cannot unpin.
  */
-function ipfs_verify($cid, $expectBytes = 0, $timeout = 45) {
-	$gateways = array(
-		'https://ipfs.io/ipfs/',
-		'https://cloudflare-ipfs.com/ipfs/',
-		'https://dweb.link/ipfs/',
-	);
-	foreach ($gateways as $g) {
+function ipfs_pin_exists($cid) {
+	$c = ipfs_config();
+	if ($c['provider'] !== 'pinata' || $c['pinata_jwt'] === '') {
+		return array('ok' => false, 'known' => false, 'error' => 'no provider that can be asked');
+	}
+	$url = 'https://api.pinata.cloud/data/pinList?status=pinned&hashContains='
+	     . rawurlencode($cid) . '&pageLimit=1';
+	$ch = curl_init($url);
+	curl_setopt_array($ch, array(
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 25,
+		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $c['pinata_jwt']),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+	if ($code < 200 || $code >= 300) {
+		error_log("ipfs pinList: HTTP $code");
+		return array('ok' => false, 'known' => false, 'error' => "pinList HTTP $code");
+	}
+	$j = json_decode((string) $body, true);
+	$n = (int) ($j['count'] ?? 0);
+	return array('ok' => $n > 0, 'known' => true,
+	             'error' => $n > 0 ? '' : 'the provider does not list this CID as pinned');
+}
+
+/*
+ * AND CAN ANYONE ELSE FETCH IT YET.
+ *
+ * ADVISORY, NOT A GATE, for two reasons learned the hard way. The
+ * gateways this server can actually use are a MEASURED list in
+ * lib/ipfs-gateways.php -- ipfs.io, dweb.link, nftstorage.link and
+ * w3s.link all answer this host with 429, and Pinata's own gateway
+ * answers 301, so the obvious choices are the wrong ones. This file
+ * originally hard-coded three of the bad ones and failed every mint.
+ *
+ * The second reason is propagation: a CID pinned seconds ago is not on
+ * a third-party gateway yet, because that gateway has to go and find
+ * it first. A fresh pin failing here means "not yet", and treating
+ * that as "never" blocks a mint that is perfectly fine.
+ */
+function ipfs_verify($cid, $expectBytes = 0, $timeout = 12) {
+	require_once __DIR__ . '/ipfs-gateways.php';
+	$tried = array();
+	foreach (ipfs_gateways() as $g) {
 		$ch = curl_init($g . $cid);
 		curl_setopt_array($ch, array(
 			CURLOPT_NOBODY         => true,
 			CURLOPT_FOLLOWLOCATION => true,
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_TIMEOUT        => (int) $timeout,
+			CURLOPT_CONNECTTIMEOUT => 6,
 		));
 		curl_exec($ch);
 		$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 		$len  = (int) curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
 		curl_close($ch);
+		$tried[] = parse_url($g, PHP_URL_HOST) . ':' . $code;
 		if ($code >= 200 && $code < 300) {
-			if ($expectBytes > 0 && $len > 0 && abs($len - $expectBytes) > 1024) {
-				return array('ok' => false, 'gateway' => $g,
-				             'error' => "gateway served $len bytes, expected about $expectBytes");
+			if ($expectBytes > 0 && $len > 0 && abs($len - $expectBytes) > 2048) {
+				return array('ok' => false, 'gateway' => $g, 'tried' => $tried,
+				             'error' => "served $len bytes, expected about $expectBytes");
 			}
-			return array('ok' => true, 'gateway' => $g, 'error' => '');
+			return array('ok' => true, 'gateway' => $g, 'tried' => $tried, 'error' => '');
 		}
 	}
-	return array('ok' => false, 'gateway' => '', 'error' => 'no gateway served it');
+	return array('ok' => false, 'gateway' => '', 'tried' => $tried,
+	             'error' => 'no gateway served it yet (' . implode(' ', $tried) . ')');
 }

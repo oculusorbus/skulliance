@@ -84,15 +84,24 @@ if (!$pin['ok']) {
 }
 
 /*
- * READ IT BACK BEFORE TRUSTING IT. A provider that accepted the upload
- * and stored nothing would otherwise produce a token pointing at a
- * void, discovered by whoever buys it.
+ * CONFIRM THE PROVIDER ACTUALLY KEPT IT. This is the gate: an upload
+ * that returns 200 and stores nothing would otherwise produce a token
+ * pointing at a void, found by whoever buys it.
+ */
+$held = ipfs_pin_exists($pin['cid']);
+if ($held['known'] && !$held['ok']) {
+	dhcmint_set_state($conn, $row['id'], 'failed', array(), 'provider does not hold it: ' . $held['error']);
+	dhc_json(array('ok' => false, 'error' => 'the upload was accepted but the provider is not holding it'));
+}
+
+/*
+ * A third-party gateway fetch is ADVISORY. A CID pinned seconds ago is
+ * not on another gateway yet -- it has to go and find it first -- so a
+ * failure here means "not yet", and blocking a mint on it was blocking
+ * perfectly good mints. Recorded either way.
  */
 $v = ipfs_verify($pin['cid'], $bytes);
-if (!$v['ok']) {
-	dhcmint_set_state($conn, $row['id'], 'failed', array(), 'pin unverifiable: ' . $v['error']);
-	dhc_json(array('ok' => false, 'error' => 'the artwork pinned but could not be read back'));
-}
+if (!$v['ok']) error_log('ipfs: fresh pin not yet on a gateway: ' . $v['error']);
 
 try {
 	$meta = dhcmint_metadata($fighter, $g['traits'], $pin['cid'], $network);
@@ -114,4 +123,6 @@ dhcmint_set_state($conn, $row['id'], 'pinned', array(
 
 dhc_json(array('ok' => true, 'state' => 'pinned', 'image_cid' => $pin['cid'],
                'asset_name' => dhcmint_asset_plain($fighter['serial']),
+               'provider_holds_it' => $held['ok'],
+               'gateway' => $v['ok'] ? $v['gateway'] : ('not yet: ' . implode(' ', $v['tried'])),
                'metadata' => $meta));
