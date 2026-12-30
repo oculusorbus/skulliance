@@ -1326,7 +1326,14 @@ ok(strpos($hdr, 'dhcmint.php') > $nftAt,
  * -- the owner lost the screen mid-share. What goes with it exists nowhere
  * else at that moment: the hash, the explorer link and the Share button.
  */
-ok(preg_match("~Escape.*?doneEl\.classList\.remove~s", $mint_page) !== 1,
+/*
+ * COMMENTS STRIPPED FIRST. The explanation of WHY Escape was removed contains
+ * the word Escape, and a lazy match from there runs eighteen thousand
+ * characters down to the Close handler's own classList.remove. Fourth time
+ * tonight a comment has satisfied a check about the code it describes.
+ */
+$page_code = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $mint_page);
+ok(strpos($page_code, 'Escape') === false,
    'Escape still closes the confirmation, and Escape is what dismisses a wallet popup');
 ok(strpos($mint_page, "doneEl.querySelector('.shut').onclick") !== false,
    'there is no way to close the confirmation at all');
