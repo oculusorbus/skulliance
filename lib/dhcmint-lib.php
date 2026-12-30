@@ -82,6 +82,22 @@ require_once __DIR__ . '/ipfs-gateways.php';
  */
 require_once __DIR__ . '/dhcmint-state.php';
 
+/*
+ * AND THE THING THAT ACTUALLY POSTS TO DISCORD.
+ *
+ * THIRD TIME IN THIS FILE. dhcmint_announce() guarded skl_discordmsg() with
+ * function_exists() and NOTHING ON ANY MINT PATH LOADED webhooks.php -- not
+ * db.php, not skulliance.php, not the admin page, not the endpoints. So the
+ * guard did its job perfectly and every announcement since the feature was
+ * built returned false in silence. Not one has ever fired.
+ *
+ * The harness had a check for this and it was the wrong check: it asserted
+ * the GUARD existed, which is the bug, not the fix. A function_exists() guard
+ * over a dependency nobody loads does not prevent a failure -- it converts a
+ * fatal into a silence, and silence is the one failure nobody reports.
+ */
+require_once __DIR__ . '/../webhooks.php';
+
 /* ------------------------------------------------------------------ *
  * Configuration.
  * ------------------------------------------------------------------ */
@@ -1835,11 +1851,14 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 	 * webhooks.php has not been loaded.
 	 */
 	$who = trim((string) ($fighter['name'] ?? '')) ?: dhcf_default_name((int) $fighter['serial']);
+	/* THE REVIEWER IS PINGED, not the channel. A request sitting unseen is a
+	   player waiting, and the whole queue is one person's attention. */
 	dhcmint_announce('Mint request: ' . $who,
-		'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting to be '
-		. 'approved for minting on ' . $network . '.' . "\n"
-		. 'Check the full-resolution composite before approving - that is the picture that gets '
-		. 'minted, and the only chance to catch art that collides.', '', $network);
+		'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting on '
+		. 'a look before it mints on ' . $network . '.' . "\n"
+		. 'Check the full-resolution composite - that is the picture that gets minted, and '
+		. 'the only chance to catch layers that collide.', '', $network,
+		dhcmint_reviewer_id());
 
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
 }
@@ -1853,7 +1872,7 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 	if (!$ok) return false;
 
 	$r = @$conn->query(sprintf(
-		"SELECT m.network, m.asset_name, f.name, f.serial, u.username
+		"SELECT m.network, m.asset_name, m.user_id, f.name, f.serial, u.username, u.discord_id
 		   FROM dhc_mints m
 		   INNER JOIN dhc_fighters f ON f.id = m.fighter_id
 		   LEFT  JOIN users u ON u.id = m.user_id
@@ -1861,10 +1880,14 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 	if ($r && $r->num_rows) {
 		$x   = $r->fetch_assoc();
 		$who = trim((string) $x['name']) ?: dhcf_default_name((int) $x['serial']);
+		/* THE PLAYER IS PINGED, not the reviewer. They are the one waiting,
+		   and an approval nobody is told about is a queue that still feels
+		   stuck from the only side that matters. */
 		dhcmint_announce('Approved: ' . $who,
-			'**' . $who . '** has been looked at and approved for minting'
+			'**' . $who . '** has had its look and is cleared to mint'
 			. (!empty($x['username']) ? ' for **' . $x['username'] . '**' : '') . '.'
-			. "\nIt can be minted now.", '', (string) $x['network']);
+			. "\nGo and mint it whenever you like.", '', (string) $x['network'],
+			preg_replace('/[^0-9]/', '', (string) $x['discord_id']));
 	}
 	return true;
 }
@@ -2086,10 +2109,13 @@ function dhcmint_refresh($conn, $row) {
 	 */
 	$meta = json_decode((string) $row['metadata'], true);
 	$name = is_array($meta) && !empty($meta['name']) ? (string) $meta['name'] : (string) $row['asset_name'];
+	/* And the player again on the way out: this is the good news, and it
+	   arrives minutes after they walked away from the page. */
 	dhcmint_announce('Minted: ' . $name,
 		'**' . $name . '** is on chain as `' . $row['asset_name'] . '`.'
 		. "\nTransaction `" . substr((string) $row['tx_hash'], 0, 16) . '...`',
-		(string) $row['image_cid'], $network);
+		(string) $row['image_cid'], $network,
+		dhcmint_discord_id($conn, (int) $row['user_id']));
 	return array('ok' => true, 'state' => 'confirmed', 'changed' => true,
 	             'confirmations' => $conf, 'nft_id' => $nftId);
 }
@@ -2599,9 +2625,45 @@ function dhcmint_gateway_base() {
  * player and whoever turned it down; posting it publicly would make a review
  * into a humiliation and would stop people asking.
  */
-function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod') {
-	if (!function_exists('skl_discordmsg')) return false;
+/**
+ * Announce something in the mints channel, optionally pinging one person.
+ *
+ * $mention IS A DISCORD ID AND IT GOES IN $content, NOT IN THE EMBED. Discord
+ * only delivers an actual notification for a <@id> written in the message's
+ * top-level content field; the same mention inside a title or description
+ * renders as a highlighted name and notifies nobody -- see the note at the
+ * top of webhooks.php. A ping that does not ping is worse than none, because
+ * everybody can see you were tagged and nobody can see that you were not told.
+ */
+function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '') {
+	if (!function_exists('skl_discordmsg')) {
+		error_log('dhcmint_announce: webhooks.php is not loaded, so nothing was posted');
+		return false;
+	}
+	$mention = preg_replace('/[^0-9]/', '', (string) $mention);
+	$content = $mention !== '' ? '<@' . $mention . '>' : '';
 	skl_discordmsg($title, $body, dhcmint_public_image($imageCid),
-		'https://skulliance.io/staking/dhcmint.php', 'mints', '', '00c8a0');
+		'https://skulliance.io/staking/dhcmint.php', 'mints', '', '00c8a0',
+		null, null, $content);
 	return true;
+}
+
+/** The Discord id of whoever owns this platform account, or ''. */
+function dhcmint_discord_id($conn, $userId) {
+	if ((int) $userId <= 0) return '';
+	$r = @$conn->query('SELECT discord_id FROM users WHERE id = ' . (int) $userId . ' LIMIT 1');
+	if (!$r || !$r->num_rows) return '';
+	return preg_replace('/[^0-9]/', '', (string) $r->fetch_assoc()['discord_id']);
+}
+
+/**
+ * Whoever reviews the queue -- the person a new request has to reach.
+ *
+ * From the credentials file rather than a role lookup: this is one person,
+ * the file already defines them for alertAdmin(), and a second way of
+ * answering the same question is a second thing to keep in step.
+ */
+function dhcmint_reviewer_id() {
+	global $discordid_oculusorbus;
+	return isset($discordid_oculusorbus) ? preg_replace('/[^0-9]/', '', (string) $discordid_oculusorbus) : '';
 }

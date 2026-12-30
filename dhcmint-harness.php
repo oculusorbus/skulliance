@@ -846,7 +846,46 @@ ok(strpos($wh, "function_exists('getMintsWebhook')") !== false,
  */
 ok(function_exists('dhcmint_announce'), 'there is no single place that announces a mint');
 $an = fn_body($mint_src, 'dhcmint_announce');
+/*
+ * THE GUARD WAS THE BUG, NOT THE FIX, and this check used to assert it.
+ *
+ * dhcmint_announce() tested function_exists('skl_discordmsg') and NOTHING ON
+ * ANY MINT PATH LOADED webhooks.php -- so the guard worked perfectly and
+ * every announcement ever made returned false in silence. Not one fired. A
+ * green check said the announcer was "guarded" the whole time.
+ *
+ * A function_exists guard over a dependency nobody loads does not prevent a
+ * failure. It converts a fatal into a silence, and silence is the one failure
+ * nobody reports. So what is asserted now is that the file is REQUIRED; the
+ * guard may stay, but it is no longer evidence of anything.
+ */
+ok(preg_match('~require(_once)?[^;]*webhooks\.php~', $mint_code) === 1,
+   'dhcmint-lib calls skl_discordmsg() without loading webhooks.php, so every '
+ . 'announcement returns false in silence');
 ok(strpos($an, "function_exists('skl_discordmsg')") !== false, 'the announcer is not guarded');
+ok(strpos($an, 'error_log') !== false,
+   'a missing webhook library fails silently rather than leaving a trace');
+
+/*
+ * AND A PING HAS TO ACTUALLY PING. Discord only notifies for a <@id> in the
+ * message's top-level content field; the same mention inside an embed renders
+ * as a highlighted name and tells nobody. A tag that does not notify is worse
+ * than none: everyone can see you were tagged and nobody can see you were
+ * never told.
+ */
+ok(strpos($an, "'<@' . \$mention . '>'") !== false,
+   'the mention is not built as a Discord ping');
+ok(preg_match('~skl_discordmsg\([^;]*null,\s*null,\s*\$content~s', $an) === 1,
+   'the mention is passed somewhere other than the content field, so it renders as a '
+ . 'name and notifies nobody');
+
+/* The right person for each of the three. */
+ok(strpos(fn_body($mint_src, 'dhcmint_request'), 'dhcmint_reviewer_id()') !== false,
+   'a new request does not ping whoever reviews it, so it waits until somebody looks');
+ok(strpos(fn_body($mint_src, 'dhcmint_approve'), "\$x['discord_id']") !== false,
+   'an approval does not ping the player who asked, which is the one person waiting');
+ok(strpos(fn_body($mint_src, 'dhcmint_refresh'), 'dhcmint_discord_id(') !== false,
+   'a confirmed mint does not reach the player, who left the page minutes ago');
 ok(strpos($an, "'mints'") !== false, 'announcements do not go to the mints channel');
 foreach (array('dhcmint_request' => 'asked', 'dhcmint_approve' => 'approved') as $fn => $what) {
 	ok(strpos(fn_body($mint_src, $fn), 'dhcmint_announce(') !== false,
