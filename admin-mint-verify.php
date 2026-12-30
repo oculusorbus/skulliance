@@ -306,5 +306,96 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
   <?php endif; ?>
 </div>
 
+<div class="adm-card">
+  <h4>What every CIP-68 collection here actually puts in its metadata</h4>
+  <p class="adm-note">
+    One collection tells you what that collection did, not what is right. CIP-68 specifies the
+    <b>structure</b> -- a constructor holding a metadata map and a version -- and Anvil builds
+    that for us. What is genuinely ours to choose is the <b>field names inside</b>, which are
+    convention rather than spec. So this reads several and compares.
+    <br><small>Capped at 25 collections and one asset each; Koios is being asked a real
+    question per policy.</small>
+  </p>
+  <?php
+  $mv_cols = array();
+  $r = @$conn->query("SELECT c.id, c.name, c.policy FROM collections c
+                       WHERE c.policy REGEXP '^[0-9a-fA-F]{56}$'
+                       ORDER BY c.id ASC LIMIT 25");
+  if ($r) while ($row = $r->fetch_assoc()) $mv_cols[] = $row;
+
+  $mv_seen = array();   /* collection => field => times */
+  $mv_tally = array();  /* field => collections using it */
+  foreach ($mv_cols as $c) {
+      $lst = mv_koios('mainnet', '/policy_asset_list', array('_asset_policy' => strtolower($c['policy'])));
+      $ref = '';
+      foreach ((array) ($lst['json'] ?: array()) as $row) {
+          $n = (string) ($row['asset_name'] ?? '');
+          if (strpos($n, '000643b0') === 0) { $ref = $n; break; }
+      }
+      if ($ref === '') continue;                     /* not CIP-68 */
+
+      $ut = mv_koios('mainnet', '/asset_utxos',
+            array('_asset_list' => array(array(strtolower($c['policy']), $ref)), '_extended' => true));
+      $fields = array();
+      /* Walk whatever Koios handed back for anything shaped like the
+         metadata map: a list of {k:{bytes},v:{...}} pairs. */
+      $walk = function ($node) use (&$walk, &$fields) {
+          if (!is_array($node)) return;
+          if (isset($node['map']) && is_array($node['map'])) {
+              foreach ($node['map'] as $pair) {
+                  if (isset($pair['k']['bytes'])) {
+                      $k = @hex2bin((string) $pair['k']['bytes']);
+                      if ($k !== false && $k !== '' && preg_match('/^[\x20-\x7e]+$/', $k)) $fields[] = $k;
+                  }
+              }
+          }
+          foreach ($node as $v) if (is_array($v)) $walk($v);
+      };
+      $walk($ut['json'] ?: array());
+      $fields = array_values(array_unique($fields));
+      if (!$fields) continue;
+
+      $mv_seen[$c['name']] = $fields;
+      foreach ($fields as $f) $mv_tally[$f] = ($mv_tally[$f] ?? 0) + 1;
+  }
+  arsort($mv_tally);
+  ?>
+  <?php if (!$mv_seen): ?>
+    <p class="adm-note">No CIP-68 collection answered with a readable metadata map.</p>
+  <?php else: ?>
+    <p class="adm-note"><b><?php echo count($mv_seen); ?></b> CIP-68 collection(s) read.</p>
+    <div class="adm-tablewrap">
+    <table class="adm-table">
+      <tr><th>Field</th><th>Used by</th><th>Do we send it?</th></tr>
+      <?php
+      $ours = array();
+      try { $ours = array_keys(dhcmint_metadata(array('serial' => 1, 'name' => 'x'),
+                    array('head' => 'mk100'), 'bafyTEST', 'preprod')); } catch (Exception $e) {}
+      $oursLower = array_map('strtolower', $ours);
+      foreach ($mv_tally as $f => $n):
+        $have = in_array(strtolower($f), $oursLower, true); ?>
+        <tr>
+          <td><code><?php echo htmlspecialchars($f); ?></code></td>
+          <td><?php echo (int) $n; ?> of <?php echo count($mv_seen); ?></td>
+          <td><?php echo $have ? '<span class="ok-dot">yes</span>'
+                               : '<small class="adm-note">no</small>'; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php foreach ($ours as $f): if (isset($mv_tally[$f])) continue; ?>
+        <tr>
+          <td><code><?php echo htmlspecialchars($f); ?></code></td>
+          <td><small class="adm-note">nobody else</small></td>
+          <td><span class="ok-dot">ours</span></td>
+        </tr>
+      <?php endforeach; ?>
+    </table>
+    </div>
+    <?php foreach ($mv_seen as $cname => $fields): ?>
+      <p class="adm-note"><b><?php echo htmlspecialchars($cname); ?></b>:
+        <small><?php echo htmlspecialchars(implode(', ', $fields)); ?></small></p>
+    <?php endforeach; ?>
+  <?php endif; ?>
+</div>
+
 <style>.ta-on { color:#00c8a0; font-weight:bold; }</style>
 </html>
