@@ -1352,6 +1352,21 @@ ok(strpos($page_code, 'Escape') === false,
 ok(strpos($mint_page, "doneEl.querySelector('.shut').onclick") !== false,
    'there is no way to close the confirmation at all');
 
+/*
+ * WALLETS IS DISCOVERED BEFORE ANYTHING RENDERS.
+ *
+ * It was declared below render() and below the ?fighter= deep-link that calls
+ * it. `var` hoists the name and not the value, so landing on a Fighter whose
+ * next step was the wallet -- every deep-link from the Fighter panel onto an
+ * approved build, and every Fighter whose token is behind -- read .length off
+ * undefined, threw, and took the rest of the script with it. No buttons, and
+ * nothing after that line ever ran. Found on the live page, in the console,
+ * not here.
+ */
+ok(strpos($page_code, 'var WALLETS') < strpos($page_code, 'function render()'),
+   'the wallet list is declared after the function that reads it, so a deep-link to a '
+ . 'Fighter needing a wallet throws before drawing a single button');
+
 /* And the share survives losing that screen, because a reload still will. */
 ok(substr_count($page_code, 'shareUrl(') >= 3,
    'sharing exists only on the confirmation overlay, so losing that screen loses the '

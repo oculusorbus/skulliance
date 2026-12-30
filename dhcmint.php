@@ -839,6 +839,34 @@ include 'dhc-nav.php';
   function picked() { return card ? card.dataset.id : null; }
 
   /*
+   * DISCOVERED BEFORE ANYTHING RENDERS, not after.
+   *
+   * This sat below render() and below the ?fighter= deep-link that calls it.
+   * `var` hoists the name and not the value, so arriving on a Fighter whose
+   * next step was the wallet -- which is every deep-link from the Fighter
+   * panel onto an approved build, and every Fighter whose token is behind --
+   * read WALLETS.length off undefined, threw, and took the rest of the
+   * script with it. No buttons, and nothing after that line ever ran.
+   *
+   * Nothing below depends on the DOM, so there is no reason it was late
+   * except the order it happened to be written in.
+   */
+  /* CIP-30 puts wallets on window.cardano keyed by name, each with enable(). */
+  var WALLETS = [];
+  if (window.cardano) {
+    Object.keys(window.cardano).forEach(function (k) {
+      var w = window.cardano[k];
+      if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
+    });
+  }
+  /* Lace first on the test network, because that is the one we tell people
+     to use and the first button is the one most people press. */
+  if (TESTNET) WALLETS.sort(function (a, b) {
+    return (/lace/i.test(b) ? 1 : 0) - (/lace/i.test(a) ? 1 : 0);
+  });
+
+
+  /*
    * A STEP THAT TAKES TIME HAS TO SAY SO WHILE IT TAKES IT.
    *
    * Reported from the live page: "I just hit build transaction and it has
@@ -1315,20 +1343,6 @@ include 'dhc-nav.php';
   })();
 
   /* --- the wallet ---------------------------------------------------- */
-
-  /* CIP-30 puts wallets on window.cardano keyed by name, each with enable(). */
-  var WALLETS = [];
-  if (window.cardano) {
-    Object.keys(window.cardano).forEach(function (k) {
-      var w = window.cardano[k];
-      if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
-    });
-  }
-  /* Lace first on the test network, because that is the one we tell people
-     to use and the first button is the one most people press. */
-  if (TESTNET) WALLETS.sort(function (a, b) {
-    return (/lace/i.test(b) ? 1 : 0) - (/lace/i.test(a) ? 1 : 0);
-  });
 
   function connect(k, done) {
     window.cardano[k].enable().then(function (a) {
