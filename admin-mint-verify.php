@@ -1,0 +1,226 @@
+<?php
+/*
+ * admin-mint-verify.php -- read a minted Fighter back off the chain.
+ *
+ * WHY NOT JUST LOOK AT AN EXPLORER. CIP-68 metadata is not where an
+ * explorer looks. It is a DATUM attached to the reference (100) token,
+ * not CIP-25 transaction metadata, and most explorers either do not
+ * decode it or show it as raw CBOR. An explorer showing nothing is a
+ * false negative and there is no way to tell that from the real thing,
+ * which is the worst possible answer when the question is "did the
+ * metadata land correctly".
+ *
+ * So this asks the chain directly, through Koios, and shows what came
+ * back NEXT TO what we stored when we built it. Two columns, one
+ * question: do they match.
+ *
+ * IT DOES NOT DECODE THE DATUM YET, deliberately. Writing a CIP-68
+ * datum reader with no real sample to test it against is how you ship
+ * something subtly wrong and believe it works. This prints what Koios
+ * returns, raw, so the decoder can be written against a known shape
+ * rather than a guessed one. That is the next step, not this one.
+ *
+ * READ ONLY, and preprod and mainnet are both offered because the
+ * question is identical on either.
+ */
+include 'db.php';
+include 'skulliance.php';
+require_once __DIR__ . '/admin-lib.php';
+require_once __DIR__ . '/lib/koios.php';
+require_once __DIR__ . '/lib/anvil-lib.php';
+require_once __DIR__ . '/lib/cardano-lib.php';
+require_once __DIR__ . '/dhcfighters-config.php';
+require_once __DIR__ . '/lib/dhcmint-lib.php';
+admin_require();
+
+include 'header.php';
+admin_chrome('mint');
+?>
+<?php include 'admin-css.php'; ?>
+
+<?php
+/** Koios has its own host per network, same as Anvil. */
+function mv_koios_base($network) {
+	return $network === 'mainnet'
+		? 'https://api.koios.rest/api/v1'
+		: 'https://preprod.api.koios.rest/api/v1';
+}
+
+function mv_koios($network, $endpoint, $payload) {
+	$ch = curl_init(mv_koios_base($network) . $endpoint);
+	curl_setopt_array($ch, array(
+		CURLOPT_POST           => true,
+		CURLOPT_POSTFIELDS     => json_encode($payload),
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 25,
+		CURLOPT_CONNECTTIMEOUT => 10,
+		CURLOPT_HTTPHEADER     => koios_headers(),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+	return array('status' => $code, 'json' => json_decode((string) $body, true),
+	             'raw' => mb_substr((string) $body, 0, 4000));
+}
+
+dhcmint_install($conn);
+
+/* Everything that has reached the chain, newest first. */
+$mv_rows = array();
+$r = @$conn->query("SELECT * FROM dhc_mints WHERE tx_hash <> '' ORDER BY updated_at DESC LIMIT 40");
+if ($r) while ($row = $r->fetch_assoc()) $mv_rows[] = $row;
+
+$mv_id  = (int) ($_GET['id'] ?? 0);
+$mv_sel = null;
+foreach ($mv_rows as $row) if ((int) $row['id'] === $mv_id) $mv_sel = $row;
+if (!$mv_sel && $mv_rows) $mv_sel = $mv_rows[0];
+?>
+
+<h1 class="adm-h1">VERIFY A MINT</h1>
+<p class="adm-note">Reads the asset back off the chain through Koios and shows it beside what
+we stored when the transaction was built. CIP-68 metadata lives in a datum on the reference
+(100) token, which is why an explorer is not the right place to check it.</p>
+
+<?php if (!$mv_rows): ?>
+  <div class="adm-card"><p class="adm-note">Nothing has reached the chain yet.
+  Run a rehearsal first.</p></div>
+<?php else: ?>
+
+<div class="adm-card">
+  <h4>Which mint</h4>
+  <p class="adm-note">
+    <?php foreach ($mv_rows as $row): ?>
+      <a href="?id=<?php echo (int) $row['id']; ?>"
+         class="<?php echo $mv_sel && $row['id'] === $mv_sel['id'] ? 'ta-on' : ''; ?>">
+        #<?php echo (int) $row['serial']; ?> (<?php echo htmlspecialchars($row['network']); ?>)</a>
+      &nbsp;
+    <?php endforeach; ?>
+  </p>
+</div>
+
+<?php
+$net   = $mv_sel['network'];
+$plain = dhcmint_asset_plain($mv_sel['serial']);
+$refHex  = cardano_cip68_asset_name(100, $plain);
+$userHex = cardano_cip68_asset_name(222, $plain);
+$refUnit  = cardano_unit($mv_sel['policy_id'], $refHex);
+$userUnit = cardano_unit($mv_sel['policy_id'], $userHex);
+
+$txInfo  = mv_koios($net, '/tx_info',    array('_tx_hashes' => array($mv_sel['tx_hash'])));
+$refInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_sel['policy_id'], $refHex))));
+$usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_sel['policy_id'], $userHex))));
+?>
+
+<div class="adm-card">
+  <h4>Fighter #<?php echo (int) $mv_sel['serial']; ?> on <?php echo htmlspecialchars($net); ?></h4>
+  <p class="adm-note">
+    state <b><?php echo htmlspecialchars($mv_sel['state']); ?></b><br>
+    tx <code style="word-break:break-all"><?php echo htmlspecialchars($mv_sel['tx_hash']); ?></code><br>
+    policy <code style="word-break:break-all"><?php echo htmlspecialchars($mv_sel['policy_id']); ?></code><br>
+    reference (100) <code style="word-break:break-all"><?php echo htmlspecialchars($refUnit); ?></code><br>
+    user (222) <code style="word-break:break-all"><?php echo htmlspecialchars($userUnit); ?></code>
+  </p>
+  <p class="adm-note">
+    <?php
+      $onChain = is_array($txInfo['json']) && !empty($txInfo['json']);
+      $refSeen = is_array($refInfo['json']) && !empty($refInfo['json']);
+      $usrSeen = is_array($usrInfo['json']) && !empty($usrInfo['json']);
+    ?>
+    <?php echo $onChain ? '<span class="ok-dot">&#10003;</span> the transaction is on chain'
+                        : '<b class="warn">&#10007;</b> Koios does not have this transaction (yet)'; ?><br>
+    <?php echo $refSeen ? '<span class="ok-dot">&#10003;</span> the reference (100) token exists'
+                        : '<b class="warn">&#10007;</b> no reference token found'; ?><br>
+    <?php echo $usrSeen ? '<span class="ok-dot">&#10003;</span> the user (222) token exists'
+                        : '<b class="warn">&#10007;</b> no user token found'; ?>
+    <br><small>A transaction can take a few minutes to appear, and Koios lags the tip slightly.
+    "Not yet" and "never" look the same here, so re-check before concluding anything.</small>
+  </p>
+</div>
+
+<div class="adm-card">
+  <h4>What we stored when we built it</h4>
+  <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-word"><?php
+    $meta = json_decode((string) $mv_sel['metadata'], true);
+    echo htmlspecialchars(json_encode($meta ?: array(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+  ?></pre>
+  <p class="adm-note">Image CID <code><?php echo htmlspecialchars($mv_sel['image_cid']); ?></code>
+    <?php if ($mv_sel['image_cid'] !== ''): ?>
+      &mdash; <a href="https://ipfs.io/ipfs/<?php echo urlencode($mv_sel['image_cid']); ?>"
+                 target="_blank" rel="noopener">fetch it from a gateway</a>
+    <?php endif; ?></p>
+</div>
+
+<div class="adm-card">
+  <h4>What the chain says, raw</h4>
+  <p class="adm-note">Unparsed on purpose. The CIP-68 datum decoder gets written against this
+  once there is a real one to read, not before.</p>
+  <?php foreach (array('tx_info' => $txInfo, 'asset_info (100)' => $refInfo,
+                       'asset_info (222)' => $usrInfo) as $label => $res): ?>
+    <p class="adm-note"><b><?php echo htmlspecialchars($label); ?></b>
+      &mdash; HTTP <?php echo (int) $res['status']; ?></p>
+    <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:18rem;overflow:auto"><?php
+      echo htmlspecialchars($res['raw'] !== '' ? $res['raw'] : '(empty)');
+    ?></pre>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
+<div class="adm-card">
+  <h4>A real CIP-68 asset we already track</h4>
+  <p class="adm-note">
+    The decoder has to be written against a real datum, and the platform already holds
+    thousands of assets. If any of them are CIP-68, their reference token is a working sample
+    on <b>mainnet</b> &mdash; which beats waiting for our own first mint, and beats guessing.
+    <br><small>A CIP-68 asset name begins with a four-byte label: <code>000643b0</code> for the
+    reference token, <code>000de140</code> for the user token.</small>
+  </p>
+  <?php
+  /* What shape is asset_id even in -- a unit, or a fingerprint? Answer it
+     here rather than assume, because the search below depends on it. */
+  $mv_shape = array();
+  $r = @$conn->query("SELECT asset_id, asset_name FROM nfts
+                       WHERE asset_id <> '' ORDER BY id DESC LIMIT 4");
+  if ($r) while ($row = $r->fetch_assoc()) $mv_shape[] = $row;
+  ?>
+  <p class="adm-note"><b>What asset_id looks like here:</b></p>
+  <?php foreach ($mv_shape as $row): ?>
+    <p class="adm-note"><code style="word-break:break-all"><?php echo htmlspecialchars($row['asset_id']); ?></code>
+      <small>(<?php echo strlen($row['asset_id']); ?> chars)
+      &mdash; <?php echo htmlspecialchars($row['asset_name']); ?></small></p>
+  <?php endforeach; ?>
+
+  <?php
+  /* Anything whose asset name carries a CIP-68 label. Both orderings are
+     tried because asset_id may be policy+name or something else entirely. */
+  $mv_hits = array();
+  $r = @$conn->query(
+      "SELECT asset_id, asset_name, collection_id FROM nfts
+        WHERE asset_id LIKE '%000643b0%' OR asset_id LIKE '%000de140%'
+        LIMIT 10");
+  if ($r) while ($row = $r->fetch_assoc()) $mv_hits[] = $row;
+  ?>
+  <?php if (!$mv_hits): ?>
+    <p class="adm-note"><b>No CIP-68 assets found among the tracked NFTs.</b>
+      Everything the platform stakes looks to be CIP-25, which is the older and far more
+      common standard &mdash; so there is no local sample and the decoder waits for our own
+      first mint after all.</p>
+  <?php else: ?>
+    <p class="adm-note"><span class="ok-dot">Found <?php echo count($mv_hits); ?></span>
+      &mdash; fetching the first one's datum from mainnet Koios.</p>
+    <?php foreach ($mv_hits as $h): ?>
+      <p class="adm-note"><code style="word-break:break-all"><?php echo htmlspecialchars($h['asset_id']); ?></code>
+        <small><?php echo htmlspecialchars($h['asset_name']); ?></small></p>
+    <?php endforeach; ?>
+    <?php
+    $u  = $mv_hits[0]['asset_id'];
+    $pol = substr($u, 0, 56); $nm = substr($u, 56);
+    $samp = mv_koios('mainnet', '/asset_info', array('_asset_list' => array(array($pol, $nm))));
+    ?>
+    <p class="adm-note"><b>asset_info</b> &mdash; HTTP <?php echo (int) $samp['status']; ?></p>
+    <pre class="adm-pre" style="white-space:pre-wrap;word-break:break-all;max-height:22rem;overflow:auto"><?php
+      echo htmlspecialchars($samp['raw'] !== '' ? $samp['raw'] : '(empty)'); ?></pre>
+  <?php endif; ?>
+</div>
+
+<style>.ta-on { color:#00c8a0; font-weight:bold; }</style>
+</html>

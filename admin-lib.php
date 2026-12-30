@@ -1336,6 +1336,10 @@ function admin_tab_groups() {
 			   full-resolution art. Read-only about money -- it never
 			   builds, signs or submits anything. */
 			'mint'       => array('admin-mint.php', 'Mint'),
+			/* Reads a minted Fighter back off the chain. CIP-68 metadata is a
+			   datum on the reference token, which is not where an explorer
+			   looks -- so an explorer showing nothing is a false negative. */
+			'mintverify' => array('admin-mint-verify.php', 'Verify a Mint'),
 			/* Links that went somewhere other than where they pointed.
 			   Two players landed on pages they had not chosen on the same
 			   night and neither could say what they had pressed; there is
