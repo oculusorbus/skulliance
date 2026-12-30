@@ -47,6 +47,21 @@
 
 require_once __DIR__ . '/anvil-lib.php';
 require_once __DIR__ . '/cardano-lib.php';
+/*
+ * AND IPFS, BECAUSE dhcmint_readiness() ASKS IT A QUESTION.
+ *
+ * It used to be left to the caller, which worked for every page that pins
+ * something and failed for the ones that do not: ajax/mint-build.php never
+ * touches IPFS, so it never loaded this -- and then readiness reported
+ * "IPFS pinning (lib/ipfs-lib.php not loaded)" and dhcmint_gate() refused the
+ * build as "the mint is not configured on preprod". A real rehearsal died on
+ * a missing require in a file that had no reason to care.
+ *
+ * The dependency belongs to whoever has it. This file calls ipfs_configured()
+ * and ipfs_why_not(), so this file loads them, and every caller is fixed at
+ * once rather than four endpoints each having to remember.
+ */
+require_once __DIR__ . '/ipfs-lib.php';
 
 /* ------------------------------------------------------------------ *
  * Configuration.

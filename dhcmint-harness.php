@@ -476,6 +476,45 @@ ok(strpos($gate_src, "trim((string) \$f['name']) === ''") < strpos($gate_src, 'd
  . 'Fighter is told its name is taken');
 
 /* ---------------------------------------------------------------- */
+echo "\nevery mint endpoint can answer readiness\n";
+
+/*
+ * THE BUG THIS HARNESS COULD NOT SEE, AND WHY.
+ *
+ * dhcmint_readiness() calls ipfs_configured(). lib/dhcmint-lib.php did not
+ * load lib/ipfs-lib.php -- it was left to the caller, which worked for every
+ * page that pins something and failed for ajax/mint-build.php, which never
+ * touches IPFS and so never loaded it. Readiness then reported "IPFS pinning
+ * (lib/ipfs-lib.php not loaded)" and the gate refused a live rehearsal as
+ * "the mint is not configured on preprod".
+ *
+ * THIS FILE REQUIRES ipfs-lib ITSELF, at the top, so every check in it ran
+ * against a process where the function existed. A harness that supplies the
+ * dependency can never detect a caller that forgets it. So the assertion is
+ * on the SOURCE: dhcmint-lib must pull in what dhcmint-lib uses.
+ */
+ok(strpos($mint_src, "require_once __DIR__ . '/ipfs-lib.php'") !== false,
+   'lib/dhcmint-lib.php calls ipfs_configured() but does not load lib/ipfs-lib.php, so any '
+ . 'caller that does not pin fails readiness on a library it has no reason to know about');
+
+/* And the readiness row that reports it must still be reachable, rather than
+   the require being there while the row was quietly dropped. */
+ok(function_exists('ipfs_configured') && function_exists('ipfs_why_not'),
+   'the functions dhcmint_readiness() asks about are gone');
+
+/* Each endpoint, in a FRESH process that loads only what the endpoint loads.
+   Done by inspection of the requires rather than by running them, because
+   they need a session and a database -- but the question here is only
+   whether the library graph closes. */
+foreach (array('mint-prepare', 'mint-build', 'mint-submit', 'mint-status') as $ep) {
+	$f = __DIR__ . '/ajax/' . $ep . '.php';
+	if (!is_file($f)) { ok(false, "ajax/$ep.php is missing"); continue; }
+	$src = (string) file_get_contents($f);
+	ok(strpos($src, 'dhcmint-lib.php') !== false,
+	   "ajax/$ep.php does not load lib/dhcmint-lib.php");
+}
+
+/* ---------------------------------------------------------------- */
 echo "\na minted number is permanent\n";
 
 /*
