@@ -134,14 +134,34 @@ function dhcmint_minted_map($conn, $network = 'mainnet') {
  * still goes somewhere useful.
  */
 function dhcmint_card_mint($conn, $serial) {
-	$live = dhcmint_minted_map($conn, 'mainnet');
 	$s    = (int) $serial;
+	$live = dhcmint_minted_map($conn, 'mainnet');
 	$open = dhcmint_is_open($conn, 'mainnet') ? 'mainnet'
 	      : (dhcmint_is_open($conn, 'preprod') ? 'preprod' : '');
+
+	/*
+	 * `test` IS SEPARATE FROM `tx` AND IS FOR THE OWNER'S EYES.
+	 *
+	 * Pinning the badge to mainnet keeps public cards honest, but it left the
+	 * owner of a Fighter they had just test-minted still being offered "Test
+	 * mint" -- an invitation to do a thing the gate then refuses. The panel
+	 * shows this one only to the person who owns it, so a visitor never sees
+	 * a free token described as being on chain, and the owner is never asked
+	 * to mint what they have already minted.
+	 *
+	 * Only looked up while preprod is the open network. Once mainnet opens,
+	 * the test tokens are history nobody needs on a card.
+	 */
+	$test = '';
+	if ($open === 'preprod') {
+		$pre = dhcmint_minted_map($conn, 'preprod');
+		if (isset($pre[$s])) $test = dhcmint_explorer_tx($pre[$s]['tx'], 'preprod');
+	}
 
 	return array(
 		'tx'    => isset($live[$s]) ? dhcmint_explorer_tx($live[$s]['tx'], 'mainnet') : '',
 		'asset' => isset($live[$s]) ? $live[$s]['asset'] : '',
+		'test'  => $test,
 		'open'  => $open,
 	);
 }

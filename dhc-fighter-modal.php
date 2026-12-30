@@ -473,6 +473,14 @@ if (!defined('DHCM_RENDERED')) {
       mint.target = '_blank';
       mint.textContent = '\u26D3 On chain';
       mint.title = mi.asset ? 'Look up ' + mi.asset + ' on Cardanoscan' : 'Look this up on Cardanoscan';
+    } else if (mine && mi.test) {
+      /* Already test-minted. Owner only -- a visitor must never see a free
+         preprod token described as being on chain. */
+      mint.className = 'on done';
+      mint.href = mi.test;
+      mint.target = '_blank';
+      mint.textContent = '\u26D3 Test minted';
+      mint.title = 'You minted this on the test network - look it up on Cardanoscan';
     } else if (mine && mi.open) {
       mint.className = 'on';
       /* By SERIAL. The panel knows the serial, the mint page preselects by

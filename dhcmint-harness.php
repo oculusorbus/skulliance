@@ -913,10 +913,21 @@ ok(strpos($cm, "'mainnet'") !== false && strpos($cm, "dhcmint_minted_map(\$conn,
 ok(strpos($cm, "'preprod'") !== false,
    'the button ignores preprod, so during the community test it would point nowhere');
 
-/* Only the owner is offered the mint; everyone may follow a confirmed one. */
-ok(preg_match('~if \(mi\.tx\).*?\} else if \(mine && mi\.open\)~s', $modal) === 1,
-   'the panel offers Mint to people who do not own the Fighter, or hides a confirmed '
- . 'mint from visitors who should be able to go and look at it');
+/*
+ * THE ORDER OF THE THREE STATES IS THE CORRECTNESS.
+ *
+ * Mainnet first and for everyone; then the owner's own test mint; then the
+ * invitation. Both of the first two are gated on `mine` except mainnet, so a
+ * visitor can follow a real token and never sees a free preprod one described
+ * as being on chain -- and somebody who has already test-minted is not asked
+ * to do it again, which the gate would refuse anyway.
+ */
+ok(preg_match('~if \(mi\.tx\).*?\} else if \(mine && mi\.test\).*?\} else if \(mine && mi\.open\)~s', $modal) === 1,
+   'the three mint states are in the wrong order, so a Fighter already minted is offered '
+ . 'the mint again, or a free test token is shown to visitors as being on chain');
+ok(strpos($cm, "\$open === 'preprod'") !== false,
+   'the preprod lookup is not gated on preprod being the open network, so test tokens '
+ . 'would keep showing on cards after mainnet opens');
 
 /*
  * THE MOMENT IT LANDS. The one irreversible action on the platform used to
