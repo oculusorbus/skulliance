@@ -80,21 +80,26 @@ function dhcpoll_current() {
 		 * nothing has ever been funded by mint money because the mint has
 		 * never run.
 		 *
-		 * What is true is stronger. THREE BATCHES have been commissioned
-		 * already, with no revenue behind them at all -- so the question is
-		 * not whether this works, it is how fast it can go when it finally
-		 * pays for itself. Reaching for the false version would have traded
-		 * that away for nothing.
+		 * What is true is stronger. THREE BATCHES have been paid for already,
+		 * by donation rather than by anything the collection earned -- so
+		 * the question is not whether this works, it is how fast it can go
+		 * once it finally pays for itself. Reaching for the false version
+		 * would have traded that away for nothing.
+		 *
+		 * WHO DONATED IS DELIBERATELY NOT SAID. It is somebody else's
+		 * business to disclose, and this is a claim about money on a page
+		 * every player reads -- two drafts were already wrong about this
+		 * history, so the line stays at what is certainly true.
 		 *
 		 * Said separately from the intro because it is the part that changes
 		 * the answer, and burying it in a paragraph about wallets is how it
 		 * gets skimmed.
 		 */
 		'why'   => 'Most of what you pay goes straight to Maxingo, who draws the traits. '
-		         . 'Three batches have been commissioned so far with no revenue behind them '
-		         . 'at all - this would be the first the collection has ever earned, and it '
-		         . 'goes on commissioning more. The more that goes his way, the faster new '
-		         . 'traits arrive: less a fee than a budget for how fast this grows.',
+		         . 'Three batches have been paid for so far by donation - the collection has '
+		         . 'never earned anything, and this would be the first. It goes on '
+		         . 'commissioning more. The more that goes his way, the faster new traits '
+		         . 'arrive: less a fee than a budget for how fast this grows.',
 		/*
 		 * THE DISCOUNT LINE IS SHOWN BEFORE VOTING, because most of the people
 		 * answering will not pay the list price and an answer given without
