@@ -36,13 +36,36 @@ if (!$res['ok']) {
 	dhc_json(array('ok' => false, 'error' => $res['error']));
 }
 
+$oldCid = (string) $row['image_cid'];
+$newCid = (string) $row['updated_cid'] !== '' ? (string) $row['updated_cid'] : $oldCid;
+
 /* The mint's own tx_hash and state are left alone: this is a second
    transaction against the same token, not a replacement for the first. */
 dhcmint_set_state($conn, $row['id'], $row['state'], array(
 	'update_tx'   => $res['tx_hash'],
-	'image_cid'   => (string) $row['updated_cid'] !== '' ? (string) $row['updated_cid'] : (string) $row['image_cid'],
+	'image_cid'   => $newCid,
 	'update_body' => '',
 ));
+
+/*
+ * AND THE OLD ARTWORK STOPS COSTING US A SLOT.
+ *
+ * AFTER the new CID is recorded, never before. dhcmint_release_cid() asks
+ * whether anything still points at the old one, and until this row has moved
+ * on, this row does -- so doing it first would always answer "in use" and
+ * nothing would ever be freed. Doing it before the submit succeeded would
+ * delete the artwork of a token that still exists.
+ *
+ * A refusal is the NORMAL case and is not an error: the same Fighter rendered
+ * for preprod and for mainnet produces the identical CID, so a superseded
+ * image is usually still somebody else's artwork.
+ */
+$freed = false;
+if ($newCid !== '' && $oldCid !== '' && $oldCid !== $newCid) {
+	$rel   = dhcmint_release_cid($conn, $oldCid);
+	$freed = !empty($rel['freed']);
+}
 $conn->close();
 
-dhc_json(array('ok' => true, 'tx_hash' => $res['tx_hash']));
+dhc_json(array('ok' => true, 'tx_hash' => $res['tx_hash'],
+               'image_cid' => $newCid, 'freed_old_image' => $freed));

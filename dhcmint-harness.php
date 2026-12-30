@@ -626,6 +626,37 @@ ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
    'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
 
 /* ---------------------------------------------------------------- */
+echo "\na superseded image is only dropped when nothing points at it\n";
+
+/*
+ * THE TRAP THIS GUARDS. A CID is a hash of the bytes and rendering is
+ * deterministic, so the same Fighter rendered for a preprod rehearsal and for
+ * a mainnet mint produces the IDENTICAL image and therefore one file at
+ * Pinata. Unpinning after a preprod update would delete the artwork of a live
+ * mainnet NFT, and the only way back is re-uploading bytes we may no longer
+ * be able to reproduce.
+ */
+ok(function_exists('ipfs_unpin'), 'there is no way to unpin, so updates leak a slot each');
+$cu = substr($mint_src, strpos($mint_src, 'function dhcmint_cid_in_use('), 1200);
+ok(strpos($cu, 'network') === false,
+   'the in-use check is scoped to one network -- preprod and mainnet share a CID for the '
+ . 'same Fighter, so this would delete live mainnet artwork');
+ok(strpos($cu, 'updated_cid') !== false,
+   'the in-use check ignores updated_cid, so an image queued for an update could be dropped');
+ok(strpos($cu, 'if (!$r) return true;') !== false,
+   'a failed query reads as "not in use", so a database blip would start deleting artwork');
+ok(strpos($cu, "if (\$cid === '') return true;") !== false,
+   'an empty CID is not refused, so a blank value could be acted on');
+
+/* The release must happen after the new CID is recorded, or it can never fire. */
+$us = (string) @file_get_contents(__DIR__ . '/ajax/mint-update-submit.php');
+ok(strpos($us, 'dhcmint_release_cid(') > strpos($us, "'image_cid'   => \$newCid"),
+   'the old image is released before the new one is recorded, so the row still points at it '
+ . 'and nothing is ever freed');
+ok(strpos($us, "\$oldCid !== \$newCid") !== false,
+   'an unchanged image would be unpinned -- the common case, since an unchanged build '
+ . 'renders to the same CID');
+
 echo "\nminting spends the traits, and selling does not give them back\n";
 
 /*

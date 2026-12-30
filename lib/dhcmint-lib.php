@@ -1809,3 +1809,52 @@ function dhcmint_stale_list($conn, $network) {
 	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
 	return $out;
 }
+
+/**
+ * Is this CID still the artwork of anything we minted?
+ *
+ * THE GUARD THAT MAKES UNPINNING SAFE, and it has to look across EVERY
+ * network, which is the part that is not obvious. A CID is a hash of the
+ * bytes, and rendering is deterministic -- so the same Fighter rendered for a
+ * preprod rehearsal and for a mainnet mint produces the IDENTICAL image and
+ * therefore the identical CID. Pinata holds one file. Unpinning it after a
+ * preprod update would delete the artwork of a live mainnet NFT, and the only
+ * way back is re-uploading bytes we might no longer be able to reproduce.
+ *
+ * It also catches the subtler case: deterministic rendering means a player
+ * who reverts a Fighter to an earlier build brings an old CID back to life.
+ * "Superseded" is never permanent, so the question is always "is anything
+ * pointing at it NOW", never "did we replace it once".
+ */
+function dhcmint_cid_in_use($conn, $cid, $exceptRowId = 0) {
+	$cid = trim((string) $cid);
+	if ($cid === '') return true;          /* refuse to act on nothing */
+	$r = @$conn->query(sprintf(
+		"SELECT id FROM dhc_mints
+		 WHERE (image_cid = '%s' OR updated_cid = '%s')%s LIMIT 1",
+		$conn->real_escape_string($cid), $conn->real_escape_string($cid),
+		$exceptRowId ? ' AND id <> ' . (int) $exceptRowId : ''));
+	/* A query that failed is not evidence of absence. */
+	if (!$r) return true;
+	return $r->num_rows > 0;
+}
+
+/**
+ * Drop a superseded image, if and only if nothing still points at it.
+ *
+ * Returns array('ok','freed','error'). A refusal is a normal outcome, not a
+ * failure: most of the time the old CID is still in use somewhere and the
+ * right answer is to leave it alone.
+ */
+function dhcmint_release_cid($conn, $cid, $exceptRowId = 0) {
+	if (trim((string) $cid) === '') return array('ok' => true, 'freed' => false, 'error' => '');
+	if (dhcmint_cid_in_use($conn, $cid, $exceptRowId)) {
+		return array('ok' => true, 'freed' => false, 'error' => 'still in use');
+	}
+	if (!function_exists('ipfs_unpin')) return array('ok' => false, 'freed' => false, 'error' => 'no unpin');
+
+	$r = ipfs_unpin($cid);
+	if (!$r['ok']) return array('ok' => false, 'freed' => false, 'error' => $r['error']);
+	error_log('dhcmint: released superseded image ' . $cid);
+	return array('ok' => true, 'freed' => true, 'error' => '');
+}

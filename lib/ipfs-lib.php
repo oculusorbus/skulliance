@@ -328,3 +328,45 @@ function ipfs_verify($cid, $expectBytes = 0, $timeout = 12) {
 	return array('ok' => false, 'gateway' => '', 'tried' => $tried,
 	             'error' => 'no gateway served it yet (' . implode(' ', $tried) . ')');
 }
+
+/**
+ * Unpin a CID, so a superseded image stops consuming the quota.
+ *
+ * THE KEY MUST HAVE unpin ENABLED. It deliberately did not: a key that cannot
+ * delete cannot delete the wrong thing, which was the right default while
+ * nothing ever needed deleting. Updating a Fighter's datum orphans its
+ * previous artwork, and the free tier is 500 files, so now something does.
+ *
+ * NOTHING HERE DECIDES WHETHER A CID IS SAFE TO REMOVE. That question needs
+ * the mint records and belongs to dhcmint_cid_in_use(); this only does what
+ * it is told. Keeping the decision and the deletion in separate places is the
+ * point -- an unpin of a live CID breaks every token pointing at it, with no
+ * way back except re-uploading bytes we may no longer have.
+ */
+function ipfs_unpin($cid) {
+	$c = ipfs_config();
+	if ($c['provider'] !== 'pinata' || $c['pinata_jwt'] === '') {
+		return array('ok' => false, 'error' => 'no provider that can unpin');
+	}
+	if (!ipfs_cid_plausible($cid)) return array('ok' => false, 'error' => 'that is not a CID');
+
+	$ch = curl_init('https://api.pinata.cloud/pinning/unpin/' . rawurlencode($cid));
+	curl_setopt_array($ch, array(
+		CURLOPT_CUSTOMREQUEST  => 'DELETE',
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 30,
+		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $c['pinata_jwt']),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+	if ($code >= 200 && $code < 300) return array('ok' => true, 'error' => '');
+	/* Already gone is the outcome we wanted, not a failure. */
+	if ($code === 404) return array('ok' => true, 'error' => '', 'already' => true);
+	if ($code === 401 || $code === 403) {
+		return array('ok' => false, 'error' => 'the Pinata key is not allowed to unpin - '
+		                                     . 'enable that permission on it');
+	}
+	error_log("ipfs unpin $cid: HTTP $code " . mb_substr((string) $body, 0, 120));
+	return array('ok' => false, 'error' => "unpin failed, HTTP $code");
+}
