@@ -1267,8 +1267,8 @@ include 'dhc-nav.php';
     showArt(el);
     el.querySelector('h3').textContent = 'Sent to the chain';
     el.querySelector('.sub').textContent =
-      'Your wallet signed it and a node accepted it. It is not in a block yet - '
-      + 'that usually takes under a minute. Leave this open.';
+      'Your wallet signed it and a node accepted it. Now we wait for a block - '
+      + 'usually under a minute. Leave this open.';
     el.querySelector('.idt').innerHTML = 'TX <b>' + esc(hash.slice(0, 20)) + '...</b>';
     var scan = el.querySelector('.scan');
     scan.href = SCAN + hash;
@@ -1428,10 +1428,36 @@ include 'dhc-nav.php';
    * is still 'submitted' either way and the hourly sweep will catch it, which
    * is what the message says.
    */
+  /*
+   * SAY WHAT IS HAPPENING, NOT MERELY THAT SOMETHING IS.
+   *
+   * A ring going round for two minutes tells the player nothing and starts to
+   * read as a hang -- which is how the build came to be reported as stalled.
+   * Every poll is a real event with a real answer, so each one is reported:
+   * who was asked, what they said, how long it has been. It holds attention
+   * because it is TRUE rather than decorated, and somebody watching comes
+   * away knowing roughly how Cardano settles.
+   */
+  function watchSay(el, line) {
+    var p = el && el.querySelector('.sub');
+    if (p) p.textContent = line;
+  }
+
   function watchForBlock(hash) {
-    var tries = 0;
+    var tries = 0, t0 = Date.now(), el = doneOverlay();
+    var since = function () { return Math.round((Date.now() - t0) / 1000) + 's'; };
+
     (function tick() {
-      post('ajax/mint-status.php', { fighter_id: picked, network: NET })
+      watchSay(el, 'Asking Koios whether it is in a block yet\u2026  (' + since() + ')');
+      /*
+       * picked(), NOT picked. It became a function when the stepper was
+       * rewritten and this one call site kept passing the function itself --
+       * which URLSearchParams happily stringified into its own source code.
+       * The server read fighter_id as 0, answered "no such Fighter", and the
+       * watcher retried that for three minutes while the transaction sat on
+       * chain with six confirmations. Reported as a mint stuck on "Sent".
+       */
+      post('ajax/mint-status.php', { fighter_id: picked(), network: NET })
         .then(function (d) {
           if (d.state === 'confirmed') {
             say('CONFIRMED - it is in a block.');
@@ -1439,6 +1465,15 @@ include 'dhc-nav.php';
             mintLanded(d);
             return;
           }
+          /* The server passes back the chain's own confirmation count, so
+             this reports what Koios said rather than guessing. */
+          var conf = (d && typeof d.confirmations === 'number') ? d.confirmations : 0;
+          if (d && d.error) say('status: ' + d.error);
+          watchSay(el, conf > 0
+            ? 'Koios sees it: ' + conf + ' confirmation' + (conf === 1 ? '' : 's')
+              + '. Finishing up\u2026'
+            : 'Koios answered: not in a block yet. Asking again in five seconds.  ('
+              + since() + ')');
           if (++tries >= 36) {
             say('Still not in a block after three minutes. The transaction was accepted, '
               + 'so it is almost certainly fine - this page just stopped watching.');

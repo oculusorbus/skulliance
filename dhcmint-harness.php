@@ -1090,6 +1090,25 @@ ok(strpos($mint_page, "say('SENT.") !== false || strpos($mint_page, "'SENT. Tran
    'the submit still reports MINTED, which is a claim the node has not made');
 ok(strpos($mint_page, 'watchForBlock(') !== false,
    'nothing watches for the block, so the waiting state never resolves on its own');
+/*
+ * picked IS A FUNCTION. One call site kept passing it unreferenced, and
+ * URLSearchParams stringified the function's own source into fighter_id --
+ * the server read 0, answered "no such Fighter", and the watcher retried
+ * that for three minutes while the transaction sat on chain with six
+ * confirmations. Reported as a mint stuck on "Sent to the chain".
+ */
+ok(preg_match('~fighter_id:\s*picked\s*[,}]~', $mint_page) !== 1,
+   'the fighter id is passed as the function rather than its result, so that request '
+ . 'asks the server about Fighter 0');
+ok(substr_count($mint_page, 'picked()') >= 5,
+   'some call sites stopped using picked(), which is how one of them came to send '
+ . 'a function where an id belongs');
+
+/* The wait reports the chain's own answer rather than spinning. */
+ok(strpos($mint_page, 'function watchSay(') !== false,
+   'the waiting screen is a bare spinner, which after two minutes reads as a hang');
+ok(strpos($mint_page, 'Koios') !== false && strpos($mint_page, 'confirmation') !== false,
+   'the wait does not say who was asked or what they answered');
 ok(strpos($mint_page, "tries >= 36") !== false,
    'the poll has no limit, so a transaction that never lands spins a ring for ever');
 /*
