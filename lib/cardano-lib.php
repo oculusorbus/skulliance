@@ -446,3 +446,68 @@ function cardano_enterprise_address($keyHashHex, $network) {
 	$hrp    = $net === 1 ? 'addr' : 'addr_test';
 	return cardano_bech32_encode($hrp, $header . hex2bin(strtolower($keyHashHex)));
 }
+
+/* ------------------------------------------------------------------ *
+ * Policy ids.
+ * ------------------------------------------------------------------ */
+
+/*
+ * A NATIVE SCRIPT, IN THE CBOR THE LEDGER DEFINES.
+ *
+ *   [0, keyhash]            require this key
+ *   [1, [scripts]]          all of
+ *   [2, [scripts]]          any of
+ *   [3, n, [scripts]]       at least n of
+ *   [4, slot]               invalid before
+ *   [5, slot]               invalid hereafter
+ *
+ * Takes the same JSON shape Anvil and cardano-cli use, so one script
+ * definition serves both.
+ */
+function cardano_native_script_cbor($s) {
+	if (!is_array($s) || empty($s['type'])) throw new InvalidArgumentException('not a native script');
+	switch ($s['type']) {
+		case 'sig':
+			if (!preg_match('/^[0-9a-f]{56}$/i', (string) ($s['keyHash'] ?? ''))) {
+				throw new InvalidArgumentException('sig needs a 28-byte keyHash');
+			}
+			return cardano_cbor_array(array(cardano_cbor_head(0, 0),
+			                                cardano_cbor_bytes(hex2bin(strtolower($s['keyHash'])))));
+		case 'all': case 'any':
+			$tag  = $s['type'] === 'all' ? 1 : 2;
+			$subs = array();
+			foreach ((array) ($s['scripts'] ?? array()) as $c) $subs[] = cardano_native_script_cbor($c);
+			return cardano_cbor_array(array(cardano_cbor_head(0, $tag), cardano_cbor_array($subs)));
+		case 'atLeast':
+			$subs = array();
+			foreach ((array) ($s['scripts'] ?? array()) as $c) $subs[] = cardano_native_script_cbor($c);
+			return cardano_cbor_array(array(cardano_cbor_head(0, 3),
+			                                cardano_cbor_head(0, (int) $s['required']),
+			                                cardano_cbor_array($subs)));
+		case 'before':   /* cardano-cli calls this invalidHereafter */
+			return cardano_cbor_array(array(cardano_cbor_head(0, 5), cardano_cbor_head(0, (int) $s['slot'])));
+		case 'after':    /* ...and this invalidBefore */
+			return cardano_cbor_array(array(cardano_cbor_head(0, 4), cardano_cbor_head(0, (int) $s['slot'])));
+	}
+	throw new InvalidArgumentException('unknown native script type: ' . $s['type']);
+}
+
+/**
+ * The policy id of a native script: BLAKE2b-224 of a type tag and the
+ * script's CBOR.
+ *
+ * WHY THIS IS LOCAL AND NOT ASKED OF A SERVICE. A policy id is a hash.
+ * It is not granted, it cannot be revoked, and it is identical whoever
+ * computes it -- so depending on a third party for the single most
+ * fundamental value in the collection was the wrong shape, and Anvil
+ * refusing the call on a key with no permission toggles is what made
+ * that obvious rather than merely true.
+ *
+ * The leading 0x00 is the script-type tag: native scripts are 0,
+ * Plutus V1 is 1, V2 is 2. Hashing the CBOR without it produces a
+ * plausible-looking 28 bytes that is not the policy id of anything.
+ */
+function cardano_policy_id($script) {
+	$cbor = cardano_native_script_cbor($script);
+	return bin2hex(cardano_blake2b("\x00" . $cbor, 28));
+}

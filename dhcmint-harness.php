@@ -138,6 +138,25 @@ try { dhcmint_asset_plain(0); } catch (Exception $e) { $threw = true; }
 ok($threw, 'serial 0 is refused');
 
 /* ---------------------------------------------------------------- */
+echo "\na policy id is a hash we compute, not a service we ask\n";
+$sig = array('type' => 'sig', 'keyHash' => str_repeat('ab', 28));
+$all = array('type' => 'all', 'scripts' => array($sig));
+ok(bin2hex(cardano_native_script_cbor($sig)) === '8200581c' . str_repeat('ab', 28),
+   'a sig script encodes as [0, keyhash]');
+ok(bin2hex(cardano_native_script_cbor($all)) === '820181' . bin2hex(cardano_native_script_cbor($sig)),
+   'an all script wraps it as [1, [script]]');
+ok(preg_match('/^[0-9a-f]{56}$/', cardano_policy_id($all)) === 1, 'the policy id is 28 bytes');
+ok(cardano_policy_id($all) === cardano_policy_id($all), 'and is deterministic');
+ok(cardano_policy_id($all) !== cardano_policy_id($sig), 'wrapping in `all` changes it');
+/* The script-type tag is the easiest thing to leave out, and leaving it
+   out yields a plausible 28 bytes that is the policy id of nothing. */
+ok(cardano_policy_id($all) !== bin2hex(cardano_blake2b(cardano_native_script_cbor($all), 28)),
+   'the 0x00 native-script tag is included in the hash');
+$threw = false;
+try { cardano_policy_id(array('type' => 'sig', 'keyHash' => 'short')); } catch (Exception $e) { $threw = true; }
+ok($threw, 'a malformed key hash is refused rather than hashed');
+
+/* ---------------------------------------------------------------- */
 echo "\naddresses are checked, not pattern-matched\n";
 /*
  * Real address strings. Their checksums only hold under a correct

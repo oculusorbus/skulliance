@@ -150,14 +150,19 @@ function dhcmint_ref_is_ours($network) {
 }
 
 /*
- * The policy id, asked of Anvil and then CACHED IN THE DATABASE.
+ * The policy id, COMPUTED HERE and then cached in the database.
  *
- * It is a pure hash of the script, so it can be recomputed forever
- * without Anvil -- but it must never be allowed to drift. The stored
- * value is the one the collection is published under; if a later call
- * returns something different, the key or the script has changed
- * underneath us and minting must stop rather than quietly start a
- * second collection. dhcmint_harness.php asserts exactly that.
+ * It used to be asked of Anvil, which was the wrong shape and only
+ * became obvious when their key refused the call: a policy id is a
+ * BLAKE2b-224 hash of the script. It is not granted, it cannot be
+ * revoked, and it is identical whoever computes it -- so the single
+ * most fundamental value in the collection should not depend on a
+ * third party being reachable, in funds, or willing.
+ *
+ * Cached anyway, because it must never be allowed to DRIFT. The stored
+ * value is the one the collection is published under; if the computed
+ * one stops matching it, the seed has changed underneath us and minting
+ * must stop rather than quietly start a second collection.
  */
 function dhcmint_policy_id($conn, $network, $refresh = false) {
 	dhcmint_install($conn);
@@ -166,9 +171,8 @@ function dhcmint_policy_id($conn, $network, $refresh = false) {
 
 	$script = dhcmint_policy_script($network);
 	if (!$script) return '';
-	$r = anvil_policy_generate($script, $network);
-	if (!$r['ok']) return '';
-	$id = is_string($r['data']) ? $r['data'] : (string) ($r['data']['policyId'] ?? '');
+	try { $id = cardano_policy_id($script); }
+	catch (Exception $e) { return ''; }
 	if (!preg_match('/^[0-9a-f]{56}$/i', $id)) return '';
 
 	if ($row === '') dhcmint_set_setting($conn, "policy_id_$network", $id);
@@ -841,22 +845,21 @@ function dhcmint_readiness($conn, $network) {
 	 * error is a page that makes you guess.
 	 */
 	$pid = $k ? dhcmint_policy_id($conn, $network) : '';
-	$why = 'not resolved';
-	if ($pid === '' && $k) {
-		$probe = anvil_policy_generate(dhcmint_policy_script($network), $network);
-		$why = $probe['ok']
-			? 'Anvil answered but returned no policy id: ' . substr(json_encode($probe['data']), 0, 160)
-			: 'Anvil said: ' . $probe['error'] . ' (HTTP ' . $probe['status'] . ')';
-	}
-	$add('Policy id', $pid !== '', $pid !== '' ? $pid : $why);
+	$add('Policy id', $pid !== '', $pid !== '' ? $pid : 'needs a policy key first');
 
-	/* The stored policy id must still match the key. If it does not, the
-	   seed has changed and minting now would start a second collection. */
+	/*
+	 * THE STORED ID MUST STILL MATCH THE KEY. Recomputed from the script
+	 * every time this page loads, because the failure it guards against
+	 * is a changed seed -- which would quietly start a SECOND collection
+	 * under a different policy while everything else looked fine.
+	 */
 	if ($pid !== '' && $k) {
-		$live = anvil_policy_generate(dhcmint_policy_script($network), $network);
-		$liveId = $live['ok'] ? (is_string($live['data']) ? $live['data'] : (string) ($live['data']['policyId'] ?? '')) : '';
-		$add('Policy id still matches the key', $liveId !== '' && strcasecmp($liveId, $pid) === 0,
-		     $liveId === '' ? 'could not re-derive' : ($liveId === $pid ? 'yes' : "STORED $pid vs LIVE $liveId"));
+		try { $live = cardano_policy_id(dhcmint_policy_script($network)); }
+		catch (Exception $e) { $live = ''; }
+		$add('Policy id still matches the key', $live !== '' && strcasecmp($live, $pid) === 0,
+		     $live === '' ? 'could not re-derive'
+		       : ($live === $pid ? 'recomputed from the script and identical'
+		                         : "STORED $pid vs COMPUTED $live -- the seed has changed"));
 	}
 
 	/*
