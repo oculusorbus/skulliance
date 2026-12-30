@@ -1429,6 +1429,21 @@ ok(preg_match('~mq_stale.*?value="approve"~s', $q_src) === 1,
  */
 ok(strpos(nocomm(fn_body($mint_src, 'dhcmint_stale_list')), 'dhcmint_datum_behind(') !== false,
    'the review list decides staleness differently from the page that sends people to it');
+/*
+ * AND IT SEPARATES "NEEDS A HUMAN" FROM "TOKEN IS BEHIND".
+ *
+ * Those are different questions with different answers: the token stays
+ * behind until the owner pushes the update, but the review is done the
+ * moment it is approved. Answering both with one list meant approving
+ * changed nothing on screen -- reported as "I hit looks right but it won't
+ * clear the queue".
+ */
+ok(strpos(nocomm(fn_body($mint_src, 'dhcmint_stale_list')), 'needs_review') !== false,
+   'the list cannot tell a Fighter waiting on a reviewer from one waiting on its owner, '
+ . 'so approving one leaves it sitting there and reads as a dead button');
+ok(strpos($q_src, 'needs_review') !== false && strpos($q_src, 'mq_cleared') !== false,
+   'the review page does not act on that split, so approving still changes nothing '
+ . 'visible');
 ok(preg_match('~mq_stale.*?mq-zoom~s', $q_src) === 1,
    'the changed build cannot be inspected, which is the one thing the reviewer needs to '
  . 'see before clearing it');

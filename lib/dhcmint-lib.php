@@ -2433,11 +2433,24 @@ function dhcmint_stale_list($conn, $network) {
 	 * SQL cannot do -- and which is why the two disagreed in the first place:
 	 * one of them was asking a proxy question.
 	 */
+	/*
+	 * TWO QUESTIONS, AND THE LIST USED TO ANSWER BOTH AT ONCE.
+	 *
+	 *   Is the token behind?      -- true until the owner pushes the update.
+	 *   Does this need MY review? -- false the moment it is approved.
+	 *
+	 * Approving left the Fighter sitting in the list, because the token was
+	 * still behind, and that read as the button not working: "I hit looks
+	 * right but it won't clear the queue." Each row now says which of the two
+	 * it is, and the page shows the ones that want a human and counts the
+	 * rest.
+	 */
 	if ($r) while ($row = $r->fetch_assoc()) {
-		if (!empty($row['datum_stale'])
-		    || dhcmint_datum_behind($row['traits'] ?? '', $row['traits_hash'] ?? '')) {
-			$out[] = $row;
-		}
+		if (empty($row['datum_stale'])
+		    && !dhcmint_datum_behind($row['traits'] ?? '', $row['traits_hash'] ?? '')) continue;
+		$ok = (string) ($row['approved_hash'] ?? '');
+		$row['needs_review'] = ($ok === '' || $ok !== (string) ($row['traits_hash'] ?? ''));
+		$out[] = $row;
 	}
 	return $out;
 }

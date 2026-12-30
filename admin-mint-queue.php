@@ -71,7 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['act'])) {
 }
 
 $mq_waiting = dhcmint_queue($conn, $mq_net, array('requested'));
-$mq_stale   = dhcmint_stale_list($conn, $mq_net);
+$mq_changed = dhcmint_stale_list($conn, $mq_net);
+/* Split on who is being waited for: a reviewer, or the owner. */
+$mq_stale   = array_values(array_filter($mq_changed, function ($r) { return !empty($r['needs_review']); }));
+$mq_cleared = array_values(array_filter($mq_changed, function ($r) { return  empty($r['needs_review']); }));
 
 include 'header.php';
 admin_chrome('mintqueue');
@@ -241,8 +244,15 @@ admin_chrome('mintqueue');
     not move the Fighter: the same approval that gates a first mint gates this, because it
     records <i>which build</i> was looked at.
   </p>
+  <?php if ($mq_cleared): ?>
+    <p class="adm-note"><b class="ok-dot"><?php echo count($mq_cleared); ?> cleared</b> and
+    waiting on the owner to push the update &mdash;
+    <?php $bits = array(); foreach ($mq_cleared as $c) $bits[] = (string) $c['asset_name'];
+          echo htmlspecialchars(implode(', ', $bits)); ?>.
+    Nothing for you to do with those.</p>
+  <?php endif; ?>
   <?php if (!$mq_stale): ?>
-    <p class="adm-note">Nothing changed.</p>
+    <p class="adm-note">Nothing waiting on you.</p>
   <?php else: ?>
     <?php foreach ($mq_stale as $q): ?>
       <div style="border-top:1px solid rgba(0,200,160,.14);padding:14px 0;margin-top:10px">
