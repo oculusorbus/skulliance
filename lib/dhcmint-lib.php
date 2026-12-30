@@ -1713,6 +1713,28 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 		'reject_reason' => '',
 	));
 	if (!$ok) return array('ok' => false, 'error' => 'could not record the request: ' . dhcmint_db_error($conn));
+
+	/*
+	 * TELL SOMEBODY. A review queue nobody is told about is a queue players
+	 * wait in -- and the whole reason for the queue is catching art that
+	 * collides, which cannot happen if nobody looks. Deferred by
+	 * skl_discordmsg(), so the player's request does not wait on Discord.
+	 *
+	 * Guarded, because the mint library must work on a platform where
+	 * webhooks.php has not been loaded.
+	 */
+	if (function_exists('skl_discordmsg')) {
+		$who  = trim((string) ($fighter['name'] ?? '')) ?: dhcf_default_name((int) $fighter['serial']);
+		skl_discordmsg(
+			'Mint request: ' . $who,
+			'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting to be '
+			. 'approved for minting on ' . $network . '.' . "\n"
+			. 'Check the full-resolution composite before approving - that is the picture that '
+			. 'gets minted, and it is the only chance to catch art that collides.',
+			'', 'https://skulliance.io/staking/admin-mint-queue.php?net=' . urlencode($network),
+			'', '', '00c8a0');
+	}
+
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
 }
 

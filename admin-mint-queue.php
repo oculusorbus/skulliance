@@ -103,35 +103,26 @@ admin_chrome('mintqueue');
           &middot; asked <?php echo htmlspecialchars((string) $q['requested_at']); ?>
         </p>
         <?php
-          /*
-           * STACKED AT 1000px, NOT RENDERED. Nothing is composited to a file
-           * and nothing is pinned until this is approved -- the free Pinata
-           * tier is 500 files and a refused request must not consume one.
-           *
-           * THROUGH dhcf_layers(), WITH THE WEBROOT, which is what makes this
-           * a faithful preview rather than a pretty one: it is the single
-           * source of draw order, and without the webroot argument it
-           * silently drops the neckfill AND the armless-torso swap -- so a
-           * Fighter wearing Augmented Arms would review with the torso's own
-           * arms sticking out underneath, and mint without them.
-           */
-          /* dhcf_art_dir(), not a hardcoded 'dhc/web' -- the same lesson
-             dhcfighters.php records beside its own call: the layout on disk
-             is not a constant, and guessing it put "Undefined variable" into
-             the alt text of every roster card once already. */
-          $mq_art    = dhcf_art_dir();
-          $mq_traits = json_decode((string) $q['live_traits'], true) ?: array();
-          echo '<div style="position:relative;width:100%;max-width:420px;aspect-ratio:1;'
-             . 'border:1px solid rgba(0,200,160,.18);background:#07111d">';
-          foreach (dhcf_layers($mq_traits, __DIR__ . '/' . $mq_art) as $L) {
-              $st = 'position:absolute;inset:0;width:100%;height:100%;'
-                  . ($L['nudge'] ? 'transform:translateY(' . $L['nudge'] . '%);' : '')
-                  . dhcf_layer_clip_css($L['clip']);
-              echo '<img loading="lazy" alt="" style="' . htmlspecialchars($st) . '"'
-                 . ' src="' . htmlspecialchars($mq_art . '/1000/' . $L['cat'] . '/' . $L['slug'] . '.png') . '">';
-          }
-          echo '</div>';
+        /*
+         * THE REAL RENDER, NOT A STACK OF WEB ART.
+         *
+         * This stacked the 1000px files with CSS, which is the right picture
+         * drawn from the WRONG files -- the mint composites from
+         * dhc/mint/masters, a separate set at full resolution. A piece that
+         * collides only in the master would have been invisible here, and
+         * this review exists to catch exactly that.
+         *
+         * admin-mint-preview.php runs dhcmint_render() at 2500 and scales
+         * down. Nothing is pinned: rendering is free, STORING is what costs,
+         * and the storing happens after the yes.
+         */
         ?>
+        <a href="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&w=2500"
+           target="_blank" rel="noopener" title="Open at full size">
+          <img loading="lazy" alt=""
+               src="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&w=900"
+               style="width:100%;max-width:460px;border:1px solid rgba(0,200,160,.18);background:#07111d">
+        </a>
         <form method="post" style="margin-top:10px">
           <input type="hidden" name="row" value="<?php echo (int) $q['id']; ?>">
           <input class="adm-input" type="text" name="reason" style="max-width:26rem"

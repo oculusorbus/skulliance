@@ -759,6 +759,33 @@ ok(strpos($rq, 'dhcmint_render(') === false && strpos($rq, 'ipfs_pin(') === fals
 ok(is_file(__DIR__ . '/admin-mint-queue.php'), 'there is no page to review requests on');
 
 /*
+ * THE REVIEW MUST LOOK AT WHAT GETS MINTED. The queue stacked the 1000px web
+ * art with CSS, which is the right picture drawn from the WRONG files -- the
+ * mint composites from dhc/mint/masters, a separate set at full resolution.
+ * A piece colliding only in the master would have been invisible in the
+ * review that exists to catch exactly that.
+ */
+ok(is_file(__DIR__ . '/admin-mint-preview.php'),
+   'there is no preview that runs the real render, so the review looks at different art');
+$qp2 = (string) @file_get_contents(__DIR__ . '/admin-mint-queue.php');
+ok(strpos($qp2, 'admin-mint-preview.php?fighter=') !== false,
+   'the queue does not show the real composite');
+ok(strpos($qp2, 'dhcf_layers(') === false,
+   'the queue still stacks web art, which is not the art that gets minted');
+$pv = (string) @file_get_contents(__DIR__ . '/admin-mint-preview.php');
+ok(strpos($pv, 'dhcmint_render(') !== false, 'the preview does not use the mint renderer');
+ok(strpos($pv, 'ipfs_pin') === false,
+   'the preview pins, so reviewing a queue would spend the storage a refusal is meant to save');
+ok(strpos($pv, 'admin_require()') !== false, 'the preview is not admin-only');
+
+/* A queue nobody is told about is a queue players wait in. */
+$rqf = fn_body($mint_src, 'dhcmint_request');
+ok(strpos($rqf, 'skl_discordmsg(') !== false,
+   'nothing announces a mint request, so the review depends on somebody remembering to look');
+ok(strpos($rqf, "function_exists('skl_discordmsg')") !== false,
+   'the announcement is not guarded, so the library breaks where webhooks.php is not loaded');
+
+/*
  * ASKING FOR APPROVAL CANNOT REQUIRE APPROVAL, and the exemption must be a
  * per-call flag rather than a setting. The first version toggled the approval
  * setting off and back around the call, which would have let any OTHER player
