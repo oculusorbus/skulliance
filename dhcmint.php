@@ -379,6 +379,25 @@ include 'header.php';
    paragraph. */
 .dm-said{font-size:1rem;line-height:1.55;color:var(--dm-text);margin:0 0 14px;min-height:1.5em;
   white-space:pre-line}
+
+/* --- the optional tip --------------------------------------------- */
+.dm-tip{flex:1 0 100%;border:1px solid var(--dm-line);background:rgba(5,11,18,.6);
+  padding:14px 16px;margin:0 0 4px}
+.dm-tip-h{margin:0 0 4px;font-size:.9rem;color:var(--dm-text)}
+.dm-tip-h span{font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:#4e6a7c;
+  border:1px solid rgba(255,255,255,.12);padding:2px 6px;margin-left:6px;vertical-align:1px}
+.dm-tip-why{margin:0 0 10px;font-size:.8rem;line-height:1.55;color:#54707f;max-width:48em}
+.dm-tip-amt,.dm-tip-to{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.dm-tip-to{margin-top:10px}
+.dm-tip-to[hidden]{display:none}
+.dm-tip-to > span{font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;color:#4e6a7c;
+  margin-right:2px}
+.dm-tip button{font:inherit;font-size:.78rem;letter-spacing:.02em;text-transform:none;
+  padding:9px 13px;min-height:40px;cursor:pointer;background:transparent;
+  border:1px solid var(--dm-line);color:var(--dm-dim);
+  transition:color .18s,border-color .18s,background .18s}
+.dm-tip button:hover{border-color:rgba(0,200,160,.45);color:var(--dm-text)}
+.dm-tip button.on{background:var(--dm-teal);border-color:var(--dm-teal);color:var(--dm-ink)}
 .dm-said.bad{color:#ff9a9a}
 .dm-said.good{color:var(--dm-teal)}
 .dm-reassure{font-size:.8rem;line-height:1.6;color:#54707f;margin:12px 0 0;max-width:40em}
@@ -817,6 +836,15 @@ include 'dhc-nav.php';
      mint on the one screen that must not be ambiguous. */
   var SCAN    = <?php echo json_encode(dhcmint_explorer_base($dm_net)); ?>;
   var TESTNET = <?php echo $dm_test ? 'true' : 'false'; ?>;
+  /*
+   * A TIP NEEDS SOMEWHERE TO GO. Both payout addresses are optional settings,
+   * and on a network with neither configured the payments path is skipped
+   * entirely -- so offering to send somebody's money nowhere would be the
+   * worst possible version of this.
+   */
+  var TIPPING = <?php echo (dhcmint_payee($conn, $dm_net, 'artist') !== ''
+                         || dhcmint_payee($conn, $dm_net, 'treasury') !== '') ? 'true' : 'false'; ?>;
+  var SHARE   = <?php echo (int) dhcmint_artist_share($conn, $dm_net); ?>;
   /* The first gateway that answered when the providers were last measured --
      the same one the Discord announcement uses, so if one is wrong both are
      wrong and it gets noticed once rather than never. */
@@ -1276,6 +1304,16 @@ include 'dhc-nav.php';
     }
     if (st === 'build') {
       said('Builds the transaction against what is in your wallet right now.');
+      /*
+       * THE TIP IS OFFERED HERE AND NOWHERE ELSE, because this is the step
+       * that decides what goes into the transaction -- after this it is
+       * signed, and before it there is nothing to add to.
+       *
+       * It is drawn BEFORE the button so nobody signs without having seen
+       * it, and it starts at nothing: a tip that is on by default is not a
+       * tip.
+       */
+      if (TIPPING) elAction.appendChild(tipUi());
       button('Build the transaction', function (done) { build(done); });
       return;
     }
@@ -1446,6 +1484,63 @@ include 'dhc-nav.php';
     });
   }
 
+  /*
+   * OPTIONAL, OFF BY DEFAULT, AND IT SAYS WHERE IT GOES.
+   *
+   * The price is one number for everybody, and some people would happily
+   * give more -- mostly because the artist's share is what commissions the
+   * next traits. Asking lets the price stay low without losing them, which
+   * is the whole point: a tip is not a second price, it is the people who
+   * want to fund more being allowed to.
+   *
+   * Three destinations because they are three different intentions, and
+   * guessing on somebody's behalf is how a gift turns into a charge they did
+   * not mean to make.
+   */
+  var tipUsd = 0, tipTo = 'artist';
+
+  function tipUi() {
+    var wrap = document.createElement('div');
+    wrap.className = 'dm-tip';
+    wrap.innerHTML =
+        '<p class="dm-tip-h">Add something on top? <span>Optional</span></p>'
+      + '<p class="dm-tip-why">The artist\u2019s share is what pays for the next traits. '
+      + 'Anything extra goes straight through at the rate when you build.</p>'
+      + '<div class="dm-tip-amt">'
+      +   [0, 5, 10, 25, 50].map(function (n) {
+            return '<button type="button" data-tip="' + n + '"'
+                 + (n === 0 ? ' class="on"' : '') + '>'
+                 + (n === 0 ? 'No thanks' : '$' + n) + '</button>';
+          }).join('')
+      + '</div>'
+      + '<div class="dm-tip-to" hidden>'
+      +   '<span>Send it to</span>'
+      +   '<button type="button" data-to="artist" class="on">Maxingo</button>'
+      +   '<button type="button" data-to="treasury">Skulliance</button>'
+      +   '<button type="button" data-to="split">Split it ' + SHARE + '/' + (100 - SHARE) + '</button>'
+      + '</div>';
+
+    var amt = wrap.querySelector('.dm-tip-amt');
+    var to  = wrap.querySelector('.dm-tip-to');
+    amt.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tip]');
+      if (!b) return;
+      amt.querySelectorAll('button').forEach(function (o) { o.classList.remove('on'); });
+      b.classList.add('on');
+      tipUsd = parseFloat(b.dataset.tip) || 0;
+      /* Where it goes is only a question once there is something to send. */
+      to.hidden = tipUsd <= 0;
+    });
+    to.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-to]');
+      if (!b) return;
+      to.querySelectorAll('button').forEach(function (o) { o.classList.remove('on'); });
+      b.classList.add('on');
+      tipTo = b.dataset.to;
+    });
+    return wrap;
+  }
+
   function build(done) {
     say('--- building the transaction');
     /* The wallet read is first and is usually instant; the slow part is the
@@ -1454,7 +1549,8 @@ include 'dhc-nav.php';
     working('Building the transaction. Your wallet is not being asked to sign anything yet.',
       Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
         return post('ajax/mint-build.php', {
-          fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [] });
+          fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [],
+          tip_usd: tipUsd, tip_to: tipTo });
       }),
       60000,
       'The chain did not answer in time. Nothing has been charged and nothing is on chain '
@@ -1483,9 +1579,17 @@ include 'dhc-nav.php';
       /* The price is said in both currencies, because they think in ADA and
          it is set in dollars -- one without the other is a number they
          cannot check against their own wallet. */
-      said(d.price_usd
-             ? 'Ready to sign: $' + d.price_usd + ' (' + d.price_ada + ' ADA), plus '
-               + d.fee_ada + ' ADA network fee.'
+      /* The tip is named separately in the confirmation, because somebody
+         should be able to see that the extra they chose is actually in the
+         number they are about to sign. */
+      var tipNote = d.tip_usd > 0
+        ? '  Includes your $' + d.tip_usd + ' to '
+          + (d.tip_to === 'treasury' ? 'Skulliance'
+             : d.tip_to === 'split' ? 'both' : 'Maxingo') + '.'
+        : '';
+      said(d.price_usd || d.tip_usd
+             ? 'Ready to sign: $' + (d.price_usd + d.tip_usd).toFixed(2)
+               + ' (' + d.price_ada + ' ADA), plus ' + d.fee_ada + ' ADA network fee.' + tipNote
              : 'Ready to sign. Network fee ' + d.fee_ada + (TESTNET ? ' tADA.' : ' ADA.'), 'good');
     }).catch(function (e) { done(); said('Wallet problem: ' + (e && e.message ? e.message : e), 'bad'); });
   }

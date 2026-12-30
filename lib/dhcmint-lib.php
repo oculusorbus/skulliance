@@ -317,6 +317,12 @@ function dhcmint_columns() {
 		 * matches, so it lapses and has to be asked for again.
 		 */
 		'approved_hash' => "CHAR(40) NOT NULL DEFAULT ''",
+		/* What they chose to add on top, and where they sent it. Kept because
+		   "what has the artist's fund actually received" has to stay
+		   answerable, and a tip is indistinguishable from the price once both
+		   are lovelace in the same output. */
+		'tip_usd'       => "DECIMAL(10,2) NOT NULL DEFAULT 0",
+		'tip_to'        => "VARCHAR(16) NOT NULL DEFAULT ''",
 		'confirmed_at' => 'DATETIME NULL',
 		/* The nfts row this became, so the platform and the chain agree. */
 		'nft_id'       => 'INT UNSIGNED NOT NULL DEFAULT 0',
@@ -477,6 +483,8 @@ function dhcmint_install($conn) {
 			reject_reason TEXT         NULL,
 			revised_at    DATETIME     NULL,
 			approved_hash CHAR(40)     NOT NULL DEFAULT '',
+			tip_usd       DECIMAL(10,2) NOT NULL DEFAULT 0,
+			tip_to        VARCHAR(16)  NOT NULL DEFAULT '',
 			confirmed_at  DATETIME NULL,
 			nft_id        INT UNSIGNED NOT NULL DEFAULT 0,
 			built_by      INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1000,7 +1008,8 @@ function dhcmint_sign_pair($bodyBytes, $network) {
  *
  * The caller does not know or care which one ran; dhcmint_builder() decides.
  */
-function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
+function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr,
+                             $tipUsd = 0, $tipTo = 'artist') {
 	$policyId = dhcmint_policy_id($conn, $network);
 	$script   = dhcmint_policy_script($network);
 	$ref      = dhcmint_ref_address($network);
@@ -1023,7 +1032,7 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	 */
 	/* What it costs, at today's rate. Refuses if the price is set and no
 	   current rate can be had -- see dhcmint_payments(). */
-	$pay = dhcmint_payments($conn, $network, null, (int) ($fighter['user_id'] ?? 0));
+	$pay = dhcmint_payments($conn, $network, null, (int) ($fighter['user_id'] ?? 0), $tipUsd, $tipTo);
 	if (empty($pay['ok'])) return array('ok' => false, 'error' => $pay['error']);
 
 	$r = ctx_build_mint(array(
@@ -1048,13 +1057,15 @@ function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $pl
 	             'list_total' => (int) $pay['list'],
 	             'paid_artist' => (int) ($pay['artist'] ?? 0),
 	             'paid_treasury' => (int) ($pay['treasury'] ?? 0),
+	             'tip' => (float) ($pay['tip'] ?? 0), 'tip_to' => (string) ($pay['tip_to'] ?? ''),
 	             'paid_total' => (int) ($pay['total'] ?? 0));
 }
 
-function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
+function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr,
+                           $tipUsd = 0, $tipTo = 'artist') {
 	if (dhcmint_builder($conn, $network) === 'native') {
 		return dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network,
-		                            $playerAddr, $utxos, $changeAddr);
+		                            $playerAddr, $utxos, $changeAddr, $tipUsd, $tipTo);
 	}
 	$policyId = dhcmint_policy_id($conn, $network);
 	$script   = dhcmint_policy_script($network);
@@ -2580,14 +2591,44 @@ function dhcmint_payee($conn, $network, $which) {
  *
  * Returns array('ok','payments'=>[],'usd','rate','error').
  */
-function dhcmint_payments($conn, $network, $usd = null, $userId = 0) {
+/**
+ * What a tip is allowed to be. Generous, but not a typo.
+ *
+ * A CEILING AT ALL because the number arrives from a browser and ends up in a
+ * transaction the player signs. Without one, a stray keystroke or a tampered
+ * request builds a transaction asking for their whole wallet. They would see
+ * it in the wallet prompt and refuse -- but a flow whose only safeguard is
+ * somebody reading carefully at the last second is not a safeguard.
+ */
+function dhcmint_tip_max() { return 500; }
+
+/** Where a tip may go. Anything else is treated as no destination at all. */
+function dhcmint_tip_destinations() {
+	return array('artist', 'treasury', 'split');
+}
+
+function dhcmint_payments($conn, $network, $usd = null, $userId = 0,
+                          $tipUsd = 0, $tipTo = 'artist') {
 	if (!function_exists('adaprice_usd')) {
 		require_once __DIR__ . '/adaprice-lib.php';
 	}
 	$usd = $usd === null ? dhcmint_price_usd($conn, $network) : (float) $usd;
-	if ($usd <= 0) {
-		/* No price set: minting is free and nothing is collected. */
-		return array('ok' => true, 'payments' => array(), 'usd' => 0, 'rate' => 0, 'error' => '');
+
+	/*
+	 * THE TIP IS CLEANED HERE, not at the edge, because this is the only
+	 * function that knows what it means -- and every caller that builds a
+	 * transaction comes through it. Negative is not a discount, and a
+	 * destination nobody offers is not a destination.
+	 */
+	$tipUsd = max(0, min((float) $tipUsd, (float) dhcmint_tip_max()));
+	if (!in_array($tipTo, dhcmint_tip_destinations(), true)) $tipTo = 'artist';
+	if ($tipUsd <= 0) $tipTo = '';
+
+	/* No price AND no tip: minting is free and nothing is collected. A free
+	   mint WITH a tip on it is still a transaction worth building. */
+	if ($usd <= 0 && $tipUsd <= 0) {
+		return array('ok' => true, 'payments' => array(), 'usd' => 0, 'rate' => 0,
+		             'tip' => 0, 'tip_to' => '', 'error' => '');
 	}
 
 	$p = adaprice_usd();
@@ -2596,7 +2637,7 @@ function dhcmint_payments($conn, $network, $usd = null, $userId = 0) {
 		             'error' => 'we cannot price this right now - please try again shortly');
 	}
 
-	$total  = adaprice_usd_to_lovelace($usd, $p['usd']);
+	$total  = $usd > 0 ? adaprice_usd_to_lovelace($usd, $p['usd']) : 0;
 	$share  = dhcmint_artist_share($conn, $network);
 
 	/*
@@ -2617,6 +2658,29 @@ function dhcmint_payments($conn, $network, $usd = null, $userId = 0) {
 	$treas   = max(0, $total - $artist - $off);
 	$charged = $artist + $treas;
 
+	/*
+	 * THE TIP IS ADDED AFTER THE DISCOUNT, and is never discounted itself.
+	 *
+	 * A discount reduces what we ask for. A tip is what somebody chose to
+	 * give on top, and quietly shaving 25% off it because they hold a Diamond
+	 * Skull would be spending their generosity on their own discount. It also
+	 * goes where THEY said rather than where the split says, which is the
+	 * entire point of asking.
+	 */
+	$tipLov = $tipUsd > 0 ? adaprice_usd_to_lovelace($tipUsd, $p['usd']) : 0;
+	if ($tipLov > 0) {
+		if ($tipTo === 'artist')        { $artist += $tipLov; }
+		else if ($tipTo === 'treasury') { $treas  += $tipLov; }
+		else {
+			/* The same split the mint itself uses, so "split it the way the
+			   mint does" means exactly that and follows the setting. */
+			$tipArtist = (int) floor($tipLov * $share / 100);
+			$artist += $tipArtist;
+			$treas  += $tipLov - $tipArtist;
+		}
+		$charged += $tipLov;
+	}
+
 	$out = array();
 	$aAddr = dhcmint_payee($conn, $network, 'artist');
 	$tAddr = dhcmint_payee($conn, $network, 'treasury');
@@ -2633,7 +2697,8 @@ function dhcmint_payments($conn, $network, $usd = null, $userId = 0) {
 	return array('ok' => true, 'payments' => $out, 'usd' => $usd, 'rate' => $p['usd'],
 	             'artist' => $aAddr !== '' ? $artist : 0, 'treasury' => $tAddr !== '' ? $treas : 0,
 	             'total' => $charged, 'list' => $total, 'discount' => $disc,
-	             'saved' => $off, 'error' => '');
+	             'saved' => $off, 'tip' => $tipUsd, 'tip_to' => $tipTo,
+	             'tip_lovelace' => $tipLov, 'error' => '');
 }
 
 /** The payout log. Created on demand, like the rest of the mint tables. */

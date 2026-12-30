@@ -66,8 +66,18 @@ if (!$d || cardano_addr_network(bin2hex($d['bytes'])) !== $network) {
 	               'error' => 'your wallet is on a different network from the one being minted'));
 }
 
+/*
+ * THE TIP IS OPTIONAL AND ARRIVES FROM THE BROWSER, so it is passed on rather
+ * than trusted: dhcmint_payments() clamps it to a ceiling and refuses a
+ * destination nobody offers. Checking it here as well would be a second
+ * opinion about the same number, and the one that ends up in the
+ * transaction is the one that matters.
+ */
+$tipUsd = (float) ($_POST['tip_usd'] ?? 0);
+$tipTo  = (string) ($_POST['tip_to'] ?? 'artist');
+
 $built = dhcmint_build_mint($conn, $fighter, $g['traits'], $row['image_cid'],
-                            $network, $change, $utxos, $change);
+                            $network, $change, $utxos, $change, $tipUsd, $tipTo);
 if (!$built['ok']) {
 	dhcmint_set_state($conn, $row['id'], 'failed', array(), 'build failed: ' . $built['error']);
 	dhc_json(array('ok' => false, 'error' => $built['error']));
@@ -87,6 +97,8 @@ if (!empty($built['price_usd'])) {
 		'ada_rate'      => (string) $built['ada_rate'],
 		'paid_artist'   => (string) (int) $built['paid_artist'],
 		'paid_treasury' => (string) (int) $built['paid_treasury'],
+		'tip_usd'       => (string) (float) ($built['tip'] ?? 0),
+		'tip_to'        => (string) ($built['tip_to'] ?? ''),
 	);
 }
 
@@ -105,6 +117,8 @@ dhc_json(array('ok' => true, 'state' => 'built',
                'transaction' => $built['transaction'],
                'asset_name'  => $built['assetName'],
                'policy_id'   => $built['policyId'],
+               'tip_usd'     => (float) ($built['tip'] ?? 0),
+               'tip_to'      => (string) ($built['tip_to'] ?? ''),
                'price_usd'   => (float) ($built['price_usd'] ?? 0),
                'price_ada'   => round(((int) ($built['paid_total'] ?? 0)) / 1000000, 2),
                'ada_rate'    => (float) ($built['ada_rate'] ?? 0),

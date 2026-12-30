@@ -1531,6 +1531,45 @@ ok(strpos($page_code, 'mint-update.php') !== false
    'the update posts no UTxOs, so the server answers "your wallet reported nothing to '
  . 'spend" at a wallet that is full');
 
+/*
+ * THE OPTIONAL TIP.
+ *
+ * One price has to serve everybody, and some people would give more --
+ * mostly because the artist's share is what commissions the next traits.
+ * Asking lets the price stay low without losing them. It is not a second
+ * price: off by default, named before signing, and it says where it goes.
+ */
+ok(function_exists('dhcmint_tip_max') && dhcmint_tip_max() > 0,
+   'a tip has no ceiling, so a stray keystroke or a tampered request builds a '
+ . 'transaction asking for somebody\'s whole wallet');
+$pm = nocomm(fn_body($mint_src, 'dhcmint_payments'));
+ok(strpos($pm, 'min((float) $tipUsd, (float) dhcmint_tip_max())') !== false,
+   'the tip is not clamped where it is understood, so every caller has to remember to');
+ok(strpos($pm, "in_array(\$tipTo, dhcmint_tip_destinations(), true)") !== false,
+   'a destination nobody offers is accepted');
+/*
+ * ADDED AFTER THE DISCOUNT AND NEVER DISCOUNTED. A discount reduces what WE
+ * ask for; shaving 25% off a gift because the giver holds a Diamond Skull is
+ * spending their generosity on their own discount.
+ */
+ok(strpos($pm, '$tipLov') > strpos($pm, "\$off     = (int) floor"),
+   'the tip is folded in before the discount, so a holder\'s tip is quietly reduced');
+ok(strpos($pm, "\$tipArtist = (int) floor(\$tipLov * \$share / 100)") !== false,
+   'a split tip does not follow the same split the mint uses');
+
+/* Offered at the build step, off by default, and only where it can land. */
+ok(strpos($page_code, 'function tipUi(') !== false, 'there is no way to add a tip');
+ok(strpos($page_code, 'TIPPING') !== false,
+   'the tip is offered even where no payout address is configured, which is an offer to '
+ . 'send somebody\'s money nowhere');
+ok(strpos($page_code, "tipUsd = 0") !== false,
+   'the tip does not start at nothing, and a tip that is on by default is not a tip');
+ok(strpos($page_code, 'tip_usd: tipUsd') !== false,
+   'the chosen tip never reaches the build, so it is collected and ignored');
+ok(strpos($page_code, 'Includes your $') !== false,
+   'the confirmation does not name the tip, so nobody can check the extra they chose is '
+ . 'in the number they are about to sign');
+
 /* And the share survives losing that screen, because a reload still will. */
 ok(substr_count($page_code, 'shareUrl(') >= 3,
    'sharing exists only on the confirmation overlay, so losing that screen loses the '
