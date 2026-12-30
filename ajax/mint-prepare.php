@@ -60,7 +60,22 @@ if (!$r['ok']) {
 }
 
 $bytes = filesize($tmp);
-$pin   = ipfs_pin($tmp, dhcmint_asset_plain($fighter['serial']) . '.png');
+/*
+ * THE PIN'S NAME SAYS WHICH NETWORK IT WAS FOR.
+ *
+ * Pinata has no idea Cardano has networks, so a preprod rehearsal
+ * consumes a slot from the same 500-file free tier as a real mint and
+ * sits in the same list looking identical to one. Naming it means a
+ * clear-out later is reading a list rather than cross-referencing
+ * serials against what was only ever a test.
+ *
+ * Repeat rehearsals are free regardless: the render is deterministic,
+ * so the same Fighter produces the same bytes and therefore the same
+ * CID, and a pin list keyed by CID counts that once.
+ */
+$pinName = dhcmint_asset_plain($fighter['serial'])
+         . ($network === 'preprod' ? '-PREPROD-TEST' : '') . '.png';
+$pin   = ipfs_pin($tmp, $pinName);
 @unlink($tmp);
 
 if (!$pin['ok']) {
