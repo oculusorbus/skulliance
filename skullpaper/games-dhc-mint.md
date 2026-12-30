@@ -26,16 +26,24 @@ Open **Mint** from the menu, or press the ⛓ button on any Fighter of yours in
 the [[platform-gallery]]. That link carries the Fighter with it, so the mint
 page opens with the right one already chosen.
 
+The page shows you **one step at a time** and says what each will and will not
+do. Everything before the signature is reversible and costs nothing.
+
 1. **Pick the Fighter.** It has to be named — every Fighter in this collection
    is called something its builder chose, and the name goes into the token.
-2. **Ask to mint it.** A human looks at it first. See below.
-3. **Prepare it.** The full-resolution artwork is rendered and pinned to IPFS,
-   so the token points at a picture that outlives us.
-4. **Connect your wallet and build.** You are shown the price in dollars and
-   in ADA before anything is signed.
-5. **Sign.** Your wallet asks; nothing leaves your wallet until you say yes.
-6. **Wait for the block.** The page watches, and tells you when it has landed
-   rather than when it was sent — those are two different facts.
+   The list starts filtered to the ones that can actually be minted today.
+2. **Ask to mint it.** A human looks at it first. See below. Nothing is built
+   or charged by asking, and you can change your mind afterwards.
+3. **Connect your wallet.** This lets the page read what your wallet holds. It
+   cannot move anything, and it cannot spend without you signing.
+4. **Prepare the artwork.** The full-resolution picture is rendered and pinned
+   to IPFS, so the token points at something that outlives us.
+5. **Build.** The transaction is written against what is in your wallet right
+   now, and you are shown the exact cost in both dollars and ADA.
+6. **Sign.** Your wallet asks. This is the step that goes on chain.
+7. **Wait for the block.** The page watches and tells you when it has *landed*
+   rather than when it was *sent* — those are two different facts. Then it
+   shows you the Fighter, the transaction, and a button to post it on X.
 
 ---
 
