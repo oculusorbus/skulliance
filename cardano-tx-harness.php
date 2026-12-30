@@ -98,9 +98,18 @@ ok(strpos($hex, bin2hex(cbor_bytes('Annihilation Belt'))) !== false,
    'a trait value is not a byte string');
 $dec = cbor_decode_hex($hex);
 ok(is_array($dec) && ($dec['_tag'] ?? 0) === 121, 'the datum does not decode as tag 121');
-ok(is_array($dec['value'] ?? null) && count($dec['value']) === 2,
-   'the datum is not [metadata, version]');
+/*
+ * THREE FIELDS. CIP-68 is #6.121([metadata, version, extra_plutus_data]) and
+ * the third is part of the shape even when empty. We wrote two until the
+ * first preprod mint was compared against Apprentices -- live on mainnet,
+ * CIP-68, three fields with an empty constr 0 as the third.
+ */
+ok(is_array($dec['value'] ?? null) && count($dec['value']) === 3,
+   'the datum is not [metadata, version, extra] -- a reader destructuring three finds two');
 ok(($dec['value'][1] ?? null) === 1, 'the datum version is not 1');
+ok(is_array($dec['value'][2] ?? null) && ($dec['value'][2]['_tag'] ?? 0) === 121
+   && $dec['value'][2]['value'] === array(),
+   'the third field is not an empty constructor, which is what the spec and Apprentices use');
 
 /* Long values chunk at 64 bytes, which is the Plutus byte-string limit. */
 $long = str_repeat('x', 100);

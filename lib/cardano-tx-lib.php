@@ -347,7 +347,20 @@ function ctx_cip68_datum($metadata, $version = 1) {
 	foreach ($metadata as $k => $v) {
 		$pairs[] = array(cbor_bytes((string) $k), ctx_datum_value($v));
 	}
-	return cbor_constr(0, array(cbor_map($pairs), cbor_uint($version)));
+	/*
+	 * THREE FIELDS, NOT TWO. CIP-68 defines the datum as
+	 * #6.121([metadata, version, extra_plutus_data]) and the third is not
+	 * optional in the shape even when there is nothing to put in it -- an
+	 * empty constructor is the placeholder.
+	 *
+	 * This wrote two and the first preprod mint carries two. Checked against
+	 * the Apprentices collection, which is CIP-68 and live on mainnet: its
+	 * datum is three fields with exactly this empty constr 0 as the third.
+	 * A reader that destructures three and finds two sees a malformed datum,
+	 * and the datum cannot be edited after minting -- so matching the spec
+	 * and a shipping collection is worth three bytes.
+	 */
+	return cbor_constr(0, array(cbor_map($pairs), cbor_uint($version), cbor_constr(0, array())));
 }
 
 /** One metadata value: an integer, a chunked byte string, or a nested map. */
