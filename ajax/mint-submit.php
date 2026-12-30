@@ -44,7 +44,7 @@ if ($witness === '' || !preg_match('/^[0-9a-fA-F]+$/', $witness)) {
    error against a submitted row rather than reopening it. */
 dhcmint_set_state($conn, $row['id'], 'submitted');
 
-$res = dhcmint_submit((string) $row['tx_body'], $witness, $network);
+$res = dhcmint_submit($conn, (string) $row['tx_body'], $witness, $network);
 if (!$res['ok']) {
 	dhcmint_set_state($conn, $row['id'], 'failed', array(), 'submit failed: ' . $res['error']);
 	dhc_json(array('ok' => false, 'error' => $res['error']));

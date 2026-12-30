@@ -73,6 +73,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['gate'])) {
 	}
 }
 
+/*
+ * SWITCHING THE BUILDER, which is the whole point of having two.
+ *
+ * Not guarded like the mainnet gate is. Both builders produce the same
+ * tokens -- same policy, same asset names, same datum -- so this changes HOW
+ * a mint is made and nothing about WHAT is made. It is the control you reach
+ * for when one of them is down, so it must not take a confirmation phrase to
+ * use in a hurry.
+ */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['builder'])) {
+	$net = (string) $_POST['builder_net'];
+	$b   = $_POST['builder'] === 'anvil' ? 'anvil' : 'native';
+	if (!in_array($net, anvil_networks(), true)) {
+		$mx_msg = 'Unknown network.';
+	} else {
+		dhcmint_set_setting($conn, 'builder_' . $net, $b);
+		$mx_ok  = true;
+		$mx_msg = strtoupper($net) . ' now builds with ' . $b . '.';
+		error_log("dhcmint: builder on $net set to $b by user "
+		          . (int) ($_SESSION['userData']['user_id'] ?? 0));
+	}
+}
+
 /* Counts per network, so the page says what has actually happened. */
 $mx_counts = array();
 $r = @$conn->query("SELECT network, state, COUNT(*) n FROM dhc_mints GROUP BY network, state");
@@ -240,6 +263,35 @@ signs or submits anything.</p>
 <?php if ($mx_msg !== ''): ?>
   <p class="adm-msg <?php echo $mx_ok ? 'good' : 'bad'; ?>"><?php echo htmlspecialchars($mx_msg); ?></p>
 <?php endif; ?>
+
+<div class="adm-card">
+  <h4>Who builds the transaction</h4>
+  <p class="adm-note">
+    Anvil builds and submits for us, or we do both ourselves through Koios.
+    <b>The tokens are identical either way</b> &mdash; same policy, same asset names,
+    same datum &mdash; so this can be switched mid-collection and no holder could tell.
+    It exists because Anvil can be down, can change its terms, or can stop existing,
+    and a collection that mints on demand has to outlive all three.
+  </p>
+  <?php foreach (anvil_networks() as $net): $b = dhcmint_builder($conn, $net); ?>
+    <form method="post" style="margin:0 0 10px">
+      <input type="hidden" name="builder_net" value="<?php echo htmlspecialchars($net); ?>">
+      <p class="adm-note"><b><?php echo strtoupper($net); ?></b> builds with
+        <b><?php echo $b === 'anvil' ? 'Anvil' : 'native (Koios)'; ?></b>.
+        <?php if ($b === 'anvil'): ?>
+          <br><small>Anvil's keys are answering 403 on every procedure, so this path
+          cannot currently mint.</small>
+        <?php else: ?>
+          <br><small>No Anvil account is involved, and no per-mint fee beyond the chain's own.</small>
+        <?php endif; ?>
+      </p>
+      <button class="adm-btn" type="submit" name="builder"
+              value="<?php echo $b === 'anvil' ? 'native' : 'anvil'; ?>">
+        Switch to <?php echo $b === 'anvil' ? 'native' : 'Anvil'; ?>
+      </button>
+    </form>
+  <?php endforeach; ?>
+</div>
 
 <div class="adm-card">
   <h4>The gate</h4>

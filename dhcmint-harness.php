@@ -476,6 +476,58 @@ ok(strpos($gate_src, "trim((string) \$f['name']) === ''") < strpos($gate_src, 'd
  . 'Fighter is told its name is taken');
 
 /* ---------------------------------------------------------------- */
+echo "\nthe mint does not depend on Anvil\n";
+
+/*
+ * ANVIL IS A CHOICE, NOT A DEPENDENCY. Its keys answer 403 on every
+ * procedure, it charges per mint, and a collection that mints on demand has
+ * to keep working for longer than any company is guaranteed to exist. So the
+ * builder is a seam with two sides and the native one is the default.
+ */
+ok(strpos($mint_src, "require_once __DIR__ . '/cardano-tx-lib.php'") !== false,
+   'lib/dhcmint-lib.php does not load the native transaction builder');
+ok(function_exists('ctx_build_mint') && function_exists('ctx_submit'),
+   'the native builder is not reachable from the mint library');
+
+$bf = substr($mint_src, strpos($mint_src, 'function dhcmint_builder('), 600);
+ok(strpos($bf, "=== 'anvil' ? 'anvil' : 'native'") !== false,
+   'dhcmint_builder() no longer defaults to native -- defaulting to Anvil means defaulting '
+ . 'to a path whose keys currently 403 on everything');
+
+/* Both halves branch, and both are checked separately: a seam that routes the
+   build natively and submits through Anvil is worse than either. */
+foreach (array('dhcmint_build_mint' => 'builds', 'dhcmint_submit' => 'submits') as $fn => $what) {
+	$body = substr($mint_src, strpos($mint_src, 'function ' . $fn . '('), 1200);
+	ok(strpos($body, 'dhcmint_builder(') !== false,
+	   "dhcmint_$what through Anvil regardless of the builder setting ($fn)");
+}
+ok(strpos($mint_src, 'function dhcmint_submit($conn,') !== false,
+   'dhcmint_submit() cannot see the connection, so it cannot know which builder to use');
+$sub_src = (string) file_get_contents(__DIR__ . '/ajax/mint-submit.php');
+ok(strpos($sub_src, 'dhcmint_submit($conn,') !== false,
+   'ajax/mint-submit.php still calls dhcmint_submit() without the connection');
+
+/* The native submit must carry BOTH signatures and the script itself. */
+$ns = substr($mint_src, strpos($mint_src, 'function dhcmint_submit_native('), 1400);
+ok(strpos($ns, 'ctx_attach_witnesses(') !== false,
+   'the native submit does not merge the wallet witness with ours -- one half would be lost');
+ok(strpos($ns, 'cardano_native_script_cbor(') !== false,
+   'the native submit does not include the policy script, so the node cannot check the mint');
+
+/* Readiness must describe the builder actually in use. */
+$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_readiness('), 2500);
+ok(strpos($rd, 'dhcmint_builder(') !== false,
+   'readiness reports an Anvil key whatever the builder is, so removing that key would block '
+ . 'a path that never calls Anvil');
+ok(strpos($rd, 'ctx_params(') !== false,
+   'readiness does not check that chain parameters are reachable on the native path');
+
+/* And the switch exists where it can be reached in a hurry. */
+$mint_page = (string) file_get_contents(__DIR__ . '/admin-mint.php');
+ok(strpos($mint_page, "isset(\$_POST['builder'])") !== false,
+   'admin-mint.php has no control to switch the builder, so a failover needs a deploy');
+
+/* ---------------------------------------------------------------- */
 echo "\nevery mint endpoint can answer readiness\n";
 
 /*

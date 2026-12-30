@@ -47,6 +47,7 @@
 
 require_once __DIR__ . '/anvil-lib.php';
 require_once __DIR__ . '/cardano-lib.php';
+require_once __DIR__ . '/cardano-tx-lib.php';
 /*
  * AND IPFS, BECAUSE dhcmint_readiness() ASKS IT A QUESTION.
  *
@@ -734,7 +735,91 @@ function dhcmint_slot_label($slot) {
  * outputs, which is also what makes the mint self-serving: nothing
  * drains a hot wallet of ours.
  */
+/*
+ * WHICH BUILDER. 'native' builds and submits here, through Koios; 'anvil'
+ * hands both to Anvil.
+ *
+ * NATIVE IS THE DEFAULT, and that is a change of position rather than a
+ * preference. Anvil's keys answer 403 on every procedure including plain
+ * reads, so the Anvil path currently cannot mint at all -- defaulting to it
+ * would mean defaulting to broken. Beyond that: Anvil charges roughly a
+ * fifth of an ADA per transaction and an ADA per mint, the native path has
+ * no per-mint cost beyond the chain's own fee, and a collection that mints
+ * on demand has to keep working for longer than a company is guaranteed to
+ * exist.
+ *
+ * THE SETTING STAYS so the choice is reversible without a deploy. Both
+ * produce the same tokens -- same policy, same asset names, same datum -- so
+ * switching mid-collection changes nothing a holder could detect.
+ */
+function dhcmint_builder($conn, $network) {
+	$v = (string) dhcmint_setting($conn, 'builder_' . $network);
+	return $v === 'anvil' ? 'anvil' : 'native';
+}
+
+/**
+ * Our own witness as a raw (vkey, signature) pair.
+ *
+ * dhcmint_sign() returns a complete witness SET, which is the shape Anvil's
+ * submit wants. The native path merges our witness with the wallet's into one
+ * set, so it needs the pair rather than a set to unwrap again.
+ */
+function dhcmint_sign_pair($bodyBytes, $network) {
+	$k = dhcmint_policy_key($network);
+	if (!$k) throw new RuntimeException('policy key not configured for ' . $network);
+	$sk = @hex2bin($k['sk']);
+	if ($sk === false || strlen($sk) !== 64) throw new RuntimeException('bad policy secret key');
+	$sig = cardano_sign_detached(cardano_blake2b($bodyBytes, 32), $sk);
+	return array($k['vk'], bin2hex($sig));
+}
+
+/**
+ * Build the mint here rather than at Anvil. Same arguments, same return.
+ *
+ * The caller does not know or care which one ran; dhcmint_builder() decides.
+ */
+function dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
+	$policyId = dhcmint_policy_id($conn, $network);
+	$script   = dhcmint_policy_script($network);
+	$ref      = dhcmint_ref_address($network);
+	if ($policyId === '' || !$script) return array('ok' => false, 'error' => 'policy not configured');
+	if ($ref === '')                  return array('ok' => false, 'error' => 'no reference address');
+
+	try { $meta = dhcmint_metadata($fighter, $traits, $imageCid, $network); }
+	catch (Exception $e) { return array('ok' => false, 'error' => $e->getMessage()); }
+
+	/*
+	 * THE REFERENCE ADDRESS IS BECH32 EVERYWHERE ELSE and the builder wants
+	 * raw hex, because that is what CIP-30 hands back for the player's
+	 * addresses and a builder taking two spellings of the same thing is a
+	 * builder that will one day be given the wrong one.
+	 */
+	$refDecoded = cardano_bech32_decode($ref);
+	if (!$refDecoded) return array('ok' => false, 'error' => 'the reference address is not valid bech32');
+
+	$r = ctx_build_mint(array(
+		'network'        => $network,
+		'policy_id'      => $policyId,
+		'policy_script'  => $script,
+		'asset_name'     => dhcmint_asset_plain($fighter['serial']),
+		'metadata'       => $meta,
+		'ref_address'    => bin2hex($refDecoded['bytes']),
+		'player_address' => $playerAddr,
+		'change_address' => $changeAddr !== '' ? $changeAddr : $playerAddr,
+		'utxos'          => array_values((array) $utxos),
+	));
+	if (empty($r['ok'])) return array('ok' => false, 'error' => $r['error']);
+
+	return array('ok' => true, 'transaction' => $r['transaction'], 'metadata' => $meta,
+	             'assetName' => $r['asset_name'], 'policyId' => $r['policy_id'],
+	             'fee' => $r['fee'], 'txId' => $r['tx_id'], 'builder' => 'native');
+}
+
 function dhcmint_build_mint($conn, $fighter, $traits, $imageCid, $network, $playerAddr, $utxos, $changeAddr) {
+	if (dhcmint_builder($conn, $network) === 'native') {
+		return dhcmint_build_native($conn, $fighter, $traits, $imageCid, $network,
+		                            $playerAddr, $utxos, $changeAddr);
+	}
 	$policyId = dhcmint_policy_id($conn, $network);
 	$script   = dhcmint_policy_script($network);
 	$cfg      = dhcmint_config($network);
@@ -825,7 +910,10 @@ function dhcmint_sign($txHex, $network) {
 }
 
 /** Sign and submit, returning the transaction hash. */
-function dhcmint_submit($txHex, $playerWitness, $network) {
+function dhcmint_submit($conn, $txHex, $playerWitness, $network) {
+	if (dhcmint_builder($conn, $network) === 'native') {
+		return dhcmint_submit_native($txHex, $playerWitness, $network);
+	}
 	try {
 		$ours = dhcmint_sign($txHex, $network);
 	} catch (Exception $e) {
@@ -836,6 +924,35 @@ function dhcmint_submit($txHex, $playerWitness, $network) {
 	$hash = (string) ($r['data']['transactionHash'] ?? '');
 	if ($hash === '') return array('ok' => false, 'error' => 'no transaction hash returned');
 	return array('ok' => true, 'tx_hash' => $hash);
+}
+
+/**
+ * Sign, merge and submit, without Anvil anywhere in the path.
+ *
+ * TWO SIGNATURES, MERGED INTO ONE SET. The wallet signs partially and hands
+ * back a witness set of its own; ours authorises the mint. Both have to end
+ * up in the same set -- drop the wallet's and the inputs are unauthorised,
+ * drop ours and the mint is. The node calls both "missing witness", so the
+ * error does not say which half was lost.
+ *
+ * THE NATIVE SCRIPT TRAVELS WITH IT. A native-script mint is only valid if
+ * the script itself is in the witness set: the policy id is its hash, so the
+ * node has no other way to know what the policy requires.
+ */
+function dhcmint_submit_native($txHex, $playerWitness, $network) {
+	try {
+		$script = dhcmint_policy_script($network);
+		if (!$script) return array('ok' => false, 'error' => 'policy not configured');
+		$body = cardano_tx_body_bytes($txHex);
+		$ours = dhcmint_sign_pair($body, $network);
+		$full = ctx_attach_witnesses($txHex, (string) $playerWitness, array($ours),
+		                             array(cardano_native_script_cbor($script)));
+	} catch (Exception $e) {
+		return array('ok' => false, 'error' => $e->getMessage());
+	}
+	$r = ctx_submit($full, $network);
+	if (!$r['ok']) return array('ok' => false, 'error' => $r['error']);
+	return array('ok' => true, 'tx_hash' => $r['tx_hash'], 'builder' => 'native');
 }
 
 /*
@@ -1067,7 +1184,26 @@ function dhcmint_readiness($conn, $network) {
 	};
 
 	$add('Ed25519 and BLAKE2b available', cardano_sodium_kind() !== 'none', cardano_sodium_kind());
-	$add('Anvil API key', anvil_configured($network), anvil_configured($network) ? 'set' : 'missing');
+
+	/*
+	 * THE ROW FOLLOWS THE BUILDER. Reporting "Anvil API key: set" while the
+	 * native builder is doing the work is a readiness page describing a
+	 * dependency nothing uses -- and worse, it would go red and block minting
+	 * if the Anvil key were removed, on a path that never calls Anvil.
+	 */
+	$builder = dhcmint_builder($conn, $network);
+	if ($builder === 'native') {
+		$p = ctx_params($network);
+		$add('Transaction builder', true, 'native -- built here, submitted through Koios');
+		$add('Chain parameters (Koios)', !empty($p['ok']),
+		     !empty($p['ok'])
+		       ? sprintf('epoch %d, fee %d/%d, utxo cost %d',
+		                 $p['epoch'], $p['min_fee_a'], $p['min_fee_b'], $p['utxo_cost'])
+		       : (string) ($p['error'] ?? 'unreachable'));
+	} else {
+		$add('Transaction builder', true, 'anvil');
+		$add('Anvil API key', anvil_configured($network), anvil_configured($network) ? 'set' : 'missing');
+	}
 
 	$k = dhcmint_policy_key($network);
 	$add('Policy key', (bool) $k, $k ? 'keyHash ' . substr($k['keyHash'], 0, 12) . '...' : 'missing or malformed seed');

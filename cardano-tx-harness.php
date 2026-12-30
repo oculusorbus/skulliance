@@ -1,0 +1,300 @@
+<?php
+/*
+ * cardano-tx-harness.php -- CLI only.
+ *
+ * THE ANVIL-FREE MINT, CHECKED WITHOUT A NODE.
+ *
+ * This is the half of the build that can be wrong while looking right. A
+ * transaction that is malformed gets rejected and you find out; a transaction
+ * that is well-formed and WRONG gets accepted, and the money is gone. So the
+ * checks here are mostly arithmetic rather than shape:
+ *
+ *   VALUE IS CONSERVED. Inputs must equal outputs plus fee, exactly. Anything
+ *   left unaccounted for is taken by the node as additional fee, silently --
+ *   so a bug here does not fail, it just costs whatever it costs.
+ *
+ *   ASSETS ARE NEVER LEFT BEHIND. A chosen input may carry someone's other
+ *   NFTs. Anything not placed in an output is DESTROYED by the ledger. This
+ *   is the most expensive mistake available in the builder and it has no
+ *   error message at all.
+ *
+ *   THE FEE MATCHES THE SIZE under the live formula, and is not generously
+ *   over it -- "enough" means the difference is donated on every mint.
+ *
+ *   MIN-ADA IS SOLVED, not guessed, and the output carrying a datum needs
+ *   more than the one that does not.
+ *
+ * Params and tip are STUBBED so the result is deterministic, with one live
+ * check that Koios still answers -- a frozen fee rate is a test that passes
+ * while the chain moves on.
+ *
+ * Usage: php cardano-tx-harness.php [--live]
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+require_once __DIR__ . '/lib/cardano-tx-lib.php';
+
+$fail = 0;
+function ok($cond, $what) { global $fail; if (!$cond) { $fail++; echo "  FAIL  $what\n"; } }
+
+/** Does any output of this transaction carry this unit (policy . nameHex)? */
+function ctx_test_has_asset($txHex, $unit) {
+	$policy = substr($unit, 0, 56);
+	$name   = substr($unit, 56);
+	$tx     = cbor_decode_hex($txHex);
+	$body   = array();
+	foreach ((array) $tx[0] as $pair) if (is_array($pair) && count($pair) === 2) $body[$pair[0]] = $pair[1];
+	foreach ((array) ($body[1] ?? array()) as $out) {
+		$m = array();
+		foreach ((array) $out as $pair) if (is_array($pair) && count($pair) === 2) $m[$pair[0]] = $pair[1];
+		$v = $m[1] ?? null;
+		if (!is_array($v)) continue;
+		foreach ((array) ($v[1] ?? array()) as $byPolicy) {
+			if (!is_array($byPolicy) || (string) $byPolicy[0] !== $policy) continue;
+			foreach ((array) $byPolicy[1] as $byName) {
+				if ((string) $byName[0] === $name && (int) $byName[1] > 0) return true;
+			}
+		}
+	}
+	return false;
+}
+
+/* The live values at the time of writing, used as the stub so the numbers
+   below are real ones rather than invented. */
+$P = array('ok' => true, 'min_fee_a' => 44, 'min_fee_b' => 155381,
+           'max_tx_size' => 16384, 'utxo_cost' => 4310, 'epoch' => 334);
+
+$POLICY  = str_repeat('ab', 28);
+$ADDR    = '00' . str_repeat('11', 28) . str_repeat('22', 28);   /* base address, 57 bytes */
+$REFADDR = '60' . str_repeat('33', 28);                          /* enterprise, 29 bytes */
+
+/* A CIP-30 UTxO, encoded the way a wallet hands one over. */
+function utxo($hashByte, $index, $addrHex, $lovelace, $assets = array()) {
+	$in  = cbor_array(array(cbor_hex(str_repeat($hashByte, 32)), cbor_uint($index)));
+	$out = cbor_uint_map(array(0 => cbor_hex($addrHex), 1 => ctx_value($lovelace, $assets)));
+	return bin2hex(cbor_array(array($in, $out)));
+}
+
+/* ---------------------------------------------------------------------------
+ * The datum.
+ * ------------------------------------------------------------------------- */
+echo "the CIP-68 datum\n";
+$meta = array('name' => 'Red Reaper', 'image' => 'ipfs://QmcTom', 'mediaType' => 'image/png',
+              'Weapon Front' => 'Annihilation Belt');
+$d = ctx_cip68_datum($meta);
+$hex = bin2hex($d);
+ok(strpos($hex, 'd879') === 0, 'the datum is not constructor 0 (tag 121), which is what CIP-68 requires');
+
+/*
+ * KEYS ARE BYTE STRINGS, NOT TEXT STRINGS. The detail that breaks a first
+ * implementation: they print identically and differ by one bit in the major
+ * type, and a reader expecting 0x4x will not find 0x6x.
+ */
+ok(strpos($hex, bin2hex(cbor_bytes('name'))) !== false,
+   'the key "name" is not encoded as a BYTE string, so a CIP-68 reader will not find it');
+ok(strpos($hex, bin2hex(cbor_text('name'))) === false,
+   'the key "name" is encoded as a TEXT string -- CIP-68 says bytes');
+ok(strpos($hex, bin2hex(cbor_bytes('Annihilation Belt'))) !== false,
+   'a trait value is not a byte string');
+$dec = cbor_decode_hex($hex);
+ok(is_array($dec) && ($dec['_tag'] ?? 0) === 121, 'the datum does not decode as tag 121');
+ok(is_array($dec['value'] ?? null) && count($dec['value']) === 2,
+   'the datum is not [metadata, version]');
+ok(($dec['value'][1] ?? null) === 1, 'the datum version is not 1');
+
+/* Long values chunk at 64 bytes, which is the Plutus byte-string limit. */
+$long = str_repeat('x', 100);
+$lv   = bin2hex(ctx_datum_value($long));
+ok(strpos($lv, '82') === 0, 'a value over 64 bytes is not split into chunks, so the datum is invalid');
+ok(strlen(ctx_datum_bytes(str_repeat('y', 64))) === 64 + 2,
+   'exactly 64 bytes should still be a single byte string');
+
+/* ---------------------------------------------------------------------------
+ * Min-ADA.
+ * ------------------------------------------------------------------------- */
+echo "\nmin-ADA\n";
+$refUnit  = $POLICY . cardano_cip68_asset_name(100, 'DHC2F449');
+$userUnit = $POLICY . cardano_cip68_asset_name(222, 'DHC2F449');
+
+$refMin  = ctx_min_utxo_for($REFADDR, array($refUnit => 1), $d, $P['utxo_cost']);
+$userMin = ctx_min_utxo_for($ADDR,    array($userUnit => 1), '', $P['utxo_cost']);
+$bareMin = ctx_min_utxo_for($ADDR,    array(), '', $P['utxo_cost']);
+
+ok($bareMin >= 850000 && $bareMin <= 1100000,
+   "a bare output's min-ADA is $bareMin, which is outside the ~0.86-1.1 ADA the live parameters give");
+ok($userMin > $bareMin, 'an output carrying a token does not need more than an empty one');
+ok($refMin  > $userMin, 'the output carrying the DATUM does not need more than the one without it');
+ok($refMin < 10000000, "the datum output wants $refMin lovelace, which is more than 10 ADA -- "
+                     . 'the metadata is too large or the min-ADA solver is diverging');
+
+/* The solver must reach a fixed point, not merely stop after 8 passes. */
+$enc = ctx_output($REFADDR, $refMin, array($refUnit => 1), $d);
+ok(ctx_min_utxo($enc, $P['utxo_cost']) <= $refMin,
+   'the solved min-ADA does not actually satisfy the rule it solves');
+
+printf("  bare %s, +token %s, +token+datum %s\n", ctx_ada($bareMin), ctx_ada($userMin), ctx_ada($refMin));
+
+/* ---------------------------------------------------------------------------
+ * A whole mint.
+ * ------------------------------------------------------------------------- */
+echo "\nbuilding a mint\n";
+$cfg = array(
+	'network'        => 'preprod',
+	'params'         => $P,
+	'tip_slot'       => 100000000,
+	'policy_id'      => $POLICY,
+	'policy_script'  => array('type' => 'all', 'scripts' => array(
+	                      array('type' => 'sig', 'keyHash' => str_repeat('cd', 28)))),
+	'asset_name'     => 'DHC2F449',
+	'metadata'       => $meta,
+	'ref_address'    => $REFADDR,
+	'player_address' => $ADDR,
+	'change_address' => $ADDR,
+	'utxos'          => array(utxo('aa', 0, $ADDR, 20000000)),
+);
+$b = ctx_build_mint($cfg);
+ok(!empty($b['ok']), 'the build failed: ' . ($b['error'] ?? ''));
+
+if (!empty($b['ok'])) {
+	printf("  %d bytes, fee %s, change %s, %d input(s)\n",
+	       strlen($b['transaction']) / 2, ctx_ada($b['fee']), ctx_ada($b['change']), $b['inputs']);
+
+	/* THE FEE MATCHES THE SIZE, and is not padded. */
+	$size = strlen(hex2bin($b['transaction']));
+	$need = ctx_fee($size, $P);
+	ok($b['fee'] >= $need, "the fee {$b['fee']} is BELOW what the size requires ($need) -- the node will refuse it");
+	ok($b['fee'] - $need < 2000, "the fee {$b['fee']} is " . ($b['fee'] - $need)
+	                           . " lovelace over what the size requires, which is donated on every mint");
+
+	/* VALUE IS CONSERVED. The whole point. */
+	ok(20000000 === $b['ref_min'] + $b['user_min'] + $b['fee'] + $b['change'],
+	   sprintf('value is NOT conserved: in 20000000, out %d + %d + fee %d + change %d = %d',
+	           $b['ref_min'], $b['user_min'], $b['fee'], $b['change'],
+	           $b['ref_min'] + $b['user_min'] + $b['fee'] + $b['change']));
+
+	/* The id is the hash of the body, which is what everyone signs. */
+	ok($b['tx_id'] === bin2hex(cardano_blake2b(hex2bin($b['body']), 32)),
+	   'the reported transaction id is not the hash of the body bytes');
+	ok(cardano_tx_id($b['transaction']) === $b['tx_id'],
+	   'the id read back out of the finished transaction disagrees with the one reported');
+
+	/* Shape, read back rather than asserted from what we wrote. */
+	$tx = cbor_decode_hex($b['transaction']);
+	ok(is_array($tx) && count($tx) === 4, 'a transaction is [body, witnesses, is_valid, auxiliary]');
+	ok(($tx[2] ?? null) === true, 'is_valid is not true');
+	$body = array();
+	foreach ((array) $tx[0] as $pair) if (is_array($pair) && count($pair) === 2) $body[$pair[0]] = $pair[1];
+	ok(isset($body[0]) && count($body[0]) === 1, 'the body does not carry exactly the one input chosen');
+	ok(isset($body[1]) && count($body[1]) === 3, 'the body does not carry three outputs (ref, player, change)');
+	ok(isset($body[9]), 'the body carries no mint field');
+	ok(isset($body[3]), 'the body carries no ttl, so the transaction never expires');
+
+	/* BOTH tokens are minted, exactly one each. */
+	$minted = array();
+	foreach ((array) $body[9] as $byPolicy) {
+		foreach ((array) $byPolicy[1] as $byName) $minted[$byName[0]] = $byName[1];
+	}
+	ok(count($minted) === 2, 'the mint field does not contain exactly two assets');
+	ok(($minted[cardano_cip68_asset_name(100, 'DHC2F449')] ?? 0) === 1, 'the (100) reference token is not minted');
+	ok(($minted[cardano_cip68_asset_name(222, 'DHC2F449')] ?? 0) === 1, 'the (222) user token is not minted');
+
+	/* The datum rides on the REFERENCE output, which is the whole of CIP-68. */
+	$withDatum = 0;
+	foreach ((array) $body[1] as $out) {
+		foreach ((array) $out as $pair) if (is_array($pair) && $pair[0] === 2) $withDatum++;
+	}
+	ok($withDatum === 1, "expected exactly one output with an inline datum, found $withDatum");
+}
+
+/* ---------------------------------------------------------------------------
+ * The expensive mistake.
+ * ------------------------------------------------------------------------- */
+echo "\nassets on a spent input are never destroyed\n";
+$other = str_repeat('ee', 28) . bin2hex('SomeOtherNFT');
+$cfg2  = $cfg;
+$cfg2['utxos'] = array(utxo('bb', 1, $ADDR, 20000000, array($other => 1)));
+$b2 = ctx_build_mint($cfg2);
+ok(!empty($b2['ok']), 'the build failed with a carried asset: ' . ($b2['error'] ?? ''));
+if (!empty($b2['ok'])) {
+	/*
+	 * DECODED, NOT GREPPED. The first version of this looked for the unit
+	 * string -- policy id followed by asset name -- in the transaction hex,
+	 * and failed on a transaction that was perfectly correct: in CBOR the
+	 * policy and the name are two separate byte strings with a header
+	 * between them, so they are never adjacent. A check that fails on
+	 * working code is worse than no check, because the next person deletes
+	 * it rather than the bug.
+	 */
+	ok(ctx_test_has_asset($b2['transaction'], $other),
+	   'an unrelated NFT on the spent input does NOT appear in any output -- the ledger would '
+	 . 'destroy it, with no error and no way back');
+	ok(!ctx_test_has_asset($b2['transaction'], $POLICY . 'deadbeef'),
+	   'the asset search finds something that was never there, so the check above proves nothing');
+}
+
+/* And when there is not enough to cover it, it must refuse rather than
+   quietly dropping the change output that the asset needs to live in. */
+$cfg3 = $cfg;
+$cfg3['utxos'] = array(utxo('cc', 0, $ADDR, 3000000, array($other => 1)));
+$b3 = ctx_build_mint($cfg3);
+ok(empty($b3['ok']), 'a wallet too poor to give the carried asset a home should be refused, not built');
+
+echo "\nnot enough ADA\n";
+$cfg4 = $cfg;
+$cfg4['utxos'] = array(utxo('dd', 0, $ADDR, 2000000));
+$b4 = ctx_build_mint($cfg4);
+ok(empty($b4['ok']), 'a wallet with 2 ADA should not be able to build this mint');
+ok(strpos((string) ($b4['error'] ?? ''), 'ADA') !== false,
+   'the refusal does not say the wallet is short of ADA: ' . ($b4['error'] ?? ''));
+
+echo "\nmany small UTxOs\n";
+$many = array();
+for ($i = 0; $i < 12; $i++) $many[] = utxo('0' . ($i % 10), $i, $ADDR, 1800000);
+$cfg5 = $cfg; $cfg5['utxos'] = $many;
+$b5 = ctx_build_mint($cfg5);
+ok(!empty($b5['ok']), 'could not build from many small UTxOs: ' . ($b5['error'] ?? ''));
+if (!empty($b5['ok'])) {
+	ok($b5['inputs'] > 1, 'expected several inputs to be needed');
+	$in = $b5['inputs'] * 1800000;
+	ok($in === $b5['ref_min'] + $b5['user_min'] + $b5['fee'] + $b5['change'],
+	   'value is not conserved across a multi-input selection');
+	printf("  %d inputs, fee %s\n", $b5['inputs'], ctx_ada($b5['fee']));
+}
+
+/* ---------------------------------------------------------------------------
+ * Determinism, and the live check.
+ * ------------------------------------------------------------------------- */
+echo "\ndeterminism\n";
+$again = ctx_build_mint($cfg);
+ok(!empty($again['ok']) && $again['transaction'] === $b['transaction'],
+   'the same inputs produce a DIFFERENT transaction, so the bytes depend on something unstated');
+
+echo "\nnothing in the libraries prints\n";
+foreach (array('lib/cbor-lib.php', 'lib/cardano-tx-lib.php') as $f) {
+	$src = (string) file_get_contents(__DIR__ . '/' . $f);
+	$src = preg_replace('!/\*.*?\*/!s', '', $src);
+	$n = preg_match_all('/\b(echo|print|var_dump|printf|print_r)\s*\(?/', $src);
+	ok($n === 0, "$f prints $n time(s) -- it is loaded by ajax endpoints that answer JSON");
+	ok(strpos($src, 'curl_close') === false,
+	   "$f calls curl_close(), which is deprecated in PHP 8.5 and PRINTS, corrupting a JSON response");
+}
+
+if (in_array('--live', $argv, true)) {
+	echo "\nlive: Koios answers on both networks\n";
+	foreach (array('preprod', 'mainnet') as $net) {
+		$lp = ctx_params($net);
+		ok(!empty($lp['ok']), "$net protocol parameters: " . ($lp['error'] ?? ''));
+		if (!empty($lp['ok'])) {
+			ok($lp['min_fee_a'] > 0 && $lp['min_fee_b'] > 0, "$net returned a zero fee rate");
+			ok($lp['utxo_cost'] > 0, "$net returned a zero utxo cost");
+			ok(ctx_tip_slot($net) > 0, "$net has no chain tip");
+			printf("  %-8s epoch %d, fee %d/%d, utxo cost %d\n",
+			       $net, $lp['epoch'], $lp['min_fee_a'], $lp['min_fee_b'], $lp['utxo_cost']);
+		}
+	}
+} else {
+	echo "\n  (run with --live to check Koios as well)\n";
+}
+
+echo "\n" . ($fail ? "FAILED: $fail check(s)\n" : "all transaction checks passed\n");
+exit($fail ? 1 : 0);

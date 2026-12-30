@@ -1,0 +1,691 @@
+<?php
+/*
+ * lib/cardano-tx-lib.php -- build and submit a CIP-68 mint without Anvil.
+ *
+ * WHY THIS EXISTS. Anvil does two things for this platform: it builds the
+ * transaction and it submits it. Everything that defines the collection is
+ * already ours -- the policy script, the policy id, the signing key, the
+ * witness, the datum, the artwork and its CID -- so Anvil was always a
+ * convenience rather than a dependency. This file removes the convenience.
+ *
+ * Three reasons, and the first is the one that made it urgent:
+ *
+ *   THE KEYS RETURN 403 ON EVERY PROCEDURE, both networks, including plain
+ *   reads, and their own documentation does not list a 403 at all. That is
+ *   with their support and may take days over a holiday.
+ *
+ *   A MINT COSTS ADA THROUGH THEM. The free Builder plan is pay-per-use at
+ *   roughly a fifth of an ADA per transaction and one ADA per mint, so a
+ *   several-hundred-piece collection is several hundred ADA for something we
+ *   can do ourselves.
+ *
+ *   AND A COLLECTION OUTLIVES A COMPANY. Minting on demand means the mint has
+ *   to work in five years. A policy is forever; a vendor's funding round is
+ *   not.
+ *
+ * SO THE SHAPE IS A SEAM, NOT A REPLACEMENT. lib/dhcmint-lib.php chooses a
+ * builder at call time, Anvil or this, and the resulting tokens are
+ * indistinguishable -- same policy, same asset names, same datum. If Anvil is
+ * down, the switch is a setting. If Anvil is gone, nothing is lost.
+ *
+ * WHAT IT HAS TO GET RIGHT, and each of these is a way to lose real money
+ * rather than a way to see an error:
+ *
+ *   THE TRANSACTION ID IS A HASH OF THE BODY'S BYTES. The node re-serialises
+ *   what it receives, so an encoding that is valid but not canonical signs
+ *   one transaction and submits another. It reports "invalid witness", which
+ *   reads as a key fault. lib/cbor-lib.php is canonical by construction and
+ *   is checked against the published RFC vectors.
+ *
+ *   THE FEE DEPENDS ON THE SIZE, AND THE SIZE DEPENDS ON THE FEE. Too low and
+ *   the node rejects it; too high and the difference is simply gone. Solved
+ *   by building the whole thing with correctly-sized dummy witnesses,
+ *   measuring, and settling.
+ *
+ *   EVERY OUTPUT NEEDS ITS MIN-ADA. Below it the node refuses; well above it
+ *   the surplus is locked in the output forever. Computed from the protocol
+ *   parameters against the real serialised output rather than guessed.
+ *
+ *   THE INPUTS MUST COVER THE OUTPUTS EXACTLY. Anything unaccounted for is
+ *   taken as fee by the node, silently.
+ *
+ * NOTHING IN THIS FILE PRINTS, and nothing in it signs with a key it was not
+ * handed. credentials-harness.php sweeps it for live output.
+ */
+
+require_once __DIR__ . '/cbor-lib.php';
+require_once __DIR__ . '/cardano-lib.php';
+
+/* ------------------------------------------------------------------ *
+ * The chain, read through Koios.
+ *
+ * We already hold a Koios token and already use it for wallet verification,
+ * so this adds no credential and no new account. Koios is also a federated
+ * set of community instances rather than one company, which is the point of
+ * the exercise.
+ * ------------------------------------------------------------------ */
+
+/** Koios serves each network from its own host. */
+function ctx_koios_base($network) {
+	if ($network === 'mainnet') return 'https://api.koios.rest/api/v1';
+	if ($network === 'preprod') return 'https://preprod.koios.rest/api/v1';
+	if ($network === 'preview') return 'https://preview.koios.rest/api/v1';
+	throw new InvalidArgumentException('ctx: unknown network ' . $network);
+}
+
+/**
+ * One Koios call. Returns array('ok','data','error','status').
+ *
+ * Never throws for a transport or API failure: a mint flow records a failure
+ * against a row, it does not unwind.
+ */
+function ctx_koios($network, $path, $post = null, $raw = null, $timeout = 25) {
+	$url = ctx_koios_base($network) . $path;
+	$ch  = curl_init($url);
+
+	$headers = array('accept: application/json');
+	if (function_exists('koios_token')) {
+		$tok = koios_token();
+		$exp = function_exists('koios_token_expires_in') ? koios_token_expires_in() : null;
+		if ($tok !== '' && ($exp === null || $exp > 0)) $headers[] = 'authorization: Bearer ' . $tok;
+	}
+
+	if ($raw !== null) {
+		/* submittx takes the transaction as raw CBOR, not as JSON. */
+		$headers[] = 'content-type: application/cbor';
+		curl_setopt($ch, CURLOPT_POST, true);
+		curl_setopt($ch, CURLOPT_POSTFIELDS, $raw);
+	} else if ($post !== null) {
+		$headers[] = 'content-type: application/json';
+		curl_setopt($ch, CURLOPT_POST, true);
+		curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($post));
+	}
+
+	curl_setopt_array($ch, array(
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => (int) $timeout,
+		CURLOPT_CONNECTTIMEOUT => 10,
+		CURLOPT_HTTPHEADER     => $headers,
+	));
+	$body   = curl_exec($ch);
+	$status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	$cerr   = curl_error($ch);
+	/*
+	 * NO curl_close(). It has done nothing since PHP 8.0 and is DEPRECATED in
+	 * 8.5, which does not merely warn in a log -- it prints. This file is
+	 * loaded by ajax/ endpoints that answer JSON, so a deprecation notice
+	 * ahead of the response corrupts it, and the browser reports a parse
+	 * error rather than anything resembling the cause. The handle is freed
+	 * when it goes out of scope.
+	 */
+	unset($ch);
+
+	if ($body === false) {
+		error_log("ctx koios $path: transport: $cerr");
+		return array('ok' => false, 'data' => null, 'status' => 0, 'error' => 'network error');
+	}
+	if ($status < 200 || $status >= 300) {
+		/* Koios puts the useful part in the body, so it is reported rather
+		   than replaced with the status -- the same lesson as Anvil's 403. */
+		return array('ok' => false, 'data' => null, 'status' => $status,
+		             'error' => trim(mb_substr((string) $body, 0, 300)) ?: ('HTTP ' . $status));
+	}
+	$j = json_decode($body, true);
+	return array('ok' => true, 'status' => $status, 'error' => '',
+	             'data' => $j === null ? trim((string) $body) : $j);
+}
+
+/**
+ * The protocol parameters this build needs, from the current epoch.
+ *
+ * READ EVERY TIME RATHER THAN HARD-CODED. These change at epoch boundaries by
+ * governance action, and a fee rate that is right today and stale in March
+ * produces a transaction the node rejects -- or worse, one it accepts while
+ * taking more than it should.
+ */
+function ctx_params($network) {
+	$r = ctx_koios($network, '/epoch_params?limit=1');
+	if (!$r['ok']) return array('ok' => false, 'error' => 'protocol parameters: ' . $r['error']);
+	$p = is_array($r['data']) ? ($r['data'][0] ?? null) : null;
+	if (!is_array($p)) return array('ok' => false, 'error' => 'protocol parameters: unreadable response');
+
+	$need = array('min_fee_a', 'min_fee_b', 'max_tx_size', 'coins_per_utxo_size');
+	foreach ($need as $k) {
+		if (!isset($p[$k])) return array('ok' => false, 'error' => 'protocol parameters: no ' . $k);
+	}
+	return array(
+		'ok'            => true, 'error' => '',
+		'min_fee_a'     => (int) $p['min_fee_a'],
+		'min_fee_b'     => (int) $p['min_fee_b'],
+		'max_tx_size'   => (int) $p['max_tx_size'],
+		'utxo_cost'     => (int) $p['coins_per_utxo_size'],
+		'epoch'         => (int) ($p['epoch_no'] ?? 0),
+	);
+}
+
+/** The current chain tip's slot, for a time-to-live. */
+function ctx_tip_slot($network) {
+	$r = ctx_koios($network, '/tip');
+	if (!$r['ok']) return 0;
+	$t = is_array($r['data']) ? ($r['data'][0] ?? null) : null;
+	return is_array($t) ? (int) ($t['abs_slot'] ?? 0) : 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * What a wallet hands us.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Take a CIP-30 UTxO apart.
+ *
+ * A wallet returns each UTxO as hex CBOR of [input, output]:
+ *
+ *   input  = [tx_hash(32 bytes), index]
+ *   output = either the old array form [address, value]
+ *            or the post-Alonzo map form {0: address, 1: value, ...}
+ *
+ * BOTH FORMS HAVE TO BE READ. Which one arrives depends on the wallet and on
+ * the era the UTxO was created in, not on anything we control -- a wallet
+ * with coins from before Babbage will hand back a mix. Supporting only the
+ * modern form means a player's oldest coins are invisible and their balance
+ * silently looks smaller than it is.
+ *
+ * Returns array('hash','index','address','lovelace','assets'=>unit=>qty).
+ */
+function ctx_parse_utxo($hex) {
+	$u = cbor_decode_hex($hex);
+	if (!is_array($u) || count($u) < 2) throw new RuntimeException('utxo: not a pair');
+
+	$in = $u[0];
+	if (!is_array($in) || count($in) < 2) throw new RuntimeException('utxo: bad input');
+	$hash  = (string) $in[0];
+	$index = (int) $in[1];
+
+	$out = $u[1];
+	$address = ''; $value = null;
+	if (isset($out['_tag'])) $out = $out['value'];           /* set/tag wrapper */
+
+	if (is_array($out) && isset($out[0]) && !is_array($out[0]) && count($out) >= 2 && !ctx_is_pairs($out)) {
+		/* old array form: [address, value] */
+		$address = (string) $out[0];
+		$value   = $out[1];
+	} else {
+		/* map form: pairs of (key, value) */
+		foreach ((array) $out as $pair) {
+			if (!is_array($pair) || count($pair) !== 2) continue;
+			if ($pair[0] === 0) $address = (string) $pair[1];
+			if ($pair[0] === 1) $value   = $pair[1];
+		}
+	}
+	if ($address === '' || $value === null) throw new RuntimeException('utxo: no address or value');
+
+	list($lovelace, $assets) = ctx_parse_value($value);
+	return array('hash' => $hash, 'index' => $index, 'address' => $address,
+	             'lovelace' => $lovelace, 'assets' => $assets);
+}
+
+/** Does this decoded array look like a list of key/value pairs (a map)? */
+function ctx_is_pairs($a) {
+	if (!is_array($a) || !count($a)) return false;
+	foreach ($a as $x) if (!is_array($x) || count($x) !== 2) return false;
+	return true;
+}
+
+/**
+ * A value is either a bare lovelace amount or [lovelace, multiasset].
+ * Returns array(lovelace, unit => quantity) with unit = policy . assetNameHex.
+ */
+function ctx_parse_value($v) {
+	if (!is_array($v)) return array((int) $v, array());
+	$lovelace = (int) ($v[0] ?? 0);
+	$assets   = array();
+	$ma = $v[1] ?? array();
+	foreach ((array) $ma as $byPolicy) {
+		if (!is_array($byPolicy) || count($byPolicy) !== 2) continue;
+		$policy = (string) $byPolicy[0];
+		foreach ((array) $byPolicy[1] as $byName) {
+			if (!is_array($byName) || count($byName) !== 2) continue;
+			$assets[$policy . (string) $byName[0]] = (int) $byName[1];
+		}
+	}
+	return array($lovelace, $assets);
+}
+
+/* ------------------------------------------------------------------ *
+ * Writing a value, an output and a datum.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Encode a value. A bare integer when there are no assets, which is both
+ * smaller and what every other builder emits for the common case.
+ *
+ * $assets is unit => quantity, where a unit is the 56-hex policy id followed
+ * by the asset name in hex -- the same key shape ctx_parse_utxo returns.
+ */
+function ctx_value($lovelace, $assets = array()) {
+	if (!$assets) return cbor_uint($lovelace);
+
+	$byPolicy = array();
+	foreach ($assets as $unit => $qty) {
+		if ((int) $qty === 0) continue;                  /* a zero is not an asset */
+		$policy = substr($unit, 0, 56);
+		$name   = substr($unit, 56);
+		$byPolicy[$policy][$name] = (int) $qty;
+	}
+	if (!$byPolicy) return cbor_uint($lovelace);
+
+	$outer = array();
+	foreach ($byPolicy as $policy => $names) {
+		$inner = array();
+		foreach ($names as $name => $qty) $inner[] = array(cbor_hex($name), cbor_uint($qty));
+		$outer[] = array(cbor_hex($policy), cbor_map($inner));
+	}
+	return cbor_array(array(cbor_uint($lovelace), cbor_map($outer)));
+}
+
+/**
+ * An output in the post-Alonzo map form.
+ *
+ * THE MAP FORM, NOT THE ARRAY FORM, because only the map form can carry an
+ * INLINE DATUM -- and the inline datum is the whole of CIP-68. The old
+ * [address, value] array has nowhere to put one.
+ *
+ * $inlineDatum is already-encoded Plutus data, or '' for none.
+ */
+function ctx_output($addressHex, $lovelace, $assets = array(), $inlineDatum = '') {
+	$m = array(
+		0 => cbor_hex($addressHex),
+		1 => ctx_value($lovelace, $assets),
+	);
+	/* datum_option = [0, hash] for a hash, [1, #6.24(bytes)] for inline. */
+	if ($inlineDatum !== '') {
+		$m[2] = cbor_array(array(cbor_uint(1), cbor_tag(24, cbor_bytes($inlineDatum))));
+	}
+	return cbor_uint_map($m);
+}
+
+/**
+ * The CIP-68 reference-token datum: constructor 0 of [metadata, version].
+ *
+ * THE KEYS AND THE STRING VALUES ARE BYTE STRINGS, NOT TEXT STRINGS, which is
+ * the detail that breaks a first implementation. CIP-68 defines metadata as
+ * { bytes => data }: the UTF-8 bytes of "Weapon Front" encoded as a byte
+ * string, not as a CBOR text string. They look alike in a pretty-printer and
+ * differ by one bit in the major type, and a reader expecting one will not
+ * find the other.
+ *
+ * ANYTHING OVER 64 BYTES BECOMES A LIST OF CHUNKS, the same rule CIP-25 has,
+ * because a Plutus byte string is capped at 64. None of our values reach it
+ * today -- the longest is an ipfs:// URI at 53 -- but a 48-character Fighter
+ * name in a script with multi-byte characters would, and silently producing
+ * an invalid datum is not a thing to leave to luck.
+ */
+function ctx_cip68_datum($metadata, $version = 1) {
+	$pairs = array();
+	foreach ($metadata as $k => $v) {
+		$pairs[] = array(cbor_bytes((string) $k), ctx_datum_value($v));
+	}
+	return cbor_constr(0, array(cbor_map($pairs), cbor_uint($version)));
+}
+
+/** One metadata value: an integer, a chunked byte string, or a nested map. */
+function ctx_datum_value($v) {
+	if (is_int($v))  return cbor_uint($v);
+	if (is_bool($v)) return cbor_uint($v ? 1 : 0);
+	if (is_array($v)) {
+		/* A list stays a list; an associative array becomes a map. */
+		if (array_keys($v) === range(0, count($v) - 1)) {
+			$items = array();
+			foreach ($v as $x) $items[] = ctx_datum_value($x);
+			return cbor_array($items);
+		}
+		$pairs = array();
+		foreach ($v as $k => $x) $pairs[] = array(cbor_bytes((string) $k), ctx_datum_value($x));
+		return cbor_map($pairs);
+	}
+	return ctx_datum_bytes((string) $v);
+}
+
+/** A string as one byte string, or as a list of 64-byte chunks if it is long. */
+function ctx_datum_bytes($s) {
+	if (strlen($s) <= 64) return cbor_bytes($s);
+	$chunks = array();
+	foreach (str_split($s, 64) as $c) $chunks[] = cbor_bytes($c);
+	return cbor_array($chunks);
+}
+
+/* ------------------------------------------------------------------ *
+ * The arithmetic that costs money when it is wrong.
+ * ------------------------------------------------------------------ */
+
+/**
+ * The minimum lovelace an output must carry, from Babbage onward:
+ *
+ *     (160 + |serialised output|) * coinsPerUTxOByte
+ *
+ * The 160 is the fixed overhead the ledger charges for the entry itself. The
+ * rest is measured against the REAL encoded output, which is why this takes
+ * the bytes rather than a description of them -- an output holding a token
+ * and an inline datum is far larger than a bare one, and guessing a constant
+ * is how an output ends up refused on mainnet after passing on preprod.
+ */
+function ctx_min_utxo($encodedOutput, $coinsPerUtxoByte) {
+	return (160 + strlen($encodedOutput)) * (int) $coinsPerUtxoByte;
+}
+
+/**
+ * An output's min-ADA, solved rather than estimated.
+ *
+ * The amount is part of what is being measured, so raising it can lengthen
+ * the encoding and raise the requirement again. Two or three passes settle
+ * it; it is bounded because each pass adds at most a couple of bytes.
+ */
+function ctx_min_utxo_for($addressHex, $assets, $inlineDatum, $coinsPerUtxoByte) {
+	$amount = 1000000;
+	for ($i = 0; $i < 8; $i++) {
+		$enc  = ctx_output($addressHex, $amount, $assets, $inlineDatum);
+		$need = ctx_min_utxo($enc, $coinsPerUtxoByte);
+		if ($need <= $amount) return $amount;
+		$amount = $need;
+	}
+	return $amount;
+}
+
+/** The fee for a transaction of this size: a * size + b. */
+function ctx_fee($size, $p) { return (int) ($p['min_fee_a'] * $size + $p['min_fee_b']); }
+
+/* ------------------------------------------------------------------ *
+ * Assembly.
+ * ------------------------------------------------------------------ */
+
+/**
+ * The transaction body.
+ *
+ * Keys are the ledger's: 0 inputs, 1 outputs, 2 fee, 3 ttl, 9 mint.
+ *
+ * INPUTS ARE WRITTEN AS A PLAIN ARRAY rather than Conway's tag-258 set. Both
+ * are accepted by current nodes and a plain array is what the long tail of
+ * tooling reads, so a transaction built here can be inspected anywhere.
+ */
+function ctx_body($inputs, $outputs, $fee, $ttl, $mint = '') {
+	$ins = array();
+	foreach ($inputs as $u) {
+		$ins[] = cbor_array(array(cbor_hex($u['hash']), cbor_uint($u['index'])));
+	}
+	$m = array(
+		0 => cbor_array($ins),
+		1 => cbor_array(array_values($outputs)),
+		2 => cbor_uint($fee),
+	);
+	if ($ttl > 0)    $m[3] = cbor_uint($ttl);
+	if ($mint !== '') $m[9] = $mint;
+	return cbor_uint_map($m);
+}
+
+/** The mint field: policy => asset name => quantity, quantities signed. */
+function ctx_mint($policyId, $assets) {
+	$inner = array();
+	foreach ($assets as $nameHex => $qty) $inner[] = array(cbor_hex($nameHex), cbor_int($qty));
+	return cbor_map(array(array(cbor_hex($policyId), cbor_map($inner))));
+}
+
+/**
+ * The witness set: 0 vkey witnesses, 1 native scripts.
+ *
+ * $witnesses is a list of array(vkeyHex, signatureHex).
+ */
+function ctx_witness_set($witnesses, $nativeScripts = array()) {
+	$m = array();
+	if ($witnesses) {
+		$w = array();
+		foreach ($witnesses as $pair) $w[] = cbor_array(array(cbor_hex($pair[0]), cbor_hex($pair[1])));
+		$m[0] = cbor_array($w);
+	}
+	if ($nativeScripts) {
+		$s = array();
+		foreach ($nativeScripts as $script) $s[] = $script;
+		$m[1] = cbor_array($s);
+	}
+	return cbor_uint_map($m);
+}
+
+/** [body, witness_set, is_valid, auxiliary_data] */
+function ctx_transaction($body, $witnessSet, $auxiliary = null) {
+	return cbor_array(array($body, $witnessSet, cbor_bool(true),
+	                        $auxiliary === null ? cbor_null() : $auxiliary));
+}
+
+/**
+ * A witness of the right SIZE but no meaning, for measuring.
+ *
+ * The fee depends on the size of the finished transaction, which includes
+ * signatures that cannot exist until the fee is known. Every Ed25519 vkey is
+ * 32 bytes and every signature 64, so a placeholder measures exactly right
+ * and the settled fee is correct rather than padded.
+ */
+function ctx_dummy_witness() {
+	return array(str_repeat('00', 32), str_repeat('00', 64));
+}
+
+/* ------------------------------------------------------------------ *
+ * The mint.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Choose inputs, largest first, until they cover the target.
+ *
+ * LARGEST FIRST, deliberately. It reaches the target in the fewest inputs,
+ * and every input added is ~40 more bytes of body and therefore more fee --
+ * so the cheapest selection is usually the shortest one. It also leaves the
+ * player's small UTxOs alone, which matters: a wallet ground down into dust
+ * by a mint is a wallet that cannot mint again.
+ *
+ * EVERY ASSET ON A CHOSEN INPUT IS CARRIED OUT AGAIN. A player's UTxO may
+ * hold other NFTs; anything not placed in an output is DESTROYED by the
+ * ledger, not returned. This is the single most expensive mistake available
+ * in this file, so the assets ride along in $carry and the caller must put
+ * them in the change output.
+ */
+function ctx_select_inputs($utxos, $target) {
+	usort($utxos, function ($a, $b) { return $b['lovelace'] - $a['lovelace']; });
+	$chosen = array(); $total = 0; $carry = array();
+	foreach ($utxos as $u) {
+		$chosen[] = $u;
+		$total   += $u['lovelace'];
+		foreach ($u['assets'] as $unit => $qty) {
+			$carry[$unit] = ($carry[$unit] ?? 0) + $qty;
+		}
+		if ($total >= $target) break;
+	}
+	return array('ok' => $total >= $target, 'inputs' => $chosen,
+	             'total' => $total, 'carry' => $carry);
+}
+
+/**
+ * Build an unsigned CIP-68 mint, ready for the wallet and then for us.
+ *
+ * $cfg needs: network, policy_id, policy_script (the JSON native script),
+ * asset_name (plain, e.g. DHC2F449), metadata (the datum map), ref_address
+ * and player_address and change_address (all hex, as CIP-30 returns them),
+ * and utxos (an array of CIP-30 hex strings).
+ *
+ * Returns array('ok','transaction','tx_id','fee','error', ...).
+ *
+ * THE FEE IS SETTLED, NOT ESTIMATED. The body is assembled with placeholder
+ * witnesses of the exact size the real ones will be, measured, priced, and
+ * reassembled with the new fee -- which changes the size again, by a byte or
+ * two, so it repeats until it stops moving. A fee that is merely "enough"
+ * means the difference is handed to the node for nothing on every mint.
+ */
+function ctx_build_mint($cfg) {
+	$no = function ($why) { return array('ok' => false, 'error' => $why); };
+
+	foreach (array('network','policy_id','policy_script','asset_name','metadata',
+	               'ref_address','player_address','change_address') as $k) {
+		if (empty($cfg[$k])) return $no('build: missing ' . $k);
+	}
+	if (empty($cfg['utxos'])) return $no('the wallet returned no UTxOs to spend');
+
+	/*
+	 * Parameters may be supplied, which is how the harness builds the same
+	 * transaction twice and gets the same bytes. Live by default: a fee rate
+	 * frozen into a test is a test that passes while the chain moves on.
+	 */
+	$p = isset($cfg['params']) ? $cfg['params'] : ctx_params($cfg['network']);
+	if (empty($p['ok'])) return $no($p['error'] ?? 'no protocol parameters');
+
+	/* The two CIP-68 asset names: (100) reference and (222) user. */
+	$refName  = cardano_cip68_asset_name(100, $cfg['asset_name']);
+	$userName = cardano_cip68_asset_name(222, $cfg['asset_name']);
+	$refUnit  = $cfg['policy_id'] . $refName;
+	$userUnit = $cfg['policy_id'] . $userName;
+
+	$utxos = array();
+	foreach ($cfg['utxos'] as $hex) {
+		try { $utxos[] = ctx_parse_utxo($hex); }
+		catch (Exception $e) { /* one unreadable UTxO must not sink the mint */ }
+	}
+	if (!$utxos) return $no('none of the wallet\'s UTxOs could be read');
+
+	$datum  = ctx_cip68_datum($cfg['metadata']);
+	$script = cardano_native_script_cbor($cfg['policy_script']);
+
+	/* What each output must carry before anything else is decided. */
+	$refMin  = ctx_min_utxo_for($cfg['ref_address'],    array($refUnit => 1),  $datum, $p['utxo_cost']);
+	$userMin = ctx_min_utxo_for($cfg['player_address'], array($userUnit => 1), '',     $p['utxo_cost']);
+
+	$ttl = isset($cfg['tip_slot']) ? (int) $cfg['tip_slot'] : ctx_tip_slot($cfg['network']);
+	if ($ttl > 0) $ttl += 7200;            /* two hours: long enough to sign, short enough to expire */
+
+	$mint = ctx_mint($cfg['policy_id'], array($refName => 1, $userName => 1));
+
+	/*
+	 * SETTLE. Start with a fee high enough that selection does not come up
+	 * short on the first pass, then let the measurement bring it down.
+	 */
+	$fee  = 500000;
+	$last = null;
+	for ($pass = 0; $pass < 8; $pass++) {
+		$sel = ctx_select_inputs($utxos, $refMin + $userMin + $fee + 1000000);
+		if (!$sel['ok']) {
+			return $no(sprintf('not enough ADA in the wallet: it holds %s and this mint needs about %s',
+				ctx_ada($sel['total']), ctx_ada($refMin + $userMin + $fee + 1000000)));
+		}
+
+		$change = $sel['total'] - $refMin - $userMin - $fee;
+		if ($change < 0) { $fee += 200000; continue; }
+
+		/* Everything the inputs carried, minus nothing -- the minted tokens
+		   are new and go to their own outputs, so change keeps the rest. */
+		$changeAssets = $sel['carry'];
+
+		$outputs = array(
+			ctx_output($cfg['ref_address'],    $refMin,  array($refUnit => 1),  $datum),
+			ctx_output($cfg['player_address'], $userMin, array($userUnit => 1), ''),
+		);
+		/* A change output below its own min-ADA cannot exist. Rather than
+		   produce an invalid transaction, fold it into the fee -- which is
+		   what every builder does, and is still the player's ADA going to
+		   the chain rather than to us. */
+		$changeOut = ctx_output($cfg['change_address'], $change, $changeAssets, '');
+		$changeMin = ctx_min_utxo($changeOut, $p['utxo_cost']);
+		if ($change < $changeMin) {
+			if ($changeAssets) { $fee += 200000; continue; }   /* assets MUST have a home */
+			$fee += $change; $change = 0;
+		} else {
+			$outputs[] = $changeOut;
+		}
+
+		$body = ctx_body($sel['inputs'], $outputs, $fee, $ttl, $mint);
+		/* Two signatures: the player's, and the policy key's. */
+		$wits = ctx_witness_set(array(ctx_dummy_witness(), ctx_dummy_witness()), array($script));
+		$tx   = ctx_transaction($body, $wits);
+
+		$size = strlen($tx);
+		if ($size > $p['max_tx_size']) return $no('the transaction is too large (' . $size . ' bytes)');
+
+		$want = ctx_fee($size, $p);
+		if ($want <= $fee && $fee - $want < 2000) {
+			/* Settled: the fee covers the size and is not wastefully over it. */
+			return array(
+				'ok'          => true, 'error' => '',
+				'transaction' => bin2hex($tx),
+				'body'        => bin2hex($body),
+				'tx_id'       => bin2hex(cardano_blake2b($body, 32)),
+				'fee'         => $fee,
+				'change'      => $change,
+				'inputs'      => count($sel['inputs']),
+				'ref_min'     => $refMin,
+				'user_min'    => $userMin,
+				'ttl'         => $ttl,
+				'asset_name'  => $cfg['asset_name'],
+				'policy_id'   => $cfg['policy_id'],
+			);
+		}
+		$last = $want;
+		$fee  = $want + 500;              /* a little headroom, settled next pass */
+	}
+	return $no('could not settle on a fee (last estimate ' . (int) $last . ' lovelace)');
+}
+
+/** Lovelace as a readable ADA string, for messages a player sees. */
+function ctx_ada($lovelace) {
+	return number_format($lovelace / 1000000, 2) . ' ADA';
+}
+
+/**
+ * Put our signatures into a transaction the wallet has already signed.
+ *
+ * The wallet returns a witness SET, not a transaction, because it signs
+ * partially -- so the two sets have to be merged rather than one replacing
+ * the other. Dropping the wallet's witness leaves the inputs unauthorised;
+ * dropping ours leaves the mint unauthorised. The node reports both as
+ * "missing witness", so the error does not say which half was lost.
+ */
+function ctx_attach_witnesses($txHex, $walletWitnessHex, $ourWitnesses, $nativeScripts) {
+	$all = array();
+
+	/* Whatever the wallet signed, kept verbatim. */
+	if ($walletWitnessHex !== '') {
+		$ws = cbor_decode_hex($walletWitnessHex);
+		foreach ((array) $ws as $pair) {
+			if (!is_array($pair) || count($pair) !== 2) continue;
+			if ($pair[0] !== 0) continue;                    /* key 0 = vkey witnesses */
+			foreach ((array) $pair[1] as $w) {
+				if (is_array($w) && count($w) >= 2) $all[] = array((string) $w[0], (string) $w[1]);
+			}
+		}
+	}
+	foreach ($ourWitnesses as $w) $all[] = $w;
+
+	$tx = cbor_decode_hex($txHex);
+	if (!is_array($tx) || count($tx) < 2) throw new RuntimeException('transaction: not an array');
+
+	/* The body is re-encoded from the original bytes, never from the decoded
+	   form -- a round trip through the decoder could reorder a map and change
+	   the transaction id, which is the thing everyone just signed. */
+	$body = cardano_tx_body_bytes($txHex);
+	return bin2hex(ctx_transaction($body, ctx_witness_set($all, $nativeScripts)));
+}
+
+/**
+ * Submit. Koios takes the raw CBOR and answers with the transaction id.
+ *
+ * NO ANVIL ANYWHERE IN THIS PATH. Koios is a federation of community
+ * instances rather than one company, and we already hold a token for it, so
+ * this adds no account and no single point of failure.
+ */
+function ctx_submit($txHex, $network) {
+	$raw = @hex2bin(trim($txHex));
+	if ($raw === false || $raw === '') return array('ok' => false, 'error' => 'transaction is not hex');
+
+	$r = ctx_koios($network, '/submittx', null, $raw, 60);
+	if (!$r['ok']) return array('ok' => false, 'error' => 'submit refused: ' . $r['error']);
+
+	$id = is_string($r['data']) ? trim($r['data'], " \t\n\r\"") : '';
+	if (!preg_match('/^[0-9a-f]{64}$/i', $id)) {
+		return array('ok' => false, 'error' => 'submitted, but the response was not a transaction id: '
+		                                     . mb_substr((string) $r['data'], 0, 200));
+	}
+	return array('ok' => true, 'error' => '', 'tx_hash' => strtolower($id));
+}
