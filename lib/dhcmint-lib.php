@@ -1493,8 +1493,18 @@ function dhcmint_masters_present() {
 
 function dhcmint_readiness($conn, $network) {
 	$out = array();
-	$add = function ($label, $ok, $detail = '') use (&$out) {
-		$out[] = array('label' => $label, 'ok' => (bool) $ok, 'detail' => $detail);
+	/*
+	 * ADVISORY ROWS DO NOT BLOCK A MINT.
+	 *
+	 * dhcmint_ready() is false if ANY row is false, and it gates the mint --
+	 * so a row added here for visibility alone would stop every mint on the
+	 * network the moment the thing it watches went quiet. A Discord webhook
+	 * is the example: worth seeing on the page, never worth refusing a paid
+	 * mint over. Advisory rows are reported and ignored by the gate.
+	 */
+	$add = function ($label, $ok, $detail = '', $advisory = false) use (&$out) {
+		$out[] = array('label' => $label, 'ok' => (bool) $ok, 'detail' => $detail,
+		               'advisory' => (bool) $advisory);
 	};
 
 	$add('Ed25519 and BLAKE2b available', cardano_sodium_kind() !== 'none', cardano_sodium_kind());
@@ -1602,11 +1612,29 @@ function dhcmint_readiness($conn, $network) {
 	     !function_exists('ipfs_configured') ? 'lib/ipfs-lib.php not loaded'
 	       : (ipfs_configured() ? ipfs_provider() : ipfs_why_not()));
 
+	/*
+	 * WHETHER ANYONE WILL HEAR ABOUT IT. Advisory: a silent Discord must
+	 * never refuse a mint. It is on the page because the announcements are
+	 * the visible half of a community test -- if the webhook is missing, the
+	 * mints still work and nobody watching knows they happened, which looks
+	 * exactly like nothing working.
+	 */
+	$hook = function_exists('getMintsWebhook') ? trim((string) getMintsWebhook()) : '';
+	$add('Mint announcements (Discord)', $hook !== '',
+	     !function_exists('getMintsWebhook')
+	       ? 'getMintsWebhook() is not defined in credentials/webhooks_credentials.php'
+	       : ($hook !== '' ? 'posting to the mints channel'
+	                       : 'defined but empty, so announcements go nowhere'),
+	     true);
+
 	return $out;
 }
 
 function dhcmint_ready($conn, $network) {
-	foreach (dhcmint_readiness($conn, $network) as $r) if (!$r['ok']) return false;
+	foreach (dhcmint_readiness($conn, $network) as $r) {
+		if (!empty($r['advisory'])) continue;
+		if (!$r['ok']) return false;
+	}
 	return true;
 }
 

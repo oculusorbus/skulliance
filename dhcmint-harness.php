@@ -778,14 +778,19 @@ ok(strpos($pv, 'ipfs_pin') === false,
    'the preview pins, so reviewing a queue would spend the storage a refusal is meant to save');
 ok(strpos($pv, 'admin_require()') !== false, 'the preview is not admin-only');
 
-/* A queue nobody is told about is a queue players wait in. */
+/*
+ * A queue nobody is told about is a queue players wait in.
+ *
+ * This used to grep dhcmint_request for skl_discordmsg() and for the channel
+ * name directly. Both moved into the shared announcer, and the first check
+ * went on passing anyway -- a COMMENT in the function names skl_discordmsg(),
+ * which is all a substring search ever wanted. The guard and the channel are
+ * asserted where they now live, below; what belongs here is only that the
+ * request reaches the announcer at all.
+ */
 $rqf = fn_body($mint_src, 'dhcmint_request');
-ok(strpos($rqf, 'skl_discordmsg(') !== false,
+ok(strpos($rqf, 'dhcmint_announce(') !== false,
    'nothing announces a mint request, so the review depends on somebody remembering to look');
-ok(strpos($rqf, "function_exists('skl_discordmsg')") !== false,
-   'the announcement is not guarded, so the library breaks where webhooks.php is not loaded');
-ok(strpos($rqf, "'mints'") !== false,
-   'mint announcements go to the default channel rather than their own');
 $wh = (string) @file_get_contents(__DIR__ . '/webhooks.php');
 ok(strpos($wh, '$channel == "mints"') !== false, 'webhooks.php has no mints channel');
 ok(strpos($wh, "function_exists('getMintsWebhook')") !== false,
@@ -823,6 +828,25 @@ ok(strpos($rf2, 'dhcmint_announce(') > strpos($rf2, "'confirmed'"),
  . 'would still be celebrated');
 $sb = fn_body($mint_src, 'dhcmint_submit_native');
 ok(strpos($sb, 'dhcmint_announce(') === false, 'submitting announces, but submitted is not minted');
+
+/*
+ * AND A SILENT DISCORD MUST NOT REFUSE A PAID MINT. The webhook is on the
+ * readiness page because the announcements are the visible half of a
+ * community test -- but dhcmint_ready() is false if any row is false and it
+ * gates the mint, so a row added for visibility alone would stop every mint
+ * on the network the moment Discord went quiet.
+ */
+$rdy = fn_body($mint_src, 'dhcmint_readiness');
+ok(strpos($rdy, 'getMintsWebhook') !== false,
+   'readiness says nothing about the webhook, so a silent channel looks like a dead mint');
+ok(preg_match("/getMintsWebhook.*?\n\s*true\);/s", $rdy) === 1,
+   'the webhook row is not advisory, so a missing Discord webhook would block every mint');
+ok(strpos(fn_body($mint_src, 'dhcmint_ready'), "advisory") !== false,
+   'the gate does not skip advisory rows, so anything added for visibility refuses mints');
+$amp = @file_get_contents(__DIR__ . '/admin-mint.php');
+ok(strpos($amp, "empty(\$x['advisory'])") !== false,
+   'the readiness banner ignores the advisory flag, so it would read "not ready" while the '
+ . 'gate happily mints -- a diagnostics page disagreeing with the thing it diagnoses');
 
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image');

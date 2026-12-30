@@ -157,7 +157,10 @@ signs or submits anything.</p>
 
 <?php foreach (anvil_networks() as $net):
 	$ready = dhcmint_readiness($conn, $net);
-	$allOk = true; foreach ($ready as $x) if (!$x['ok']) $allOk = false;
+	/* Advisory rows are shown but do not make a network "not ready" -- the
+	   same rule dhcmint_ready() applies, restated here because this banner
+	   is computed separately and would otherwise disagree with the gate. */
+	$allOk = true; foreach ($ready as $x) if (!$x['ok'] && empty($x['advisory'])) $allOk = false;
 	$c = $mx_counts[$net] ?? array();
 ?>
 <div class="adm-card">
@@ -180,8 +183,14 @@ signs or submits anything.</p>
   <table class="adm-table">
     <?php foreach ($ready as $x): ?>
     <tr>
-      <td style="width:1.6rem"><?php echo $x['ok'] ? '<span class="ok-dot">&#10003;</span>' : '<b class="warn">&#10007;</b>'; ?></td>
-      <td><?php echo htmlspecialchars($x['label']); ?></td>
+      <td style="width:1.6rem"><?php
+        if ($x['ok'])                 echo '<span class="ok-dot">&#10003;</span>';
+        else if (!empty($x['advisory'])) echo '<b style="color:#d7a93b">&#8211;</b>';
+        else                          echo '<b class="warn">&#10007;</b>';
+      ?></td>
+      <td><?php echo htmlspecialchars($x['label']); ?><?php
+        if (!$x['ok'] && !empty($x['advisory'])) echo ' <small>(does not block minting)</small>';
+      ?></td>
       <td><small><?php echo htmlspecialchars($x['detail']); ?></small></td>
     </tr>
     <?php endforeach; ?>
