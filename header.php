@@ -780,6 +780,16 @@ if (is_file(__DIR__ . '/lib/impersonate-lib.php')) {
 		           locations, soldiers and gear to build its starting position. -->
 		      <a href="guardians.php">Guardians</a>
 		      <a href="dhcfighters.php">DHC Fighters</a>
+		      <?php /* Minting a Fighter onto Cardano. Its own page rather than a
+		               panel on the Fighters page: it needs a wallet, a network
+		               and a sequence of steps that each take real seconds, none
+		               of which belongs next to a trait picker. Hidden entirely
+		               while the gate is shut, so nobody finds a page that can
+		               only tell them no. */
+		            if (function_exists('dhcmint_is_open')
+		                && (dhcmint_is_open($conn, 'preprod') || dhcmint_is_open($conn, 'mainnet'))): ?>
+		      <a href="dhcmint.php">Mint</a>
+		      <?php endif; ?>
 		      <!-- The real Arena, wired to the platform: real Fighters, a real
 		           opponent, a server that owns every rule, real trait drops. The
 		           throwaway it grew out of is still in the repo as

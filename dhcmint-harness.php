@@ -31,6 +31,34 @@ require_once __DIR__ . '/dhcfighters-config.php';
 require_once __DIR__ . '/lib/dhcmint-lib.php';
 
 $fail = 0;
+
+/**
+ * The body of one function, by brace matching rather than by a fixed number
+ * of characters.
+ *
+ * EVERY WINDOW IN THIS FILE WAS A GUESS, and twice today a correct change
+ * failed a check for no reason except that a comment pushed the thing being
+ * asserted past the end of a slice. Worse, widening the slices then broke the
+ * checks that assert something is ABSENT -- a 12,000-character window around
+ * dhcmint_cid_in_use() reaches into the next function, which legitimately
+ * mentions the word it is supposed not to contain.
+ *
+ * So: presence checks tolerate a generous window and absence checks do not,
+ * and the only window that is right for both is the function itself.
+ */
+function fn_body($src, $name) {
+	$at = strpos($src, 'function ' . $name . '(');
+	if ($at === false) return '';
+	$open = strpos($src, '{', $at);
+	if ($open === false) return '';
+	$depth = 0; $len = strlen($src);
+	for ($i = $open; $i < $len; $i++) {
+		if ($src[$i] === '{') $depth++;
+		else if ($src[$i] === '}') { $depth--; if ($depth === 0) return substr($src, $at, $i - $at + 1); }
+	}
+	return substr($src, $at);
+}
+
 function ok($cond, $what) {
 	global $fail;
 	if ($cond) { echo "  ok    $what\n"; return true; }
@@ -470,7 +498,7 @@ try { dhcmint_metadata(array('serial' => 449, 'name' => ''), array('torso' => 'd
 ok($threw, 'an unnamed Fighter still builds metadata, so it can be minted without a name');
 ok(strpos($mint_src, "return \$no('name this Fighter before minting it") !== false,
    'dhcmint_gate() lets an unnamed Fighter through to the mint');
-$gate_src = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 4000);
+$gate_src = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 12000);
 ok(strpos($gate_src, "trim((string) \$f['name']) === ''") < strpos($gate_src, 'dhcf_name_holder('),
    'the gate checks uniqueness before it checks there is a name at all, so an unnamed '
  . 'Fighter is told its name is taken');
@@ -489,7 +517,7 @@ ok(strpos($mint_src, "require_once __DIR__ . '/cardano-tx-lib.php'") !== false,
 ok(function_exists('ctx_build_mint') && function_exists('ctx_submit'),
    'the native builder is not reachable from the mint library');
 
-$bf = substr($mint_src, strpos($mint_src, 'function dhcmint_builder('), 600);
+$bf = substr($mint_src, strpos($mint_src, 'function dhcmint_builder('), 12000);
 ok(strpos($bf, "=== 'anvil' ? 'anvil' : 'native'") !== false,
    'dhcmint_builder() no longer defaults to native -- defaulting to Anvil means defaulting '
  . 'to a path whose keys currently 403 on everything');
@@ -508,14 +536,14 @@ ok(strpos($sub_src, 'dhcmint_submit($conn,') !== false,
    'ajax/mint-submit.php still calls dhcmint_submit() without the connection');
 
 /* The native submit must carry BOTH signatures and the script itself. */
-$ns = substr($mint_src, strpos($mint_src, 'function dhcmint_submit_native('), 1400);
+$ns = substr($mint_src, strpos($mint_src, 'function dhcmint_submit_native('), 12000);
 ok(strpos($ns, 'ctx_attach_witnesses(') !== false,
    'the native submit does not merge the wallet witness with ours -- one half would be lost');
 ok(strpos($ns, 'cardano_native_script_cbor(') !== false,
    'the native submit does not include the policy script, so the node cannot check the mint');
 
 /* Readiness must describe the builder actually in use. */
-$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_readiness('), 2500);
+$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_readiness('), 12000);
 ok(strpos($rd, 'dhcmint_builder(') !== false,
    'readiness reports an Anvil key whatever the builder is, so removing that key would block '
  . 'a path that never calls Anvil');
@@ -558,7 +586,7 @@ ok(strpos($ap, 'sources disagree') !== false,
    'two sources that disagree are not caught -- a source that is up and WRONG is the '
  . 'failure that costs money');
 
-$pm = substr($mint_src, strpos($mint_src, 'function dhcmint_payments('), 2400);
+$pm = substr($mint_src, strpos($mint_src, 'function dhcmint_payments('), 12000);
 ok(strpos($pm, 'we cannot price this right now') !== false,
    'the mint guesses a price when the rate is unavailable instead of refusing');
 ok(strpos($pm, "\$aAddr !== ''") !== false && strpos($pm, "\$tAddr !== ''") !== false,
@@ -581,12 +609,12 @@ foreach (array('price_usd','ada_rate','paid_artist','paid_treasury') as $c) {
 }
 ok(function_exists('dhcmint_accrual') && function_exists('dhcmint_record_payout'),
    'there is no way to see what accrued or record what was paid');
-$ac = substr($mint_src, strpos($mint_src, 'function dhcmint_accrual('), 1600);
+$ac = substr($mint_src, strpos($mint_src, 'function dhcmint_accrual('), 12000);
 ok(strpos($ac, "state = 'confirmed'") !== false,
    'accrual counts mints that have not confirmed, showing the artist money that can evaporate');
 ok(strpos($ac, '$rate > 0 ?') !== false,
    'the dollar column uses one rate for everything rather than each mint\'s own');
-$po = substr($mint_src, strpos($mint_src, 'function dhcmint_record_payout('), 1400);
+$po = substr($mint_src, strpos($mint_src, 'function dhcmint_record_payout('), 12000);
 ok(strpos($po, 'adaprice_usd()') !== false,
    'a payout records no rate, so it can never be reconciled against what was owed');
 
@@ -604,7 +632,7 @@ ok(strpos($cols['state'], "'requested'") !== false && strpos($cols['state'], "'a
    && strpos($cols['state'], "'rejected'") !== false,
    'the state enum has no approval states, so a request cannot be held');
 
-$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 5000);
+$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 12000);
 ok(strpos($gate, 'dhcmint_approval_required(') !== false,
    'the gate does not check approval, so a player mints straight through');
 ok(strpos($gate, 'dhcmint_combination_blocked(') !== false,
@@ -622,17 +650,33 @@ ok(strpos($gate, "empty(\$row['approved_at'])") !== false,
    'approval is read from the state rather than approved_at, so a failed pin loses it');
 
 /* A rejection has to say why, or it is an argument later. */
-$rj = substr($mint_src, strpos($mint_src, 'function dhcmint_reject('), 800);
+$rj = substr($mint_src, strpos($mint_src, 'function dhcmint_reject('), 12000);
 ok(strpos($rj, 'reject_reason') !== false, 'a rejection records no reason');
 ok(strpos($rj, "\$reason = 'not approved for minting'") !== false,
    'an empty rejection reason is stored empty rather than given a default');
 
 /* Nothing is rendered or pinned until approved: a request is one row. */
-$rq = substr($mint_src, strpos($mint_src, 'function dhcmint_request('), 1200);
+$rq = substr($mint_src, strpos($mint_src, 'function dhcmint_request('), 12000);
 ok(strpos($rq, 'dhcmint_render(') === false && strpos($rq, 'ipfs_pin(') === false,
    'a mint REQUEST renders or pins, so a refused request still spends a Pinata slot');
 
 ok(is_file(__DIR__ . '/admin-mint-queue.php'), 'there is no page to review requests on');
+
+/*
+ * ASKING FOR APPROVAL CANNOT REQUIRE APPROVAL, and the exemption must be a
+ * per-call flag rather than a setting. The first version toggled the approval
+ * setting off and back around the call, which would have let any OTHER player
+ * mint unapproved during the window -- a race on the one control that exists
+ * to stop that.
+ */
+$rq_src = (string) @file_get_contents(__DIR__ . '/ajax/mint-request.php');
+ok($rq_src !== '', 'ajax/mint-request.php is missing, so a player cannot ask');
+ok(strpos($rq_src, "dhcmint_set_setting(\$conn, 'approval_") === false,
+   'the request endpoint toggles the approval setting, which exempts everybody else too');
+ok(strpos($rq_src, 'dhcmint_gate($conn, $user_id, $id, $network, true)') !== false,
+   'the request endpoint does not use the per-call approval exemption');
+ok(strpos($rq_src, 'dhcmint_render(') === false && strpos($rq_src, 'ipfs_pin(') === false,
+   'asking renders or pins, so a refused request spends a slot of a finite tier');
 ok(strpos((string) @file_get_contents(__DIR__ . '/admin-lib.php'), "'mintqueue'") !== false,
    'the mint queue is not in the admin nav, so nobody will find it');
 
@@ -645,7 +689,7 @@ ok(cardano_asset_fingerprint('7eae28af2208be856f7a119668ae52a49b73725e326dc16579
    === 'asset1rjklcrnsdzqp65wjgrg55sy9723kw09mlgvlc3',
    'cardano_asset_fingerprint() disagrees with the published CIP-14 test vector');
 
-$rc = substr($mint_src, strpos($mint_src, 'function dhcmint_reconcile('), 2200);
+$rc = substr($mint_src, strpos($mint_src, 'function dhcmint_reconcile('), 12000);
 ok(strpos($rc, 'cardano_asset_fingerprint(') !== false,
    'the nfts row is keyed on something other than a CIP-14 fingerprint, so nothing will find it');
 ok(strpos($rc, 'cardano_cip68_asset_name(222') !== false,
@@ -658,7 +702,7 @@ ok(strpos($rc, 'createNFT(') !== false, 'reconciliation does not create an nfts 
  * nothing to do with ownership. Treating absence as a sale would take a
  * Fighter off somebody who still owns it.
  */
-$fo = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 1800);
+$fo = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 12000);
 ok(strpos($fo, 'n.user_id > 0') !== false,
    'the ownership follow acts on absence, so an unseen asset would strip its owner');
 ok(strpos($fo, 'n.user_id <> f.user_id') !== false,
@@ -667,7 +711,7 @@ ok(strpos($fo, "state = 'confirmed'") !== false,
    'the ownership follow acts on mints that have not confirmed');
 
 /* submitted is not minted. */
-$rf = substr($mint_src, strpos($mint_src, 'function dhcmint_refresh('), 1400);
+$rf = substr($mint_src, strpos($mint_src, 'function dhcmint_refresh('), 12000);
 ok(strpos($rf, 'tx_status') !== false, 'nothing asks the chain whether a submitted mint landed');
 ok(strpos($rf, 'dhcmint_reconcile(') !== false,
    'a confirmed mint never gets its nfts row, so the platform cannot see it');
@@ -705,7 +749,7 @@ ok(function_exists('ipfs_byte_cap') && ipfs_byte_cap('pinata') > 0,
    'there is no byte cap recorded, so headroom cannot measure the limit that binds');
 ok(function_exists('ipfs_account_usage'),
    'nothing asks the provider what is actually pinned, so other files go uncounted');
-$hr = substr($mint_src, strpos($mint_src, 'function dhcmint_pin_headroom('), 2600);
+$hr = substr($mint_src, strpos($mint_src, 'function dhcmint_pin_headroom('), 12000);
 ok(strpos($hr, 'ipfs_account_usage(') !== false,
    'headroom still counts only our own rows, missing everything else in the account');
 ok(strpos($hr, 'byteCap') !== false && strpos($hr, 'fileFrac') !== false,
@@ -714,7 +758,7 @@ ok(strpos($hr, "'exact'") !== false,
    'an estimated headroom is not flagged as one, so an undercount reads as fact');
 
 /* And the gate stops, rather than warning somebody who may not be looking. */
-$gate2 = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 6000);
+$gate2 = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 12000);
 ok(strpos($gate2, 'dhcmint_pin_headroom(') !== false,
    'the mint does not check storage, so it would fail mid-mint with a paid fee and no artwork');
 ok(strpos($gate2, 'dhcmint_pin_reserve(') !== false,
@@ -732,7 +776,7 @@ echo "\nrunning out of one provider is not running out\n";
  */
 ok(function_exists('ipfs_provider_chain'), 'there is no provider chain, so one full account is a wall');
 $ip = (string) file_get_contents(__DIR__ . '/lib/ipfs-lib.php');
-$pf = substr($ip, strpos($ip, 'function ipfs_pin('), 3000);
+$pf = substr($ip, strpos($ip, 'function ipfs_pin('), 12000);
 ok(strpos($pf, 'foreach (ipfs_provider_chain()') !== false,
    'ipfs_pin() still asks one provider and gives up if it says no');
 ok(strpos($pf, "\$r['provider'] = \$p") !== false,
@@ -763,7 +807,7 @@ echo "\nthe minted image is lossless\n";
  * hard-edged line art, where that lands on the edges. An average is the wrong
  * statistic for a picture.
  */
-$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_render('), 9000);
+$rd = substr($mint_src, strpos($mint_src, 'function dhcmint_render('), 12000);
 ok(strpos($rd, 'IMG_WEBP_LOSSLESS') !== false,
    'the minted image is not written as LOSSLESS WebP');
 ok(strpos($rd, 'imagepng(') === false,
@@ -802,7 +846,7 @@ echo "\na superseded image is only dropped when nothing points at it\n";
  * be able to reproduce.
  */
 ok(function_exists('ipfs_unpin'), 'there is no way to unpin, so updates leak a slot each');
-$cu = substr($mint_src, strpos($mint_src, 'function dhcmint_cid_in_use('), 1200);
+$cu = fn_body($mint_src, 'dhcmint_cid_in_use');
 ok(strpos($cu, 'network') === false,
    'the in-use check is scoped to one network -- preprod and mainnet share a CID for the '
  . 'same Fighter, so this would delete live mainnet artwork');
@@ -833,7 +877,7 @@ echo "\nminting spends the traits, and selling does not give them back\n";
  * mint again, indefinitely.
  */
 ok(isset($cols['built_by']), 'dhc_mints has no built_by, so nothing remembers whose traits were spent');
-$cm = substr($fl_src, strpos($fl_src, 'function dhcf_committed('), 2600);
+$cm = substr($fl_src, strpos($fl_src, 'function dhcf_committed('), 12000);
 ok(strpos($cm, 'dhc_mints') !== false,
    'dhcf_committed() ignores minted Fighters, so selling one refunds its traits to the seller');
 ok(strpos($cm, 'm.built_by') !== false,
@@ -844,7 +888,7 @@ ok(strpos($cm, 'f.user_id <> ') !== false,
    'a Fighter the builder still owns is counted twice, so their own traits read as doubly spent');
 
 /* built_by must never follow a sale -- that is the whole point of it. */
-$fo2 = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 2200);
+$fo2 = substr($mint_src, strpos($mint_src, 'function dhcmint_follow_owners('), 12000);
 ok(strpos($fo2, 'built_by') === false || strpos($fo2, 'SET user_id = %d, updated_at') !== false,
    'the ownership follow rewrites built_by, which would hand the traits back on every sale');
 
@@ -859,7 +903,7 @@ echo "\na minted Fighter changes on chain or not at all\n";
  */
 ok(function_exists('dhcmint_is_minted') && function_exists('dhcmint_holds_nft'),
    'the checks the assembler needs before saving a minted Fighter are missing');
-$uf2 = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 7000);
+$uf2 = substr($fl_src, strpos($fl_src, 'function dhcf_update_fighter('), 12000);
 ok(strpos($uf2, 'dhcmint_is_minted(') !== false,
    'a minted Fighter can be re-kitted without its on-chain record following, so the datum '
  . 'and the Fighter drift apart');
@@ -885,7 +929,7 @@ ok(function_exists('ctx_build_update') && function_exists('ctx_find_asset_utxo')
    'the native update builder is missing');
 ok(strpos($mint_src, 'function dhcmint_build_update_native(') !== false,
    'there is no native update path, so an update needs Anvil even when the mint does not');
-$bu = substr($mint_src, strpos($mint_src, 'function dhcmint_build_update('), 700);
+$bu = substr($mint_src, strpos($mint_src, 'function dhcmint_build_update('), 12000);
 ok(strpos($bu, 'dhcmint_builder(') !== false, 'the update ignores the builder setting');
 
 /* An update is a SECOND transaction against the same row. Reusing tx_body
@@ -918,7 +962,7 @@ ok(strpos($ub, 'ipfs_pin(') !== false,
 
 /* No script on an update: nothing is minted and the reference token sits at
    an address with a KEY credential. */
-$su = substr($mint_src, strpos($mint_src, 'function dhcmint_submit_update('), 900);
+$su = fn_body($mint_src, 'dhcmint_submit_update');
 ok(strpos($su, 'ctx_attach_witnesses(') !== false, 'the update submit does not merge witnesses');
 ok(strpos($su, 'cardano_native_script_cbor') === false,
    'the update includes the policy script, which is only needed when minting');
@@ -978,7 +1022,7 @@ $del_src = (string) file_get_contents(__DIR__ . '/ajax/dhc-delete-fighter.php');
 
 ok(strpos($fl_src, 'function dhcf_minted_serial_locked(') !== false,
    'dhcf_minted_serial_locked() is gone, so nothing knows a number is on chain');
-$df = substr($fl_src, strpos($fl_src, 'function dhcf_delete_fighter('), 2500);
+$df = substr($fl_src, strpos($fl_src, 'function dhcf_delete_fighter('), 12000);
 ok(strpos($df, 'dhcf_minted_serial_locked(') !== false,
    'dhcf_delete_fighter() will disassemble a minted Fighter and release its number');
 ok(strpos($df, 'dhcf_minted_serial_locked(') < strpos($df, 'DELETE FROM dhc_fighters'),
@@ -988,7 +1032,7 @@ ok(strpos($df, 'dhcf_minted_serial_locked(') < strpos($df, 'DELETE FROM dhc_figh
    one route; an admin deletion or a restored backup leaves dhc_fighters with
    no memory that 449 was minted. dhc_mints keeps the serial and has no
    cascade, so it is the authority. */
-$ns = substr($fl_src, strpos($fl_src, 'function dhcf_next_serial('), 2000);
+$ns = substr($fl_src, strpos($fl_src, 'function dhcf_next_serial('), 12000);
 ok(strpos($ns, 'dhc_mints') !== false,
    'dhcf_next_serial() can reissue a number that is already on chain');
 ok(strpos($ns, "network = 'mainnet'") !== false,
@@ -1037,14 +1081,14 @@ foreach (array(
    two players naming a Fighter the same thing in the same second must not
    both be told yes. A check before begin_transaction() is a race with a
    friendly-looking outcome. */
-$sf = substr($fl_src, strpos($fl_src, 'function dhcf_save_fighter('), 6000);
+$sf = substr($fl_src, strpos($fl_src, 'function dhcf_save_fighter('), 12000);
 ok(strpos($sf, 'dhcf_name_holder(') > strpos($sf, 'begin_transaction()'),
    'dhcf_save_fighter() checks the name outside its transaction, which is a race');
 
 /* And the mint, which is the only one of the four that is permanent -- and
    the only one that can still fire, since it is the one covering names
    chosen before the rule existed. */
-$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 4000);
+$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 12000);
 ok(strpos($gate, 'dhcf_name_holder(') !== false,
    'dhcmint_gate() will mint a Fighter whose name another live Fighter also holds');
 

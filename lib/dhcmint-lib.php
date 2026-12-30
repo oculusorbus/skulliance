@@ -1260,7 +1260,7 @@ function dhcmint_fighter_for_user($conn, $userId, $fighterId) {
  * One function so three endpoints cannot drift about what "allowed"
  * means. Returns array('ok','error','fighter','traits').
  */
-function dhcmint_gate($conn, $userId, $fighterId, $network) {
+function dhcmint_gate($conn, $userId, $fighterId, $network, $skipApproval = false) {
 	$no = function ($why) { return array('ok' => false, 'error' => $why,
 	                                     'fighter' => null, 'traits' => array()); };
 	if ($userId <= 0)                     return $no('not signed in');
@@ -1355,7 +1355,17 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 	 * IPFS timeout. The approval is a fact about the request, not a stage of
 	 * it.
 	 */
-	if (dhcmint_approval_required($conn, $network)) {
+	/*
+	 * $skipApproval is for ajax/mint-request.php and nothing else: the act of
+	 * ASKING for approval cannot require approval. Every other rule in this
+	 * function still applies, which is the point of passing a flag rather
+	 * than letting that endpoint re-check a subset by hand.
+	 *
+	 * The first version of this toggled the approval SETTING around the call
+	 * -- which would have let any other player mint unapproved during the
+	 * window. A global switch is the wrong tool for a per-call exemption.
+	 */
+	if (!$skipApproval && dhcmint_approval_required($conn, $network)) {
 		$row = dhcmint_row($conn, $f['id'], $network);
 		$state = (string) ($row['state'] ?? '');
 		if ($state === 'rejected') {
