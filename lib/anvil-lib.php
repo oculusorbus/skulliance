@@ -16,20 +16,18 @@
  * cover the JavaScript SDK; the wire format was read out of
  * @ada-anvil/sdk-server on npm. That means:
  *
- *   base     https://prod.api.ada-anvil.app   (ONE host for every network)
- *   auth     x-api-key: <key>
- *   query    GET  /<router>.<procedure>?input=<url-encoded json>
- *   mutation POST /<router>.<procedure>   body = <json>
+ *   base     preprod.api.ada-anvil.app  or  prod.api.ada-anvil.app
+ *   prefix   /v2/services
+ *   auth     x-api-key: <key>, and the key is BOUND TO ITS HOST
+ *   query    GET  <base>/v2/services/<router>.<procedure>?input=<json>
+ *   mutation POST <base>/v2/services/<router>.<procedure>  body = <json>
  *   success  {"result":{"data":<payload>}}
- *   failure  {"error":{"message":...,"code":...,"data":{...}}}
+ *   failure  {"error":{...}} from tRPC, or {"message":...} from the edge
  *
- * THERE IS NO SEPARATE TESTNET HOST. The network is a FIELD on the
- * calls that take one, usually `network` ("mainnet"|"preprod") and on
- * submit a boolean `mainnet`. Anvil's own SDK derives one from the
- * other. That is a trap worth naming: a missing network field does not
- * fail, it picks a default, and the default is not preprod. Every
- * wrapper here therefore takes an explicit $network and refuses to
- * guess -- see anvil_network_guard().
+ * The network is ALSO a field on the calls that take one (`network`, or
+ * a boolean `mainnet` on submit), and a missing one does not fail -- it
+ * picks a default that is not preprod. So every wrapper here takes an
+ * explicit $network and refuses to guess; see anvil_network_guard().
  *
  * NOTHING IN THIS FILE PRINTS. It loads an API key, so
  * credentials-harness.php sweeps it for live output. Errors come back
@@ -174,8 +172,20 @@ function anvil_call($proc, $input, $kind, $network, $timeout = 60) {
 		error_log("anvil $proc: $msg");
 		return array('ok' => false, 'data' => $j['error'], 'status' => $status, 'error' => $msg);
 	}
+
+	/*
+	 * A REFUSAL AT THE EDGE IS NOT SHAPED LIKE A tRPC ERROR. It arrives
+	 * as a bare {"message": ...}, sometimes with the service, the org and
+	 * a requestId -- all of which are the useful part. Reporting "HTTP
+	 * 403" and throwing that away is what sent me looking at the policy
+	 * key when Anvil had already said the key lacked a permission.
+	 */
 	if ($status < 200 || $status >= 300) {
-		return array('ok' => false, 'data' => $j, 'status' => $status, 'error' => "HTTP $status");
+		$msg = (string) ($j['message'] ?? '');
+		if ($msg !== '' && !empty($j['service'])) $msg .= ' [' . $j['service'] . ']';
+		if ($msg !== '' && !empty($j['requestId'])) $msg .= ' requestId ' . $j['requestId'];
+		return array('ok' => false, 'data' => $j, 'status' => $status,
+		             'error' => $msg !== '' ? $msg : "HTTP $status");
 	}
 
 	return array('ok' => true, 'status' => $status, 'error' => '',
