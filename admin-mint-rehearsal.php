@@ -106,8 +106,13 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
 
 <div class="adm-card">
   <h4>2. Connect a wallet</h4>
-  <p class="adm-note">It must be set to <b>preprod</b>. A mainnet wallet is refused by the
-  server, which reads the network out of the address header rather than trusting the page.</p>
+  <p class="adm-note">It must be set to <b>Preprod</b> &mdash; <b class="warn">not Preview</b>.
+  A mainnet wallet is refused by the server, which reads the network out of the address
+  header rather than trusting the page. <b>Preview cannot be refused the same way:</b>
+  every Cardano testnet shares network id 0, so a Preview wallet reports as "testnet"
+  and its address decodes as preprod. Nothing here can tell them apart. A Preview wallet
+  therefore connects cleanly and then fails at Build or Submit, because its UTxOs do not
+  exist on preprod &mdash; if Build rejects the inputs, check the network in Lace first.</p>
   <div id="rh-wallets"></div>
   <p class="adm-note" id="rh-wallet-state">Not connected.</p>
 </div>

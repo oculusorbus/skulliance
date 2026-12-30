@@ -311,7 +311,16 @@ function cardano_addr_network($addrHex) {
 	if ($b === false || $b === '') return '';
 	$net = ord($b[0]) & 0x0f;
 	if ($net === 1) return 'mainnet';
-	if ($net === 0) return 'preprod';   /* every testnet shares network id 0 */
+	/*
+	 * EVERY TESTNET SHARES NETWORK ID 0, so this cannot distinguish preprod
+	 * from preview and does not pretend to -- it answers 'preprod' because
+	 * that is the testnet this platform uses. A PREVIEW wallet therefore
+	 * passes every network check on the way in and fails at Build or Submit
+	 * instead, because its UTxOs do not exist on preprod. There is no fix
+	 * from the address alone; admin-mint-rehearsal.php says so where someone
+	 * is about to connect one.
+	 */
+	if ($net === 0) return 'preprod';
 	return '';
 }
 
