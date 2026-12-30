@@ -63,6 +63,16 @@ require_once __DIR__ . '/cardano-tx-lib.php';
  * once rather than four endpoints each having to remember.
  */
 require_once __DIR__ . '/ipfs-lib.php';
+/*
+ * The measured gateway list. Required HERE rather than left to the caller,
+ * for the second time in this file: dhcmint_public_image() called
+ * ipfs_gateways() behind a function_exists() guard and nothing loaded the
+ * file that defines it, so the guard did its job silently and every Discord
+ * announcement fell back to ipfs.io -- which lib/ipfs-gateways.php records as
+ * answering this server with 429. A guard that hides a missing dependency is
+ * a guard that turns a fatal into a wrong answer.
+ */
+require_once __DIR__ . '/ipfs-gateways.php';
 
 /*
  * The readers every other page uses -- settings, "is it open", the minted
@@ -2447,10 +2457,22 @@ function dhcmint_discount($conn, $userId, $network) {
  */
 function dhcmint_public_image($cid) {
 	if (trim((string) $cid) === '') return '';
-	$g = function_exists('ipfs_gateways') ? ipfs_gateways() : array();
-	$base = $g ? rtrim((string) $g[0], '/') : 'https://ipfs.io/ipfs';
+	return dhcmint_gateway_base() . rawurlencode($cid);
+}
+
+/**
+ * The gateway base, with its trailing slash, for a caller that appends its
+ * own CID -- the mint page builds the URL in JavaScript.
+ *
+ * BEST-FIRST FROM THE MEASURED LIST. Not ipfs.io, which that file records as
+ * answering this server with 429; the first entry is whatever actually
+ * responded when the gateways were last probed.
+ */
+function dhcmint_gateway_base() {
+	$g    = function_exists('ipfs_gateways') ? array_values(ipfs_gateways()) : array();
+	$base = !empty($g[0]) ? rtrim((string) $g[0], '/') : 'https://ipfs.filebase.io/ipfs';
 	if (substr($base, -5) !== '/ipfs') $base .= '/ipfs';
-	return $base . '/' . rawurlencode($cid);
+	return $base . '/';
 }
 
 /**

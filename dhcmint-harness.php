@@ -957,9 +957,26 @@ ok(!preg_match("~dhcmint_set_state\([^)]*'confirmed'~", $st_src),
  . 'and made less');
 
 /* The artwork has to come from a gateway that answers the outside world. */
-$pi = fn_body($mint_src, 'dhcmint_public_image');
+$pi = fn_body($mint_src, 'dhcmint_public_image') . fn_body($mint_src, 'dhcmint_gateway_base');
 ok(strpos($pi, 'ipfs_gateways()') !== false,
    'the announced image uses a hardcoded gateway rather than the measured list');
+/*
+ * AND THE FILE THAT DEFINES ipfs_gateways() IS ACTUALLY LOADED.
+ *
+ * Second time in this library. The call sits behind a function_exists()
+ * guard, nothing required lib/ipfs-gateways.php, and so the guard did its job
+ * silently and every announcement fell back to ipfs.io -- which that same
+ * file records as answering this server with 429. A guard over a missing
+ * dependency does not prevent a failure, it converts a fatal into a wrong
+ * answer, which is the harder one to notice.
+ */
+$mint_code = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $mint_src);
+ok(preg_match('~require(_once)?[^;]*ipfs-gateways~', $mint_code) === 1,
+   'dhcmint-lib calls ipfs_gateways() without loading the file that defines it, so the '
+ . 'guard silently falls back to a gateway measured as refusing this server');
+ok(strpos($pi, 'ipfs.io') === false && strpos(fn_body($mint_src, 'dhcmint_gateway_base'), "'https://ipfs.io") === false,
+   'ipfs.io is the fallback, and lib/ipfs-gateways.php records it as 429 to this server');
+
 ok(strpos($pi, 'mypinata.cloud') === false,
    'the announced image points at our dedicated gateway, which answers 403 to everybody else');
 

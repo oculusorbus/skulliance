@@ -107,7 +107,7 @@ include 'header.php';
 #dm-done .box{width:100%;max-width:420px;text-align:center;position:relative}
 
 /* The art, and a ring that turns while the chain is deciding. */
-#dm-done .art{position:relative;width:min(300px,72vw);aspect-ratio:1;margin:0 auto 18px;
+#dm-done .art{position:relative;width:min(340px,78vw);aspect-ratio:1;margin:0 auto 18px;
   background:#050c14;overflow:hidden;border:1px solid rgba(0,200,160,.3)}
 #dm-done .art img{position:absolute;inset:0;width:100%;height:100%}
 #dm-done .ring{position:absolute;inset:-11px;border:2px solid transparent;
@@ -322,6 +322,10 @@ include 'header.php';
      mint on the one screen that must not be ambiguous. */
   var SCAN    = <?php echo json_encode(dhcmint_explorer_base($dm_net)); ?>;
   var TESTNET = <?php echo $dm_test ? 'true' : 'false'; ?>;
+  /* The first gateway that answered when the providers were last measured --
+     the same one the Discord announcement uses, so if one is wrong both are
+     wrong and it gets noticed once rather than never. */
+  var GATEWAY = <?php echo json_encode(dhcmint_gateway_base()); ?>;
   var api = null, tx = null, picked = null;
   var log = document.getElementById('dm-log');
   if (!log) return;
@@ -577,6 +581,33 @@ include 'header.php';
     el.querySelector('.scan').href = SCAN + (d.tx_hash || '');
     el.classList.add('on', 'landed');
     sparks(el);
+    realArt(el, d.image_cid);
+  }
+
+  /*
+   * THEN SWAP IN THE ACTUAL MINTED PICTURE.
+   *
+   * The clone is the 250px web art: the right Fighter, drawn from a different
+   * set of files. The token points at a 2500px render whose torso plates are
+   * stamped into the masters, so the two are not pixel-for-pixel the same
+   * image -- and this screen is the one saying "this is what you own".
+   *
+   * So: the clone appears instantly and the real one replaces it WHEN AND IF
+   * it arrives. No spinner, no layout shift, no grey box. A gateway having a
+   * slow night costs the player nothing, because what is already on screen is
+   * the same Fighter.
+   */
+  function realArt(el, cid) {
+    if (!cid) return;
+    var img = new Image();
+    img.onload = function () {
+      var art = el.querySelector('.art');
+      if (!art || !el.classList.contains('on')) return;
+      art.querySelectorAll('img').forEach(function (i) { i.remove(); });
+      img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+      art.appendChild(img);
+    };
+    img.src = GATEWAY + encodeURIComponent(cid);
   }
 
   function esc(t) {
