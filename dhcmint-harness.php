@@ -735,9 +735,13 @@ ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
  * for the owner's twelve skulls, and the 25% cap hid that from the
  * arithmetic without hiding it from the sentence on screen.
  */
-ok(strpos(nocomm(fn_body($mint_all, 'dhcmint_diamond_count')), 'COUNT(DISTINCT d.diamond_skull_id)') !== false,
+$dc = nocomm(fn_body($mint_all, 'dhcmint_diamond_count'));
+ok(strpos($dc, 'COUNT(DISTINCT d.diamond_skull_id)') !== false,
    'the Diamond Skull count counts delegations rather than skulls, so a holder is told '
  . 'they have hundreds');
+ok(strpos($dc, 'nfts s ON s.id = d.diamond_skull_id') !== false,
+   'it joins on the delegated NFT rather than the skull, which answers "how many skulls '
+ . 'are my NFTs attached to" -- you can delegate to somebody else\'s skull');
 ok(function_exists('dhcmint_dhc2_discount') && dhcmint_dhc2_discount(1) === 5
    && dhcmint_dhc2_discount(9) === 5 && dhcmint_dhc2_discount(0) === 0,
    'holding the original DHC2 collection earns nothing, or scales per piece');
