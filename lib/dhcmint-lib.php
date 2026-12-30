@@ -2416,9 +2416,29 @@ function dhcmint_stale_list($conn, $network) {
 		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
 		 LEFT  JOIN users u ON u.id = m.user_id
 		 WHERE m.network = '%s' AND m.state IN ('submitted','confirmed')
-		   AND (m.datum_stale = 1 OR (m.approved_hash <> '' AND m.approved_hash <> f.traits_hash))
-		 ORDER BY m.updated_at ASC LIMIT 200", $conn->real_escape_string($network)));
-	if ($r) while ($row = $r->fetch_assoc()) $out[] = $row;
+		 ORDER BY m.updated_at ASC LIMIT 500", $conn->real_escape_string($network)));
+
+	/*
+	 * FILTERED IN PHP, BY THE SAME COMPARISON THE PLAYER'S PAGE USES.
+	 *
+	 * The first version asked SQL for datum_stale = 1 or a mismatched
+	 * approved_hash, and found nothing -- because the Fighter it was supposed
+	 * to find had neither. Its flag was never set (the row still said
+	 * 'submitted' when it was edited, and mark_stale only matched confirmed)
+	 * and it was approved before approved_hash existed, so that column is
+	 * empty. The player's page listed it and this one said zero.
+	 *
+	 * dhcmint_datum_behind() is the definition. It hashes the traits the mint
+	 * actually recorded and compares them to the Fighter's live hash, which
+	 * SQL cannot do -- and which is why the two disagreed in the first place:
+	 * one of them was asking a proxy question.
+	 */
+	if ($r) while ($row = $r->fetch_assoc()) {
+		if (!empty($row['datum_stale'])
+		    || dhcmint_datum_behind($row['traits'] ?? '', $row['traits_hash'] ?? '')) {
+			$out[] = $row;
+		}
+	}
 	return $out;
 }
 

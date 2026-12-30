@@ -1421,6 +1421,14 @@ ok(strpos($q_src, 'should always be empty') === false,
 ok(preg_match('~mq_stale.*?value="approve"~s', $q_src) === 1,
    'a changed Fighter cannot be approved from the review page, so nothing can ever clear '
  . 'it and the player waits for ever');
+/*
+ * ONE DEFINITION OF "BEHIND", used by the player's page and the review list
+ * alike. They disagreed once -- the page offered an update and the queue said
+ * zero -- because the queue asked SQL a proxy question (a flag, or a
+ * mismatched approved_hash) about a row that had neither.
+ */
+ok(strpos(nocomm(fn_body($mint_src, 'dhcmint_stale_list')), 'dhcmint_datum_behind(') !== false,
+   'the review list decides staleness differently from the page that sends people to it');
 ok(preg_match('~mq_stale.*?mq-zoom~s', $q_src) === 1,
    'the changed build cannot be inspected, which is the one thing the reviewer needs to '
  . 'see before clearing it');
