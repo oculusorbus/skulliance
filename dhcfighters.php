@@ -1158,6 +1158,7 @@ function dhcf_board_html($rows) {
    * A flag instead, so each writer knows whether the text is still theirs.
    */
   var sayIsNote = false;
+
   function msg(t, good) {
     say.textContent = t;
     say.style.color = good ? 'var(--ochre)' : '#ff5c5c';
@@ -1174,6 +1175,14 @@ function dhcf_board_html($rows) {
   var REQUIRED = <?php echo json_encode(DHCF_REQUIRED); ?>;
   var saveBtn  = document.getElementById('dhcfSave');
 
+  /* Declared here rather than beside the watcher further down, because
+     syncSave() reads nameTaken and runs on load: a `var` that is hoisted but
+     not yet assigned is undefined, which is not '' and would disable Save on
+     a fresh page. And after saveBtn, which editingId reads. */
+  var nameEl    = document.getElementById('dhcfName');
+  var editingId = saveBtn ? saveBtn.getAttribute('data-edit') : '';
+  var nameTaken = '';
+
   function missingRequired() {
     var sel = (window.DHC_SELECTION && window.DHC_SELECTION()) || {};
     return REQUIRED.filter(function (slot) { return !sel[slot]; });
@@ -1188,11 +1197,15 @@ function dhcf_board_html($rows) {
     // refused by the server -- the button has to reflect what will happen.
     var issues = (window.DHC_SELECTION_ISSUES && window.DHC_SELECTION_ISSUES()) || [];
 
-    saveBtn.disabled = missing.length > 0 || issues.length > 0;
+    saveBtn.disabled = missing.length > 0 || issues.length > 0 || nameTaken !== '';
 
     var note = '';
     if (missing.length) note = 'Needs a ' + missing.join(', ') + ' to save.';
     else if (issues.length) note = issues[0].why;
+    /* Last, so a half-built Fighter is told what it still needs before it is
+       told about the name -- the parts are the blocking problem, the name is
+       the one they can fix while they keep building. */
+    else if (nameTaken !== '') note = nameTaken;
 
     saveBtn.title = note || 'Save this Fighter';
     if (note) {
@@ -1232,6 +1245,46 @@ function dhcf_board_html($rows) {
      filled in during its own init rather than in response to anything. */
   window.addEventListener('load', function () { setTimeout(syncSave, 0); });
 
+  /*
+   * IS THE NAME FREE? Asked as it is typed.
+   *
+   * Fighter names are unique and the server is where that is enforced, in
+   * the same transaction as the trait-combination check. But a rule only
+   * discovered at the moment of saving is a rule that costs the player the
+   * whole build first -- they pick nine traits, name it, press Save and are
+   * told the name belongs to somebody else. So the answer is fetched while
+   * they are still in the field, and the Save button carries it.
+   *
+   * Debounced, and every reply checks the field still holds the name it
+   * asked about: two requests in flight can land out of order, and the
+   * slower one must not overwrite the newer answer.
+   */
+  var nameTimer = null;
+  if (nameEl) {
+    nameEl.addEventListener('input', function () {
+      if (nameTimer) clearTimeout(nameTimer);
+      /* Clear immediately. Holding a stale refusal while they edit the name
+         keeps the button disabled against a name nobody has yet checked. */
+      if (nameTaken !== '') { nameTaken = ''; syncSave(); }
+      var asked = nameEl.value;
+      if (asked.trim() === '') return;
+      nameTimer = setTimeout(function () {
+        fetch('ajax/dhc-name-available.php', {
+          method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: 'name=' + encodeURIComponent(asked) +
+                (editingId ? '&id=' + encodeURIComponent(editingId) : '')
+        }).then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (nameEl.value !== asked) return;          /* a newer answer wins */
+            nameTaken = (d && d.ok && !d.available) ? d.short : '';
+            syncSave();
+          })
+          .catch(function () { /* advisory: the save still checks */ });
+      }, 400);
+    });
+  }
+
   saveBtn.addEventListener('click', function () {
     var sel = (window.DHC_SELECTION && window.DHC_SELECTION()) || {};
     if (!Object.keys(sel).length) { msg('Pick some traits first.', false); return; }
@@ -1244,9 +1297,8 @@ function dhcf_board_html($rows) {
     /* Editing an existing Fighter or creating a new one -- same canvas, same
        validation, different endpoint. The id on the button is the whole
        difference, and it is only there in edit mode. */
-    var editId = saveBtn.getAttribute('data-edit');
+    var editId = editingId;
     var url    = editId ? 'ajax/dhc-update-fighter.php' : 'ajax/dhc-save-fighter.php';
-    var nameEl = document.getElementById('dhcfName');
     var body   = 'traits=' + encodeURIComponent(JSON.stringify(sel)) +
                  (editId ? '&id=' + encodeURIComponent(editId)
                          : '&name=' + encodeURIComponent(nameEl ? nameEl.value : ''));
@@ -1323,18 +1375,36 @@ function dhcf_board_html($rows) {
     });
   });
 
+  /*
+   * RENAME. Fighter names are unique, so this can be refused -- and before
+   * the rule existed the handler ignored the answer entirely, which meant a
+   * name that could not be saved looked exactly like one that was until the
+   * next page load put the old one back.
+   *
+   * On a refusal it reopens the prompt seeded with what they typed, with the
+   * reason above it. Starting from blank after being told no is the part
+   * that makes a unique-name rule feel like an argument.
+   */
+  function renameFighter(card, seed, why) {
+    var label = 'Name for this Fighter (blank to use its number):';
+    var name  = prompt(why ? why + '\n\n' + label : label, seed);
+    if (name === null) return;
+    fetch('ajax/dhc-rename-fighter.php', {
+      method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'id=' + card.dataset.id + '&name=' + encodeURIComponent(name)
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.ok) { card.querySelector('.nm').textContent = d.display; return; }
+        renameFighter(card, name, d.message || 'Could not save that name.');
+      })
+      .catch(function () { alert('Network error.'); });
+  }
+
   document.querySelectorAll('.dhcf-rename').forEach(function (b) {
     b.addEventListener('click', function () {
       var card = b.closest('.dhcf-card');
-      var cur  = card.querySelector('.nm').textContent;
-      var name = prompt('Name for this Fighter (blank to use its number):', cur);
-      if (name === null) return;
-      fetch('ajax/dhc-rename-fighter.php', {
-        method: 'POST', credentials: 'same-origin',
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: 'id=' + card.dataset.id + '&name=' + encodeURIComponent(name)
-      }).then(function (r) { return r.json(); })
-        .then(function (d) { if (d.ok) card.querySelector('.nm').textContent = d.display; });
+      renameFighter(card, card.querySelector('.nm').textContent, '');
     });
   });
 

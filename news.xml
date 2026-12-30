@@ -33,6 +33,21 @@
     <language>en</language>
 
     <item>
+      <title>Every Fighter name is now one of a kind</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-29-unique-fighter-names</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 +0000</pubDate>
+      <category>DHC Fighters</category>
+      <description>A Fighter name can only belong to one Fighter. The assembler tells you while you are still typing if a name is taken, and the Save button waits until you pick another. Renaming works the same way. Case and spacing do not get you around it, and disassembling a Fighter releases its name for anyone to use.</description>
+      <content:encoded><![CDATA[**A trait set could only exist once. A name could exist any number of times.** That gap has been there for the whole life of the builder - the rename box trimmed what you typed to 48 characters and saved it, and nothing anywhere compared it to anything.
+
+It is closed now, at the point where you choose the name rather than at the point where you save. Type a name another Fighter already answers to and the line under the Save bar says which number holds it, and Save stays greyed until you change it. Rename one later and you get the same answer, with the prompt reopening on what you typed so you are editing rather than starting over.
+
+Three things that might not be obvious. **Case and spacing do not count as different** - *Red Reaper*, *red reaper* and *Red&nbsp;&nbsp;Reaper* are one name. **Another Fighter's number does not count as free** either, even though no Fighter stores its number as a name. And **disassembling a Fighter releases its name**, the same way it already released its number and its combination - the character is gone, so holding the word for it forever would just be hoarding.
+
+A handful of Fighters were named before this existed and may share a name with another. Nothing happens to them, and nobody is renamed from the outside.]]></content:encoded>
+    </item>
+    <item>
       <title>Trait names cleaned up across the Fighter builder</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-29-fighter-trait-names</guid>

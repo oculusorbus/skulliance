@@ -1332,6 +1332,12 @@ function admin_tab_groups() {
 			   with the art beside it. Reports and proposes; it never
 			   writes trait-index.json, which the art pipeline owns. */
 			'traitaudit' => array('admin-trait-audit.php', 'Trait Names'),
+			/* Whether any two Fighters are called the same thing. The
+			   uniqueness rule is not retroactive -- it arrived after
+			   hundreds had been named with no check at all, so whether
+			   the table is clean is a separate question from whether the
+			   rule is in place. */
+			'dhcnames'   => array('admin-dhc-names.php', 'Fighter Names'),
 			/* Whether the Fighter mint can run: keys, policy, IPFS and
 			   full-resolution art. Read-only about money -- it never
 			   builds, signs or submits anything. */

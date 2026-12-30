@@ -354,6 +354,18 @@ piece makes a collision essentially impossible.
 
 Disassembling a Fighter releases its combination for anyone to build again.
 
+**And so can a name.** Every Fighter is born with a number — **DHC2F421** and
+upward, carrying on from where the original Digital Hell Citizens 2 collection
+stopped — and you can give it a name instead. That name is yours alone: if
+another Fighter already answers to it, the assembler says so while you are
+still typing, and the Save button waits until you have picked something else.
+Renaming one later goes through the same check.
+
+Case and spacing do not get you a second copy of a name — *Red Reaper*, *red
+reaper* and *Red  Reaper* are all the same name as far as this is concerned.
+Neither does typing another Fighter's number. Disassembling a Fighter releases
+its name the same way it releases its number and its combination.
+
 ## What a Fighter can do
 
 Rarity score is what a Fighter is **worth**. It is not what it can **do**, and

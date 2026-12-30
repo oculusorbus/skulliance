@@ -1076,7 +1076,7 @@ function dhcf_save_fighter($conn, $user_id, $traits, $name = '') {
 		                  . dhcf_missing_hint($missing), null);
 	}
 
-	$name  = trim(mb_substr((string)$name, 0, 48));
+	$name  = dhcf_clean_name($name);
 	$json  = json_encode($clean);
 
 	$conn->begin_transaction();
@@ -1096,6 +1096,17 @@ function dhcf_save_fighter($conn, $user_id, $traits, $name = '') {
 		 * race with a friendly-looking outcome -- both told yes, one of them
 		 * wrong.
 		 */
+		/*
+		 * AND THE NAME, checked here for exactly the reason the combination
+		 * below is: two players naming a Fighter the same thing in the same
+		 * second must not both be told yes. Before the save, so the player
+		 * never gets as far as owning a name they cannot keep.
+		 */
+		if ($name !== '') {
+			$held = dhcf_name_holder($conn, $name);
+			if ($held) { $conn->rollback(); return array(false, dhcf_name_taken_message($held), null); }
+		}
+
 		$taken = dhcf_hash_holder($conn, dhcf_traits_hash($clean));
 		if ($taken) {
 			$conn->rollback();
@@ -1315,13 +1326,141 @@ function dhcf_delete_fighter($conn, $user_id, $fighter_id) {
 	return $conn->query($sql) && $conn->affected_rows > 0;
 }
 
-/** Rename, or clear the override by passing ''. */
+/**
+ * Rename, or clear the override by passing ''. Returns [ok, message].
+ *
+ * IT USED TO RETURN A BARE BOOLEAN AND NEVER REFUSE ANYTHING, which is how
+ * the platform ended up able to hold two Fighters with the same name. The
+ * name is going into on-chain metadata beside the serial, so a duplicate is
+ * no longer only a cosmetic collision -- it is two permanent records
+ * claiming to be the same character.
+ */
 function dhcf_rename_fighter($conn, $user_id, $fighter_id, $name) {
-	$name = trim(mb_substr((string)$name, 0, 48));
+	$name = dhcf_clean_name($name);
+	if ($name !== '') {
+		$held = dhcf_name_holder($conn, $name, (int)$fighter_id);
+		if ($held) return array(false, dhcf_name_taken_message($held));
+	}
 	$sql = sprintf("UPDATE dhc_fighters SET name = %s, updated_at = NOW() WHERE id = %d AND user_id = %d",
 		$name === '' ? 'NULL' : "'" . $conn->real_escape_string($name) . "'",
 		(int)$fighter_id, (int)$user_id);
-	return $conn->query($sql);
+	if (!$conn->query($sql)) return array(false, 'Could not save that name.');
+	return array(true, '');
+}
+
+/*
+ * ------------------------------------------------------------------
+ * FIGHTER NAMES ARE UNIQUE. The three functions below are the whole rule.
+ *
+ * WHY IT MATTERS MORE THAN IT USED TO. A given name was decoration while a
+ * Fighter lived only in this database -- two "Reaper"s were a curiosity.
+ * Minting changes that: the name travels into the token's metadata and
+ * cannot be edited afterwards, so two Fighters sharing one is two permanent
+ * records claiming to be the same character. The rule is enforced at the
+ * earliest point a name is chosen rather than at the mint, because by the
+ * mint the player has lived with the name for weeks and being told to
+ * change it then is the worse moment to find out.
+ *
+ * A DISASSEMBLED FIGHTER DOES NOT HOLD ITS NAME, the same way it does not
+ * hold its serial or its trait combination (see dhcf_hash_holder). The
+ * character no longer exists; reserving a word for it forever would be
+ * hoarding.
+ * ------------------------------------------------------------------
+ */
+
+/**
+ * The one form a name is stored and compared in.
+ *
+ * Canonicalising on the way IN is what lets the comparison stay a plain
+ * case-insensitive match: collapse runs of whitespace here and "Red  Reaper"
+ * can never be stored as a second "Red Reaper". Doing it the other way --
+ * storing whatever was typed and normalising in SQL -- means an expression
+ * per comparison and one of them being forgotten.
+ *
+ * mb_ereg_replace, not preg_replace, so a non-breaking space pasted in from
+ * somewhere else collapses too; \s in PCRE without /u does not match one.
+ */
+function dhcf_clean_name($name) {
+	$name = (string) $name;
+	if (function_exists('mb_ereg_replace')) {
+		$name = (string) mb_ereg_replace('[[:space:]]+', ' ', $name);
+	} else {
+		$name = preg_replace('/\s+/u', ' ', $name);
+	}
+	return trim(mb_substr($name, 0, 48));
+}
+
+/**
+ * Who already has this name, or null. Excludes one Fighter so renaming a
+ * Fighter to what it is already called does not refuse itself.
+ *
+ * TWO WAYS A NAME CAN BE TAKEN, and only the first is obvious:
+ *
+ *   1. Another live Fighter is called it.
+ *   2. It is another live Fighter's NUMBER. Nothing stores "DHC2F000421" in
+ *      the name column -- dhcf_display_name() derives it from the serial --
+ *      so a player typing that string would shadow a Fighter that has no
+ *      given name at all, and two cards in the Collection would read the
+ *      same with nothing in either row to explain it.
+ *
+ * Returns the serial and username, like dhcf_hash_holder, so the refusal can
+ * say which Fighter and whose.
+ */
+function dhcf_name_holder($conn, $name, $exclude_id = 0) {
+	$name = dhcf_clean_name($name);
+	if ($name === '') return null;
+
+	$sql = sprintf("SELECT f.serial, u.username FROM dhc_fighters f
+	                INNER JOIN users u ON u.id = f.user_id
+	                WHERE LOWER(TRIM(f.name)) = LOWER('%s') AND f.disassembled_at IS NULL%s
+	                LIMIT 1",
+		$conn->real_escape_string($name),
+		$exclude_id ? ' AND f.id <> ' . (int)$exclude_id : '');
+	$res = $conn->query($sql);
+	if ($res && $res->num_rows) return $res->fetch_assoc();
+
+	/* Case 2. The prefix is config, so this reads it rather than spelling it. */
+	$pat = '/^' . preg_quote(DHCF_SERIAL_PREFIX, '/') . '0*(\d+)$/i';
+	if (preg_match($pat, $name, $m)) {
+		$sql = sprintf("SELECT f.serial, u.username FROM dhc_fighters f
+		                INNER JOIN users u ON u.id = f.user_id
+		                WHERE f.serial = %d AND f.disassembled_at IS NULL%s
+		                LIMIT 1",
+			(int)$m[1], $exclude_id ? ' AND f.id <> ' . (int)$exclude_id : '');
+		$res = $conn->query($sql);
+		if ($res && $res->num_rows) return $res->fetch_assoc();
+	}
+	return null;
+}
+
+/** The refusal, worded the same wherever it is raised. */
+function dhcf_name_taken_message($held) {
+	return 'That name is taken — ' . dhcf_default_name((int)$held['serial'])
+		. ', built by ' . $held['username'] . '. Fighter names are unique, so pick another.';
+}
+
+/**
+ * Every name held by more than one live Fighter. For admin-dhc-names.php.
+ *
+ * Grouped on the canonical form rather than the stored one so a pair that
+ * differs only in case or spacing is reported as the duplicate it is --
+ * rows predating dhcf_clean_name() were never canonicalised on the way in.
+ */
+function dhcf_duplicate_names($conn) {
+	$seen = array(); $out = array();
+	$res = $conn->query("SELECT f.id, f.serial, f.name, u.username
+	                     FROM dhc_fighters f INNER JOIN users u ON u.id = f.user_id
+	                     WHERE f.name IS NOT NULL AND TRIM(f.name) <> ''
+	                       AND f.disassembled_at IS NULL
+	                     ORDER BY f.serial ASC");
+	if (!$res) return array();
+	while ($r = $res->fetch_assoc()) {
+		$k = mb_strtolower(dhcf_clean_name($r['name']));
+		if ($k === '') continue;
+		$seen[$k][] = $r;
+	}
+	foreach ($seen as $k => $rows) if (count($rows) > 1) $out[$k] = $rows;
+	return $out;
 }
 
 /**

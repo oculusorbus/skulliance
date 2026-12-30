@@ -129,9 +129,20 @@ ok($threw, 'metadata refuses to be built without a pinned image');
 
 /* ---------------------------------------------------------------- */
 echo "\nasset names are stable and bounded\n";
-ok(dhcmint_asset_plain(1) === 'DHCF000001', 'serial 1 is DHCF000001');
-ok(dhcmint_asset_plain(226) === 'DHCF000226', 'serial 226 is DHCF000226');
-ok(strlen(cardano_cip68_asset_name(222, dhcmint_asset_plain(999999))) <= 64,
+/* THE CHAIN AND THE PLATFORM MUST SPELL A FIGHTER THE SAME WAY. The asset
+   name used to be its own format (DHCF000421) while every page said DHC2F421,
+   and an asset name cannot be corrected after it is minted. */
+ok(dhcmint_asset_plain(421) === 'DHC2F421', 'serial 421 is DHC2F421');
+/* The platform's own speller, loaded here only so the two can be compared --
+   dhcmint_asset_plain() reaches it through a function_exists guard, so a
+   harness that never loaded it would be testing the fallback instead. */
+require_once __DIR__ . '/dhcfighters-lib.php';
+ok(dhcmint_asset_plain(421) === dhcf_default_name(421),
+   'the asset name no longer matches what the platform calls the same Fighter');
+ok(dhcmint_asset_plain(1000) === 'DHC2F1000', 'a four-digit serial grows rather than re-padding');
+ok(strpos(file_get_contents(__DIR__ . '/lib/dhcmint-lib.php'), "'DHCF' . str_pad") === false,
+   'dhcmint_asset_plain() restates the serial format again instead of delegating');
+ok(strlen(cardano_cip68_asset_name(222, dhcmint_asset_plain(99999999))) <= 64,
    'the longest serial still fits in 32 bytes with its label');
 $threw = false;
 try { dhcmint_asset_plain(0); } catch (Exception $e) { $threw = true; }
@@ -341,6 +352,90 @@ foreach (array('lib/anvil-lib.php', 'lib/cardano-lib.php',
 	foreach ($m[0] as $line) if (strpos(trim($line), 'function ') !== 0) $live[] = trim($line);
 	ok(!$live, "$f prints " . count($live) . ' time(s)');
 }
+
+
+$fl_src   = (string) file_get_contents(__DIR__ . '/dhcfighters-lib.php');
+$fp_src   = (string) file_get_contents(__DIR__ . '/dhcfighters.php');
+$mint_src = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
+
+/* ---------------------------------------------------------------------------
+ * FIGHTER NAMES ARE UNIQUE
+ *
+ * They were not, for the whole life of the feature -- dhcf_rename_fighter()
+ * trimmed to 48 characters and wrote, and nothing anywhere compared a name to
+ * another. That was survivable while a name lived only in this database. It
+ * stops being survivable at the mint: the name goes into the token's metadata
+ * and cannot be edited afterwards, so two Fighters sharing one is two
+ * permanent records claiming to be the same character.
+ *
+ * FOUR PLACES HAVE TO HOLD THE LINE and they are checked separately, because
+ * a count over the whole file passes while one of them has lost it.
+ * ------------------------------------------------------------------------- */
+echo "\nfighter names are unique\n";
+
+/* The canonical form is what makes a plain case-insensitive comparison
+   sufficient. If it stops collapsing whitespace, "Red  Reaper" becomes a
+   second "Red Reaper" and every check below still passes. */
+ok(dhcf_clean_name('  Red   Reaper  ') === 'Red Reaper',
+   'dhcf_clean_name() no longer collapses whitespace, so spacing defeats the rule');
+ok(dhcf_clean_name("Red\tReaper") === 'Red Reaper',
+   'a tab is not collapsed, so a pasted name can shadow a typed one');
+ok(mb_strlen(dhcf_clean_name(str_repeat('x', 80))) === 48,
+   'the 48-character cap is gone');
+ok(dhcf_clean_name('') === '' && dhcf_clean_name('   ') === '',
+   'whitespace alone is not treated as a name');
+
+foreach (array(
+	'dhcf_save_fighter'   => 'the assembler can commit a name another Fighter holds',
+	'dhcf_rename_fighter' => 'the rename prompt can take a name another Fighter holds',
+) as $fn => $why) {
+	$at   = strpos($fl_src, 'function ' . $fn . '(');
+	$body = $at === false ? '' : substr($fl_src, $at, 6000);
+	ok($at !== false, "found $fn() in dhcfighters-lib.php");
+	ok(strpos($body, 'dhcf_name_holder(') !== false, $why);
+}
+/* Inside the transaction, for the same reason the trait-combination check is:
+   two players naming a Fighter the same thing in the same second must not
+   both be told yes. A check before begin_transaction() is a race with a
+   friendly-looking outcome. */
+$sf = substr($fl_src, strpos($fl_src, 'function dhcf_save_fighter('), 6000);
+ok(strpos($sf, 'dhcf_name_holder(') > strpos($sf, 'begin_transaction()'),
+   'dhcf_save_fighter() checks the name outside its transaction, which is a race');
+
+/* And the mint, which is the only one of the four that is permanent -- and
+   the only one that can still fire, since it is the one covering names
+   chosen before the rule existed. */
+$gate = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 4000);
+ok(strpos($gate, 'dhcf_name_holder(') !== false,
+   'dhcmint_gate() will mint a Fighter whose name another live Fighter also holds');
+
+/* A refusal the player never sees is the same as no rule. The endpoint used
+   to return a bare ok with no reason, and the page ignored it. */
+$ren_src = (string) file_get_contents(__DIR__ . '/ajax/dhc-rename-fighter.php');
+ok(strpos($ren_src, 'list($ok, $why) = dhcf_rename_fighter(') !== false,
+   'the rename endpoint ignores the refusal reason again');
+ok(strpos($ren_src, "'message'") !== false,
+   'the rename endpoint sends no message, so a refused rename looks like a silent one');
+ok(preg_match('~renameFighter\(card, name, d\.message~', $fp_src) === 1,
+   'a refused rename no longer reopens the prompt with what was typed');
+
+/* The live check is advisory -- both writers check again -- but without it the
+   player picks nine traits and names the Fighter before being told. */
+ok(is_file(__DIR__ . '/ajax/dhc-name-available.php'),
+   'ajax/dhc-name-available.php is gone, so a taken name is only found at the save');
+ok(strpos($fp_src, "fetch('ajax/dhc-name-available.php'") !== false,
+   'the assembler no longer asks whether the name is free');
+ok(preg_match('~saveBtn\.disabled = .*nameTaken !== .{2}~', $fp_src) === 1,
+   'Save is still clickable with a name the server will refuse');
+/*
+ * AND THE NOTE IT WRITES IS ONE LINE. dhcfighters.php carries a long comment
+ * about what moving layout under a focused field does on iOS; the Save bar is
+ * a flex row the name field sits in, so the three-line refusal belongs in the
+ * refusal and not here.
+ */
+ok(strpos($fp_src, 'nameTaken = (d && d.ok && !d.available) ? d.short') !== false,
+   'the live check shows the long refusal under the save bar, which grows the row the name field is in');
+
 
 echo "\n" . ($fail ? "$fail check(s) FAILED\n" : "all checks passed\n");
 exit($fail ? 1 : 0);

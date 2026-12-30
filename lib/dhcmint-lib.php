@@ -52,11 +52,38 @@ require_once __DIR__ . '/cardano-lib.php';
  * Configuration.
  * ------------------------------------------------------------------ */
 
-/** Asset names are DHCF + the Fighter's serial, zero padded. */
+/*
+ * THE ASSET NAME IS THE FIGHTER'S NUMBER, SPELLED THE WAY THE PLATFORM
+ * ALREADY SPELLS IT -- DHC2F421, not DHCF000421.
+ *
+ * WHY IT MATTERS AND WHY IT WAS WRONG. These Fighters continue the original
+ * Digital Hell Citizens 2 collection rather than starting a new count:
+ * DHCF_SERIAL_START is 421 and its comment has said "first number after the
+ * collection's range" since the day it was written. The whole platform calls
+ * them DHC2F421 -- the Collection, the Arena, the Discord embed, the
+ * downloaded filename. Minting them as DHCF000421 would have made the chain
+ * the one place using a different name for the same thing, and an asset name
+ * cannot be corrected afterwards.
+ *
+ * SO IT DELEGATES rather than restating the format. Two functions that both
+ * know how to spell a serial are two functions that can disagree, and this
+ * one already had.
+ *
+ * ZERO PADDING IS A NO-OP in practice: DHCF_SERIAL_PAD is 3 and no serial is
+ * below 421, so every name is the prefix and the bare number. Past 999 they
+ * grow a digit, which is why DHC2F1000 sorts before DHC2F421 on a
+ * marketplace that sorts by name -- a known, accepted cost of matching the
+ * original collection instead of re-padding it.
+ */
 function dhcmint_asset_plain($serial) {
 	$s = (int) $serial;
 	if ($s <= 0 || $s > 99999999) throw new InvalidArgumentException('serial out of range');
-	return 'DHCF' . str_pad((string) $s, 6, '0', STR_PAD_LEFT);
+	if (!function_exists('dhcf_default_name')) {
+		/* lib/ is loaded by harnesses that do not pull in the game config. */
+		require_once dirname(__DIR__) . '/dhcfighters-config.php';
+		return DHCF_SERIAL_PREFIX . str_pad((string) $s, DHCF_SERIAL_PAD, '0', STR_PAD_LEFT);
+	}
+	return dhcf_default_name($s);
 }
 
 /** The collection, as it will read on chain and on every marketplace. */
@@ -762,6 +789,25 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 
 	$traits = json_decode((string) $f['traits'], true);
 	if (!is_array($traits) || !$traits) return $no('that Fighter has no traits');
+
+	/*
+	 * AND THE NAME IS STILL ITS OWN. Checked here as well as at the two
+	 * points a name is chosen, because this is the one that is permanent:
+	 * the name goes into the token's metadata and cannot be edited
+	 * afterwards, so two Fighters sharing one would be two permanent
+	 * records claiming to be the same character.
+	 *
+	 * It can only fire for a name that predates the uniqueness rule --
+	 * dhcf_save_fighter() and dhcf_rename_fighter() refuse a duplicate
+	 * outright now. Which is exactly why it is here: those two cover every
+	 * name chosen from this point on, and this covers the ones already in
+	 * the table. admin-dhc-names.php lists them.
+	 */
+	if (function_exists('dhcf_name_holder') && trim((string) $f['name']) !== '') {
+		$held = dhcf_name_holder($conn, $f['name'], (int) $f['id']);
+		if ($held) return $no('another Fighter is already called "' . trim((string) $f['name'])
+			. '" - rename this one before minting it');
+	}
 
 	return array('ok' => true, 'error' => '', 'fighter' => $f, 'traits' => $traits);
 }
