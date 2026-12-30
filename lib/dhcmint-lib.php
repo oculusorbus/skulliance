@@ -833,8 +833,22 @@ function dhcmint_readiness($conn, $network) {
 	       ? 'the policy key can spend the reference token'
 	       : 'the configured address is not ours, so re-snapshots cannot be signed here');
 
+	/*
+	 * THE POLICY ID COMES FROM ANVIL, so this is the first row that can
+	 * fail for a reason outside this server. "not resolved" on its own
+	 * sent me looking at the key, which was fine -- so the API's own
+	 * words are reported instead. A diagnostics page that hides the
+	 * error is a page that makes you guess.
+	 */
 	$pid = $k ? dhcmint_policy_id($conn, $network) : '';
-	$add('Policy id', $pid !== '', $pid !== '' ? $pid : 'not resolved');
+	$why = 'not resolved';
+	if ($pid === '' && $k) {
+		$probe = anvil_policy_generate(dhcmint_policy_script($network), $network);
+		$why = $probe['ok']
+			? 'Anvil answered but returned no policy id: ' . substr(json_encode($probe['data']), 0, 160)
+			: 'Anvil said: ' . $probe['error'] . ' (HTTP ' . $probe['status'] . ')';
+	}
+	$add('Policy id', $pid !== '', $pid !== '' ? $pid : $why);
 
 	/* The stored policy id must still match the key. If it does not, the
 	   seed has changed and minting now would start a second collection. */
