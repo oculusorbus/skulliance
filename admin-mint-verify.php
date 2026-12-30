@@ -320,12 +320,23 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
   $mv_cols = array();
   $r = @$conn->query("SELECT c.id, c.name, c.policy FROM collections c
                        WHERE c.policy REGEXP '^[0-9a-fA-F]{56}$'
-                       ORDER BY c.id ASC LIMIT 25");
+                       ORDER BY c.id ASC LIMIT 80");
   if ($r) while ($row = $r->fetch_assoc()) $mv_cols[] = $row;
 
-  $mv_seen = array();   /* collection => field => times */
+  /*
+   * COUNT THE STAGES SEPARATELY. The first version reported "no CIP-68
+   * collection answered with a readable metadata map" while the section
+   * directly above it was displaying one, because the id-ordered LIMIT
+   * had simply not reached it -- and a bare null result cannot tell you
+   * that from a broken parser. Each stage is counted so the page says
+   * which one ran out.
+   */
+  $mv_stat = array('scanned' => 0, 'cip68' => 0, 'utxo' => 0, 'parsed' => 0);
+  $mv_seen = array();   /* collection => fields */
   $mv_tally = array();  /* field => collections using it */
   foreach ($mv_cols as $c) {
+      if ($mv_stat['parsed'] >= 6) break;     /* enough to compare */
+      $mv_stat['scanned']++;
       $lst = mv_koios('mainnet', '/policy_asset_list', array('_asset_policy' => strtolower($c['policy'])));
       $ref = '';
       foreach ((array) ($lst['json'] ?: array()) as $row) {
@@ -333,6 +344,7 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
           if (strpos($n, '000643b0') === 0) { $ref = $n; break; }
       }
       if ($ref === '') continue;                     /* not CIP-68 */
+      $mv_stat['cip68']++;
 
       $ut = mv_koios('mainnet', '/asset_utxos',
             array('_asset_list' => array(array(strtolower($c['policy']), $ref)), '_extended' => true));
@@ -351,17 +363,25 @@ $usrInfo = mv_koios($net, '/asset_info', array('_asset_list' => array(array($mv_
           }
           foreach ($node as $v) if (is_array($v)) $walk($v);
       };
+      if (is_array($ut['json']) && $ut['json']) $mv_stat['utxo']++;
       $walk($ut['json'] ?: array());
       $fields = array_values(array_unique($fields));
       if (!$fields) continue;
+      $mv_stat['parsed']++;
 
       $mv_seen[$c['name']] = $fields;
       foreach ($fields as $f) $mv_tally[$f] = ($mv_tally[$f] ?? 0) + 1;
   }
   arsort($mv_tally);
   ?>
+  <p class="adm-note"><small>scanned <?php echo (int) $mv_stat['scanned']; ?> collection(s)
+    &rarr; <?php echo (int) $mv_stat['cip68']; ?> are CIP-68
+    &rarr; <?php echo (int) $mv_stat['utxo']; ?> returned a UTxO
+    &rarr; <?php echo (int) $mv_stat['parsed']; ?> had a readable metadata map.</small></p>
   <?php if (!$mv_seen): ?>
-    <p class="adm-note">No CIP-68 collection answered with a readable metadata map.</p>
+    <p class="adm-note"><b class="warn">Nothing to compare.</b> Read the counts above: if
+    CIP-68 is 0 the scan never reached one, and if it is non-zero but parsed is 0 the walker
+    is wrong.</p>
   <?php else: ?>
     <p class="adm-note"><b><?php echo count($mv_seen); ?></b> CIP-68 collection(s) read.</p>
     <div class="adm-tablewrap">
