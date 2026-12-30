@@ -959,6 +959,24 @@ include 'dhc-nav.php';
 
     if (st === 'minted') {
       said('This one is already minted.', 'good');
+      /*
+       * SHARE LIVES HERE TOO, not only on the confirmation overlay. That
+       * screen can be lost -- a stray Escape used to do it, and a reload
+       * still will -- and with it the only route to posting the thing. The
+       * same button on the Fighter itself means the moment is recoverable
+       * for as long as they want it.
+       */
+      if (card.dataset.serial) {
+        var nmv = card.querySelector('.nm').textContent;
+        var url = 'https://skulliance.io/staking/dhcgallery.php?fighter=' + card.dataset.serial;
+        var txt = TESTNET
+          ? 'Just test-minted ' + nmv + ' from Digital Hell Citizens 2: Skulliance Fighters. '
+            + 'Helping shake the mint out before it goes live.'
+          : 'Just minted ' + nmv + ' - Digital Hell Citizens 2: Skulliance Fighters. '
+            + 'Assembled from traits I earned, now on Cardano.';
+        link('\uD835\uDD4F Share', 'https://x.com/intent/post?text='
+           + encodeURIComponent(txt) + '&url=' + encodeURIComponent(url));
+      }
       if (card.dataset.tx) link('View on Cardanoscan', SCAN + card.dataset.tx);
       return;
     }
@@ -1350,11 +1368,21 @@ include 'dhc-nav.php';
       + '</div>';
     document.body.appendChild(doneEl);
     doneEl.querySelector('.shut').onclick = function () { doneEl.classList.remove('on'); };
-    /* Escape closes it. It is celebratory, not a confirmation step -- nothing
-       is pending behind it and trapping somebody in it would be rude. */
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') doneEl.classList.remove('on');
-    });
+    /*
+     * CLOSE IS THE ONLY WAY OUT, AND ESCAPE IS DELIBERATELY NOT ONE.
+     *
+     * It had an Escape handler on the usual reasoning -- celebratory, nothing
+     * pending behind it, do not trap anyone. That was wrong about what this
+     * screen holds. Escape is also what you press to dismiss a wallet popup,
+     * and the press that closes Lace lands on this page a moment later; the
+     * owner lost the screen that way mid-share.
+     *
+     * What goes with it is not decoration. The transaction hash, the
+     * Cardanoscan link and the Share button exist nowhere else at that
+     * moment, and the minute after a mint is the only minute anybody wants to
+     * post it. A big, obvious Close button is enough of an exit for a panel
+     * that blocks nothing.
+     */
     return doneEl;
   }
 

@@ -1318,6 +1318,24 @@ ok(strpos($hdr, 'dhcmint.php') > $nftAt,
    'the mint is back under Play, which tells people they are about to play something '
  . 'rather than buy something');
 
+/*
+ * THE CONFIRMATION CLOSES ON A CLICK AND NOTHING ELSE.
+ *
+ * It had an Escape handler on the usual reasoning. Escape is also what you
+ * press to dismiss a wallet popup, and that press lands here a moment later
+ * -- the owner lost the screen mid-share. What goes with it exists nowhere
+ * else at that moment: the hash, the explorer link and the Share button.
+ */
+ok(preg_match("~Escape.*?doneEl\.classList\.remove~s", $mint_page) !== 1,
+   'Escape still closes the confirmation, and Escape is what dismisses a wallet popup');
+ok(strpos($mint_page, "doneEl.querySelector('.shut').onclick") !== false,
+   'there is no way to close the confirmation at all');
+
+/* And the share survives losing that screen, because a reload still will. */
+ok(substr_count($mint_page, 'x.com/intent/post') >= 2,
+   'sharing exists only on the confirmation overlay, so losing that screen loses the '
+ . 'only route to posting it');
+
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image') . fn_body($mint_src, 'dhcmint_gateway_base');
 ok(strpos($pi, 'ipfs_gateways()') !== false,
