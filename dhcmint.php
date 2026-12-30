@@ -153,6 +153,7 @@ include 'header.php';
 .dm-setup summary i{font-style:normal;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;
   color:var(--dm-faint);margin-left:auto}
 .dm-setup ol{margin:0;padding:0 18px 4px 38px;line-height:1.75;color:var(--dm-dim);font-size:.9rem}
+.dm-setup ol li{border:0;padding:4px 0}
 .dm-setup ol b{color:var(--dm-text)}
 .dm-setup ol a,.dm-setup p a{color:var(--dm-teal)}
 .dm-setup > .dm-note{padding:0 18px 16px}
@@ -218,9 +219,10 @@ include 'header.php';
 
 .dm-stage-art{position:relative;text-align:center}
 /* The bloom. Behind the art, never over it. */
-.dm-stage-art::before{content:"";position:absolute;left:50%;top:38%;width:116%;padding-bottom:116%;
-  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,rgba(0,200,160,.22) 0%,rgba(0,200,160,.06) 42%,transparent 68%)}
+.dm-stage-art::before{content:"";position:absolute;left:50%;top:34%;width:150%;padding-bottom:150%;
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:0;
+  background:radial-gradient(circle,rgba(0,200,160,.34) 0%,rgba(0,200,160,.13) 34%,
+    rgba(0,200,160,.04) 56%,transparent 72%)}
 .dm-stage-art .dm-art{position:relative;z-index:1;border:1px solid rgba(0,200,160,.3);
   box-shadow:0 18px 40px rgba(0,0,0,.6);animation:dm-float 7s ease-in-out infinite}
 @keyframes dm-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
@@ -240,11 +242,23 @@ include 'header.php';
  * The rail is what makes it read as a journey rather than a checklist,
  * and it is drawn on the <ol> so the dots cannot drift off it.
  */
-.dm-stepper{list-style:none;counter-reset:dmstep;margin:0 0 22px;padding:0;position:relative}
-.dm-stepper::before{content:"";position:absolute;left:12px;top:14px;bottom:14px;width:1px;
-  background:rgba(255,255,255,.08)}
+.dm-stepper{list-style:none;counter-reset:dmstep;margin:0 0 22px;padding:0;position:relative;
+  --dm-fill:0%}
+/* The unlit rail, and the lit one over it. The lit one is a height the
+   script sets, so the line fills between the dots as each is passed -- which
+   is what makes this read as a journey rather than a checklist. */
+.dm-stepper::before,.dm-stepper::after{content:"";position:absolute;left:12px;width:1px}
+.dm-stepper::before{top:16px;bottom:16px;background:rgba(255,255,255,.1)}
+.dm-stepper::after{top:16px;height:var(--dm-fill);background:var(--dm-teal);
+  box-shadow:0 0 8px rgba(0,200,160,.7);transition:height .5s cubic-bezier(.3,.8,.3,1)}
+/*
+ * border:0 IS NOT DECORATION. flexbox.css puts a 1px teal rule under every
+ * li on the platform, which drew a horizontal line across each step and
+ * buried the rail the steps are supposed to be threaded on. A scoped
+ * component has to re-state what the global sheet assumes.
+ */
 .dm-stepper li{counter-increment:dmstep;position:relative;padding:9px 0 9px 38px;
-  font-size:.92rem;color:#3f5a6c;line-height:1.4;
+  font-size:.92rem;color:#3f5a6c;line-height:1.4;border:0;margin:0;list-style:none;
   transition:color .3s ease}
 .dm-stepper li::before{content:counter(dmstep);position:absolute;left:0;top:7px;
   width:25px;height:25px;box-sizing:border-box;border:1px solid currentColor;border-radius:50%;
@@ -746,6 +760,17 @@ include 'header.php';
     /* How far through. A flow with no sense of its own length is one people
        abandon in the middle, and this one has a wallet prompt in it. */
     if (elBar) elBar.style.width = Math.round(Math.max(at, 0) / ORDER.length * 100) + '%';
+
+    /* The rail lights up to the dot you are standing on, not past it: the
+       fill stops at the CENTRE of the current step rather than its end. */
+    var rows = elStepper.children, lit = 0;
+    if (rows.length) {
+      var row = Math.min(Math.max(at, 0), rows.length - 1);
+      var first = rows[0].offsetTop, here = rows[row].offsetTop + rows[row].offsetHeight / 2;
+      lit = (st === 'minted') ? (rows[rows.length - 1].offsetTop + rows[rows.length - 1].offsetHeight / 2 - first)
+                              : Math.max(here - first, 0);
+    }
+    elStepper.style.setProperty('--dm-fill', lit + 'px');
 
     /*
      * WHAT THIS STEP WILL AND WILL NOT DO.
