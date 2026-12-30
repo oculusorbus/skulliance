@@ -729,6 +729,15 @@ ok(dhcmint_tier_discount('innercircle') + dhcmint_skull_discount(5) === 25,
  * Skulls already provide the axis that rewards depth, and somebody with one
  * original is as much an early supporter as somebody with nine.
  */
+/*
+ * diamond_skulls IS A JOIN TABLE. diamond_skull_id is the skull, nft_id is
+ * something delegated to it -- so COUNT(*) counts DELEGATIONS. It read 653
+ * for the owner's twelve skulls, and the 25% cap hid that from the
+ * arithmetic without hiding it from the sentence on screen.
+ */
+ok(strpos(nocomm(fn_body($mint_all, 'dhcmint_diamond_count')), 'COUNT(DISTINCT d.diamond_skull_id)') !== false,
+   'the Diamond Skull count counts delegations rather than skulls, so a holder is told '
+ . 'they have hundreds');
 ok(function_exists('dhcmint_dhc2_discount') && dhcmint_dhc2_discount(1) === 5
    && dhcmint_dhc2_discount(9) === 5 && dhcmint_dhc2_discount(0) === 0,
    'holding the original DHC2 collection earns nothing, or scales per piece');

@@ -290,10 +290,24 @@ function dhcmint_dhc2_discount($n) {
 }
 
 function dhcmint_diamond_count($conn, $userId) {
+	/*
+	 * COUNT(DISTINCT diamond_skull_id), NOT COUNT(*).
+	 *
+	 * diamond_skulls is a JOIN table: diamond_skull_id is the skull (itself
+	 * an nfts.id) and nft_id is an NFT delegated to it. Counting rows counts
+	 * DELEGATIONS -- which for the owner showed "653 Diamond Skulls 653%"
+	 * against the twelve he actually holds. The 25% cap hid the damage from
+	 * the arithmetic and not from the sentence.
+	 *
+	 * This is the same shape db.php already uses to list somebody's skulls,
+	 * deliberately: a second way of answering "how many Diamond Skulls do you
+	 * have" is a second answer waiting to disagree with the first.
+	 */
 	$r = @$conn->query(sprintf(
-		"SELECT COUNT(*) n FROM diamond_skulls d
-		 INNER JOIN nfts n ON n.id = d.nft_id
-		 WHERE n.user_id = %d", (int) $userId));
+		"SELECT COUNT(DISTINCT d.diamond_skull_id) n
+		   FROM diamond_skulls d
+		   INNER JOIN nfts n ON n.id = d.nft_id
+		  WHERE n.user_id = %d", (int) $userId));
 	if (!$r || !$r->num_rows) return 0;
 	$row = $r->fetch_assoc();
 	return (int) $row['n'];
