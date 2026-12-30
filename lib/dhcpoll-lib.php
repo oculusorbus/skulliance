@@ -66,22 +66,35 @@ function dhcpoll_current() {
 		         . 'We have not set the price yet - this is us asking first. '
 		         . 'Drag it to whatever you think is fair.',
 		/*
+		/*
 		 * WHAT THE MONEY BUYS, WHICH IS NOT THE TOKEN.
 		 *
-		 * The artist's share is not payment for work already done -- it is
-		 * what commissions the NEXT traits. Everything anyone assembles comes
-		 * out of that, so the price is really a budget for how fast the
-		 * collection grows, and somebody pricing it without knowing that is
-		 * answering a smaller question than the one being asked.
+		 * The artist's share is what would fund NEW traits -- so the price is
+		 * really a budget for how fast the collection grows, and somebody
+		 * pricing it without knowing that is answering a smaller question
+		 * than the one being asked.
+		 *
+		 * THE TRUE VERSION OF THE PAST IS THE BETTER PITCH. A draft said
+		 * "every piece in the assembler was commissioned this way", which was
+		 * wrong twice: the original traits came from the DHC2 collection, and
+		 * nothing has ever been funded by mint money because the mint has
+		 * never run.
+		 *
+		 * What is true is stronger. THREE BATCHES have been commissioned
+		 * already, with no revenue behind them at all -- so the question is
+		 * not whether this works, it is how fast it can go when it finally
+		 * pays for itself. Reaching for the false version would have traded
+		 * that away for nothing.
 		 *
 		 * Said separately from the intro because it is the part that changes
 		 * the answer, and burying it in a paragraph about wallets is how it
 		 * gets skimmed.
 		 */
-		'why'   => 'Most of what you pay goes straight to Maxingo, and it is what pays for '
-		         . 'the NEXT traits. Every piece in the assembler was commissioned this way. '
-		         . 'More going his way means more to earn and build with - so this is less a '
-		         . 'fee than a budget for how fast the collection grows.',
+		'why'   => 'Most of what you pay goes straight to Maxingo, who draws the traits. '
+		         . 'Three batches have been commissioned so far with no revenue behind them '
+		         . 'at all - this would be the first the collection has ever earned, and it '
+		         . 'goes on commissioning more. The more that goes his way, the faster new '
+		         . 'traits arrive: less a fee than a budget for how fast this grows.',
 		/*
 		 * THE DISCOUNT LINE IS SHOWN BEFORE VOTING, because most of the people
 		 * answering will not pay the list price and an answer given without

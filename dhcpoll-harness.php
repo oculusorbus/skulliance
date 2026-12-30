@@ -50,9 +50,19 @@ ok((int) $poll['max'] >= 100,
  * somebody pricing it without knowing that is answering a smaller question
  * than the one being asked.
  */
-ok(!empty($poll['why']) && stripos($poll['why'], 'next traits') !== false,
+ok(!empty($poll['why']) && stripos($poll['why'], 'commission') !== false,
    'the poll does not say that paying the artist is what commissions new traits, so '
  . 'people price the token rather than the collection');
+/*
+ * AND IT DOES NOT OVERCLAIM THE PAST. A draft said "every piece in the
+ * assembler was commissioned this way", which was wrong twice: the original
+ * traits came from the DHC2 collection, and nothing has ever been funded by
+ * mint money because the mint has never run. Three batches HAVE been
+ * commissioned, with no revenue behind them -- which is both true and the
+ * better pitch.
+ */
+ok(stripos($poll['why'], 'every piece') === false,
+   'the poll claims every trait was funded this way, which is false and about money');
 ok(strpos($panel, "\$poll['why']") !== false,
    'the commissioning point is defined and never shown');
 
