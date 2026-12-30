@@ -1888,6 +1888,18 @@ function dhcf_leaderboard($conn, $period = 'ath', $limit = 25) {
  * that test and always use the plain torso.
  */
 function dhcf_layers($traits, $webroot = '') {
+	/*
+	 * THE PAIRING RULES ARE RESOLVED ONCE, in dhcf_effective_traits(), and
+	 * both this and dhcmint_metadata() read the result. They used to each
+	 * apply their own answer and the metadata's was wrong -- a refused
+	 * headgear was missing from the picture and named in the token.
+	 *
+	 * The per-slot checks below are kept as well, deliberately: this function
+	 * is called directly from a dozen places with hand-built arrays, and a
+	 * belt that only works when somebody remembered the braces is not a belt.
+	 */
+	if (function_exists('dhcf_effective_traits')) $traits = dhcf_effective_traits($traits);
+
 	$arms = isset($traits['arms']) ? $traits['arms'] : '';
 	$mode = dhcf_armless_mode($arms);
 	$out  = array();

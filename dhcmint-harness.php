@@ -1125,6 +1125,54 @@ ok(!preg_match("~dhcmint_set_state\([^)]*'confirmed'~", $st_src),
  . 'and made less');
 
 /*
+ * THE TOKEN MUST NAME WHAT THE PICTURE SHOWS. Driven, not grepped.
+ *
+ * dhcf_layers() drops a headgear or companion the head refuses, so it never
+ * appears in the art. dhcmint_metadata() walked the RAW stored traits and
+ * named it anyway -- so a Fighter carrying a refused headgear would have
+ * minted with that headgear in its permanent on-chain metadata and absent
+ * from its own image. The reviewer could not have caught it: the composite
+ * they approve is the correct one.
+ *
+ * This builds metadata for a pair the rules refuse and asserts the trait is
+ * not in it. Verified by reverting the fix, which puts "Merged Mask" back.
+ */
+if (defined('DHCF_HEADGEAR_EXCLUDED_BY_HEAD')) {
+	$x_block = DHCF_HEADGEAR_EXCLUDED_BY_HEAD;
+	$x_head  = array_key_first($x_block);
+	$x_gear  = $x_block[$x_head][0];
+	$x_idx   = json_decode((string) @file_get_contents(__DIR__ . '/dhc/web/trait-index.json'), true) ?: array();
+	$x_torso = !empty($x_idx['torso']) ? array_key_first($x_idx['torso']) : '';
+
+	ok(function_exists('dhcf_effective_traits'),
+	   'there is no single place that resolves what a Fighter actually wears, so the '
+	 . 'picture and the token each decide for themselves');
+
+	if ($x_torso !== '' && function_exists('dhcmint_metadata')) {
+		$x_meta = array();
+		try {
+			$x_meta = dhcmint_metadata(array('serial' => 999, 'name' => 'Harness'),
+				array('torso' => $x_torso, 'head' => $x_head, 'headgear' => $x_gear),
+				'bafyHARNESS', 'preprod');
+		} catch (Exception $e) { $x_meta = array('ERROR' => $e->getMessage()); }
+
+		ok(!isset($x_meta['Headgear']),
+		   'the token names a headgear the head refuses -- it is dropped from the picture '
+		 . 'and written into permanent metadata, so the art and the token disagree for ever');
+		ok(isset($x_meta['Head']),
+		   'the resolver has removed more than the refused trait');
+	}
+
+	/* And the picture must still not draw it, or the fix moved the bug. */
+	if (function_exists('dhcf_layers')) {
+		$x_cats = array_map(function ($l) { return $l['cat']; },
+			dhcf_layers(array('torso' => $x_torso, 'head' => $x_head, 'headgear' => $x_gear), __DIR__));
+		ok(!in_array('headgear', $x_cats, true),
+		   'the refused headgear is drawn after all, so the token is right and the art is wrong');
+	}
+}
+
+/*
  * REVISE IS NOT A REFUSAL AND NOT A STATE CHANGE.
  *
  * The row stays 'requested' and stays on the review list, because what is

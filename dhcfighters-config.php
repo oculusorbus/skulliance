@@ -1171,6 +1171,40 @@ function dhcf_headgear_blocked($head, $headgear) {
 }
 
 /**
+ * What a Fighter ACTUALLY WEARS, with the pairing rules applied.
+ *
+ * THE PICTURE AND THE METADATA HAD DIFFERENT ANSWERS, and only one of them is
+ * permanent. dhcf_layers() drops a headgear or companion the head refuses, so
+ * it never appears in the art; dhcmint_metadata() walked the raw stored
+ * traits and wrote every non-empty slot. A Fighter carrying a refused
+ * headgear would therefore have minted with that headgear NAMED IN ITS
+ * ON-CHAIN METADATA and absent from its own image, for ever.
+ *
+ * That is the one failure the whole mint review exists to prevent, arriving
+ * by a route no reviewer could see: the composite they are shown is correct.
+ *
+ * So the rule is resolved in ONE place and both sides read it. Hiding a trait
+ * is only safe while nothing downstream treats the stored list as the truth,
+ * and the moment there is a mint, something does.
+ *
+ * THE TRAIT IS STILL THE PLAYER'S. This answers "what is on this Fighter",
+ * not "what does this player own" -- dropping it here costs them nothing and
+ * the piece stays in their pile.
+ */
+function dhcf_effective_traits($traits) {
+	if (!is_array($traits)) return array();
+	$head = isset($traits['head']) ? $traits['head'] : '';
+
+	if (!empty($traits['headgear']) && dhcf_headgear_blocked($head, $traits['headgear'])) {
+		$traits['headgear'] = '';
+	}
+	if (!empty($traits['companion']) && dhcf_companion_blocked($head, $traits['companion'])) {
+		$traits['companion'] = '';
+	}
+	return $traits;
+}
+
+/**
  * Draw order for a saved layout, exceptions applied. Mirrors layerOrder() in
  * the assembler's JS -- same inputs, same output, minus the drag handling the
  * server has no use for.

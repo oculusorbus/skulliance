@@ -836,6 +836,17 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	 * preview as "Effects1": "digital-fire" and would have minted that
 	 * way.
 	 */
+	/*
+	 * THE SAME TRAITS THE PICTURE WAS DRAWN FROM, not the raw stored list.
+	 *
+	 * A headgear or companion the head refuses is dropped by dhcf_layers(),
+	 * so it is not in the image -- and this used to walk the stored array and
+	 * name it anyway. The token would have carried a trait its own artwork
+	 * does not show, permanently, and the reviewer could not have caught it
+	 * because the composite they approve is the correct one.
+	 */
+	if (function_exists('dhcf_effective_traits')) $traits = dhcf_effective_traits($traits);
+
 	$idx = json_decode(@file_get_contents(dirname(__DIR__) . '/dhc/web/trait-index.json'), true) ?: array();
 	foreach ($traits as $slot => $slug) {
 		if ($slug === '' || $slug === null) continue;
