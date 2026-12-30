@@ -36,7 +36,37 @@
  * as arrays and go to error_log, never to the page.
  */
 
-define('ANVIL_BASE', 'https://prod.api.ada-anvil.app');
+/*
+ * ONE HOST PER NETWORK, which is the opposite of what the SDK suggests.
+ *
+ * @ada-anvil/sdk-server hard-codes prod.api.ada-anvil.app and exposes a
+ * setBaseUrl() nobody documents, so the obvious reading is one host with
+ * the network passed as a field. That is wrong, and the way it is wrong
+ * is quiet: a preprod key against the prod host answers 403 with
+ * orgId "Invalid Configuration", while the same key against the preprod
+ * host resolves to the real org. The key is bound to the host.
+ *
+ * Found by probing both with both keys. The preprod key begins "test"
+ * and the mainnet key "main", which is Anvil telling you the same thing
+ * if you look.
+ */
+function anvil_base($network) {
+	anvil_network_guard($network);
+	return $network === 'mainnet'
+		? 'https://prod.api.ada-anvil.app'
+		: 'https://preprod.api.ada-anvil.app';
+}
+
+/*
+ * AND THE PROCEDURES LIVE UNDER /v2/services/.
+ *
+ * The bare path and /trpc/ both answer a generic "Forbidden" because
+ * they are not routes at all; /v2/services/ answers with a real
+ * diagnostic naming the service and the org. A generic 403 and a
+ * specific one look equally like an auth problem and only one of them
+ * is.
+ */
+define('ANVIL_PREFIX', '/v2/services');
 
 /** The networks we will talk to, and which one is real money. */
 function anvil_networks() { return array('preprod', 'mainnet'); }
@@ -102,7 +132,7 @@ function anvil_call($proc, $input, $kind, $network, $timeout = 60) {
 		             'error' => 'anvil: bad procedure name');
 	}
 
-	$url = ANVIL_BASE . '/' . $proc;
+	$url = anvil_base($network) . ANVIL_PREFIX . '/' . $proc;
 	$ch  = curl_init();
 	$headers = array('x-api-key: ' . $key, 'Accept: application/json');
 
