@@ -1276,6 +1276,48 @@ ok(strpos($rv, "\$x['discord_id']") !== false,
 ok(strpos((string) @file_get_contents(__DIR__ . '/admin-mint-queue.php'), "value=\"revise\"") !== false,
    'the review page has no revise button');
 
+/*
+ * THE PICTURE IS THE POST. The request and approval announcements fire while
+ * there is deliberately no pinned image -- nothing is rendered or pinned
+ * until a human says yes -- so they fell back to the default skull on the one
+ * post whose entire purpose is showing somebody some art.
+ */
+ok(function_exists('dhcmint_card_url'), 'there is no picture for an announcement made before pinning');
+foreach (array('dhcmint_request', 'dhcmint_approve', 'dhcmint_revise') as $fn) {
+	ok(strpos(fn_body($mint_src, $fn), 'dhcmint_card_url(') !== false,
+	   "$fn announces without a picture of the Fighter it is about");
+}
+/* dhc-card.php, not a second renderer: it already draws the 1200x630
+   composite for link unfurls and caches on traits_hash, so an edited Fighter
+   gets a new picture with nothing to remember. */
+ok(strpos(fn_body($mint_src, 'dhcmint_card_url'), 'dhc-card.php') !== false,
+   'the announcement renders its own card rather than reusing the one that already '
+ . 'exists and already handles the edited-Fighter case');
+ok(strpos($mint_page, "warm.src = 'dhc-card.php?serial='") !== false,
+   'the card is not warmed before the announcement, so Discord can fetch it mid-render '
+ . 'and cache the miss for everyone who sees the post');
+
+/*
+ * THE SORT VOCABULARY IS SHARED WITH THE ROSTER. "Deadliest" meaning POW
+ * alone on one page and maxHp x power on another is a bug this codebase has
+ * already had once.
+ */
+ok(strpos($mint_page, "deadliest:") !== false
+   && preg_match("~deadliest:.*?snum\(b, 'hp'\) \* snum\(b, 'pow'\)~s", $mint_page) === 1,
+   'Deadliest does not mean hp x pow here, so one word means two things across the platform');
+ok(strpos($mint_page, "hardest:") !== false && strpos($mint_page, "toughest:") !== false,
+   'the picker is missing axes the roster offers, so sorting means something different '
+ . 'depending on which page you came from');
+
+/* Minting is not a game. */
+$hdr = (string) @file_get_contents(__DIR__ . '/header.php');
+ok(strpos($hdr, 'dhcmint.php') !== false, 'the mint has fallen out of the nav entirely');
+$playAt = strpos($hdr, 'dhcfighters.php');
+$nftAt  = strpos($hdr, 'my-nfts.php');
+ok(strpos($hdr, 'dhcmint.php') > $nftAt,
+   'the mint is back under Play, which tells people they are about to play something '
+ . 'rather than buy something');
+
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image') . fn_body($mint_src, 'dhcmint_gateway_base');
 ok(strpos($pi, 'ipfs_gateways()') !== false,

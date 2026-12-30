@@ -85,6 +85,34 @@ admin_chrome('mintqueue');
 .adm .adm-btn-quiet{background:transparent;border:1px solid rgba(255,255,255,.18);
   color:#9fb6c8;box-shadow:none}
 .adm .adm-btn-quiet:hover{border-color:#ff8c8c;color:#ff8c8c}
+
+/* --- the art, and the viewer ------------------------------------- */
+.mq-zoom{display:block;padding:0;border:1px solid rgba(0,200,160,.18);background:#07111d;
+  cursor:zoom-in;position:relative;width:100%;max-width:460px;line-height:0}
+.mq-zoom img{display:block;width:100%}
+.mq-zoom-hint{position:absolute;left:0;right:0;bottom:0;padding:7px 10px;line-height:1.3;
+  font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#cfe3f2;
+  background:linear-gradient(180deg,rgba(3,8,14,0),rgba(3,8,14,.85));
+  opacity:0;transition:opacity .18s ease}
+.mq-zoom:hover .mq-zoom-hint,.mq-zoom:focus-visible .mq-zoom-hint{opacity:1}
+
+#mq-view{position:fixed;inset:0;z-index:200;display:none;background:rgba(3,7,12,.97);
+  overflow:auto;padding:0;cursor:zoom-out}
+#mq-view.on{display:block}
+/* The image is as big as the viewport allows and never smaller than its own
+   pixels would be at 1:1 -- the point is to inspect it, so it may overflow
+   and scroll rather than being shrunk to fit. */
+#mq-view img{display:block;margin:0 auto;max-width:100%;height:auto}
+#mq-view.actual img{max-width:none}
+#mq-bar{position:sticky;top:0;z-index:1;display:flex;gap:10px;align-items:center;
+  flex-wrap:wrap;padding:10px 14px;background:rgba(3,7,12,.92);cursor:auto;
+  border-bottom:1px solid rgba(0,200,160,.18)}
+#mq-bar b{color:#e6f2ff;font-size:13px;margin-right:auto}
+#mq-bar button{font:inherit;font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  padding:9px 13px;min-height:40px;cursor:pointer;background:transparent;
+  border:1px solid rgba(0,200,160,.35);color:#00c8a0}
+#mq-bar button:hover{background:#00c8a0;color:#07111d}
+#mq-view .load{color:#8fa6b8;font-size:12px;text-align:center;padding:30px}
 </style>
 
 <h1 class="adm-h1">MINT QUEUE &mdash; <?php echo strtoupper($mq_net); ?></h1>
@@ -143,12 +171,29 @@ admin_chrome('mintqueue');
          * and the storing happens after the yes.
          */
         ?>
-        <a href="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&w=2500"
-           target="_blank" rel="noopener" title="Open at full size">
+        <?php
+        /*
+         * CLICK OPENS IT FULL SCREEN, IN PAGE.
+         *
+         * This was a link to a new tab, which means leaving the queue,
+         * zooming, going back, and losing your place -- for the one action
+         * the page exists for. Judging whether two layers collide needs the
+         * art as large as the screen allows, and it needs the decision
+         * buttons still underneath when you close it.
+         *
+         * The 900px copy stays as the thumbnail; the viewer loads the 2500px
+         * master only when asked, so a queue of twenty does not fetch twenty
+         * full-resolution renders nobody looked at.
+         */
+        ?>
+        <button type="button" class="mq-zoom"
+                data-full="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&amp;w=2500"
+                data-who="<?php echo htmlspecialchars(($q['asset_name'] ?: dhcf_default_name((int) $q['serial'])) . ' - ' . (string) $q['fighter_name']); ?>"
+                title="Click to inspect at full size">
           <img loading="lazy" alt=""
-               src="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&w=900"
-               style="width:100%;max-width:460px;border:1px solid rgba(0,200,160,.18);background:#07111d">
-        </a>
+               src="admin-mint-preview.php?fighter=<?php echo (int) $q['fighter_id']; ?>&amp;w=900">
+          <span class="mq-zoom-hint">Click to inspect full size</span>
+        </button>
         <form method="post" style="margin-top:10px">
           <input type="hidden" name="row" value="<?php echo (int) $q['id']; ?>">
           <?php
@@ -212,4 +257,67 @@ admin_chrome('mintqueue');
 </div>
 
 
+<div id="mq-view" aria-hidden="true">
+  <div id="mq-bar">
+    <b id="mq-who"></b>
+    <button type="button" id="mq-actual">Actual size</button>
+    <button type="button" id="mq-close">Close</button>
+  </div>
+  <p class="load" id="mq-load">Rendering at 2500px&hellip;</p>
+  <img id="mq-img" alt="">
+</div>
+<script>
+(function () {
+  var view = document.getElementById('mq-view');
+  var img  = document.getElementById('mq-img');
+  var load = document.getElementById('mq-load');
+  var who  = document.getElementById('mq-who');
+  if (!view) return;
+
+  function open(src, label) {
+    who.textContent = label || '';
+    /* Blanked before the new src is set, or the previous Fighter is shown
+       under the new name for as long as the render takes -- which on a
+       2500px composite is seconds, and is exactly long enough to judge the
+       wrong art. */
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    load.style.display = 'block';
+    view.classList.remove('actual');
+    view.classList.add('on');
+    view.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    img.onload = function () { load.style.display = 'none'; img.style.display = 'block'; };
+    img.onerror = function () { load.textContent = 'That render failed. Reload and try again.'; };
+    img.src = src;
+  }
+  function close() {
+    view.classList.remove('on');
+    view.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    /* Dropped so a queue of twenty does not hold twenty full-resolution
+       composites in memory. */
+    img.removeAttribute('src');
+  }
+
+  document.querySelectorAll('.mq-zoom').forEach(function (b) {
+    b.onclick = function () { open(b.dataset.full, b.dataset.who); };
+  });
+
+  document.getElementById('mq-close').onclick = close;
+  /* Clicking the backdrop closes; clicking the bar or the image does not, so
+     dragging to scan a large image cannot dismiss it by accident. */
+  view.onclick = function (e) {
+    if (e.target === view) close();
+  };
+  document.getElementById('mq-actual').onclick = function (e) {
+    e.stopPropagation();
+    view.classList.toggle('actual');
+    this.textContent = view.classList.contains('actual') ? 'Fit to screen' : 'Actual size';
+  };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && view.classList.contains('on')) close();
+  });
+}());
+</script>
 </html>

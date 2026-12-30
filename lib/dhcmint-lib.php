@@ -1908,7 +1908,7 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 		. 'a look before it mints on ' . $network . '.' . "\n"
 		. 'Check the full-resolution composite - that is the picture that gets minted, and '
 		. 'the only chance to catch layers that collide.', '', $network,
-		dhcmint_reviewer_id());
+		dhcmint_reviewer_id(), dhcmint_card_url((int) $fighter['serial']));
 
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
 }
@@ -1950,7 +1950,8 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 			'**' . $who . '** has had its look and is cleared to mint'
 			. (!empty($x['username']) ? ' for **' . $x['username'] . '**' : '') . '.'
 			. "\nGo and mint it whenever you like.", '', (string) $x['network'],
-			preg_replace('/[^0-9]/', '', (string) $x['discord_id']));
+			preg_replace('/[^0-9]/', '', (string) $x['discord_id']),
+			dhcmint_card_url((int) $x['serial']));
 	}
 	return true;
 }
@@ -2006,7 +2007,8 @@ function dhcmint_revise($conn, $rowId, $adminId, $note) {
 			. 'and it is probably at our end.' . "\n\n" . $note . "\n\n"
 			. 'It stays in the queue. You will be pinged again the moment it is cleared.',
 			'', (string) $row['network'],
-			preg_replace('/[^0-9]/', '', (string) $x['discord_id']));
+			preg_replace('/[^0-9]/', '', (string) $x['discord_id']),
+			dhcmint_card_url((int) $x['serial']));
 	}
 	return true;
 }
@@ -2748,14 +2750,37 @@ function dhcmint_gateway_base() {
  * top of webhooks.php. A ping that does not ping is worse than none, because
  * everybody can see you were tagged and nobody can see that you were not told.
  */
-function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '') {
+/**
+ * A picture of the Fighter for an announcement made BEFORE anything is pinned.
+ *
+ * The request and approval posts happen while there is deliberately no IPFS
+ * image -- nothing is rendered or pinned until a human says yes, because the
+ * free tier is finite and a refused request must not spend any of it. So
+ * those two had no image and Discord fell back to the default skull, on the
+ * one post whose whole purpose is to show somebody some art.
+ *
+ * dhc-card.php IS THE ANSWER AND NOT A SECOND RENDERER. It already draws a
+ * 1200x630 composite for link unfurls, is public, and caches to disk keyed on
+ * the Fighter's traits_hash -- so an edited Fighter gets a new picture
+ * automatically. Re-deriving that cache key here to point at the file
+ * directly would be a second copy of an identity rule that already exists,
+ * and the kind that goes stale silently.
+ */
+function dhcmint_card_url($serial) {
+	$serial = (int) $serial;
+	return $serial > 0 ? 'https://skulliance.io/staking/dhc-card.php?serial=' . $serial : '';
+}
+
+function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '', $imageUrl = '') {
 	if (!function_exists('skl_discordmsg')) {
 		error_log('dhcmint_announce: webhooks.php is not loaded, so nothing was posted');
 		return false;
 	}
 	$mention = preg_replace('/[^0-9]/', '', (string) $mention);
 	$content = $mention !== '' ? '<@' . $mention . '>' : '';
-	skl_discordmsg($title, $body, dhcmint_public_image($imageCid),
+	/* The pinned artwork once there is one, the rendered card before then. */
+	$img = $imageCid !== '' ? dhcmint_public_image($imageCid) : (string) $imageUrl;
+	skl_discordmsg($title, $body, $img,
 		'https://skulliance.io/staking/dhcmint.php', 'mints', '', '00c8a0',
 		null, null, $content);
 	return true;

@@ -50,7 +50,7 @@ $dm_appr  = dhcmint_approval_required($conn, $dm_net);
 /* Their Fighters, with whatever each one's mint record says. */
 $dm_rows = array();
 $r = @$conn->query(sprintf(
-	"SELECT f.id, f.serial, f.name, f.traits,
+	"SELECT f.id, f.serial, f.name, f.traits, f.rarity_score, f.created_at,
 	        m.state, m.tx_hash, m.reject_reason, m.approved_at, m.asset_name, m.image_cid
 	   FROM dhc_fighters f
 	   LEFT JOIN dhc_mints m ON m.fighter_id = f.id AND m.network = '%s'
@@ -91,6 +91,27 @@ $dm_counts = array('ready' => 0, 'waiting' => 0, 'blocked' => 0, 'done' => 0);
 foreach ($dm_rows as $f) {
 	$r = dm_rank($f);
 	$dm_counts[$r === 0 ? 'ready' : ($r === 1 ? 'waiting' : ($r === 3 ? 'blocked' : 'done'))]++;
+}
+
+/*
+ * THE SAME FOUR AXES THE ROSTER AND THE COLLECTION SORT ON.
+ *
+ * dhcfighters-config.php names them in one place precisely so "Deadliest"
+ * cannot mean one thing here and another there -- it is maxHp x power, and
+ * POW alone is "Hardest hitting". The roster sort was once wrong about that
+ * exact distinction, so this derives the numbers the same way rather than
+ * inventing a second answer.
+ *
+ * Rarity is NOT recomputed: the stored column is what the leaderboard ranks
+ * on, so this page must agree with it.
+ */
+require_once __DIR__ . '/dhcarena-engine.php';
+$dm_rar = dhcf_rarity();
+foreach ($dm_rows as $i => $f) {
+	$t = json_decode((string) $f['traits'], true) ?: array();
+	$b = dhca_build_fighter($t, '', 'f' . $f['id'], $dm_rar);
+	$dm_rows[$i]['pow'] = (int) $b['power'];
+	$dm_rows[$i]['hp']  = (int) $b['maxHp'];
 }
 
 $dm_art = dhcf_art_dir();
@@ -166,6 +187,14 @@ include 'header.php';
   color:var(--dm-text);transition:border-color .2s ease}
 .dm-filter #dm-search:focus{outline:none;border-color:var(--dm-teal)}
 .dm-filter #dm-search::placeholder{color:#446074}
+.dm-sort{display:inline-flex;align-items:center;gap:8px;font-size:.68rem;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--dm-dim)}
+.dm-sort select{font:inherit;font-size:.78rem;letter-spacing:normal;text-transform:none;
+  padding:9px 10px;min-height:38px;background:var(--dm-ink);color:var(--dm-text);
+  border:1px solid var(--dm-line);cursor:pointer}
+.dm-sort select:focus{outline:none;border-color:var(--dm-teal)}
+.dm-f .st{display:block;font-size:.66rem;color:#3f5a6c;letter-spacing:.06em;margin-top:3px;
+  font-variant-numeric:tabular-nums}
 .dm-chip{font:inherit;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;
   padding:9px 12px;min-height:38px;cursor:pointer;background:transparent;
   border:1px solid var(--dm-line);color:var(--dm-dim);display:inline-flex;gap:7px;
@@ -570,6 +599,21 @@ include 'dhc-nav.php';
     <div class="dm-filter">
       <input type="search" id="dm-search" placeholder="Search by name" autocomplete="off"
              aria-label="Search your Fighters by name">
+      <?php /* The same words, in the same order, as the roster's sort. A
+               player who has learned "Deadliest" on one page must not have to
+               learn it again here. */ ?>
+      <label class="dm-sort"><span>Sort</span>
+        <select id="dm-sortby">
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="rarest">Rarest</option>
+          <option value="commonest">Least rare</option>
+          <option value="deadliest">Deadliest</option>
+          <option value="toughest">Toughest</option>
+          <option value="hardest">Hardest hitting</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
       <button type="button" class="dm-chip on" data-filter="ready">Ready <i><?php echo $dm_counts['ready']; ?></i></button>
       <?php if ($dm_counts['waiting']): ?>
         <button type="button" class="dm-chip" data-filter="waiting">In review <i><?php echo $dm_counts['waiting']; ?></i></button>
@@ -597,6 +641,10 @@ include 'dhc-nav.php';
              data-named="<?php echo $nm !== '' ? '1' : '0'; ?>"
              data-group="<?php echo $group; ?>"
              data-name="<?php echo htmlspecialchars(strtolower($nm)); ?>"
+             data-score="<?php echo (int) $f['rarity_score']; ?>"
+             data-pow="<?php echo (int) $f['pow']; ?>"
+             data-hp="<?php echo (int) $f['hp']; ?>"
+             data-created="<?php echo (int) strtotime((string) $f['created_at']); ?>"
              data-approved="<?php echo !empty($f['approved_at']) ? '1' : '0'; ?>"
              data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
@@ -612,6 +660,8 @@ include 'dhc-nav.php';
           </div>
           <span class="nm"><?php echo htmlspecialchars($nm !== '' ? $nm : 'Not named yet'); ?></span>
           <span class="sn"><?php echo htmlspecialchars(dhcf_default_name((int) $f['serial'])); ?></span>
+          <span class="st"><?php echo (int) $f['pow']; ?> POW &middot; <?php echo (int) $f['hp']; ?> HP
+            &middot; <?php echo (int) $f['rarity_score']; ?> RARITY</span>
           <?php if ($done): ?>
             <span class="dm-tag dm-minted">Minted</span>
           <?php elseif ($state === 'requested'): ?>
@@ -931,6 +981,19 @@ include 'dhc-nav.php';
          + 'at full size, not whether it is worth minting. Nearly everything goes through.');
       button('Ask to mint', function (done) {
         say('--- asking for this Fighter to be reviewed');
+        /*
+         * WARM THE CARD BEFORE THE SERVER ANNOUNCES IT. dhc-card.php renders
+         * a 1200x630 composite on first request and caches it; the Discord
+         * post that follows this call points at that URL, and if Discord's
+         * fetcher arrives before the render finishes it shows no image AND
+         * caches that nothing. One throwaway fetch from the browser here
+         * means the file is on disk before anyone asks for it. Same trick,
+         * and the same reason, as the X share on the confirmation screen.
+         */
+        if (card && card.dataset.serial) {
+          var warm = new Image();
+          warm.src = 'dhc-card.php?serial=' + card.dataset.serial;
+        }
         post('ajax/mint-request.php', { fighter_id: picked(), network: NET })
           .then(function (d) {
             done();
@@ -1056,6 +1119,60 @@ include 'dhc-nav.php';
       applyFilter();
     };
   });
+  /*
+   * THE SAME FOUR AXES, DEFINED THE SAME WAY.
+   *
+   * Lifted from the roster's comparators rather than re-derived, because the
+   * one bug this vocabulary has already had was "Deadliest" meaning POW alone
+   * on one page and maxHp x power everywhere else. Might is hp x pow and is
+   * computed from the two attributes already on the card -- a third attribute
+   * carrying their product is a third thing that can disagree with them.
+   */
+  function snum(c, k) { var v = parseFloat(c.getAttribute('data-' + k)); return isNaN(v) ? 0 : v; }
+  function stie(a, b) {
+    return (snum(b, 'score') - snum(a, 'score')) || (snum(b, 'created') - snum(a, 'created'));
+  }
+  var ORDERS = {
+    newest:    function (a, b) { return snum(b, 'created') - snum(a, 'created') || stie(a, b); },
+    oldest:    function (a, b) { return snum(a, 'created') - snum(b, 'created') || stie(a, b); },
+    rarest:    function (a, b) { return snum(b, 'score') - snum(a, 'score') || stie(a, b); },
+    commonest: function (a, b) { return snum(a, 'score') - snum(b, 'score') || stie(a, b); },
+    deadliest: function (a, b) {
+      return (snum(b, 'hp') * snum(b, 'pow')) - (snum(a, 'hp') * snum(a, 'pow')) || stie(a, b);
+    },
+    toughest:  function (a, b) { return snum(b, 'hp') - snum(a, 'hp') || stie(a, b); },
+    hardest:   function (a, b) { return snum(b, 'pow') - snum(a, 'pow') || stie(a, b); },
+    name:      function (a, b) {
+      return (a.dataset.name || '').localeCompare(b.dataset.name || '') || stie(a, b);
+    }
+  };
+
+  var grid   = document.getElementById('dm-grid');
+  var sortEl = document.getElementById('dm-sortby');
+  var SORT_KEY = 'dhcmint.sort';
+
+  function applySort() {
+    if (!grid || !sortEl) return;
+    var fn = ORDERS[sortEl.value] || ORDERS.newest;
+    /* Sorted as a detached list and put back in one go: reordering in place
+       is a reflow per card, and this runs over a hundred of them. */
+    cards.slice().sort(fn).forEach(function (c) { grid.appendChild(c); });
+  }
+
+  if (sortEl) {
+    /* The server hands them over ranked by what can be minted today, which is
+       the right FIRST view -- so that stays the default until somebody
+       chooses otherwise, and then their choice is what persists. */
+    try {
+      var saved = localStorage.getItem(SORT_KEY);
+      if (saved && ORDERS[saved]) { sortEl.value = saved; applySort(); }
+    } catch (e) {}
+    sortEl.onchange = function () {
+      try { localStorage.setItem(SORT_KEY, sortEl.value); } catch (e) {}
+      applySort();
+    };
+  }
+
   var searchEl = document.getElementById('dm-search');
   if (searchEl) searchEl.oninput = function () {
     search = searchEl.value.trim().toLowerCase();
