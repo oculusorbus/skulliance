@@ -1124,16 +1124,75 @@ function dhcmint_pin_usage($conn) {
  * Is the current provider close to its cap? Returns array('cap','used',
  * 'left','warn'), with cap 0 meaning there is no published limit.
  */
+/**
+ * How much room is left, measured against BOTH limits and the whole account.
+ *
+ * THIS WAS WRONG IN TWO WAYS AND BOTH WERE QUIET.
+ *
+ * It counted only our own mint images, from our own rows, and called that the
+ * account's usage -- while sixteen files and 24.68 MB of other things sat in
+ * the same account unnoticed. Measuring your own contribution and treating it
+ * as the total is how a quota gets exhausted by something nobody was
+ * counting.
+ *
+ * And it measured FILE COUNT, which is not the limit that binds. Pinata's
+ * free tier is 500 files AND 1 GB; at the mint's old 4.44 MB the gigabyte ran
+ * out after 225 mints with 275 file slots still reading as free. The warning
+ * would have fired long after the mint had already started failing.
+ *
+ * So it asks the provider, and reports whichever limit is closest. It falls
+ * back to counting our own rows when the key cannot read usage -- a wrong
+ * number with a flag on it beats no number, as long as the flag is there.
+ */
+/**
+ * How many pin slots to keep back, so running out is a decision rather than
+ * an accident. Settable, because the right number depends on how fast mints
+ * arrive and how long a provider migration takes.
+ */
+function dhcmint_pin_reserve($conn) {
+	$v = (string) dhcmint_setting($conn, 'pin_reserve');
+	return $v === '' ? 10 : max(0, (int) $v);
+}
+
 function dhcmint_pin_headroom($conn) {
-	$cap  = function_exists('ipfs_file_cap') ? ipfs_file_cap() : 0;
-	$use  = dhcmint_pin_usage($conn);
-	$used = $use['by_provider'][ipfs_provider()] ?? 0;
+	$fileCap = function_exists('ipfs_file_cap') ? ipfs_file_cap() : 0;
+	$byteCap = function_exists('ipfs_byte_cap') ? ipfs_byte_cap() : 0;
+
+	$acct = function_exists('ipfs_account_usage') ? ipfs_account_usage() : array('ok' => false);
+	if (!empty($acct['ok'])) {
+		$files = (int) $acct['files'];
+		$bytes = (int) $acct['bytes'];
+		$exact = true;
+	} else {
+		/* Our own rows only -- an undercount, and flagged as one. */
+		$use   = dhcmint_pin_usage($conn);
+		$files = (int) ($use['by_provider'][ipfs_provider()] ?? 0);
+		$bytes = 0;
+		$exact = false;
+	}
+
+	$fileFrac = $fileCap > 0 ? $files / $fileCap : 0;
+	$byteFrac = $byteCap > 0 && $bytes > 0 ? $bytes / $byteCap : 0;
+	$frac     = max($fileFrac, $byteFrac);
+
+	/* What will actually stop us: whichever runs out first at today's size. */
+	$per  = $files > 0 && $bytes > 0 ? $bytes / $files : 0;
+	$left = $fileCap > 0 ? max(0, $fileCap - $files) : 0;
+	if ($per > 0 && $byteCap > 0) {
+		$left = (int) min($left, floor(max(0, $byteCap - $bytes) / $per));
+	}
+
 	return array(
-		'cap'  => $cap,
-		'used' => $used,
-		'left' => $cap > 0 ? max(0, $cap - $used) : 0,
-		/* Warn at four fifths, which on a 500 cap is 100 files of notice. */
-		'warn' => $cap > 0 && $used >= (int) ($cap * 0.8),
+		'cap'      => $fileCap,
+		'used'     => $files,
+		'bytes'    => $bytes,
+		'byte_cap' => $byteCap,
+		'left'     => $left,
+		'exact'    => $exact,
+		'binds'    => $byteFrac > $fileFrac ? 'storage' : 'file count',
+		'error'    => $exact ? '' : (string) ($acct['error'] ?? 'counted from our own records only'),
+		/* Warn at four fifths of whichever limit is closest. */
+		'warn'     => $frac >= 0.8,
 	);
 }
 
@@ -1232,6 +1291,26 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 		$held = dhcf_name_holder($conn, $f['name'], (int) $f['id']);
 		if ($held) return $no('another Fighter is already called "' . trim((string) $f['name'])
 			. '" - rename this one before minting it');
+	}
+
+	/*
+	 * STORAGE RUNS OUT BEFORE ANYONE NOTICES, SO THE MINT STOPS ITSELF.
+	 *
+	 * A warning needs somebody to be looking at it. This refuses, with a
+	 * reserve still unspent, so there is room to move to another provider
+	 * rather than a wall arrived at mid-mint -- the failure that would
+	 * otherwise happen is a player paying a fee for a transaction whose
+	 * artwork never pinned.
+	 *
+	 * The reserve matters more than the cap: a few slots left is the
+	 * difference between an afternoon's migration and an outage.
+	 */
+	$head = dhcmint_pin_headroom($conn);
+	if ($head['cap'] > 0 && $head['left'] <= dhcmint_pin_reserve($conn)) {
+		error_log(sprintf('dhcmint: minting paused on %s, %d slot(s) left (%s binds)%s',
+			$network, (int) $head['left'], $head['binds'],
+			$head['exact'] ? '' : ' [estimated: ' . $head['error'] . ']'));
+		return $no('minting is paused while we make room for more artwork - it will be back shortly');
 	}
 
 	/*

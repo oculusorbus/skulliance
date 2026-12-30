@@ -626,6 +626,65 @@ ok(strpos($uf, 'dhcmint_mark_stale(') > strpos($uf, '$conn->commit()'),
    'the datum is flagged stale before the edit commits, so a rollback leaves a false flag');
 
 /* ---------------------------------------------------------------- */
+echo "\nthe mint stops itself before storage runs out\n";
+
+/*
+ * TWO THINGS WERE WRONG AND BOTH WERE QUIET. Headroom counted only OUR OWN
+ * mint images and called it the account's usage, while sixteen files and
+ * 24.68 MB of other things sat in the same account. And it measured FILE
+ * COUNT, which is not the limit that binds: the free tier is 500 files AND
+ * 1 GB, and at 4.44 MB per image the gigabyte ran out after 225 mints with
+ * 275 file slots still reading as free.
+ */
+ok(function_exists('ipfs_byte_cap') && ipfs_byte_cap('pinata') > 0,
+   'there is no byte cap recorded, so headroom cannot measure the limit that binds');
+ok(function_exists('ipfs_account_usage'),
+   'nothing asks the provider what is actually pinned, so other files go uncounted');
+$hr = substr($mint_src, strpos($mint_src, 'function dhcmint_pin_headroom('), 2600);
+ok(strpos($hr, 'ipfs_account_usage(') !== false,
+   'headroom still counts only our own rows, missing everything else in the account');
+ok(strpos($hr, 'byteCap') !== false && strpos($hr, 'fileFrac') !== false,
+   'headroom measures one limit, not both');
+ok(strpos($hr, "'exact'") !== false,
+   'an estimated headroom is not flagged as one, so an undercount reads as fact');
+
+/* And the gate stops, rather than warning somebody who may not be looking. */
+$gate2 = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 6000);
+ok(strpos($gate2, 'dhcmint_pin_headroom(') !== false,
+   'the mint does not check storage, so it would fail mid-mint with a paid fee and no artwork');
+ok(strpos($gate2, 'dhcmint_pin_reserve(') !== false,
+   'there is no reserve, so the mint runs to the wall instead of stopping with room to migrate');
+ok(function_exists('dhcmint_pin_reserve'), 'dhcmint_pin_reserve() is missing');
+
+/* ---------------------------------------------------------------- */
+echo "\nrunning out of one provider is not running out\n";
+
+/*
+ * A CID IS A HASH OF THE BYTES, so the same image pinned anywhere produces
+ * the same ipfs:// URI. Moving to another provider changes nothing about any
+ * token already minted -- no datum to rewrite, nobody to tell. That is what
+ * makes a fallback safe rather than a migration.
+ */
+ok(function_exists('ipfs_provider_chain'), 'there is no provider chain, so one full account is a wall');
+$ip = (string) file_get_contents(__DIR__ . '/lib/ipfs-lib.php');
+$pf = substr($ip, strpos($ip, 'function ipfs_pin('), 3000);
+ok(strpos($pf, 'foreach (ipfs_provider_chain()') !== false,
+   'ipfs_pin() still asks one provider and gives up if it says no');
+ok(strpos($pf, "\$r['provider'] = \$p") !== false,
+   'the pin does not record WHICH provider took it, so nothing knows where the artwork lives');
+
+/*
+ * THE VAULT IS WHAT MAKES SWITCHING TRUE. Every pinned file is kept by CID,
+ * so a provider going away costs an upload rather than the artwork -- and it
+ * hard-coded .png, which was correct until the mint moved to WebP. Insurance
+ * that mislabels what it stores does not pay out.
+ */
+ok(strpos($pf, "ipfs_vault() . '/' . \$r['cid'] . '.png'") === false,
+   'the vault still names every file .png regardless of what it is');
+ok(strpos($pf, 'PATHINFO_EXTENSION') !== false,
+   'the vault does not keep the real extension');
+
+/* ---------------------------------------------------------------- */
 echo "\nthe minted image is lossless\n";
 
 /*

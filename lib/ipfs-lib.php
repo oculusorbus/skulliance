@@ -133,6 +133,60 @@ function ipfs_file_cap($provider = null) {
 	return $caps[$p] ?? 0;
 }
 
+/**
+ * The BYTE cap, which is the one that actually runs out first.
+ *
+ * Pinata's free tier is 500 files AND 1 GB, and only the file count was ever
+ * recorded here -- so headroom was measured against the limit that does not
+ * bind. At the mint's old 4.44 MB per image the gigabyte was gone after 225
+ * mints with 275 file slots still showing free. Lossless WebP moved that to
+ * 428, which is better and still storage-bound.
+ */
+function ipfs_byte_cap($provider = null) {
+	$caps = array('pinata' => 1073741824, 'filebase' => 5368709120,
+	              'nftstorage' => 0, 'lighthouse' => 0);
+	$p = $provider === null ? ipfs_provider() : $provider;
+	return $caps[$p] ?? 0;
+}
+
+/**
+ * What the PROVIDER says is pinned, across the whole account.
+ *
+ * NOT WHAT WE THINK WE PINNED. dhcmint_pin_usage() counts distinct CIDs in
+ * our own mint rows, which misses everything else in the account -- this one
+ * had sixteen files and 24.68 MB already, none of them mints. Measuring our
+ * own contribution and calling it the account's usage is how a quota is
+ * exhausted by something nobody was counting.
+ *
+ * Needs the userPinnedDataTotal permission on the key.
+ */
+function ipfs_account_usage() {
+	$c = ipfs_config();
+	if ($c['provider'] !== 'pinata' || $c['pinata_jwt'] === '') {
+		return array('ok' => false, 'error' => 'no provider that can be asked');
+	}
+	$ch = curl_init('https://api.pinata.cloud/data/userPinnedDataTotal');
+	curl_setopt_array($ch, array(
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_TIMEOUT        => 20,
+		CURLOPT_HTTPHEADER     => array('Authorization: Bearer ' . $c['pinata_jwt']),
+	));
+	$body = curl_exec($ch);
+	$code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	$j    = json_decode((string) $body, true);
+
+	if ($code === 401 || $code === 403) {
+		return array('ok' => false, 'error' => 'the key cannot read account usage - enable '
+		                                     . 'userPinnedDataTotal on it');
+	}
+	if ($code < 200 || $code >= 300 || !is_array($j)) {
+		return array('ok' => false, 'error' => "usage unreadable, HTTP $code");
+	}
+	return array('ok' => true, 'error' => '',
+	             'files' => (int) ($j['pin_count'] ?? 0),
+	             'bytes' => (int) ($j['pin_size_total'] ?? 0));
+}
+
 function ipfs_configured() {
 	$c = ipfs_config();
 	if ($c['provider'] === 'pinata')      return $c['pinata_jwt'] !== '';
@@ -158,6 +212,27 @@ function ipfs_cid_plausible($cid) {
  * On success the file is also copied into the vault under its CID, so
  * we can re-pin it anywhere later without rebuilding it.
  */
+/**
+ * The providers to try, in order.
+ *
+ * The explicitly chosen one first, then anything else with a usable key. A
+ * second provider is therefore configured rather than coded: add its
+ * credentials and it becomes the fallback, with no deploy and nothing else to
+ * change.
+ */
+function ipfs_provider_chain() {
+	$c = ipfs_config();
+	$have = array();
+	if ($c['pinata_jwt'] !== '')     $have[] = 'pinata';
+	if ($c['nftstorage_key'] !== '') $have[] = 'nftstorage';
+
+	$first = $c['provider'];
+	if ($first !== '' && in_array($first, $have, true)) {
+		return array_merge(array($first), array_values(array_diff($have, array($first))));
+	}
+	return $have;
+}
+
 function ipfs_pin($path, $name = '') {
 	if (!is_file($path)) return array('ok' => false, 'cid' => '', 'error' => 'no such file');
 	if (!ipfs_configured()) return array('ok' => false, 'cid' => '', 'error' => 'no IPFS provider configured');
@@ -165,12 +240,38 @@ function ipfs_pin($path, $name = '') {
 	$c = ipfs_config();
 	$name = $name !== '' ? $name : basename($path);
 
-	switch ($c['provider']) {
-		case 'pinata':     $r = ipfs_pin_pinata($path, $name, $c['pinata_jwt']); break;
-		case 'nftstorage': $r = ipfs_pin_nftstorage($path, $c['nftstorage_key']); break;
-		default:           return array('ok' => false, 'cid' => '', 'error' => 'unknown provider');
+	/*
+	 * EVERY CONFIGURED PROVIDER, IN ORDER, UNTIL ONE TAKES IT.
+	 *
+	 * A CID is a hash of the BYTES, so the same image pinned anywhere
+	 * produces the same ipfs:// URI. That is what makes this safe: moving to
+	 * another provider changes nothing about any token already minted -- no
+	 * datum to rewrite, no metadata to correct, nobody to tell. The failover
+	 * is invisible by construction rather than by effort.
+	 *
+	 * THE OLD PROVIDER STILL HAS TO STAY ALIVE. Filling Pinata and moving on
+	 * does not free Pinata -- it is holding the artwork of everything minted
+	 * so far, and closing that account would break those tokens. Falling
+	 * through is about where the NEXT file goes, never about abandoning the
+	 * last one.
+	 */
+	$errors = array();
+	$r = null;
+	foreach (ipfs_provider_chain() as $p) {
+		switch ($p) {
+			case 'pinata':     $try = ipfs_pin_pinata($path, $name, $c['pinata_jwt']); break;
+			case 'nftstorage': $try = ipfs_pin_nftstorage($path, $c['nftstorage_key']); break;
+			default:           $try = array('ok' => false, 'cid' => '', 'error' => 'no adapter'); break;
+		}
+		if (!empty($try['ok'])) { $r = $try; $r['provider'] = $p; break; }
+		$errors[] = $p . ': ' . (string) ($try['error'] ?? 'failed');
+		error_log('ipfs: ' . $p . ' would not take it (' . (string) ($try['error'] ?? '') . ')');
 	}
-	if (!$r['ok']) return $r;
+	if ($r === null) {
+		return array('ok' => false, 'cid' => '', 'error' => $errors
+			? 'no provider would store it - ' . implode('; ', $errors)
+			: 'no IPFS provider configured');
+	}
 
 	if (!ipfs_cid_plausible($r['cid'])) {
 		error_log('ipfs: provider returned something that is not a CID');
@@ -183,9 +284,13 @@ function ipfs_pin($path, $name = '') {
 	 * the artwork. Without it, "we can just switch providers" is only
 	 * true for files we still happen to have.
 	 */
+	/* KEEP THE REAL EXTENSION. This said .png always, which was true until the
+	   mint moved to lossless WebP -- and the vault is the thing that makes
+	   "we can just switch providers" true, so a vault full of mislabelled
+	   files is insurance that does not pay out. */
 	@mkdir(ipfs_vault(), 0775, true);
-	@copy($path, ipfs_vault() . '/' . $r['cid'] . '.png');
-	$r['provider'] = $c['provider'];
+	$ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+	@copy($path, ipfs_vault() . '/' . $r['cid'] . ($ext !== '' ? '.' . $ext : ''));
 	return $r;
 }
 
