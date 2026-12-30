@@ -53,6 +53,10 @@ require_once __DIR__ . '/dhcarena-lib.php';
 /* One definition of Rarest / Deadliest / Toughest / Hardest hitting, shared
    with the assembler's live rank preview. */
 require_once __DIR__ . '/dhc-ranks.php';
+/* The mint badge on each card. The light reader, NOT lib/dhcmint-lib.php --
+   that one pulls in a transaction builder, a bech32 implementation and an
+   IPFS client to answer a question this page asks sixty times. */
+require_once __DIR__ . '/lib/dhcmint-state.php';
 require_once __DIR__ . '/dhc-type.php';   // one typeface for every DHC surface
 
 $dhcg_user = isset($_SESSION['userData']['user_id']) ? (int)$_SESSION['userData']['user_id'] : 0;
@@ -930,6 +934,9 @@ include 'header.php';
         /* The ledger's verdict travels with the card so the modal can set the
            two side by side without a second request. `prank` is an empty
            array for an unproven Fighter and the modal keys off that. */
+        /* Whether this one is on chain, and whether anything can be minted
+           today. One query for the whole page (memoised), not one per card. */
+        'mint'    => dhcmint_card_mint($conn, (int)$f['serial']),
         'perf'    => $f['perf'] ? $f['perf']['all'] : null,
         'edge'    => $f['perf'] ? $f['perf']['edge'] : '',
         'prank'   => $f['prank'],

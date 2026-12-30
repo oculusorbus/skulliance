@@ -177,11 +177,19 @@ if (!defined('DHCM_RENDERED')) {
 /* Same shape as the download beside it -- they are the two things you do
    with a Fighter you own, and one looking like a button while the other
    looks like a link would imply one of them is the real one. */
-#dhcg-share{display:none;align-items:center;gap:7px;text-decoration:none;
+#dhcg-share,#dhcg-mint{display:none;align-items:center;gap:7px;text-decoration:none;
   font-size:11px;letter-spacing:.08em;text-transform:uppercase;
   border:1px solid var(--ochre,#00c8a0);color:var(--ochre,#00c8a0);padding:7px 12px}
-#dhcg-share.on{display:inline-flex}
-#dhcg-share:hover{background:var(--ochre,#00c8a0);color:var(--ink,#07111d)}
+#dhcg-share.on,#dhcg-mint.on{display:inline-flex}
+#dhcg-share:hover,#dhcg-mint:hover{background:var(--ochre,#00c8a0);color:var(--ink,#07111d)}
+/*
+ * MINTED READS DIFFERENTLY FROM MINTABLE. The same shape, because it sits in
+ * the same row, but filled rather than outlined: one is an invitation and the
+ * other is a statement of fact, and a player should be able to tell which
+ * without reading the word.
+ */
+#dhcg-mint.done{background:var(--ochre,#00c8a0);color:var(--ink,#07111d);cursor:default}
+#dhcg-mint.done:hover{opacity:.85}
 /* The four ranks, ahead of the raw stats: where it places is the headline,
    what it is made of is the detail. */
 /*
@@ -239,6 +247,11 @@ if (!defined('DHCM_RENDERED')) {
         <?php /* target=_blank: the composer must not replace the Collection
                  the player is still browsing. */ ?>
         <a id="dhcg-share" href="#" target="_blank" rel="noopener">&#120143; Share</a>
+        <?php /* Same tab for the mint page (it is part of the platform and
+                 the panel is a dead end once you have decided), a new one for
+                 an explorer (that is somebody else's site). The JS sets
+                 target per case. */ ?>
+        <a id="dhcg-mint" href="#" rel="noopener">&#9939; Mint</a>
       </div>
       <div id="dhcg-rank"></div>
       <div id="dhcg-proven"></div>
@@ -433,6 +446,47 @@ if (!defined('DHCM_RENDERED')) {
     get.classList.toggle('on', canUse);
     get.href = canUse ? 'dhc-download.php?serial=' + f.serial : '#';
     get.title = staff ? 'Download ' + f.owner + "'s Fighter at full size" : '';
+
+    /*
+     * MINT: ON CHAIN, MINTABLE, OR NOTHING AT ALL.
+     *
+     * The payload carries facts (`mint.tx` if it is confirmed on MAINNET,
+     * `mint.open` for whichever network a player could mint on today) and
+     * ownership is decided here, where it already is for the other two
+     * buttons -- the Collection has the session and ajax/dhc-fighter.php does
+     * not, so a server-side "should this button exist" would have had to be
+     * answered twice and would have disagreed with itself eventually.
+     *
+     * "On chain" shows to EVERYONE, because it is public truth about the
+     * collection and a visitor looking at a minted Fighter should be able to
+     * go and see it. "Mint" shows only to the owner -- nobody else can.
+     *
+     * NOT SHOWN AT ALL when neither applies, rather than greyed out: a
+     * disabled button on an unminted Fighter while the mint is shut is a
+     * promise the page cannot keep, and players ask about it for weeks.
+     */
+    var mint = document.getElementById('dhcg-mint');
+    var mi   = f.mint || {};
+    if (mi.tx) {
+      mint.className = 'on done';
+      mint.href = mi.tx;
+      mint.target = '_blank';
+      mint.textContent = '\u26C3 On chain';
+      mint.title = mi.asset ? 'Look up ' + mi.asset + ' on Cardanoscan' : 'Look this up on Cardanoscan';
+    } else if (mine && mi.open) {
+      mint.className = 'on';
+      /* By SERIAL. The panel knows the serial, the mint page preselects by
+         serial, and the database id is nobody's business in a URL. */
+      mint.href = 'dhcmint.php?fighter=' + f.serial;
+      mint.target = '';
+      mint.textContent = mi.open === 'preprod' ? '\u26C3 Test mint' : '\u26C3 Mint';
+      mint.title = mi.open === 'preprod'
+        ? 'Mint this on the test network - free, and worth nothing'
+        : 'Mint this as an NFT on Cardano';
+    } else {
+      mint.className = '';
+      mint.href = '#';
+    }
 
     var share = document.getElementById('dhcg-share');
     share.classList.toggle('on', canUse);

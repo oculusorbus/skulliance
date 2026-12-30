@@ -168,6 +168,7 @@ include 'header.php';
         $traits = json_decode((string) $f['traits'], true) ?: array();
       ?>
         <div class="dm-f" data-id="<?php echo (int) $f['id']; ?>"
+             data-serial="<?php echo (int) $f['serial']; ?>"
              data-named="<?php echo $nm !== '' ? '1' : '0'; ?>"
              data-state="<?php echo htmlspecialchars($state); ?>">
           <div class="dm-art">
@@ -283,6 +284,28 @@ include 'header.php';
       sync();
     });
   });
+
+  /*
+   * ARRIVING FROM A FIGHTER PANEL. ?fighter=<serial> preselects that one and
+   * scrolls to it, because somebody who clicked Mint on a specific Fighter
+   * has already chosen -- being dropped at the top of a grid of two hundred
+   * and asked to find it again is the platform forgetting what they just did.
+   *
+   * It CLICKS the card rather than setting `picked` directly, so the landing
+   * goes through the same checks as a click: an unnamed Fighter says so here
+   * instead of silently selecting and failing three buttons later. The serial
+   * is only ever used to find a card already on this page, and the page only
+   * draws this user's Fighters -- so a hand-typed serial selects nothing
+   * rather than reaching somebody else's.
+   */
+  (function () {
+    var want = (location.search.match(/[?&]fighter=(\d+)/) || [])[1];
+    if (!want) return;
+    var card = document.querySelector('.dm-f[data-serial="' + want + '"]');
+    if (!card) return;
+    card.click();
+    try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+  })();
 
   /* The wallets this browser actually has. CIP-30 puts them on
      window.cardano keyed by name, each with enable(). */

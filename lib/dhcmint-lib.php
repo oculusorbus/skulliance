@@ -64,6 +64,14 @@ require_once __DIR__ . '/cardano-tx-lib.php';
  */
 require_once __DIR__ . '/ipfs-lib.php';
 
+/*
+ * The readers every other page uses -- settings, "is it open", the minted
+ * map, the explorer URL. They live in their own file so the Collection can
+ * answer "is this one on chain" without loading a transaction builder; this
+ * file is the only one that needs both halves.
+ */
+require_once __DIR__ . '/dhcmint-state.php';
+
 /* ------------------------------------------------------------------ *
  * Configuration.
  * ------------------------------------------------------------------ */
@@ -369,20 +377,6 @@ function dhcmint_install($conn) {
 	/* And bring an older table up to that shape -- see dhcmint_columns(). */
 	dhcmint_reconcile_columns($conn);
 	return true;
-}
-
-function dhcmint_setting($conn, $k) {
-	$r = @$conn->query(sprintf("SELECT v FROM dhc_mint_settings WHERE k='%s'",
-		$conn->real_escape_string($k)));
-	$row = $r ? $r->fetch_assoc() : null;
-	return $row ? (string) $row['v'] : '';
-}
-
-function dhcmint_set_setting($conn, $k, $v) {
-	return (bool) @$conn->query(sprintf(
-		"INSERT INTO dhc_mint_settings (k,v) VALUES ('%s','%s')
-		 ON DUPLICATE KEY UPDATE v = VALUES(v)",
-		$conn->real_escape_string($k), $conn->real_escape_string($v)));
 }
 
 function dhcmint_row($conn, $fighterId, $network) {
@@ -1236,10 +1230,7 @@ function dhcmint_pin_headroom($conn) {
  * Opened from the database (dhc_mint_settings), never from code, so
  * opening it is a deliberate act that leaves a row behind.
  */
-function dhcmint_is_open($conn, $network) {
-	anvil_network_guard($network);
-	return dhcmint_setting($conn, "open_$network") === 'yes';
-}
+/* dhcmint_is_open() is in lib/dhcmint-state.php -- see the note at the require. */
 
 /**
  * The Fighter, if this user owns it and it is mintable at all.

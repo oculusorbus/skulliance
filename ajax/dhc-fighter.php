@@ -27,6 +27,7 @@ require_once __DIR__ . '/../dhcarena-engine.php';
    Without it the same Fighter shows the strip from the Collection and not
    from the roster, which reads as a bug in the panel. */
 require_once __DIR__ . '/../dhcarena-lib.php';
+require_once __DIR__ . '/../lib/dhcmint-state.php';
 require_once __DIR__ . '/../dhc-json.php';
 
 $serial = isset($_GET['serial']) ? (int)$_GET['serial'] : 0;
@@ -134,6 +135,8 @@ $out = array(
 	'rankOf'  => (int)$pool['_n'],
 	/* Same four keys the Collection's card payload carries, so one panel
 	   renders identically whichever page opened it. */
+	/* Same key the Collection's cards carry, for the same panel. */
+	'mint'    => dhcmint_card_mint($conn, (int)$row['serial']),
 	'perf'    => $mine ? $mine['all'] : null,
 	'edge'    => $mine ? $mine['edge'] : '',
 	'prank'   => $prank,

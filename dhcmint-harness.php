@@ -369,9 +369,33 @@ ok(!preg_match('~\$conn->query\(\s*\$_(POST|GET|REQUEST)~', $mp),
    'no request value ever reaches a query');
 
 echo "\nthe gate is closed by default\n";
-$lib = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
-ok(preg_match("~open_\\\$network.*===\s*'yes'~", $lib),
+/*
+ * lib/dhcmint-state.php, not dhcmint-lib.php: the readers every other page
+ * uses moved into their own dependency-free file so the Collection can draw a
+ * badge without loading a transaction builder. This check is pointed at
+ * whichever file actually defines dhcmint_is_open(), found rather than
+ * assumed -- a grep against the wrong file passes or fails for reasons that
+ * have nothing to do with the rule it is checking.
+ */
+$state = (string) file_get_contents(__DIR__ . '/lib/dhcmint-state.php');
+$lib   = (string) file_get_contents(__DIR__ . '/lib/dhcmint-lib.php');
+$gate  = strpos($state, 'function dhcmint_is_open') !== false ? $state : $lib;
+ok(preg_match("~open_\\\$network.*===\s*'yes'~", $gate),
    'minting is open only when a row explicitly says yes');
+ok(strpos($gate, "!== 'mainnet' && \$network !== 'preprod'") !== false,
+   'a misspelled network reads as a closed mint forever rather than saying so');
+/*
+ * Strip the comments before looking. The header NAMES anvil-lib and
+ * cardano-lib to explain what it is avoiding, so a substring search for them
+ * fails on the explanation -- the same comment-matching trap that let the
+ * announcer check pass after the call it looked for had moved out.
+ */
+$state_code = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $state);
+ok(!preg_match('~require(_once)?\b~', $state_code),
+   'the light-weight reader requires something, which was the whole reason it exists');
+ok(!preg_match('~\b(anvil_|cardano_|ipfs_)\w*\s*\(~', $state_code),
+   'the light-weight reader calls into a library it does not load, so it works only '
+ . 'where the heavy file happens to have been loaded first');
 ok(strpos($lib, "invalid = 0 AND disassembled_at IS NULL") !== false,
    'a disassembled or invalid Fighter can never be minted');
 ok(dhcmint_already_done(array('state' => 'submitted')) && dhcmint_already_done(array('state' => 'confirmed')),
@@ -847,6 +871,52 @@ $amp = @file_get_contents(__DIR__ . '/admin-mint.php');
 ok(strpos($amp, "empty(\$x['advisory'])") !== false,
    'the readiness banner ignores the advisory flag, so it would read "not ready" while the '
  . 'gate happily mints -- a diagnostics page disagreeing with the thing it diagnoses');
+
+/*
+ * THE BUTTON THAT GETS PLAYERS TO THE MINT PAGE.
+ *
+ * A dedicated page nothing links to is a page nobody finds. The Fighter panel
+ * is the one surface that opens from everywhere, so it carries the entry
+ * point -- a LINK to the page, not a mint flow of its own.
+ */
+$modal = (string) @file_get_contents(__DIR__ . '/dhc-fighter-modal.php');
+ok(strpos($modal, "getElementById('dhcg-mint')") !== false,
+   'the Fighter panel has no way to reach the mint page, so the page relies on the nav alone');
+ok(strpos($modal, "'dhcmint.php?fighter=' + f.serial") !== false,
+   'the panel does not deep-link to the Fighter, so a player who just clicked Mint on a '
+ . 'specific one is dropped at the top of a grid to find it again');
+
+/* BOTH payload sources, or the panel shows the mint control only when you
+   reached it one of the two ways. */
+foreach (array('dhcgallery.php', 'ajax/dhc-fighter.php') as $src) {
+	$t = (string) @file_get_contents(__DIR__ . '/' . $src);
+	ok(strpos($t, 'dhcmint_card_mint(') !== false,
+	   "$src does not carry mint state, so the same panel shows the control on one page "
+	 . 'and not the other');
+	ok(strpos($t, "lib/dhcmint-state.php") !== false,
+	   "$src calls dhcmint_card_mint() without loading it, which is a fatal, not a missing badge");
+	/* Comments stripped: the require above NAMES dhcmint-lib to say it is
+	   deliberately not the one being loaded, and a substring search cannot
+	   tell an explanation from a require. Third time in this file. */
+	$tc = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $t);
+	ok(!preg_match('~require(_once)?[^;]*dhcmint-lib~', $tc),
+	   "$src loads the full mint library -- a transaction builder and an IPFS client on "
+	 . 'every page view, to draw a badge');
+}
+
+/* ON CHAIN IS A MAINNET CLAIM. A preprod token is worth nothing and sits
+   under a different policy; "on chain" on a public card for one would tell
+   every visitor something untrue about the collection. */
+$cm = fn_body((string) @file_get_contents(__DIR__ . '/lib/dhcmint-state.php'), 'dhcmint_card_mint');
+ok(strpos($cm, "'mainnet'") !== false && strpos($cm, "dhcmint_minted_map(\$conn, 'mainnet')") !== false,
+   'the on-chain badge is not pinned to mainnet, so a free test token would read as a collectible');
+ok(strpos($cm, "'preprod'") !== false,
+   'the button ignores preprod, so during the community test it would point nowhere');
+
+/* Only the owner is offered the mint; everyone may follow a confirmed one. */
+ok(preg_match('~if \(mi\.tx\).*?\} else if \(mine && mi\.open\)~s', $modal) === 1,
+   'the panel offers Mint to people who do not own the Fighter, or hides a confirmed '
+ . 'mint from visitors who should be able to go and look at it');
 
 /* The artwork has to come from a gateway that answers the outside world. */
 $pi = fn_body($mint_src, 'dhcmint_public_image');
