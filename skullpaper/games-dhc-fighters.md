@@ -366,6 +366,11 @@ reaper* and *Red  Reaper* are all the same name as far as this is concerned.
 Neither does typing another Fighter's number. Disassembling a Fighter releases
 its name the same way it releases its number and its combination.
 
+**A Fighter has to be named before it can be minted.** The number is a default,
+not a name, and every piece in the collection is called something its builder
+chose. An unnamed Fighter is refused at the mint with a note saying so, rather
+than quietly minting as its own number.
+
 ## What a Fighter can do
 
 Rarity score is what a Fighter is **worth**. It is not what it can **do**, and

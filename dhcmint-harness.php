@@ -440,7 +440,7 @@ $md = dhcmint_metadata(array('serial' => 449, 'name' => 'Red Reaper'),
 	array('torso' => 'dh-cop', 'effects1' => 'digital-bubbles-1'), 'QmTest', 'preprod');
 ok($md['Torso'] === 'DH Cop #01', 'the attributes are not the display names');
 
-$want = array('name', 'image', 'mediaType', 'serial');
+$want = array('name', 'image', 'mediaType');
 foreach (array('torso', 'effects1') as $slot) $want[] = dhcf_slot_label($slot);
 $extra = array_diff(array_keys($md), $want);
 $short = array_diff($want, array_keys($md));
@@ -454,6 +454,26 @@ ok(!array_filter($md, 'is_array'), 'a nested structure is back in the datum');
    them for redundant the way it took `collection`. */
 ok(!empty($md['name']) && !empty($md['image']),
    'CIP-68 requires name and image on a 222 token and one of them is missing');
+/*
+ * AN UNNAMED FIGHTER DOES NOT MINT, owner's rule -- every piece in the
+ * collection is named by whoever built it.
+ *
+ * THIS WENT THROUGH TWO WRONG ANSWERS FIRST, both of them fallbacks: "Fighter
+ * #449", then DHC2F449 to match what the platform calls an unnamed Fighter.
+ * Either one mints the Fighter and bypasses the rule quietly. It refuses now,
+ * in dhcmint_gate() with a message the player can act on and in
+ * dhcmint_metadata() as the backstop for any other caller.
+ */
+$threw = false;
+try { dhcmint_metadata(array('serial' => 449, 'name' => ''), array('torso' => 'dh-cop'),
+	'QmTest', 'preprod'); } catch (Exception $e) { $threw = true; }
+ok($threw, 'an unnamed Fighter still builds metadata, so it can be minted without a name');
+ok(strpos($mint_src, "return \$no('name this Fighter before minting it") !== false,
+   'dhcmint_gate() lets an unnamed Fighter through to the mint');
+$gate_src = substr($mint_src, strpos($mint_src, 'function dhcmint_gate('), 4000);
+ok(strpos($gate_src, "trim((string) \$f['name']) === ''") < strpos($gate_src, 'dhcf_name_holder('),
+   'the gate checks uniqueness before it checks there is a name at all, so an unnamed '
+ . 'Fighter is told its name is taken');
 
 /* ---------------------------------------------------------------- */
 echo "\na minted number is permanent\n";

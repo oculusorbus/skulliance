@@ -483,18 +483,32 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 
 	$serial = (int) $fighter['serial'];
 	$name   = trim((string) ($fighter['name'] ?? ''));
-	if ($name === '') $name = 'Fighter #' . $serial;
+	/*
+	 * AN UNNAMED FIGHTER DOES NOT MINT. Owner's rule: every piece in this
+	 * collection has a name its builder chose, which is most of what makes a
+	 * collection of assembled characters worth looking at.
+	 *
+	 * SO THIS REFUSES RATHER THAN FALLING BACK. It briefly derived a name from
+	 * the serial -- first "Fighter #449", then DHC2F449 to match what the
+	 * platform calls an unnamed Fighter -- and both are the wrong shape of
+	 * answer once naming is required: a Fighter minting under its own number
+	 * is the rule being bypassed quietly rather than enforced. Same reasoning
+	 * as the missing image CID above and the unresolvable trait name below.
+	 *
+	 * dhcmint_gate() refuses it first, with a message the player can act on.
+	 * This is the backstop for any other caller.
+	 */
+	if ($name === '') {
+		throw new InvalidArgumentException('that Fighter has no name: refusing to mint it unnamed');
+	}
 
 	/*
-	 * ONLY WHAT IS NECESSARY. Four fields and the traits, and every one of
+	 * ONLY WHAT IS NECESSARY. Three fields and the traits, and every one of
 	 * them had to earn its place, because a key here is permanent.
 	 *
 	 * CIP-68 requires `name` and `image` for a 222 token and makes
 	 * mediaType, description and files optional. mediaType stays because a
-	 * wallet needs to know how to render the thing. `serial` stays for one
-	 * reason: the asset name is DHC2F449 unpadded, so DHC2F1000 sorts before
-	 * it anywhere ordering by name -- a numeric field is the only way to put
-	 * the collection in its real order, and it is the cheapest field here.
+	 * wallet needs to know how to render the thing.
 	 *
 	 * WHAT WAS CUT AND WHY:
 	 *
@@ -511,6 +525,16 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 	 *                lapsed pin does need them, but dhc_mints.traits already
 	 *                freezes them at Prepare, so the chain was insurance
 	 *                against losing the database as well.
+	 *   serial       THE ASSET NAME IS THE SERIAL. DHC2F449 contains 449, and
+	 *                nothing can read this datum without knowing the asset name
+	 *                it hung off, so the field restated the token's own
+	 *                identity. Kept for one turn on the argument that an
+	 *                unpadded name sorts wrongly past 999 and a numeric field
+	 *                fixes it -- which does not survive contact with an actual
+	 *                marketplace, since they sort by price, rarity rank and
+	 *                name, not by arbitrary numeric attributes. An unnamed
+	 *                Fighter still carries its number in `name` by the fallback
+	 *                above ("Fighter #449").
 	 *
 	 * The key set is asserted in dhcmint-harness.php. Adding to it is a
 	 * decision, not a convenience.
@@ -519,7 +543,6 @@ function dhcmint_metadata($fighter, $traits, $imageCid, $network) {
 		'name'      => $name,
 		'image'     => 'ipfs://' . $imageCid,
 		'mediaType' => 'image/png',
-		'serial'    => $serial,
 	);
 
 	/*
@@ -853,6 +876,17 @@ function dhcmint_gate($conn, $userId, $fighterId, $network) {
 
 	$traits = json_decode((string) $f['traits'], true);
 	if (!is_array($traits) || !$traits) return $no('that Fighter has no traits');
+
+	/*
+	 * IT HAS TO HAVE A NAME. Owner's rule: every Fighter in this collection
+	 * is named by whoever built it, so an unnamed one is refused here rather
+	 * than minted under its serial. Checked before uniqueness because "give
+	 * it a name" and "that name is taken" are different jobs for the player,
+	 * and the first one is not a correction.
+	 */
+	if (trim((string) $f['name']) === '') {
+		return $no('name this Fighter before minting it - every Fighter in the collection has one');
+	}
 
 	/*
 	 * AND THE NAME IS STILL ITS OWN. Checked here as well as at the two

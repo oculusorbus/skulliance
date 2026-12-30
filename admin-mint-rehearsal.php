@@ -77,12 +77,30 @@ if ($r) while ($row = $r->fetch_assoc()) $rh_fighters[] = $row;
   <?php if (!$rh_fighters): ?>
     <p class="adm-note">You have no Fighters built.</p>
   <?php else: ?>
+    <?php
+      /*
+       * AN UNNAMED FIGHTER CANNOT BE MINTED, so it is marked here rather than
+       * refused three clicks later. dhcf_display_name() falls back to the
+       * serial, which made an unnamed Fighter look named in this list and the
+       * refusal at Prepare look like a fault in the page.
+       */
+      $rh_unnamed = 0;
+      foreach ($rh_fighters as $f) if (trim((string) $f['name']) === '') $rh_unnamed++;
+    ?>
     <select id="rh-fighter" class="adm-input">
-      <?php foreach ($rh_fighters as $f): ?>
-        <option value="<?php echo (int) $f['id']; ?>">#<?php echo (int) $f['serial']; ?>
-          &mdash; <?php echo htmlspecialchars(dhcf_display_name($f)); ?></option>
+      <?php foreach ($rh_fighters as $f): $nm = trim((string) $f['name']); ?>
+        <option value="<?php echo (int) $f['id']; ?>"<?php if ($nm === '') echo ' disabled'; ?>>#<?php echo (int) $f['serial']; ?>
+          &mdash; <?php echo $nm === '' ? 'no name &mdash; cannot be minted'
+                                        : htmlspecialchars($nm); ?></option>
       <?php endforeach; ?>
     </select>
+    <?php if ($rh_unnamed): ?>
+      <p class="adm-note"><?php printf('%d of your Fighters %s no name.',
+        $rh_unnamed, $rh_unnamed === 1 ? 'has' : 'have'); ?>
+        Every Fighter in the collection is named by whoever built it, so the mint
+        refuses an unnamed one &mdash;
+        <a href="dhcfighters.php">name them on the Fighters page</a>.</p>
+    <?php endif; ?>
   <?php endif; ?>
 </div>
 
