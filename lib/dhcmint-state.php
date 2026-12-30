@@ -258,6 +258,13 @@ function dhcmint_skull_discount($n) {
 	 * or five are the ones who have been here since the beginning -- which is
 	 * who this is meant to reach.
 	 *
+	 * AND 5% IS CALIBRATED ON WHAT THE ORIGINAL MINT ALLOWED: two skulls per
+	 * person. Everybody started with the same two, and some sold one. Two
+	 * held is 10%, which is Elite without the role -- so the reward lands
+	 * exactly on the decision not to sell, which is the behaviour worth
+	 * paying for. A number chosen without knowing that would have been
+	 * arbitrary at precisely the point it matters most.
+	 *
 	 * Flat rather than tapering: every skull counts the same, and the cap is
 	 * what stops the top end running away.
 	 */
