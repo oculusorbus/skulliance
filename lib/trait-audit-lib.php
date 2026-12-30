@@ -717,16 +717,29 @@ function ta_creative() {
  */
 function ta_conventions() {
 	return array(
+		/*
+		 * THIS USED TO ASK "Arms or Limbs?" AND THE ANSWER IS NEITHER.
+		 *
+		 * The owner settled it on 2026-12-30 and the names are already
+		 * changed: a minted Fighter files the trait under a key that says
+		 * "Arms", so repeating it in the value is the same as calling a
+		 * weapon "Electric Morning Star Weapon". "Limbs" was worse than
+		 * redundant - it means legs too, and no Fighter shows legs.
+		 *
+		 * Left here rather than deleted because the artist form summarises
+		 * the rules the owner has implemented and offers a chance to
+		 * disagree. Asking him to choose between two words that are both
+		 * gone would waste the one pass he gets.
+		 */
 		array('key' => 'arms-or-limbs',
-			'question' => 'Do arm traits end in Arms or Limbs?',
-			'plain' => 'The arms category currently uses both, almost evenly, plus two singulars. Whichever wins, the other names change to match - and the two singular ones ("Infested Robo-Limb", "Perforator Arm Accent") need deciding separately, since they really are one piece rather than a pair.',
-			'options' => array('Arms', 'Limbs'),
+			'question' => 'Arm traits no longer end in Arms or Limbs. Agree?',
+			'plain' => 'Nine arm traits ended in "Arms" or "Limbs" and nine did not. They all drop it now - Golden Cyborg Limbs is Golden Cyborg, Robo Crusher Arms is Robo Crusher - which also matches how that character\'s torso and head were already named. The slot is labelled Arms wherever the trait is shown, so the word was being said twice. Two are left alone and are worth your eye: "Infested Robo-Limb", where Limb reads as part of the object rather than a suffix, and "Cyber 666 Knight Armor".',
+			'settled' => true,
+			'options' => array('Agree', 'Disagree'),
 			'examples' => array(
 				array('arms', 'mk100-blaster-arms'), array('arms', 'robo-crusher-arms'),
-				array('arms', 'dh-samurai-augmented-arms'), array('arms', 'deteriorated-mk100-blaster-arms'),
-				array('arms', 'golden-cyborg-limbs'), array('arms', 'silver-cyborg-limbs'),
-				array('arms', 'cyber-inferno-limbs'), array('arms', 'connected-protector-limbs'),
-				array('arms', 'turret-blue-cyborg-limbs'), array('arms', 'infested-robo-limb'))),
+				array('arms', 'dh-samurai-augmented-arms'), array('arms', 'golden-cyborg-limbs'),
+				array('arms', 'infested-robo-limb'), array('arms', 'cyber-666-knight-armor'))),
 
 		array('key' => 'strap-sash-belt',
 			'question' => 'Do the front halves of two-part weapons end in Strap, Sash or Belt?',

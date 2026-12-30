@@ -652,5 +652,48 @@ ok(strpos($nameTag, 'name="dhcf-callsign"') !== false,
 ok(preg_match('~addEventListener\(\x27keyup\x27,\s*function \(e\) \{\s*if \(e\.target && e\.target\.id === \x27dhcfName\x27\) return;~s', $fighters_src) === 1,
    'a keystroke in the name field still re-runs the save check, which rewrites the bar under it');
 
+/* ---------------------------------------------------------------------------
+ * A TRAIT NAME MUST NOT END IN ITS OWN CATEGORY.
+ *
+ * "Robo Crusher Arms" is filed in minted metadata under the key "Arms", so
+ * the word is said twice -- the same as calling a weapon "Electric Morning
+ * Star Weapon". Nine names did this across arms, head and headgear, and the
+ * mint is where it becomes permanent.
+ *
+ * MECHANICAL, SO NEW ART CANNOT REINTRODUCE IT. The one-off cleanup is the
+ * easy half; a delivery six months from now called "Plasma Headgear" would
+ * put it straight back, and nobody would be looking.
+ * ------------------------------------------------------------------------- */
+echo "\nno name repeats its own category\n";
+$ti = json_decode((string) @file_get_contents(__DIR__ . '/dhc/web/trait-index.json'), true);
+if (!is_array($ti)) {
+	ok(false, 'could not read dhc/web/trait-index.json');
+} else {
+	/* The words a slot is actually shown under, plus the ones that mean the
+	   same thing. "Limbs" is not a category name but is worse than one: it
+	   takes in legs, and no Fighter shows legs. */
+	$catWords = array(
+		'arms'       => array('Arms', 'Limbs'),
+		'background' => array('Background'),
+		'companion'  => array('Companion'),
+		'effects'    => array('Effects', 'Effect'),
+		'head'       => array('Head'),
+		'headgear'   => array('Headgear'),
+		'torso'      => array('Torso'),
+		'weapon'     => array('Weapon'),
+	);
+	foreach ($ti as $cat => $items) {
+		if (!isset($catWords[$cat]) || !is_array($items)) continue;
+		foreach ($items as $slug => $v) {
+			$nm = (string) ($v['name'] ?? '');
+			foreach ($catWords[$cat] as $w) {
+				ok(!preg_match('/\s' . preg_quote($w, '/') . '$/i', $nm),
+				   "$cat/$slug is named \"$nm\", which ends in the word its own slot is "
+				 . 'labelled with -- it mints as "' . $w . '": "' . $nm . '"');
+			}
+		}
+	}
+}
+
 echo "\n".($fail ? "FAILED: $fail check(s)\n" : "all assembler checks passed\n");
 exit($fail ? 1 : 0);

@@ -390,7 +390,7 @@
  },
  "arms": {
   "connected-protector-limbs": {
-   "name": "Connected Protector Limbs",
+   "name": "Connected Protector",
    "file": "connected-protector-limbs.png",
    "source": "Connected_Protector_Limbs.png"
   },
@@ -400,7 +400,7 @@
    "source": "Cyber_666_Knight_Armor.png"
   },
   "cyber-inferno-limbs": {
-   "name": "Cyber Inferno Limbs",
+   "name": "Cyber Inferno",
    "file": "cyber-inferno-limbs.png",
    "source": "Cyber_Inferno_Limbs.png"
   },
@@ -410,7 +410,7 @@
    "source": "Deflektor.png"
   },
   "deteriorated-mk100-blaster-arms": {
-   "name": "Deteriorated MK100 Blaster Arms",
+   "name": "Deteriorated MK100 Blaster",
    "file": "deteriorated-mk100-blaster-arms.png",
    "source": "Deteriorated_MK100_Blaster_Arms.png"
   },
@@ -420,12 +420,12 @@
    "source": "DH_Pilot.png"
   },
   "dh-samurai-augmented-arms": {
-   "name": "DH Samurai Augmented Arms",
+   "name": "DH Samurai",
    "file": "dh-samurai-augmented-arms.png",
    "source": "DH_Samurai augmented arms.PNG"
   },
   "golden-cyborg-limbs": {
-   "name": "Golden Cyborg Limbs",
+   "name": "Golden Cyborg",
    "file": "golden-cyborg-limbs.png",
    "source": "Golden_Cyborg_Limbs.png"
   },
@@ -445,7 +445,7 @@
    "source": "Influenza_Blaster_3K.png"
   },
   "mk100-blaster-arms": {
-   "name": "MK100 Blaster Arms",
+   "name": "MK100 Blaster",
    "file": "mk100-blaster-arms.png",
    "source": "MK100_Blaster_Arms.png"
   },
@@ -455,12 +455,12 @@
    "source": "Perforator_Arm_Replacement.png"
   },
   "robo-crusher-arms": {
-   "name": "Robo Crusher Arms",
+   "name": "Robo Crusher",
    "file": "robo-crusher-arms.png",
    "source": "Robo_Crusher_Arms.png"
   },
   "silver-cyborg-limbs": {
-   "name": "Silver Cyborg Limbs",
+   "name": "Silver Cyborg",
    "file": "silver-cyborg-limbs.png",
    "source": "Silver_Cyborg_Limbs.png"
   },
@@ -475,7 +475,7 @@
    "source": "symbio\u0304-flexx_.png"
   },
   "turret-blue-cyborg-limbs": {
-   "name": "Turret Blue Cyborg Limbs",
+   "name": "Turret Blue Cyborg",
    "file": "turret-blue-cyborg-limbs.png",
    "source": "Turret_Blue_Cyborg_Limbs.png"
   }
@@ -562,7 +562,7 @@
    "source": "DH_Zombie.png"
   },
   "failed-immortality-head": {
-   "name": "Failed Immortality Head",
+   "name": "Failed Immortality",
    "file": "failed-immortality-head.png",
    "source": "Failed Immortality Head.png"
   },
@@ -664,7 +664,7 @@
  },
  "headgear": {
   "666-demon-headgear": {
-   "name": "666 Demon Headgear",
+   "name": "666 Demon",
    "file": "666-demon-headgear.png",
    "source": "666_Demon_Headgear.png"
   },
@@ -724,7 +724,7 @@
    "source": "Cyber_Voodoo 1.png"
   },
   "damaged-mk100-scuba-headgear": {
-   "name": "Damaged MK100 Scuba Headgear",
+   "name": "Damaged MK100 Scuba",
    "file": "damaged-mk100-scuba-headgear.png",
    "source": "Damaged_MK100_Scuba_Headgear.png"
   },
@@ -794,7 +794,7 @@
    "source": "MK100_Codesea_Explorer_Helmet.png"
   },
   "mk100-scuba-headgear": {
-   "name": "MK100 Scuba Headgear",
+   "name": "MK100 Scuba",
    "file": "mk100-scuba-headgear.png",
    "source": "MK100_Scuba_Headgear.png"
   },
@@ -819,7 +819,7 @@
    "source": "Red_Cyborg_Helmet.png"
   },
   "saber-tech-headgear": {
-   "name": "Saber Tech Headgear",
+   "name": "Saber Tech",
    "file": "saber-tech-headgear.png",
    "source": "Saber_Tech_Headgear.png"
   },
