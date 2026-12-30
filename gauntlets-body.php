@@ -295,10 +295,37 @@ if ($g_wins_due > 0) {
 	<?php endwhile; ?>
 	</div>
 	<?php endif; ?>
+	<?php
+	/*
+	 * SAY IT BEFORE THE PRESS, NOT AFTER.
+	 *
+	 * A player whose fighters are all spent for the week used to be told so
+	 * only by clicking New Run and getting an error -- and the error named
+	 * the wrong cause, so he reported a bug and waited a day and a half for
+	 * an answer the page could have given him immediately.
+	 *
+	 * Checked here rather than on every page load for everyone: it is two
+	 * selects, and only on the screen where the button lives.
+	 */
+	$gb_why = function_exists('gauntletWhyNoHand') ? gauntletWhyNoHand($conn, $user_id) : null;
+	$gb_dry = $gb_why && $gb_why['reason'] !== 'ok' && $gb_why['reason'] !== '';
+	?>
 	<div style="text-align:center; margin-top:24px;">
+		<?php if ($gb_dry): ?>
+			<p class="gauntlet-note" style="max-width:34rem;margin:0 auto 12px;opacity:.85">
+				<?php if ($gb_why['reason'] === 'rested'): ?>
+					<b>Your fighters are resting.</b> Every one of them has been played this week,
+					so there is no hand to deal. They come back when the weekly rewards pay out
+					&mdash; that is the rotation working, not a fault.
+				<?php else: ?>
+					<b>No fighters yet.</b> Stake some NFTs from a character collection and they
+					will be dealt into your hand.
+				<?php endif; ?>
+			</p>
+		<?php endif; ?>
 		<form method="POST">
 			<input type="hidden" name="action" value="start_run">
-			<button type="submit" class="btn-start">New Run</button>
+			<button type="submit" class="btn-start"<?php echo $gb_dry ? ' disabled' : ''; ?>>New Run</button>
 		</form>
 	</div>
 

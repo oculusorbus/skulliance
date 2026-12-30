@@ -25,7 +25,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 	if ($action === 'start_run') {
 		$run_id = gauntletStartRun($conn, $user_id);
-		if (!$run_id) gauntletFlash('No available NFTs to draw a hand. Use your NFTs in staking first.', 'error');
+		if (!$run_id) {
+			/*
+			 * SAY WHICH OF THE TWO IT IS. This told every player to go and
+			 * stake, including the one who had 38 staked and had simply
+			 * played them all -- he reported it as a bug, and the first
+			 * guess from this side was a verification fault, because the
+			 * message named the one cause that was not his.
+			 */
+			$why = gauntletWhyNoHand($conn, $user_id);
+			gauntletFlash($why['reason'] === 'rested'
+				? 'Every one of your fighters has already been played this week. They come back '
+				  . 'when the weekly rewards pay out - that is the rotation, not a fault.'
+				: 'You have no fighters to draw a hand from. Stake some NFTs from a character '
+				  . 'collection and they will be dealt into your hand.', 'error');
+		}
 
 	} elseif ($action === 'start_encounter') {
 		$nft_id  = intval($_POST['gauntlet_pick_nft_id'] ?? 0);

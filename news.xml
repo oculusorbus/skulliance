@@ -33,6 +33,21 @@
     <language>en</language>
 
     <item>
+      <title>Gauntlet now tells you when your fighters are just resting</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2026-12-30-gauntlet-resting-fighters</guid>
+      <pubDate>Tue, 30 Dec 2026 00:00:00 +0000</pubDate>
+      <category>Gauntlets</category>
+      <description>If you had played all your NFTs for the week, Gauntlet told you to go and stake some - even though yours were already staked. Nothing was wrong with your NFTs. The page now says plainly that your fighters are resting until the weekly rewards pay out, and says it before you press New Run rather than after.</description>
+      <content:encoded><![CDATA[**NFTs you have already played are held back from future hands until the weekly rewards pay out.** That is on purpose - it is what makes you rotate through your collection instead of running the same six every day.
+
+What was wrong is what the page said when you ran out. It told you to use your NFTs in staking first, which is only true for someone who has never staked any. If you had staked a few dozen and simply played them all, you were told to do the one thing you had already done - so it looked like your NFTs had gone missing.
+
+Reported by a player who ran out and spent a day and a half wondering where his guys had gone. Nothing had happened to them.
+
+Now the page tells you before you press anything: **your fighters are resting, and they come back when the weekly rewards pay out.** New Run is greyed out while that is true, so you are not clicking into an error. And if you genuinely have no fighters yet, it says that instead, which is a different problem with a different answer.]]></content:encoded>
+    </item>
+    <item>
       <title>A minted Fighter cannot be taken apart</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2026-12-30-minted-fighters-locked</guid>

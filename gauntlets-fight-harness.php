@@ -1770,4 +1770,36 @@ if (($argv[1] ?? '') === 'balance') {
 		       $t / $N, $w ? $hp / $w : 0);
 	}
 }
+/* ---------------------------------------------------------------------------
+ * A PLAYER WHOSE FIGHTERS ARE SPENT MUST BE TOLD SO, AND TOLD WHY.
+ *
+ * REPORTED: a player with 38 NFTs staked was told "No available NFTs to draw a
+ * hand. Use your NFTs in staking first." He had staked them, could see them
+ * staked, and reported it as a bug -- and the first guess from this side was a
+ * verification fault, because the message named the one cause that was not
+ * his. His fighters had all been played that week, which is the documented
+ * rotation working exactly as designed. Nothing was broken except the
+ * sentence, and it cost him a day and a half.
+ * ------------------------------------------------------------------------- */
+echo "\nan empty hand says WHICH empty\n";
+$gw  = strpos($DB, 'function gauntletWhyNoHand');
+ok($gw !== false, 'gauntletWhyNoHand() is gone, so the two reasons are indistinguishable again');
+$gwb = $gw === false ? '' : substr($DB, $gw, 1800);
+ok(strpos($gwb, "'rested'") !== false && strpos($gwb, "'none'") !== false,
+   'the two causes are not separated -- owning nothing and having spent everything are '
+ . 'different problems with different answers');
+ok(strpos($gwb, 'gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, array())') !== false,
+   'the check does not re-draw with the weekly exclusion lifted, so it cannot tell which it is');
+
+$GA = (string) @file_get_contents(__DIR__ . '/gauntlets-actions.php');
+ok(strpos($GA, 'gauntletWhyNoHand(') !== false, 'the start-run failure still names one cause for both');
+ok(strpos($GA, 'Use your NFTs in staking first') === false,
+   'the message still tells a player who has already staked to go and stake');
+
+$GB = (string) @file_get_contents(__DIR__ . '/gauntlets-body.php');
+ok(strpos($GB, 'gauntletWhyNoHand(') !== false,
+   'the page does not say the hand is empty until the button has been pressed');
+ok(strpos($GB, "\$gb_dry ? ' disabled' : ''") !== false,
+   'New Run is still pressable when there is provably no hand to deal');
+
 exit($fail ? 1 : 0);

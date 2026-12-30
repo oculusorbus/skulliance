@@ -13936,6 +13936,38 @@ function gauntletPickHandNFTs($conn, $user_id, $size, $exclude_ids = array()) {
 	return $out;
 }
 
+/*
+ * WHY A HAND COULD NOT BE DEALT -- which is not one question but two, and
+ * saying the wrong one costs a player a week.
+ *
+ * REPORTED: a player with 38 NFTs staked was told "No available NFTs to draw
+ * a hand. Use your NFTs in staking first." He had staked them. He could see
+ * them staked. So he reported a bug, and the first guess from this side was a
+ * verification fault -- because the message named the one cause that was not
+ * his.
+ *
+ * His NFTs were all PLAYED this week. That is the documented rule
+ * (games-gauntlets.md: "NFTs you've already played in an unrewarded run are
+ * excluded from future hands that week, so you rotate through your
+ * collection") and it is working exactly as designed. The only thing wrong
+ * was that nothing said so.
+ *
+ * Returns 'none' when there is nothing eligible at all, 'rested' when there
+ * is but it has all been played, and 'ok' when a hand can be dealt. Read-only
+ * -- gauntletPickHandNFTs() only selects.
+ */
+function gauntletWhyNoHand($conn, $user_id) {
+	$uid  = intval($user_id);
+	$used = gauntletGetUsedNFTIds($conn, $uid);
+
+	/* The same draw with the weekly exclusion lifted. If that finds cards,
+	   the player owns fighters and has simply spent them. */
+	$ignoring = gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, array());
+	if (!$ignoring) return array('reason' => 'none', 'used' => count($used));
+
+	return array('reason' => 'rested', 'used' => count($used));
+}
+
 function gauntletStartRun($conn, $user_id) {
 	$uid  = intval($user_id);
 	$used = gauntletGetUsedNFTIds($conn, $uid);
