@@ -546,7 +546,7 @@ company is the most interesting thing about a Fighter.
 
 ## Originality
 
-Every Fighter is one of a kind — see [[games-dhc-fighters#one-of-a-kind]] above.
+Every Fighter is one of a kind — see [One of a kind](#one-of-a-kind) above.
 Because a combination can only be held once, the **15% originality bonus** now
 applies to every Fighter rather than only to the first to find a build, so it no
 longer separates one Fighter from another; it is simply part of what a trait set

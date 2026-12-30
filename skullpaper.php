@@ -155,6 +155,30 @@ if (is_file($mdFile)) {
 	$Parsedown = new Parsedown();
 	$Parsedown->setSafeMode(true); // content is trusted, but escape raw HTML for safety
 	$bodyHtml = $Parsedown->text($raw);
+
+	/*
+	 * HEADINGS GET IDS, so a page can link to a section of itself.
+	 *
+	 * Parsedown emits bare <h2>, which meant [[page#section]] rendered as a
+	 * dead link -- and the one place that tried it had been showing players
+	 * the literal [[games-dhc-fighters#one-of-a-kind]] instead. Slugged the
+	 * same way the links are written: lowercase, spaces to hyphens, anything
+	 * else dropped. Duplicates get a suffix rather than two elements sharing
+	 * an id, which is invalid and makes the browser jump to whichever came
+	 * first.
+	 */
+	$seen = array();
+	$bodyHtml = preg_replace_callback('~<(h[2-4])>(.*?)</\1>~s',
+		function ($m) use (&$seen) {
+			$text = html_entity_decode(strip_tags($m[2]), ENT_QUOTES, 'UTF-8');
+			$slug = trim(preg_replace('~-+~', '-',
+			        preg_replace('~[^a-z0-9]+~', '-', strtolower($text))), '-');
+			if ($slug === '') return $m[0];
+			$seen[$slug] = isset($seen[$slug]) ? $seen[$slug] + 1 : 0;
+			if ($seen[$slug]) $slug .= '-' . $seen[$slug];
+			return '<' . $m[1] . ' id="' . htmlspecialchars($slug, ENT_QUOTES) . '">'
+			     . $m[2] . '</' . $m[1] . '>';
+		}, $bodyHtml);
 }
 
 // Prev / next within the flat order.
