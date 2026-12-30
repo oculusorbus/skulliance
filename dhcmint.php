@@ -735,6 +735,41 @@ include 'dhc-nav.php';
   function picked() { return card ? card.dataset.id : null; }
 
   /*
+   * A STEP THAT TAKES TIME HAS TO SAY SO WHILE IT TAKES IT.
+   *
+   * Reported from the live page: "I just hit build transaction and it has
+   * stalled." Nothing was broken -- the build is a round trip to Koios and
+   * the server allows it 25 seconds -- but the page showed one static line
+   * and a disabled button, which is indistinguishable from dead. On a screen
+   * where the next thing is a signature, looking dead is its own failure.
+   *
+   * So: the message counts up, and there is a HARD CEILING after which the
+   * button comes back and says what to do. A spinner that can spin for ever
+   * is a page people reload halfway through a mint.
+   */
+  function working(msg, promise, limit, give_up) {
+    var t0 = Date.now(), done = false;
+    var tick = setInterval(function () {
+      if (done) return;
+      var s = Math.round((Date.now() - t0) / 1000);
+      said(msg + (s >= 3 ? '  (' + s + 's)' : ''));
+    }, 1000);
+    said(msg);
+
+    var stop = function () { done = true; clearInterval(tick); };
+    var capped = new Promise(function (resolve, reject) {
+      promise.then(function (v) { stop(); resolve(v); },
+                   function (e) { stop(); reject(e); });
+      setTimeout(function () {
+        if (done) return;
+        stop();
+        reject(new Error(give_up));
+      }, limit);
+    });
+    return capped;
+  }
+
+  /*
    * ONE PLACE DECIDES WHERE YOU ARE.
    *
    * It reads the Fighter's own state -- which the server already sent down on
@@ -942,8 +977,11 @@ include 'dhc-nav.php';
       said('Draws it at full size and stores the picture the token points at.');
       button('Prepare artwork', function (done) {
         say('--- drawing it at full size and storing the picture');
-        said('Drawing it. This takes a few seconds.');
-        post('ajax/mint-prepare.php', { fighter_id: picked(), network: NET })
+        working('Drawing it at full size and storing the picture.',
+                post('ajax/mint-prepare.php', { fighter_id: picked(), network: NET }),
+                120000,
+                'That is taking longer than it should. Nothing has been charged and nothing '
+              + 'is on chain - press it again, and tell us in Discord if it keeps happening.')
           .then(function (d) {
             done();
             if (!d.ok) return said('No: ' + (d.error || 'could not prepare'), 'bad');
@@ -1087,11 +1125,18 @@ include 'dhc-nav.php';
 
   function build(done) {
     say('--- building the transaction');
-    said('Building. Your wallet may ask permission to list what it holds.');
-    Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
-      return post('ajax/mint-build.php', {
-        fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [] });
-    }).then(function (d) {
+    /* The wallet read is first and is usually instant; the slow part is the
+       server asking the chain for its current parameters. Both are inside the
+       same budget, because the player does not care which half is slow. */
+    working('Building the transaction. Your wallet is not being asked to sign anything yet.',
+      Promise.all([api.getUtxos(), api.getChangeAddress()]).then(function (res) {
+        return post('ajax/mint-build.php', {
+          fighter_id: picked(), network: NET, change_address: res[1], utxos: res[0] || [] });
+      }),
+      60000,
+      'The chain did not answer in time. Nothing has been charged and nothing is on chain '
+    + '- press Build again.'
+    ).then(function (d) {
       done();
       if (!d.ok) return said('No: ' + (d.error || 'could not build'), 'bad');
       tx = d.transaction;

@@ -1101,6 +1101,22 @@ ok(strpos($mint_page, "tries >= 36") !== false,
 ok(strpos($mint_page, 'requestAnimationFrame(function frame') !== false
    && strpos($mint_page, 't0 === null') !== false,
    'the spark loop seeds its clock with a falsy timestamp, so it stops after one frame');
+/*
+ * A SLOW STEP MUST NOT LOOK LIKE A DEAD ONE. Reported live: "I just hit build
+ * transaction and it has stalled." Nothing was broken -- the build is a round
+ * trip to Koios with a 25s server budget -- but the page showed one static
+ * line and a disabled button, which is indistinguishable from dead on the
+ * screen right before a signature.
+ */
+ok(strpos($mint_page, 'function working(') !== false,
+   'a slow step gives no sign of life, so waiting is indistinguishable from broken');
+ok(substr_count($mint_page, 'working(') >= 3,
+   'only one of the slow steps counts up; prepare and build both wait on a network');
+ok(strpos($mint_page, "said(msg + (s >= 3") !== false,
+   'the elapsed time is never shown, which is the whole point of the heartbeat');
+ok(strpos($mint_page, 'Nothing has been charged and nothing is on chain') !== false,
+   'a timeout does not say whether anything was charged, which is the first thing '
+ . 'somebody wants to know when a mint appears to fail');
 ok(strpos($mint_page, 'prefers-reduced-motion') !== false,
    'the celebration animates regardless of whether the viewer can stand it');
 /* The art is cloned from the page, not fetched: a gateway that takes four
