@@ -53,6 +53,24 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
             /* realpath + prefix check: a ../ in the URL cannot walk out. */
             if ($abs === false || strpos($abs, $root . DIRECTORY_SEPARATOR) !== 0) return '';
             if (!is_file($abs)) return '';
+            /*
+             * AN IMAGE, NOT WHATEVER FILE THAT PATH LANDS ON.
+             *
+             * parse_url() drops the query string, so a dynamic image URL like
+             * dhc-card.php?serial=527 resolved to dhc-card.php ON DISK -- and
+             * this handed Discord the PHP SOURCE as an attachment. The embed
+             * then showed no picture at all, which is how it was found: an
+             * approval post with the bot avatar where the Fighter should be.
+             *
+             * The failure mode worth naming is the other one. This function
+             * turns a URL into "a file we will upload", and without an
+             * extension check the only thing standing between a mistyped
+             * caller and posting a source file to a channel is luck. The
+             * fallback is harmless: an empty return means Discord fetches the
+             * URL itself, which is what a script-generated image wants anyway.
+             */
+            $ext = strtolower((string) pathinfo($abs, PATHINFO_EXTENSION));
+            if (!in_array($ext, array('png', 'jpg', 'jpeg', 'gif', 'webp'), true)) return '';
             $size = filesize($abs);
             /* Discord refuses oversized uploads; 7MB leaves room under the
                8MB floor. Nothing we post is close, but a fallback beats a

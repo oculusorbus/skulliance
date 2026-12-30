@@ -1407,6 +1407,21 @@ ok(strpos($rf3, 'affected_rows') < strpos($rf3, 'dhcmint_announce('),
  . 'to prevent');
 
 /*
+ * THE SAME DECISION ANNOUNCES ONCE, and a dynamic image URL never uploads a
+ * script.
+ */
+$ap3 = nocomm(fn_body($mint_src, 'dhcmint_approve'));
+ok(strpos($ap3, 'hash_equals($was, $hash)') !== false,
+   'approving the same build twice announces twice, pinging the player for one decision');
+ok(strpos($ap3, '$isUpdate') !== false,
+   'an already-minted Fighter is told it is "cleared to mint", which sends its owner '
+ . 'looking for a mint button that is not there');
+$wh_src = nocomm((string) @file_get_contents(__DIR__ . '/webhooks.php'));
+ok(strpos($wh_src, "PATHINFO_EXTENSION") !== false,
+   'skl_local_image_path() uploads whatever file a URL path lands on -- parse_url drops '
+ . 'the query string, so dhc-card.php?serial=1 posted the PHP SOURCE as the image');
+
+/*
  * AND THE REVIEW IT WAITS FOR HAS TO EXIST.
  *
  * The server refused an unapproved update with "it is in the queue, and you

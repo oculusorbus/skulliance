@@ -1935,9 +1935,27 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 	 * as on chain, the stale check would stop matching, and the Fighter would
 	 * be offered for minting a second time.
 	 */
-	$cur = @$conn->query('SELECT state FROM dhc_mints WHERE id = ' . (int) $rowId . ' LIMIT 1');
-	$cur = $cur && $cur->num_rows ? (string) $cur->fetch_assoc()['state'] : '';
-	$to  = in_array($cur, array('submitted', 'confirmed'), true) ? $cur : 'approved';
+	$cur = @$conn->query('SELECT state, approved_hash FROM dhc_mints WHERE id = ' . (int) $rowId . ' LIMIT 1');
+	$cur = $cur && $cur->num_rows ? $cur->fetch_assoc() : array();
+	$was = (string) ($cur['approved_hash'] ?? '');
+	$st  = (string) ($cur['state'] ?? '');
+
+	/*
+	 * APPROVING THE SAME BUILD TWICE ANNOUNCES ONCE.
+	 *
+	 * Two identical "Approved: MK Ultra" posts, a second apart, from two
+	 * presses of a button that gives no sign it did anything. The write is
+	 * harmless -- same hash, same timestamp -- but the announcement is not:
+	 * it pings the player twice for one decision and makes the channel read
+	 * as broken.
+	 *
+	 * Compared against the hash rather than guarded by a flag, so it is the
+	 * BUILD that was already approved, not the row. Approve, let them change
+	 * it, approve again, and the second one is a real decision that should
+	 * announce.
+	 */
+	$already = ($was !== '' && $hash !== '' && hash_equals($was, $hash));
+	$to      = in_array($st, array('submitted', 'confirmed'), true) ? $st : 'approved';
 
 	$ok = dhcmint_set_state($conn, $rowId, $to, array(
 		'approved_by'   => (int) $adminId,
@@ -1956,13 +1974,24 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 	if ($r && $r->num_rows) {
 		$x   = $r->fetch_assoc();
 		$who = trim((string) $x['name']) ?: dhcf_default_name((int) $x['serial']);
+		/*
+		 * MINT OR UPDATE, in the words that match what they are about to do.
+		 * An already-minted Fighter is being cleared to push a new datum, and
+		 * telling its owner it is "cleared to mint" invites them to look for
+		 * a mint button that is not there.
+		 */
+		$isUpdate = in_array($st, array('submitted', 'confirmed'), true);
 		/* THE PLAYER IS PINGED, not the reviewer. They are the one waiting,
 		   and an approval nobody is told about is a queue that still feels
 		   stuck from the only side that matters. */
-		dhcmint_announce('Approved: ' . $who,
-			'**' . $who . '** has had its look and is cleared to mint'
+		if (!$already) dhcmint_announce($isUpdate ? 'Cleared to update: ' . $who
+		                                          : 'Approved: ' . $who,
+			'**' . $who . '** has had its look and is cleared to '
+			. ($isUpdate ? 'update' : 'mint')
 			. (!empty($x['username']) ? ' for **' . $x['username'] . '**' : '') . '.'
-			. "\nGo and mint it whenever you like.", '', (string) $x['network'],
+			. "\n" . ($isUpdate
+				? 'Push the update whenever you like - the token catches up, artwork and all.'
+				: 'Go and mint it whenever you like.'), '', (string) $x['network'],
 			preg_replace('/[^0-9]/', '', (string) $x['discord_id']),
 			dhcmint_card_url((int) $x['serial']));
 	}
