@@ -784,6 +784,12 @@ ok(strpos($rqf, 'skl_discordmsg(') !== false,
    'nothing announces a mint request, so the review depends on somebody remembering to look');
 ok(strpos($rqf, "function_exists('skl_discordmsg')") !== false,
    'the announcement is not guarded, so the library breaks where webhooks.php is not loaded');
+ok(strpos($rqf, "'mints'") !== false,
+   'mint announcements go to the default channel rather than their own');
+$wh = (string) @file_get_contents(__DIR__ . '/webhooks.php');
+ok(strpos($wh, '$channel == "mints"') !== false, 'webhooks.php has no mints channel');
+ok(strpos($wh, "function_exists('getMintsWebhook')") !== false,
+   'the mints webhook is called unguarded, so a request would error before the credential exists');
 
 /*
  * ASKING FOR APPROVAL CANNOT REQUIRE APPROVAL, and the exemption must be a

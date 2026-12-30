@@ -1732,7 +1732,7 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 			. 'Check the full-resolution composite before approving - that is the picture that '
 			. 'gets minted, and it is the only chance to catch art that collides.',
 			'', 'https://skulliance.io/staking/admin-mint-queue.php?net=' . urlencode($network),
-			'', '', '00c8a0');
+			'mints', '', '00c8a0');
 	}
 
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');

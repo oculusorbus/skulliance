@@ -455,6 +455,15 @@ include_once __DIR__ . '/credentials/webhooks_credentials.php';
 			// Expected in credentials/webhooks_credentials.php as:
 			//   function getObscuraWebhook(){ return "https://discord.com/api/webhooks/..."; }
 			$webhook = function_exists('getObscuraWebhook') ? getObscuraWebhook() : "";
+		}else if($channel == "mints"){
+			// Same guard as its neighbours. A player asking to mint must never
+			// see an error because the webhook is not wired up yet -- the
+			// request is already recorded by the time this runs, and the
+			// announcement is the convenience, not the act.
+			//
+			// Expected in credentials/webhooks_credentials.php as:
+			//   function getMintsWebhook(){ return "https://discord.com/api/webhooks/..."; }
+			$webhook = function_exists('getMintsWebhook') ? getMintsWebhook() : "";
 		}else if($channel == "guardians"){
 			// Same guard as the neighbours: the credential is being added
 			// separately, and a player losing an hour-long siege must not see
