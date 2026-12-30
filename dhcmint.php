@@ -443,7 +443,14 @@ include 'header.php';
 @keyframes dm-sweep{0%{opacity:0;transform:translateX(-120%)}
   25%{opacity:1}100%{opacity:0;transform:translateX(120%)}}
 
-#dm-done h3{margin:0 0 6px;font-size:1.3rem;letter-spacing:.04em;color:#e6f2ff}
+/* text-align RE-STATED, because flexbox.css sets `h3 { text-align: left }`
+   globally and this rule declared everything about the heading EXCEPT that --
+   so the one line that names what just happened sat hard left while the
+   artwork, the transaction and the buttons were all centred under it. Same
+   lesson as the stepper's li borders: a scoped component has to say what the
+   global sheet already assumes. */
+#dm-done h3{margin:0 0 6px;font-size:1.3rem;letter-spacing:.04em;color:#e6f2ff;
+  text-align:center;text-transform:none}
 #dm-done.landed h3{color:#00c8a0}
 #dm-done .sub{margin:0 0 14px;font-size:.86rem;color:#9fb6c8;line-height:1.5}
 #dm-done .idt{font-size:.74rem;color:#5a7888;letter-spacing:.06em;word-break:break-all;
