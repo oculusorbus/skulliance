@@ -68,8 +68,43 @@ function ipfs_config() {
 			include $dir . 'pinata_credentials.php';
 			if ((string) $pinata_jwt !== '') $c['pinata_jwt'] = (string) $pinata_jwt;
 		}
+
+		/*
+		 * A PROVIDER'S CREDENTIALS FILE, WITH A LIVE KEY IN IT, IS THE
+		 * CHOICE. Splitting the secrets into per-provider files made it
+		 * possible to upload pinata_credentials.php and still be told
+		 * "no provider configured", because $ipfs_provider lived in the
+		 * other file -- a trap of my own making, found by doing exactly
+		 * that.
+		 *
+		 * This is not the implicit default the header warns against. That
+		 * warning is about picking a provider when NOTHING is configured;
+		 * this fires only when exactly one provider has a usable key, so
+		 * there is nothing to guess between. Two sets of credentials and
+		 * no explicit choice still refuses.
+		 */
+		if ($c['provider'] === '') {
+			$have = array();
+			if ($c['pinata_jwt'] !== '')     $have[] = 'pinata';
+			if ($c['nftstorage_key'] !== '') $have[] = 'nftstorage';
+			if (count($have) === 1) $c['provider'] = $have[0];
+		}
 	}
 	return $c;
+}
+
+/** Why pinning is not ready, in a sentence that names the fix. */
+function ipfs_why_not() {
+	$c = ipfs_config();
+	if (ipfs_configured()) return '';
+	if ($c['provider'] === '') {
+		if ($c['pinata_jwt'] !== '' && $c['nftstorage_key'] !== '') {
+			return 'two providers have keys -- set $ipfs_provider to choose';
+		}
+		return 'no provider configured and no credentials file carries a key';
+	}
+	return $c['provider'] . ' is selected but its key is blank'
+	     . ($c['provider'] === 'pinata' ? ' -- credentials/pinata_credentials.php wants $pinata_jwt' : '');
 }
 
 function ipfs_provider() { return ipfs_config()['provider']; }

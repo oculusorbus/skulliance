@@ -859,7 +859,8 @@ function dhcmint_readiness($conn, $network) {
 	     $have['ok'] ? $have['files'] . ' files' : $have['detail']);
 
 	$add('IPFS pinning', function_exists('ipfs_configured') && ipfs_configured(),
-	     function_exists('ipfs_configured') ? (ipfs_configured() ? 'configured' : 'no provider configured') : 'lib/ipfs-lib.php not loaded');
+	     !function_exists('ipfs_configured') ? 'lib/ipfs-lib.php not loaded'
+	       : (ipfs_configured() ? ipfs_provider() : ipfs_why_not()));
 
 	return $out;
 }
