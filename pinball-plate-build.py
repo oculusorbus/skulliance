@@ -258,7 +258,14 @@ REF = {0: 'art-source/level1-832x1248.jpg'}
 # sits and where the Vault's own first painting landed after it was
 # lifted -- the same amount of floor showing through, bought without
 # touching a pixel of the art.
-VOID = {2: 4}
+#
+# AND THE SERAPHIM'S ROOM PUNCHES NOTHING. The void threshold draws the
+# floor BELOW through a dark pixel, and the room is the top of the
+# stack -- there is nothing below it but the Vault, two decks of world
+# away, which would show through its shadows as a bright smear. Its
+# painting is also the darkest on the table, so the default 13 would
+# punch most of it away. 0 means no pixel is ever a hole.
+VOID = {2: 4, 3: 0}
 
 
 def tone_match(im, ref_path):
@@ -354,137 +361,149 @@ def one(path, deck=0):
     med = round(sorted(lum(order[i]) for i in idx)[len(idx)//2])
     return cols, base64.b64encode(bytes(idx)).decode('ascii'), med, w, h
 
-decks = []
-for n, path in enumerate(sys.argv[1:]):
-    cols, packed, med, dw, dh = one(path, n)
-    print('deck %d  %-40s median luminance %d' % (n, path.split('/')[-1], med))
-    pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
-                           for i in range(0, NCOL, 8))
-    data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
-    vl = '' if n not in VOID else ' vlum: %d,' % VOID[n]
-    decks.append("  { material: %s,%s w: %d, h: %d,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
-                 % ('true' if MATERIAL.get(n) else 'false', vl, dw, dh, pal, data))
+def build_all(paths):
+    """Rebuild the whole plate file from a list of deck sources."""
+    decks = []
+    for n, path in enumerate(paths):
+        cols, packed, med, dw, dh = one(path, n)
+        print('deck %d  %-40s median luminance %d' % (n, path.split('/')[-1], med))
+        pal = ',\n      '.join(', '.join("'%s'" % c for c in cols[i:i+8])
+                               for i in range(0, NCOL, 8))
+        data = ',\n      '.join("'%s'" % l for l in textwrap.wrap(packed, 100))
+        vl = '' if n not in VOID else ' vlum: %d,' % VOID[n]
+        decks.append("  { material: %s,%s w: %d, h: %d,\n    pal: [\n      %s\n    ],\n    data: [\n      %s\n    ].join('') }"
+                     % ('true' if MATERIAL.get(n) else 'false', vl, dw, dh, pal, data))
 
-HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
-body = """(function (global) {
-'use strict';
+    HEAD = open('pinball-plate.js').read().split('(function (global)')[0]
+    body = """(function (global) {
+    'use strict';
 
-var W = %d, H = %d, BITS = %d, NMASK = BITS - 1;
+    var W = %d, H = %d, BITS = %d, NMASK = BITS - 1;
 
-/* One entry per deck, bottom first. A deck with no entry falls back
-   to the generated tiles, which is how the stack was built before any
-   of this existed and is still the fallback if a plate cannot be
-   decoded (no canvas, no atob). A board that fails to a blank screen
-   is the one failure this renderer has already shipped once. */
-var DECKS = [
-%s
-];
+    /* One entry per deck, bottom first. A deck with no entry falls back
+       to the generated tiles, which is how the stack was built before any
+       of this existed and is still the fallback if a plate cannot be
+       decoded (no canvas, no atob). A board that fails to a blank screen
+       is the one failure this renderer has already shipped once. */
+    var DECKS = [
+    %s
+    ];
 
-var cache = [], hcache = [];
+    var cache = [], hcache = [];
 
-/*
- * THE VOID THRESHOLD. A plate pixel darker than this is treated as a
- * HOLE IN THE FLOOR rather than as paint, and the deck below shows
- * through it.
- *
- * The owner's idea and it is the right one: a big flat black area
- * reads as a hole punched in cardboard, but the same area with the
- * floor below visible at the bottom of it reads as CAVERNOUS. The
- * stack is already one world with the decks stacked in world space,
- * so this is not an effect -- the thing under the hole really is the
- * next floor down.
- *
- * It also explains the complaint precisely. Measured: level one's
- * black is 364 separate pockets of which the largest holds about a
- * quarter; level two's largest single void holds over two thirds of
- * all its black. The same quantity of darkness reads as SHADOW when
- * it is broken up and as a HOLE when it is one mass, and depth is
- * what turns the mass back into a place.
- */
-var VOID_LUM = 13;
+    /*
+     * THE VOID THRESHOLD. A plate pixel darker than this is treated as a
+     * HOLE IN THE FLOOR rather than as paint, and the deck below shows
+     * through it.
+     *
+     * The owner's idea and it is the right one: a big flat black area
+     * reads as a hole punched in cardboard, but the same area with the
+     * floor below visible at the bottom of it reads as CAVERNOUS. The
+     * stack is already one world with the decks stacked in world space,
+     * so this is not an effect -- the thing under the hole really is the
+     * next floor down.
+     *
+     * It also explains the complaint precisely. Measured: level one's
+     * black is 364 separate pockets of which the largest holds about a
+     * quarter; level two's largest single void holds over two thirds of
+     * all its black. The same quantity of darkness reads as SHADOW when
+     * it is broken up and as a HOLE when it is one mass, and depth is
+     * what turns the mass back into a place.
+     */
+    var VOID_LUM = 13;
 
-function build(deck, make, holes) {
-  var d = DECKS[deck];
-  if (!d) return null;
-  var bin = global.atob ? global.atob(d.data) : null;
-  if (!bin) return null;
-  /*
-   * EACH DECK IS ITS OWN SIZE, and the height is called ph because the
-   * palette loop below declares `var h` for a hex colour. A height
-   * named h is silently reassigned to "#1a1a1a" before the pixel loop
-   * reads it, pw * ph becomes NaN, `p < NaN` is false, the loop never
-   * runs and the board renders pure black -- with nothing thrown, the
-   * canvas the right size, and build() returning in four milliseconds
-   * looking perfectly healthy. It cost an evening.
-   *
-   * It is repeated HERE because this template writes that file: the
-   * fix was made in the output and not in the thing that generates it,
-   * so the next full rebuild would have put the bug straight back.
-   */
-  /*
-   * AND THE VOID THRESHOLD IS THE BOARD'S, NOT THE RENDERER'S.
-   *
-   * A pixel darker than this is a HOLE and the floor below is drawn
-   * through it, and 13 was chosen against the Pit's exposure. Give a
-   * floor a harder print -- more true black, brighter highlights --
-   * and the same number punches two thirds of it away.
-   *
-   * The alternative was to reshape the ART to fit the constant, which
-   * is what the Vault's first painting had done to it. Measured, a
-   * histogram match to the Pit drops that floor's edge hardness from
-   * 7.3 to 5.7: it buys the tone by spending the crispness, which on
-   * the floor whose whole brief is "more retro" is the one thing not
-   * to spend. A threshold is a property of the board's exposure. It
-   * belongs to the board.
-   */
-  var pw = d.w || W, ph = d.h || H;
-  var vl = (d.vlum === undefined) ? VOID_LUM : d.vlum;
-  var cv = make(pw, ph);
-  var ctx = cv.getContext && cv.getContext('2d');
-  if (!ctx) return null;
-  var img = ctx.createImageData(pw, ph), px = img.data, rgb = [], lum = [];
-  for (var i = 0; i < d.pal.length; i++) {
-    var h = d.pal[i];
-    var c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16),
-             parseInt(h.slice(5, 7), 16)];
-    rgb.push(c);
-    lum.push(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
-  }
-  for (var p = 0, j = 0; p < pw * ph; p++, j += 4) {
-    var ix = bin.charCodeAt(p) & NMASK, c = rgb[ix];
-    px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2];
-    px[j + 3] = (holes && lum[ix] < vl) ? 0 : 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  return cv;
-}
+    function build(deck, make, holes) {
+      var d = DECKS[deck];
+      if (!d) return null;
+      var bin = global.atob ? global.atob(d.data) : null;
+      if (!bin) return null;
+      /*
+       * EACH DECK IS ITS OWN SIZE, and the height is called ph because the
+       * palette loop below declares `var h` for a hex colour. A height
+       * named h is silently reassigned to "#1a1a1a" before the pixel loop
+       * reads it, pw * ph becomes NaN, `p < NaN` is false, the loop never
+       * runs and the board renders pure black -- with nothing thrown, the
+       * canvas the right size, and build() returning in four milliseconds
+       * looking perfectly healthy. It cost an evening.
+       *
+       * It is repeated HERE because this template writes that file: the
+       * fix was made in the output and not in the thing that generates it,
+       * so the next full rebuild would have put the bug straight back.
+       */
+      /*
+       * AND THE VOID THRESHOLD IS THE BOARD'S, NOT THE RENDERER'S.
+       *
+       * A pixel darker than this is a HOLE and the floor below is drawn
+       * through it, and 13 was chosen against the Pit's exposure. Give a
+       * floor a harder print -- more true black, brighter highlights --
+       * and the same number punches two thirds of it away.
+       *
+       * The alternative was to reshape the ART to fit the constant, which
+       * is what the Vault's first painting had done to it. Measured, a
+       * histogram match to the Pit drops that floor's edge hardness from
+       * 7.3 to 5.7: it buys the tone by spending the crispness, which on
+       * the floor whose whole brief is "more retro" is the one thing not
+       * to spend. A threshold is a property of the board's exposure. It
+       * belongs to the board.
+       */
+      var pw = d.w || W, ph = d.h || H;
+      var vl = (d.vlum === undefined) ? VOID_LUM : d.vlum;
+      var cv = make(pw, ph);
+      var ctx = cv.getContext && cv.getContext('2d');
+      if (!ctx) return null;
+      var img = ctx.createImageData(pw, ph), px = img.data, rgb = [], lum = [];
+      for (var i = 0; i < d.pal.length; i++) {
+        var h = d.pal[i];
+        var c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16),
+                 parseInt(h.slice(5, 7), 16)];
+        rgb.push(c);
+        lum.push(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
+      }
+      for (var p = 0, j = 0; p < pw * ph; p++, j += 4) {
+        var ix = bin.charCodeAt(p) & NMASK, c = rgb[ix];
+        px[j] = c[0]; px[j + 1] = c[1]; px[j + 2] = c[2];
+        px[j + 3] = (holes && lum[ix] < vl) ? 0 : 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      return cv;
+    }
 
-function plate(deck, make) {
-  deck = deck || 0;
-  if (cache[deck] === undefined) cache[deck] = build(deck, make, false);
-  return cache[deck];
-}
+    function plate(deck, make) {
+      deck = deck || 0;
+      if (cache[deck] === undefined) cache[deck] = build(deck, make, false);
+      return cache[deck];
+    }
 
-/* The same plate with its voids punched out, for drawing OVER the
-   floor below. Built only when something asks for it. */
-function holed(deck, make) {
-  deck = deck || 0;
-  if (hcache[deck] === undefined) hcache[deck] = build(deck, make, true);
-  return hcache[deck];
-}
+    /* The same plate with its voids punched out, for drawing OVER the
+       floor below. Built only when something asks for it. */
+    function holed(deck, make) {
+      deck = deck || 0;
+      if (hcache[deck] === undefined) hcache[deck] = build(deck, make, true);
+      return hcache[deck];
+    }
 
-global.PBPlate = {
-  W: W, H: H, BITS: BITS, DECKS: DECKS, VOID_LUM: VOID_LUM,
-  has: function (d) { return !!DECKS[d || 0]; },
-  pal: function (d) { var x = DECKS[d || 0]; return x ? x.pal : []; },
-  /* true when this deck's art is a surface rather than a painted
-     board, so the renderer must draw the geometry over it */
-  material: function (d) { var x = DECKS[d || 0]; return !!(x && x.material); },
-  plate: plate, holed: holed
-};
+    global.PBPlate = {
+      W: W, H: H, BITS: BITS, DECKS: DECKS, VOID_LUM: VOID_LUM,
+      has: function (d) { return !!DECKS[d || 0]; },
+      pal: function (d) { var x = DECKS[d || 0]; return x ? x.pal : []; },
+      /* true when this deck's art is a surface rather than a painted
+         board, so the renderer must draw the geometry over it */
+      material: function (d) { var x = DECKS[d || 0]; return !!(x && x.material); },
+      plate: plate, holed: holed
+    };
 
-})(typeof window !== 'undefined' ? window : globalThis);
-""" % (W, H, NCOL, ',\n'.join(decks))
+    })(typeof window !== 'undefined' ? window : globalThis);
+    """ % (W, H, NCOL, ',\n'.join(decks))
 
-open('pinball-plate.js', 'w').write(HEAD + body)
-print('wrote pinball-plate.js  (%d decks)' % len(decks))
+    open('pinball-plate.js', 'w').write(HEAD + body)
+    print('wrote pinball-plate.js  (%d decks)' % len(decks))
+
+
+# A GUARD, BECAUSE THIS FILE REWRITES A 3.9MB SOURCE ON IMPORT.
+#
+# Everything above used to run at module level, so `import` -- which is
+# the obvious way to reuse one() for a single new deck -- rebuilt
+# pinball-plate.js from an empty argv and wrote a file with NO DECKS IN
+# IT. It did that once, to the real file, and only git had it.
+if __name__ == '__main__':
+    build_all(sys.argv[1:])
