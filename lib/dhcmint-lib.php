@@ -2919,7 +2919,22 @@ function dhcmint_gateway_base() {
  */
 function dhcmint_card_url($serial) {
 	$serial = (int) $serial;
-	return $serial > 0 ? 'https://skulliance.io/staking/dhc-card.php?serial=' . $serial : '';
+	if ($serial <= 0) return '';
+	/*
+	 * THE LAYER RULES ARE IN THE URL, not just in the server's cache key.
+	 *
+	 * Discord caches the image it fetched by URL and does not come back,
+	 * so rebuilding the card on this end changes nothing for the people
+	 * the post was for -- "the discord image on the notification was
+	 * still showing the problematic trait layering". A new URL is the
+	 * only thing that makes a CDN look again.
+	 *
+	 * Required rather than guarded: a card URL that silently loses its
+	 * version is a stale picture nobody can explain.
+	 */
+	require_once dirname(__DIR__) . '/dhcfighters-config.php';
+	return 'https://skulliance.io/staking/dhc-card.php?serial=' . $serial
+	     . '&v=' . dhcf_rules_version();
 }
 
 function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '',

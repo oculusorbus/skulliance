@@ -339,7 +339,27 @@ View.prototype.breath = function () {
 };
 
 View.prototype.deckWant = function (d) {
-  var want = d * T.PITCH - 0.80;
+  /*
+   * THE CHAMBER SITS FLUSH, AND THE 0.80 IS WHY THE HEAD WAS WRONG.
+   *
+   * A deck's camera drops 0.80 below its floor so a sliver of the deck
+   * underneath shows at the bottom edge -- which is right for a stack
+   * and fatal here. The plate fills the whole window, so that offset
+   * slides the PAINTING down by 0.80 against the world, and every
+   * position in the Seraphim's room was measured in admin-seraphim.php
+   * against a canvas where the art covers local 0 to 9 exactly.
+   *
+   * So the face was drawn 0.80 above the halo it belongs in, and the
+   * rails were 0.80 above the pipes they trace. "That head is way out
+   * of place... not in the position that I put it in."
+   *
+   * Flush for the chamber means the window is local 0 to 9, which is
+   * the admin room's canvas exactly -- and then every number that page
+   * exports is already right here, with no offset to remember.
+   */
+  var want = (T.ROOMS && d >= T.ROOMS - 1 && d >= T.DECKS)
+             ? d * T.PITCH
+             : d * T.PITCH - 0.80;
   var max = Math.max(0, T.H - this.viewH);
   if (want < -0.80) return -0.80;
   return want > max ? max : want;

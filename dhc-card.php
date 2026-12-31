@@ -132,8 +132,14 @@ if (!is_array($traits) || !$traits) dhcc_fail();
 
 /* Keyed on the TRAITS, not the serial: editing a Fighter keeps its number,
    so a serial-keyed cache would keep serving the old picture after an edit.
-   traits_hash is already maintained for exactly this kind of identity. */
-$key   = substr(md5(($row['traits_hash'] ?: md5($row['traits'])) . '|' . DHCC_W . 'x' . DHCC_H), 0, 24);
+   traits_hash is already maintained for exactly this kind of identity.
+
+   AND ON THE LAYER RULES, because the traits are only half of what decides
+   the picture -- dhcfighters-config.php is the other half, and a pairing
+   fixed in there changes what identical traits draw. Without this the card
+   in a Discord post kept showing the layering that had just been fixed. */
+$key   = substr(md5(($row['traits_hash'] ?: md5($row['traits'])) . '|' . DHCC_W . 'x' . DHCC_H
+                    . '|' . dhcf_rules_version()), 0, 24);
 $dir   = __DIR__ . '/dhcrenders';
 $cache = $dir . '/card-' . $key . '.jpg';
 }

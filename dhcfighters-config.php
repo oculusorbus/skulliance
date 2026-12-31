@@ -509,6 +509,34 @@ define('DHCF_HEADGEAR_OVER_COMPANION', array(
 	'saber-tech-headgear' => array('dh-vision-shoulder-cam'),
 ));
 
+/**
+ * WHICH VERSION OF THESE RULES DREW A PICTURE.
+ *
+ * THE PROBLEM IT SOLVES. Every cache of a composited Fighter is keyed on
+ * its TRAITS, because the traits are its identity and editing one has to
+ * produce a new picture. But the traits are only half of what decides
+ * what gets drawn -- this file is the other half, and fixing a pairing in
+ * here produces a different picture from identical traits.
+ *
+ * So the caches kept serving the old one. Reported after the shoulder-cam
+ * fix: "the discord image on the notification was still showing the
+ * problematic trait layering." The art was right everywhere it was
+ * composited live and wrong everywhere it had been baked.
+ *
+ * THE FILE'S OWN MTIME IS THE VERSION, which is exact and free: these
+ * rules cannot change without this file changing. Six hex characters, so
+ * it costs nothing in a cache key or a query string.
+ *
+ * AND IT GOES IN THE URL AS WELL AS THE KEY. Discord, X and every CDN
+ * between here and a reader cache by URL, so a server-side rebuild alone
+ * leaves the old picture in front of the people the post was for.
+ */
+function dhcf_rules_version() {
+	static $v = null;
+	if ($v === null) $v = substr(md5((string) @filemtime(__FILE__)), 0, 6);
+	return $v;
+}
+
 /** Does this headgear draw in front of this companion? */
 function dhcf_headgear_over_companion($headgear, $companion) {
 	if ($headgear === '' || $companion === '') return false;
