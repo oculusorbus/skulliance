@@ -536,7 +536,10 @@ Pinball.prototype.sxFell = function () {
 Pinball.prototype.endSeraphim = function (won) {
   if (!this.sx) return;
   var give = Math.max(1, this.sx.held || 1);
-  var toQueen = (won && this.startQueen && !this.inQueen());
+  /* Her door is shut unless the room is live, or an admin opened it
+     for this run from the key -- see Pinball.QUEEN_LIVE. */
+  var toQueen = (won && this.startQueen && !this.inQueen()
+                 && (Pinball.QUEEN_LIVE || this.queenForce));
   var held = this.sx.held;
   this.sx = null;
 

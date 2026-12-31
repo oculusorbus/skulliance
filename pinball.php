@@ -248,7 +248,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="2">2</button>
 						<button type="button" data-key="3">3</button>
 						<button type="button" data-key="4" class="boss">SERAPH</button>
-						<button type="button" data-key="5" class="boss">QUEEN</button>
+						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
 						<span class="warn">these void the run</span>
 					</div>
@@ -577,12 +577,25 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-seraphim-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
-<?php /* THE QUEEN'S CHAMBER, one room above the Seraphim's. Same ordering
-         rule: its art and its rules are in before pinball-game.js starts a
-         game, because the Table constructor asks for Pinball.QX when it
-         builds the fifth set of bats. */ ?>
+<?php
+/*
+ * THE QUEEN'S CHAMBER, one room above the Seraphim's -- ADMIN ONLY while
+ * it is being built.
+ *
+ * Her door is shut either way (Pinball.QUEEN_LIVE), so a player who
+ * loaded these could still never reach the room. They would just be
+ * paying for it: the figures ship at source resolution, which is most of
+ * a megabyte, and a phone should not download a room nobody can open.
+ *
+ * Same ordering rule as the Seraphim's when it is loaded: art and rules
+ * before pinball-game.js, because the Table constructor asks for
+ * Pinball.QX when it builds the fifth set of bats.
+ */
+?>
+<?php if ($pb_admin): ?>
 <script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-queen.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php endif; ?>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
@@ -912,6 +925,9 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			e.preventDefault();
 			if (!game.startSeraphim) { game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4); return; }
 			game.markCheat('queen');
+			/* The chamber is not live for players -- see Pinball.QUEEN_LIVE
+			   -- so the key opens its door for this run only. */
+			game.queenForce = true;
 			if (!game.inSeraphim()) game.startSeraphim();
 			var sx = game.sx;
 			if (!sx) return;

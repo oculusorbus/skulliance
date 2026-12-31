@@ -153,6 +153,28 @@ var QX = {
 };
 Pinball.QX = QX;
 
+/*
+ * NOT LIVE. One switch, and it is off.
+ *
+ * "Pull this level from the live game until we can sort out this mess. I
+ * don't want players running into a broken level. Let's get it aligned in
+ * admin with a plan for damage and battle before deploying in the game
+ * again."
+ *
+ * The right call: the figures are not placed, the fight has been rewritten
+ * twice this session and the second rewrite is untested. A player who
+ * reaches a room in that state does not file a bug, they stop playing.
+ *
+ * WHAT THIS GATES IS THE DOOR, NOT THE ROOM. The chamber is still built
+ * and the admin key still opens it, because that is where the alignment
+ * work happens. What goes away is the only way a player could arrive:
+ * beating the Seraphim sends them back to the Vault again, exactly as it
+ * did before her chamber existed.
+ *
+ * To put it back: set this true. Nothing else moves.
+ */
+Pinball.QUEEN_LIVE = false;
+
 /* ------------------------------------------------------------------ *
  * BUILDING THE ROOM
  * ------------------------------------------------------------------ */
