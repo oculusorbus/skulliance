@@ -91,7 +91,7 @@ var PANEL_NUDGE = { lidR: [0.055, 0.070] };
  * drawLetters, because the alignment tool writes into this object and
  * a local would have been a copy it could not reach.
  */
-var LETTER_NUDGE = { S: [-0.051, 0.516], K: [0.051, 0.516] };
+var LETTER_NUDGE = { S: [-0.098, 0.008], K: [0.098, 0.008] };
 
 var ART_OMITS = {
   /*
@@ -1969,16 +1969,25 @@ View.prototype.drawLetters = function () {
    * of each plate is 64px higher and a little outboard, which is the
    * only part of the shape a letter actually fits on.
    *
-   * Offsets are in world units off the centroid, keyed by letter and
-   * applied on every deck, because the shoulders are the same shape on
-   * all three floors.
+   * Offsets are in world units off the centroid, keyed by letter.
    *
-   * The owner marked the spots himself, which is worth recording:
-   * INBOARD and high, tucked against the inner top corner of each
-   * plate rather than out at its shoulder. That is the only part of
-   * the shape with clear flat metal and no bolt, and it puts the two
-   * letters either side of the centre spine where they read as a
-   * pair instead of as two separate labels.
+   * MOVED DOWN AGAIN, 2026-12-30: "Move S and K down so they sit
+   * snugly in the panel without overlapping on the bolts or other
+   * panels or the hole lip." The +0.516 that put them high and
+   * inboard was measured against the board BEFORE the Pit was
+   * repainted, and on the painting that replaced it that spot is no
+   * longer panel at all -- it is the dark gap where the centre
+   * bracket meets the pipe run, so both letters floated above the
+   * plate they are supposed to label.
+   *
+   * Each wing is a trapezoid whose clear metal is widest near the top
+   * and is eaten from the inside lower down as the mouth's collar
+   * bulges outward, so there is one band that works: below the top
+   * bolt, above the collar, and a little OUTBOARD of the centroid to
+   * clear the lip. Set with the alignment tool against the live
+   * board rather than off a crop, which is the only way this has ever
+   * landed -- 0 toggles it, [ and ] walk the list, arrows nudge by a
+   * buffer pixel (shift for five) and \ prints the block.
    */
   var i, c;
   if (t.standups) for (i = 0; i < t.standups.length; i++) {
