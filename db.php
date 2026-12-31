@@ -13989,6 +13989,31 @@ function gauntletWhyNoHand($conn, $user_id) {
 	$uid  = intval($user_id);
 	$used = gauntletGetUsedNFTIds($conn, $uid);
 
+	/*
+	 * THE ORDINARY CASE WAS MISSING, AND IT IS THE ONE ALMOST EVERYBODY
+	 * IS IN.
+	 *
+	 * This function never asked whether a hand could be dealt. It drew
+	 * with the exclusion LIFTED, and if that found anything -- which it
+	 * does for every player who owns a single eligible NFT -- it
+	 * answered "rested" and stopped. So it answered "rested" for
+	 * everybody, forever.
+	 *
+	 * And the caller does not merely print that: gauntlets-body.php
+	 * DISABLES the New Run button on any answer that is not 'ok', and
+	 * 'ok' was never a value this could return. The game was shut to
+	 * everyone who had ever played a single encounter.
+	 *
+	 * Measured on an account holding 1,560 NFTs, 964 of them eligible
+	 * and 12 spent: 952 left, a full hand of 6 drawable, and the page
+	 * saying "every one of them has been played this week".
+	 *
+	 * So the real draw comes first and its answer is the answer.
+	 */
+	if (gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, $used)) {
+		return array('reason' => 'ok', 'used' => count($used));
+	}
+
 	/* The same draw with the weekly exclusion lifted. If that finds cards,
 	   the player owns fighters and has simply spent them. */
 	$ignoring = gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, array());

@@ -1790,6 +1790,26 @@ ok(strpos($gwb, "'rested'") !== false && strpos($gwb, "'none'") !== false,
  . 'different problems with different answers');
 ok(strpos($gwb, 'gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, array())') !== false,
    'the check does not re-draw with the weekly exclusion lifted, so it cannot tell which it is');
+/*
+ * AND THE THIRD ANSWER, WHICH IS THE ONE ALMOST EVERY PLAYER NEEDS.
+ *
+ * It only ever returned 'rested' or 'none'. There was no 'ok', so a player
+ * who could be dealt a perfectly good hand was told their fighters were
+ * resting -- and gauntlets-body.php DISABLES New Run on anything that is
+ * not 'ok', so the game was shut to everyone who had played one encounter.
+ * Found on a live account with 952 eligible NFTs left to deal.
+ *
+ * The real draw has to come FIRST, and asserted in that order: asking the
+ * lifted question first and the real one second gives the same two answers
+ * it always gave.
+ */
+ok(strpos($gwb, "'ok'") !== false,
+   "gauntletWhyNoHand() cannot answer 'ok', so a player with a hand is told they have none "
+ . 'and the New Run button stays disabled');
+$gw_real = strpos($gwb, 'gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, $used)');
+$gw_lift = strpos($gwb, 'gauntletPickHandNFTs($conn, $uid, GAUNTLET_HAND_SIZE, array())');
+ok($gw_real !== false && $gw_lift !== false && $gw_real < $gw_lift,
+   'the real draw is not tried before the lifted one, so the ordinary case never gets an answer');
 
 $GA = (string) @file_get_contents(__DIR__ . '/gauntlets-actions.php');
 ok(strpos($GA, 'gauntletWhyNoHand(') !== false, 'the start-run failure still names one cause for both');
