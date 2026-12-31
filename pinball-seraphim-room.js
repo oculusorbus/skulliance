@@ -250,6 +250,18 @@
 	 *
 	 * THE FOUR GAPS BETWEEN THEM ARE DELIBERATE and are the room's
 	 * openings. Anything that rebuilds these must not close them.
+	 *
+	 * AND THE BATS ARE SET AGAINST THESE RAILS, not chosen freely. bty
+	 * was 2.80, which put the left bat's shoulder 0.111 from the open
+	 * end of rail one -- and that shoulder has a radius of 0.112, so the
+	 * bat was INSIDE the rail. The ball had to climb over a flipper
+	 * jammed into the thing feeding it: "the ball has to hump over the
+	 * back end of the bat."
+	 *
+	 * 2.70 clears both ends by about 0.07 -- far under a ball, so
+	 * nothing can enter the gap -- and turns the transition downhill,
+	 * a 0.05 step from rail to bat instead of a 0.05 climb. Move the
+	 * rails and this has to be measured again.
 	 */
 	var ROOM = {
 		v: 1,
@@ -275,7 +287,7 @@
 			"rit": "0",
 			"rth": "0.07",
 			"ers": "0.4",
-			"bty": "2.8",
+			"bty": "2.70",
 			"btg": "1.92"
 		},
 		s: {

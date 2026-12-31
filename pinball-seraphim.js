@@ -74,8 +74,10 @@ function num(k, d) {
 
 var SX = {
   /* Where the bats hang. Far higher up this room than a deck's,
-     because the chamber has no lower half -- see the file header. */
-  BAT_Y: 2.80,
+     because the chamber has no lower half -- see the file header.
+     MEASURED AGAINST THE RAILS, not chosen: see the note in
+     pinball-seraphim-room.js. The room file is what actually sets it. */
+  BAT_Y: 2.70,
   /* The face, its size and where its centre sits. */
   HEAD_Y: 6.12,
   HEAD_W: 1.60,
