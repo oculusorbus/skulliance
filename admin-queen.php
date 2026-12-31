@@ -131,7 +131,7 @@ admin_chrome('queenroom');
       <p class="adm-note" id="aq-missing" style="margin:0 0 10px"></p>
       <p class="adm-note" style="margin:0 0 10px;opacity:.75">
         Build <?php echo htmlspecialchars(skl_asset_v()); ?> &middot;
-        one minion head control, both sides follow it. If this stamp does not change after a
+        one minion head control, one cutout, both sides follow it. If this stamp does not change after a
         push, you are on a cached copy.</p>
 
       <p class="adm-note" style="margin:0 0 10px">
@@ -246,12 +246,18 @@ admin_chrome('queenroom');
      * a symmetric court meant running every slider twice and landing a
      * pixel off, and a pair that could silently disagree.
      *
-     * The second copy uses the OTHER cutout rather than a mirror of
-     * this one, because the pair was drawn, not flipped -- head-l
-     * looks left, head-r looks right. They take the same flip, which
-     * reads wrong and is right on the board: the same flip on an
-     * already-mirrored pair is what points both of them the same way
-     * relative to her.
+     * BOTH COPIES ARE THE SAME CUTOUT. The two head renders are not a
+     * matched pair -- measured off the source plates, head-l trims to
+     * 923 x 938 and head-r to 1002 x 990, a different size and a
+     * different proportion, framed differently around the skull. They
+     * were generated separately, not flipped, so no single set of
+     * numbers can ever place both: line the left one up on its neck
+     * and the right one sits wrong by a few percent.
+     *
+     * So the head is minion-head-l drawn twice, flipped on the second,
+     * which is exactly why the bodies line up -- minion2 is minion.
+     * head-r stays in the art module for the fight, where a head that
+     * is its own drawing is an asset rather than a problem.
      */
     minionHead:  { u: 0.192, t: 0.124, h: 0.175, f: 1 }
   };
@@ -368,7 +374,7 @@ admin_chrome('queenroom');
              plate: 20,
              minionHead: 30, minionHead2: 30, headCalm: 30, headRage: 30 };
   var SPRITE = { minion2: 'minion',                 /* same cutout, flipped */
-                 minionHead: 'minionHeadL', minionHead2: 'minionHeadR' };
+                 minionHead: 'minionHeadL', minionHead2: 'minionHeadL' };
   Object.keys(ZI).forEach(function (k) {
     mk(k, A.src(SPRITE[k] || k), ZI[k]);
   });
@@ -395,11 +401,9 @@ admin_chrome('queenroom');
       if (!im || !r) return;
       im.style.left = r.x + 'px'; im.style.top = r.y + 'px';
       im.style.width = r.w + 'px'; im.style.height = r.h + 'px';
-      /* The minion body is the same cutout flipped, so it always
-         flips. The head is its own drawing and takes the piece's own
-         flip, same as the half it mirrors. */
-      im.style.transform = (k === 'minion')
-        ? 'scaleX(-1)' : (L_(k).f ? 'scaleX(-1)' : 'none');
+      /* A mirrored copy is the piece's own cutout seen the other way
+         round, so its flip is always the opposite of the piece's. */
+      im.style.transform = L_(k).f ? 'none' : 'scaleX(-1)';
       im.style.display = 'block';
     });
     var rc = rect(cur, false);
@@ -438,7 +442,7 @@ admin_chrome('queenroom');
       if (hit) return;
       var r = rect(k, true); if (!r) return;
       if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
-      var f = (k === 'minion') ? 1 : L_(k).f;      /* how that copy is drawn */
+      var f = L_(k).f ? 0 : 1;                     /* how that copy is drawn */
       var fx = (p.x - r.x) / r.w; if (f) fx = 1 - fx;
       if (solid(MIRROR[k], fx, (p.y - r.y) / r.h)) hit = k;
     });
