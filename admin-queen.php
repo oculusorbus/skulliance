@@ -122,7 +122,7 @@ admin_chrome('queenroom');
 
       <p class="adm-note" style="margin:0 0 10px">
         <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
-        handle to resize it. Arrow keys nudge, shift-arrow resizes.
+        handle to resize it. Arrow keys nudge, shift-arrow resizes, F flips it.
       </p>
 
       <div class="aq-list" id="aq-pieces"></div>
@@ -138,6 +138,10 @@ admin_chrome('queenroom');
        * neither control is ever telling a different story from the other.
        */
       ?>
+      <div class="aq-row"><b>Facing</b>
+        <button type="button" class="adm-btn adm-btn-quiet" id="aq-flip"
+                style="flex:1 1 auto">Flip</button>
+        <output id="o-f"></output></div>
       <div class="aq-row"><b>Left / right</b>
         <input type="range" id="aq-u" min="-0.1" max="1.1" step="0.001">
         <output id="o-u"></output></div>
@@ -215,13 +219,14 @@ admin_chrome('queenroom');
      * the court looks inward at her. Mirroring one would turn both to
      * face the same wall.
      *
-     * The court faces OUTWARD, not in: the left minion looks off the
-     * left edge, the right one off the right. So the letter in each
-     * file name is also the side it belongs on. I second-guessed that
-     * and swapped them; they are back.
+     * Each head stays on the minion whose letter it carries, and each
+     * is MIRRORED (`f: 1`), because both cutouts look away from the
+     * board and the court has to look at her. Position was never the
+     * problem -- facing was, and swapping sides only moved the stare
+     * to the other wall. Flip, don't swap.
      */
-    minionHeadL: { u: 0.192, t: 0.124, h: 0.175 },
-    minionHeadR: { u: 0.808, t: 0.124, h: 0.175 }
+    minionHeadL: { u: 0.192, t: 0.124, h: 0.175, f: 1 },
+    minionHeadR: { u: 0.808, t: 0.124, h: 0.175, f: 1 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
@@ -245,6 +250,10 @@ admin_chrome('queenroom');
     var a = LAYOUT.minionHeadL, b = LAYOUT.minionHeadR;
     if (a.u === 0.808 && b.u === 0.192 && a.t === 0.124 && b.t === 0.124
         && a.h === 0.175 && b.h === 0.175) { a.u = 0.192; b.u = 0.808; }
+    /* Saves written before the flip existed have no `f` at all. */
+    Object.keys(LAYOUT).forEach(function (k) {
+      if (LAYOUT[k].f === undefined) LAYOUT[k].f = START[k].f || 0;
+    });
   }());
 
   var SW = 460, SH = 690;
@@ -273,12 +282,14 @@ admin_chrome('queenroom');
   function solid(name, fx, fy) {        /* fx, fy are 0..1 inside the sprite */
     var im = el(name); if (!im || !im.naturalWidth) return false;
     var m = maskOf(name, im);
+    if (LAYOUT[name] && LAYOUT[name].f) fx = 1 - fx;   /* mirrored on screen */
     var px = Math.min(m.w - 1, Math.max(0, Math.floor(fx * m.w)));
     var py = Math.min(m.h - 1, Math.max(0, Math.floor(fy * m.h)));
     return m.d[(py * m.w + px) * 4 + 3] > 40;
   }
 
   function el(k) { return document.getElementById('aq-' + k); }
+  function L_(k) { return LAYOUT[k] || {}; }
   function visible(k) {
     if (k === 'bodyHurt') return cur === 'bodyHurt';
     if (k === 'body')     return cur !== 'bodyHurt';
@@ -328,6 +339,7 @@ admin_chrome('queenroom');
       if (!im || !r) return;
       im.style.left = r.x + 'px'; im.style.top = r.y + 'px';
       im.style.width = r.w + 'px'; im.style.height = r.h + 'px';
+      im.style.transform = L_(k).f ? 'scaleX(-1)' : 'none';
       im.style.display = visible(k) ? 'block' : 'none';
     });
     var m2 = el('minion2'), r2 = rect('minion', true);
@@ -408,6 +420,7 @@ admin_chrome('queenroom');
     else if (e.key === 'ArrowRight') L.u += step;
     else if (e.key === 'ArrowUp')    { if (e.shiftKey) L.h -= step; else L.t -= step; }
     else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
+    else if (e.key === 'f' || e.key === 'F') { L.f = L.f ? 0 : 1; }
     else if (e.key === 'g' || e.key === 'G') { setGuide(!guide); }
     else used = false;
     if (used) { e.preventDefault(); sync(); redraw(); save(); }
@@ -428,6 +441,7 @@ admin_chrome('queenroom');
     });
     var L = LAYOUT[cur];
     SU.value = L.u; ST.value = L.t; SH_.value = L.h;
+    document.getElementById('o-f').textContent = L.f ? 'mirrored' : 'as drawn';
     document.getElementById('o-u').textContent = (+L.u).toFixed(3);
     document.getElementById('o-t').textContent = (+L.t).toFixed(3);
     document.getElementById('o-h').textContent = (+L.h).toFixed(3);
@@ -460,6 +474,9 @@ admin_chrome('queenroom');
     try { localStorage.setItem('aq-guide', guide ? '1' : '0'); } catch (e) {}
     paintGuide();
   }
+  document.getElementById('aq-flip').addEventListener('click', function () {
+    var L = LAYOUT[cur]; L.f = L.f ? 0 : 1; sync(); redraw(); save();
+  });
   tplO.addEventListener('input', function () { if (!guide) setGuide(true); else paintGuide(); });
   btn.addEventListener('click', function () { setGuide(!guide); });
   paintGuide();
@@ -474,7 +491,8 @@ admin_chrome('queenroom');
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
     o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
-    o.push('U_MHEAD the court faces outward: head-l left, head-r right');
+    o.push('MIRRORED: ' + Object.keys(LAYOUT).filter(function (k) {
+      return LAYOUT[k].f; }).join(', ') || 'MIRRORED: none');
     o.push('V_MHEAD_TOP: ' + LAYOUT.minionHeadL.t.toFixed(3)
          + ', V_MHEAD_H: ' + LAYOUT.minionHeadL.h.toFixed(3)
          + ', U_MHEAD_L: ' + LAYOUT.minionHeadL.u.toFixed(3)
