@@ -3391,6 +3391,17 @@ function get(name) {
 
 global.PBQueenArt = {
   get: get,
+  /*
+   * THE URL, NOT THE DECODED IMAGE.
+   *
+   * get() answers null until a sprite has decoded, which is right for
+   * the renderer -- a frame that would draw a half-loaded image draws
+   * nothing instead. It is wrong for anything that wants to BUILD an
+   * <img>: admin-queen.php asked get() on first paint, got null, set
+   * src to empty, and then had nothing to retry with. The data URL is
+   * available immediately and never changes.
+   */
+  src: function (n) { return S[n] ? 'data:image/webp;base64,' + S[n].src : ''; },
   size: function (n) { return S[n] ? [S[n].w, S[n].h] : null; },
   /* The four weapons, by index, so the bullet `kind` can choose one
      without the renderer knowing what a kind means. */

@@ -167,8 +167,7 @@ admin_chrome('queenroom');
 
   ['body','bodyHurt','minion','minion2','headCalm','headRage','plate'].forEach(function (k) {
     var key = (k === 'minion2') ? 'minion' : k;
-    mk(k, A.get(key) ? A.get(key).src : '', k === 'plate' ? 30
-         : (k.indexOf('head') === 0 ? 20 : 10));
+    mk(k, A.src(key), k === 'plate' ? 30 : (k.indexOf('head') === 0 ? 20 : 10));
   });
   var tplImg = mk('tpl', TP.url('mockup'), 50);
   tplImg.className = 'tpl';
@@ -315,18 +314,15 @@ admin_chrome('queenroom');
   });
   /* The module decodes lazily, so ask again until every piece has a
      natural size to lay out against. */
+  /* Every src is set from the module's data URL at build time, so this
+     only has to wait for them to decode. */
   var tries = 0;
   (function warm() {
-    var ready = true;
-    ['body','bodyHurt','minion','headCalm','headRage','plate'].forEach(function (k) {
-      var key = k, im = el(k), got = A.get(key);
-      if (got && im && !im.src) im.src = got.src;
-      if (!im || !im.naturalWidth) ready = false;
+    var ready = ORDER.every(function (k) {
+      var im = el(k); return im && im.naturalWidth;
     });
-    var m2 = el('minion2'), mm = A.get('minion');
-    if (m2 && !m2.src && mm) m2.src = mm.src;
     redraw(); reportMissing();
-    if (!ready && tries++ < 60) setTimeout(warm, 120);
+    if (!ready && tries++ < 80) setTimeout(warm, 120);
   }());
   sync();
 }());
