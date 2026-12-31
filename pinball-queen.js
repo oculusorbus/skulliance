@@ -120,7 +120,13 @@ var T = Pinball.T, MAT = Pinball.MAT;
  */
 var QF = {
   body:       { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
-  bodyHurt:   { u: 0.4953, t: 0.1156, h: 0.871, f: 0 },
+  /* THE SAME FOOTPRINT, to the thousandth. The ruined body is the same
+     figure in the same pose -- checked by compositing the two cutouts
+     at one height, where shoulders, hips, knees and feet all land on
+     the same lines -- so the swap changes what she is, never where she
+     is. The numbers it used to carry were compensating for the old
+     damaged plate's framing, which is gone. */
+  bodyHurt:   { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
   plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
   headCalm:   { u: 0.4942, t: 0.0058, h: 0.245, f: 0 },
   headRage:   { u: 0.4763, t: 0.0174, h: 0.219, f: 0 },
@@ -150,8 +156,19 @@ var QX = {
    * that stands in the playfield, in world units, and nothing below
    * the bats is hittable however much of the art is down there.
    */
-  PLATE_X: 3.00, PLATE_Y: 5.75, PLATE_HALF_X: 0.62, PLATE_HALF_Y: 0.52,
-  CORE_X: 3.00,  CORE_Y: 5.62,  CORE_R: 0.50,
+  /*
+   * MEASURED OFF HER, NOT CHOSEN.
+   *
+   * The breastplate's box is the middle of where the plate is actually
+   * painted: u 0.497 and v 0.149 to 0.415 put its centre at (2.98,
+   * 6.46). And the core is the iris in her chest, which the new
+   * damaged body has as a real drawn thing rather than a blank -- it
+   * sits at 0.465 across and 0.185 down her cutout, which at her
+   * placement is (2.79, 6.37). Not the board's centre: she is not
+   * quite centred on it, and the shot should be where the hole is.
+   */
+  PLATE_X: 2.98, PLATE_Y: 6.46, PLATE_HALF_X: 0.80, PLATE_HALF_Y: 0.70,
+  CORE_X: 2.79,  CORE_Y: 6.37,  CORE_R: 0.50,
   /*
    * THE RAIL, traced off the minion's own inner edge: the right-hand
    * side of its silhouette from hip to ankle, as fractions of the

@@ -237,7 +237,7 @@ admin_chrome('queenroom');
      * up while there were two.
      */
     body:       { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
-    bodyHurt:   { u: 0.4953, t: 0.1156, h: 0.871, f: 0 },
+    bodyHurt:   { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
     plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
     headCalm:   { u: 0.4942, t: 0.0058, h: 0.245, f: 0 },
     headRage:   { u: 0.4763, t: 0.0174, h: 0.219, f: 0 },

@@ -2612,7 +2612,9 @@ View.prototype.drawQueen = function () {
     if (s.phase === 'core') {
       var cx = this.px(QX.CORE_X), cy = this.py(y0 + QX.CORE_Y);
       var breathe = 0.74 + 0.26 * Math.sin(g.clock * 3.1);
-      var rr = QX.CORE_R * PPU * (1.85 + 0.10 * Math.sin(g.clock * 3.1));
+      /* Sized off the ring drawn round the iris, not off the hit box,
+         which is deliberately the more forgiving of the two. */
+      var rr = QX.CORE_R * PPU * (1.45 + 0.09 * Math.sin(g.clock * 3.1));
       var gd = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
       gd.addColorStop(0,    'rgba(255,241,212,' + (0.52 * breathe).toFixed(3) + ')');
       gd.addColorStop(0.42, 'rgba(216,154,96,'  + (0.24 * breathe).toFixed(3) + ')');
