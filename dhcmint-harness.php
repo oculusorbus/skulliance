@@ -938,9 +938,34 @@ ok(strpos($an, 'error_log') !== false,
  */
 ok(strpos($an, "'<@' . \$mention . '>'") !== false,
    'the mention is not built as a Discord ping');
-ok(preg_match('~skl_discordmsg\([^;]*null,\s*null,\s*\$content~s', $an) === 1,
-   'the mention is passed somewhere other than the content field, so it renders as a '
- . 'name and notifies nobody');
+/*
+ * THE POSITION, NOT THE SPELLING.
+ *
+ * This used to grep for `null, null, $content`, which was true only while
+ * the two arguments before the content happened to be null. Passing an
+ * embed author -- a face on the post, so a queue of near-identical embeds
+ * can be told apart -- changed the eighth argument and this check started
+ * failing on code that was correct. The FACT is that $content is the tenth
+ * argument of skl_discordmsg(), which is the only one Discord notifies on,
+ * and that is what gets asserted.
+ */
+$dm_args = null;
+if (preg_match('~skl_discordmsg\((.*?)\);~s', $an, $m)) {
+	/* Split the top level only: an argument can itself be a call. */
+	$depth = 0; $cur = ''; $dm_args = array();
+	for ($i = 0, $n = strlen($m[1]); $i < $n; $i++) {
+		$c = $m[1][$i];
+		if ($c === '(' || $c === '[') $depth++;
+		else if ($c === ')' || $c === ']') $depth--;
+		if ($c === ',' && $depth === 0) { $dm_args[] = trim($cur); $cur = ''; continue; }
+		$cur .= $c;
+	}
+	if (trim($cur) !== '') $dm_args[] = trim($cur);
+}
+ok(is_array($dm_args) && isset($dm_args[9]) && $dm_args[9] === '$content',
+   'the mention is passed somewhere other than the tenth argument, which is the '
+ . 'content field, so it renders as a name and notifies nobody'
+ . (is_array($dm_args) ? '  [arg 10 is ' . (isset($dm_args[9]) ? $dm_args[9] : 'missing') . ']' : ''));
 
 /* The right person for each of the three. */
 ok(strpos(fn_body($mint_src, 'dhcmint_request'), 'dhcmint_reviewer_id()') !== false,
