@@ -899,6 +899,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			game.locks = 0;
 			game.lockLit = false;
 			game.wardenLock = false;
+			/*
+			 * DOWN TO ONE BALL FIRST.
+			 *
+			 * startArena() refuses to seal a floor that already has a
+			 * raid's worth of balls on it, which is right in play and
+			 * wrong here: coming back from the chamber hands you three,
+			 * so pressing 4 a second time did nothing at all and the
+			 * one thing a boss key has to be is repeatable.
+			 */
+			while (game.balls.length > 1) {
+				var ex = game.balls.pop();
+				game.world.destroyBody(ex);
+				if (ex === game.ball) game.ball = null;
+			}
+			game.multiball = false;
 			if (!game.arena) game.startArena();
 			/*
 			 * ONE HIT SHORT, NOT STRAIGHT IN.
