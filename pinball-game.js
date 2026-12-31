@@ -2226,40 +2226,51 @@ View.prototype.drawSeraphim = function () {
 
     } else if (s.phase === 'breaking' && open) {
       /*
-       * IT COMES APART IN PIECES.
+       * IT COMES APART AS A RING OF PETALS.
        *
-       * "The death of the boss is kind of anticlimactic. It just kind
-       * of shakes and fades away, and then there's this big, huge,
-       * core ending that's cool, but the kill of the boss doesn't
-       * match the dramatics of that."
+       * THE FIRST VERSION WAS PIE SLICES AND THAT IS WHY IT LOOKED
+       * WRONG. "The boss kill seems quite cluttered and not
+       * symmetrical, so it just feels messy." Every slice ran from the
+       * core outward, so every slice CONTAINED THE CORE -- and the
+       * core is the most recognisable thing on the face. Sliding
+       * eleven of them apart drew the iris eleven times. It was not
+       * random, it was multiplied, which is worse: the eye keeps
+       * finding the same object in the wrong places.
        *
-       * It was a fade and a 35% scale, which is the cheapest edit
-       * there is. The face is cut into eleven wedges about its own
-       * core and each one is thrown outward, tumbling, the way the
-       * Warden's skull already does downstairs -- same idea, and it is
-       * the right one twice.
+       * So nothing that moves contains the middle. Each piece is an
+       * ANNULUS sector with a hole punched in it, and the hole is the
+       * same hole, so the core stays single and stays put while the
+       * mask around it leaves.
        *
-       * The pieces are deterministic per index: the same death every
-       * time, rather than noise that re-rolls each frame.
+       * AND SYMMETRY IS THE WHOLE LOOK. Eight petals on even angles,
+       * ALL travelling the same distance at the same speed, all
+       * turning the same amount, all fading together. The randomness
+       * was the clutter; this is a thing opening, which is what he
+       * described wanting -- "a fireworks display" -- and fireworks
+       * are radial and even, not scattered.
        */
       var t = 1 - Math.max(0, s.t) / g.SX_BREAK;
-      var fly = Math.pow(t, 1.65);              /* slow lip, then gone */
+      var fly = Math.pow(t, 1.6);               /* slow lip, then gone */
       var hh2 = w * (open.height / open.width);
-      var N = 11;
+      var N = 8;
+      var rIn = SX.EXIT_R * PPU * 1.05;         /* the hole stays whole */
+      var rOut = w * 2.2;
+      var dist2 = fly * w * 1.45;
+      var spin = fly * 0.30;
+      var alpha = Math.max(0, 1 - Math.pow(t, 2.2));
+
       ctx.save();
       for (var wi2 = 0; wi2 < N; wi2++) {
-        var a0 = (wi2 / N) * Math.PI * 2, a1 = ((wi2 + 1) / N) * Math.PI * 2;
+        /* Offset by half a sector so the seams land on the diagonals
+           rather than on the vertical, where the face's own spine is. */
+        var a0 = ((wi2 + 0.5) / N) * Math.PI * 2;
+        var a1 = ((wi2 + 1.5) / N) * Math.PI * 2;
         var mid = (a0 + a1) / 2;
-        var hs2 = ((wi2 * 2654435761) % 1000) / 1000;
-        var dist2 = (0.55 + hs2 * 0.85) * fly * w * 2.1;
-        var spin = (hs2 - 0.5) * fly * 3.4;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - Math.pow(t, 2.4));
-        /* Clip to this wedge AT THE CORE, before the piece moves, so
-           the cuts are the face's own and not the screen's. */
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.moveTo(kx, ky);
-        ctx.arc(kx, ky, w * 1.9, a0, a1);
+        ctx.arc(kx, ky, rOut, a0, a1);
+        ctx.arc(kx, ky, rIn, a1, a0, true);
         ctx.closePath();
         ctx.clip();
         ctx.translate(kx + Math.cos(mid) * dist2, ky + Math.sin(mid) * dist2);
@@ -2268,27 +2279,37 @@ View.prototype.drawSeraphim = function () {
         ctx.drawImage(open, cx2 - w / 2, cy2 - hh2 / 2, w, hh2);
         ctx.restore();
       }
-      /* The flash out of the core as it goes, and the embers after. */
+      ctx.restore();
+
+      /*
+       * AND THE LIGHT IS RADIAL AND EVEN TOO. Two expanding rings and
+       * one set of equal spokes out of the core -- a starburst rather
+       * than a shower, so what is left on screen is a shape instead of
+       * a scatter.
+       */
+      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      var fl = Math.max(0, 1 - t * 3.2);
-      if (fl > 0.01) {
-        var gr = ctx.createRadialGradient(kx, ky, 0, kx, ky, w * 1.1);
-        gr.addColorStop(0, 'rgba(255,248,226,' + (0.95 * fl).toFixed(3) + ')');
-        gr.addColorStop(1, 'rgba(255,214,150,0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.arc(kx, ky, w * 1.1, 0, 7); ctx.fill();
-      }
-      for (var ei = 0; ei < 20; ei++) {
-        var eh = ((ei * 40503) % 1000) / 1000;
-        var ea = (ei / 20) * Math.PI * 2 + eh;
-        var ed = (0.3 + eh * 1.5) * fly * w * 2.6;
-        var ealpha = Math.max(0, 1 - t * 1.25);
-        if (ealpha <= 0.01) continue;
-        ctx.fillStyle = 'rgba(255,236,196,' + (ealpha * 0.85).toFixed(3) + ')';
+      for (var ri = 0; ri < 2; ri++) {
+        var rp = t * 1.35 - ri * 0.18;
+        if (rp <= 0 || rp >= 1) continue;
+        ctx.lineWidth = Math.max(1.5, (6 - ri * 2) * LW * (1 - rp));
+        ctx.strokeStyle = 'rgba(255,244,214,' + (0.6 * (1 - rp)).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.arc(kx + Math.cos(ea) * ed, ky + Math.sin(ea) * ed,
-                Math.max(1, 2.6 * LW * (1 - t)), 0, 7);
-        ctx.fill();
+        ctx.arc(kx, ky, Math.pow(rp, 0.6) * w * 2.3, 0, 7);
+        ctx.stroke();
+      }
+      var spokes = 16, sa = Math.max(0, 1 - t * 1.5);
+      if (sa > 0.01) {
+        ctx.lineWidth = Math.max(1, 2 * LW);
+        ctx.strokeStyle = 'rgba(255,238,200,' + (sa * 0.75).toFixed(3) + ')';
+        for (var si = 0; si < spokes; si++) {
+          var san = (si / spokes) * Math.PI * 2 + Math.PI / spokes;
+          var i0 = rIn + fly * w * 0.25, i1 = i0 + fly * w * 1.35;
+          ctx.beginPath();
+          ctx.moveTo(kx + Math.cos(san) * i0, ky + Math.sin(san) * i0);
+          ctx.lineTo(kx + Math.cos(san) * i1, ky + Math.sin(san) * i1);
+          ctx.stroke();
+        }
       }
       ctx.restore();
 
