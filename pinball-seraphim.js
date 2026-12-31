@@ -500,6 +500,28 @@ Pinball.prototype.sxFell = function () {
   if (!s || s.phase === 'won') return;
   s.phase = 'won';
   s.t = this.SX_WIN;
+  /*
+   * THE HOLE TAKES IT, DEAD CENTRE.
+   *
+   * "The ball doesn't lock dead center when you shoot the core. That's
+   * the only thing that's anticlimactic about the ending." It was
+   * frozen wherever it happened to be on the frame it crossed the
+   * threshold -- which is anywhere inside a 0.28 radius, usually off
+   * to one side of the hole and still visibly travelling.
+   *
+   * A real saucer centres what it catches, and that is the whole
+   * reading of this shot: the room does not stop because the ball got
+   * near the hole, it stops because the hole HAS the ball. Snapped
+   * before the freeze, so the frame the collapse opens on is the one
+   * with it sitting in the middle.
+   */
+  var ex = this.sxExit();
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i];
+    b.setLinearVelocity(Vec2(0, 0));
+    b.setAngularVelocity(0);
+    b.setPosition(Vec2(ex[0], ex[1]));
+  }
   this.freezeTable();
   this.shake = 30;
   this.jolt(12);
