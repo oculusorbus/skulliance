@@ -2447,30 +2447,12 @@ View.prototype.drawQueen = function () {
   /*
    * EVERYTHING IS PLACED THE WAY THE TEMPLATE PLACES IT.
    *
-   * `tile` takes a sprite, a centre across the board and the top and
-   * bottom of its art, all as fractions of the board -- which is
-   * exactly how the figures were measured off mockup.jpg. It fits the
-   * HEIGHT and lets the width follow, because every one of these has
-   * an alpha box two thirds wider than the body inside it and fitting
-   * a box would squash all of them.
-   *
-   * This is the same arithmetic the side-by-side comparison against
-   * the template used, which is the only reason the room looks like
-   * the painting rather than like sprites standing on one.
+   * Every figure is fitted by its HEIGHT and lets the width follow,
+   * because every one of these has an alpha box two thirds wider than
+   * the body inside it -- fitting a box would squash all of them. It
+   * is the same arithmetic the panel uses, which is what makes the
+   * numbers he arranges there mean the same thing here.
    */
-  function tile(im, u, vTop, vBot, alpha, rot) {
-    if (!im) return;
-    var h = (vBot - vTop) * 9.00 * PPU;          /* the board is 9 units tall */
-    var w = h * (im.width / im.height);
-    var x = self.px(u * T2.W);
-    var y = self.py((1 - (vTop + vBot) / 2) * 9.00 + y0);
-    ctx.save();
-    if (alpha !== undefined) ctx.globalAlpha = alpha;
-    if (rot) { ctx.translate(x, y); ctx.rotate(rot); ctx.translate(-x, -y); }
-    ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
-    ctx.restore();
-  }
-
   /*
    * AND THE FIGURES GO WHERE THE PANEL PUTS THEM.
    *
