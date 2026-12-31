@@ -1039,8 +1039,9 @@ Pinball.prototype.stepSeraphim = function (dt) {
        gone by now, and the hole left in the painting is the one the
        white circle has been marking. */
     var ex = this.sxExit();
-    var edx = p.x - ex[0], edy = p.y - ex[1];
-    if (Math.sqrt(edx * edx + edy * edy) < SX.EXIT_R) this.sxFell();
+    var ev = b.getLinearVelocity();
+    if (Pinball.segNear(p.x - ev.x * dt, p.y - ev.y * dt, p.x, p.y,
+                        ex[0], ex[1]) < SX.EXIT_R) this.sxFell();
   }
 };
 

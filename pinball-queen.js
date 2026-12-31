@@ -233,48 +233,63 @@ Table.prototype.buildQueen = function () {
     this.chain(v, MAT.wall, 'qrail');
   }
   /*
-   * AND THE COURT, AS THE LOWER RAILS.
+   * THE ORBIT, OFF HIS OWN DRAWING.
    *
-   * Each minion's traced inner edge, placed exactly where that minion
-   * is drawn -- same fractions, same height, same aspect -- so the
-   * chain lies along the leg in the painting. Mirrored for the far
-   * one, because the sprite is one profile used twice.
-   */
-  var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00;
-  var wM = hM * QX.RAIL_ASPECT;
-  var topM = (1 - QX.V_MIN_TOP) * 9.00;
-  /*
-   * AND THE LEG HAS TO MEET THE BAT, NOT NEARLY MEET IT.
+   * "The rail should follow the curve of the minions knee, thigh, and
+   * behind to create the base of the orbitable rail." So the court is
+   * not a pair of walls down the sides any more. It is an ISLAND: one
+   * rail a side, starting flush with the back of the bat at the knee,
+   * up the thigh, round the behind and the flank, over the shoulder
+   * and across the top to meet its mirror above her crown.
    *
-   * "Ball sticks." "Sticks on the other side too. Can't play." Traced
-   * whole, the leg ran past the pivot and stopped, leaving a slot
-   * between the shin and the back of the bat that measured 0.319
-   * against a 0.270 ball -- 0.049 of daylight. That is the exact band
-   * the table's one rule forbids: never put a pass-or-block decision
-   * within 0.08 of the ball's diameter. The ball went in, wedged, and
-   * the flipper sweeps the other way so nothing could reach it.
+   * What that buys is a lane all the way around it -- 0.77 up each
+   * side and 0.61 over the top against a 0.270 ball -- so a shot up
+   * the side ORBITS: round the top, down the far side and onto the
+   * other bat. Her chamber is the inside of the island, open only at
+   * the bottom where the bats are, which makes the middle a shot you
+   * take deliberately rather than the only place the ball can be.
    *
-   * So the rail stops above the bats and runs into the pivot instead.
-   * What is left is a wall that ends 0.028 off the bat's own cap --
-   * far too tight to swallow a ball -- and a leg that now delivers to
-   * the flipper the way an inlane should. The ankle and foot below are
-   * art from here down, which also takes out the cup they made under
-   * the bats: a trap under the flippers is worse than a drain, because
-   * a drain at least ends.
+   * THREE GOES AT THIS STUCK A BALL, and the reason was always the
+   * same. An outline is a drawing; a rail is a promise about what a
+   * ball can do on it. The leg's own trace bulged in at the hip and
+   * back out below it -- down-left then down-right, a 28-degree notch,
+   * which is a cup, and a cup holds a ball however wide the room is.
+   * So no vertex on these chains closes tighter than 165 degrees on
+   * either face, which is checked rather than eyeballed, and the one
+   * place a ball can come to rest is the bat.
    */
   var pivX = (T.W - T.PIV_SEP) / 2;
-  var SEAL = 0.14;                 /* out from the pivot: > the 0.112 cap */
-  var CUT  = QX.BAT_Y + 0.25;      /* trace above this, seal below it */
-  [[QX.U_MINION_L * T.W, 1, pivX], [QX.U_MINION_R * T.W, -1, T.W - pivX]]
-      .forEach(function (side) {
-    var cx = side[0], dir = side[1], px = side[2], pts = [];
-    for (var i = 0; i < QX.RAIL.length; i++) {
-      var q = QX.RAIL[i], y = topM - q[1] * hM;
-      if (y < CUT) break;
-      pts.push(Vec2(cx + dir * (q[0] - 0.5) * wM, y));
-    }
-    pts.push(Vec2(px - dir * SEAL, QX.BAT_Y));
+  var SEAL = 0.14;                 /* out from the pivot: > its 0.112 cap */
+  /*
+   * Knee, thigh, behind, flank, shoulder, over the arm, apex. Mirrored
+   * for the far one, because the figure is.
+   */
+  var ISLAND = [
+    [1.90, QX.BAT_Y], [1.46, 3.16], [1.08, 3.95], [0.90, 4.90],
+    [0.92, 6.00], [1.08, 6.95], [1.52, 7.76], [2.20, 8.22], [3.00, 8.35]
+  ];
+  [1, -1].forEach(function (dir) {
+    var pts = ISLAND.map(function (q) {
+      return Vec2(dir > 0 ? q[0] : T.W - q[0], q[1]);
+    });
+    pts[0] = Vec2(dir > 0 ? pivX - SEAL : T.W - pivX + SEAL, QX.BAT_Y);
     self.chain(pts, MAT.wall, 'qleg');
+  });
+  /*
+   * AND THE OUTLANE under it, which is what the lane drains into. Its
+   * top end sits below the island's, so the mouth between them is the
+   * way in; from there it leans further in at every segment and feeds
+   * the middle, where the drain is. Without it a ball that comes down
+   * the orbit sits in the bottom corner with nothing able to reach it.
+   */
+  [1, -1].forEach(function (dir) {
+    var x0 = (dir > 0) ? 0.07 : T.W - 0.07;
+    self.chain([
+      Vec2(x0,                 2.45),
+      Vec2(x0 + dir * 0.55,    1.15),
+      Vec2(x0 + dir * 1.35,    0.42),
+      Vec2(x0 + dir * 2.05,    0.14)
+    ], MAT.wall, 'qout');
   });
 
   /* The box the rails do not close. */
@@ -345,8 +360,8 @@ Pinball.prototype.startQueen = function () {
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
-      { side: -1, base: QX.U_MINION_L * T.W, hp: QX.MINION_HP, knock: 0, dead: 0, roused: false },
-      { side:  1, base: QX.U_MINION_R * T.W, hp: QX.MINION_HP, knock: 0, dead: 0, roused: false }
+      { side: -1, base: QX.U_MINION_L * T.W, hp: 1, knock: 0, dead: 0, roused: false },
+      { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0, roused: false }
     ],
     lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
     shake: 0, shards: [],
@@ -469,21 +484,24 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   var sp = Math.max(9, Math.sqrt(v.x * v.x + v.y * v.y));
   ball.setLinearVelocity(Vec2(dx / L * sp * 0.86, dy / L * sp * 0.86));
 
-  m.hp--;
   /*
-   * IT ROCKS, IT DOES NOT CHANGE POSE.
+   * IT ROCKS, AND IT DOES NOT DIE.
    *
-   * There are action plates and they are not usable: no heads were
-   * generated for them, and at the template's height they land 2.7
-   * times wider than the template draws a minion. "It's just not
-   * working on my end in photoshop so I don't want to put you through
-   * trying to make it work with game code."
+   * "I think the minions need to serve primarily as the lower rails.
+   * There thighs align with the bats. They can't be destroyed or the
+   * game has no rails. They're more props to flank the queen. The
+   * queen is the target." So a hit costs them nothing and gains the
+   * player nothing but points and an answer -- the figure rocks and
+   * throws, and the fight is still her.
    *
-   * A struck figure that recoils says the same thing a second pose
-   * would, costs no art, and cannot be out of register with the first
-   * -- which a swapped pose with different feet always is. Damped,
-   * not jittered, for the reason the Warden's is: one swing that
-   * decays reads as mass being hit and settling.
+   * It rocks rather than changing pose: there are action plates and
+   * they are not usable -- no heads were generated for them, and at
+   * the template's height they land 2.7 times wider than the template
+   * draws a minion. A struck figure that recoils says the same thing,
+   * costs no art, and cannot be out of register with the first, which
+   * a swapped pose with different feet always is. Damped, not
+   * jittered, for the reason the Warden's is: one swing that decays
+   * reads as mass being hit and settling.
    */
   m.knock = 0.26;
   m.knockAt = Math.random() * Math.PI * 2;
@@ -492,21 +510,9 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   s.shake = 1;
   /* It throws BECAUSE it was hit, which is what makes hitting one a
      decision rather than a free counter. */
-  this.qnThrow(at[0], at[1], (i * 2 + m.hp) & 3);
+  this.qnThrow(at[0], at[1], (i * 2 + (s.plate || 0)) & 3);
   this.events.push({ type: 'qnMinion', hp: m.hp });
-
-  if (m.hp > 0) { this.talk('THE COURT ANSWERS', 1.3); return; }
-
-  m.dead = 1;
-  this.qnShards(at[0], at[1], 7);
-  this.shake = Math.max(this.shake, 20);
-  this.events.push({ type: 'qnMinionDown' });
-  var alive = 0;
-  for (var k = 0; k < s.court.length; k++) if (!s.court[k].dead) alive++;
-  if (alive) { this.talk('ONE DOWN', 2.0); return; }
-  s.phase = 'plate';
-  this.talk('THE COURT IS DOWN - BREAK THE PLATE', 3.0);
-  this.events.push({ type: 'qnPlate' });
+  this.talk('THE COURT ANSWERS', 1.3);
 };
 
 Pinball.prototype.qnHitPlate = function (ball, speed) {
@@ -619,8 +625,13 @@ Pinball.prototype.stepQueen = function (dt) {
     if (s.t <= 0) {
       this.thawTable();
       this.qnServe();
-      s.phase = 'court';
-      this.talk('KILL THE COURT FIRST', 2.8);
+      /* STRAIGHT AT HER. The court used to be the first phase, and
+         it cannot be any more: they are the rails now, and a rail
+         that dies is a room with no walls in it. They also carried
+         QX.MINION_HP, which does not exist -- "KILL THE COURT NaN
+         LEFT", a phase that could never end. */
+      s.phase = 'plate';
+      this.talk('BREAK THE PLATE - HIT IT HARD', 3.0);
       this.events.push({ type: 'qnBegin' });
     }
     return;
@@ -700,7 +711,7 @@ Pinball.prototype.stepQueen = function (dt) {
   var p = b.getPosition();
 
   /* --- the court ------------------------------------------------- */
-  if (s.phase === 'court' || s.phase === 'core') {
+  if (s.phase === 'plate' || s.phase === 'core') {
     for (var i = 0; i < s.court.length; i++) {
       var m = s.court[i];
       if (m.knock > 0) m.knock = Math.max(0, m.knock - dt);
@@ -756,9 +767,12 @@ Pinball.prototype.stepQueen = function (dt) {
   }
 
   if (s.phase === 'exit') {
+    /* Swept -- see Pinball.segNear. A way out a fast ball can pass
+       through is a way out that sometimes is not one. */
     var ex = this.qnExit();
-    var edx = p.x - ex[0], edy = p.y - ex[1];
-    if (Math.sqrt(edx * edx + edy * edy) < QX.EXIT_R) {
+    var ev = b.getLinearVelocity();
+    if (Pinball.segNear(p.x - ev.x * dt, p.y - ev.y * dt, p.x, p.y,
+                        ex[0], ex[1]) < QX.EXIT_R) {
       s.phase = 'won';
       s.t = this.QN_WIN;
       for (var q = 0; q < this.balls.length; q++) {
@@ -797,11 +811,6 @@ Pinball.prototype.qnGoal = function () {
   var s = this.qn;
   if (!s || !s.live) return '';
   if (s.phase === 'fade')    return "THE QUEEN'S CHAMBER";
-  if (s.phase === 'court') {
-    var left = 0;
-    for (var i = 0; i < s.court.length; i++) if (!s.court[i].dead) left += s.court[i].hp;
-    return 'KILL THE COURT  ' + left + ' LEFT';
-  }
   if (s.phase === 'plate')   return 'BREAK THE PLATE - HIT IT HARD  '
                                   + s.plate + '/' + QX.PLATE_HP;
   if (s.phase === 'wake')    return 'SHE WAKES';
