@@ -203,14 +203,29 @@ admin_chrome('queenroom');
     plate:    { u: 0.499, t: 0.236, h: 0.120 },
     headCalm: { u: 0.499, t: 0.048, h: 0.157 },
     headRage: { u: 0.499, t: 0.048, h: 0.157 },
-    minion:   { u: 0.192, t: 0.124, h: 0.761 }
+    minion:   { u: 0.192, t: 0.124, h: 0.761 },
+    /*
+     * THE MINION HEADS ARE THEIR OWN PIECES. They were left out of the
+     * art module entirely -- "you're missing minion head cutouts" --
+     * which is the same mistake as giving the Queen a fixed head: a
+     * head that cannot be placed on its own cannot be aligned to the
+     * template, and cannot change later either.
+     *
+     * One per side, because they are drawn facing opposite ways and
+     * the court looks inward at her. Mirroring one would turn both to
+     * face the same wall.
+     */
+    minionHeadL: { u: 0.192, t: 0.124, h: 0.175 },
+    minionHeadR: { u: 0.808, t: 0.124, h: 0.175 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
-                headCalm:'Head calm', headRage:'Head rage', minion:'Minion' };
+                headCalm:'Head calm', headRage:'Head rage', minion:'Minion',
+                minionHeadL:'Minion head L', minionHeadR:'Minion head R' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
-  var Z = ['plate','headRage','headCalm','minion','bodyHurt','body'];
+  var Z = ['plate','headRage','headCalm','minionHeadL','minionHeadR',
+           'minion','bodyHurt','body'];
   var cur = 'body';
 
   try { var sv = localStorage.getItem('aq-layout-v2');
@@ -269,9 +284,10 @@ admin_chrome('queenroom');
     stage.appendChild(im);
     return im;
   }
-  ['body','bodyHurt','minion','minion2','headCalm','headRage','plate'].forEach(function (k) {
+  ['body','bodyHurt','minion','minion2','minionHeadL','minionHeadR',
+   'headCalm','headRage','plate'].forEach(function (k) {
     mk(k, A.src(k === 'minion2' ? 'minion' : k),
-       k === 'plate' ? 30 : (k.indexOf('head') === 0 ? 20 : 10));
+       k === 'plate' ? 30 : (k.indexOf('ead') > 0 ? 20 : 10));
   });
   var tplImg = mk('tpl', TP.url('mockup'), 50);
   tplImg.className = 'tpl'; tplImg.style.opacity = 0;
@@ -434,6 +450,10 @@ admin_chrome('queenroom');
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
     o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
+    o.push('V_MHEAD_TOP: ' + LAYOUT.minionHeadL.t.toFixed(3)
+         + ', V_MHEAD_H: ' + LAYOUT.minionHeadL.h.toFixed(3)
+         + ', U_MHEAD_L: ' + LAYOUT.minionHeadL.u.toFixed(3)
+         + ', U_MHEAD_R: ' + LAYOUT.minionHeadR.u.toFixed(3));
     o.push(''); o.push(JSON.stringify(LAYOUT));
     document.getElementById('aq-json').value = o.join('\n');
   }
