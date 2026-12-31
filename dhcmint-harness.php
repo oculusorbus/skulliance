@@ -1457,6 +1457,13 @@ $ann_paths = array(
 	'dhcmint_revise'  => "\$x['discord_id']",
 	'dhcmint_refresh' => 'dhcmint_discord_id(',
 );
+/* Every announcement names WHOSE Fighter it is. The request post did not,
+   and with several people minting the reviewer could not tell a first-timer
+   from somebody on their fifth, nor chase the right person about a build. */
+foreach (array('dhcmint_request', 'dhcmint_approve', 'dhcmint_revise') as $fn) {
+	ok(strpos(nocomm(fn_body($mint_src, $fn)), 'username') !== false,
+	   "$fn announces without saying whose Fighter it is");
+}
 foreach ($ann_paths as $fn => $who) {
 	$bodyf = nocomm(fn_body($mint_src, $fn));
 	ok(strpos($bodyf, 'dhcmint_announce(') !== false, "$fn does not announce at all");

@@ -1912,10 +1912,27 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 	 * webhooks.php has not been loaded.
 	 */
 	$who = trim((string) ($fighter['name'] ?? '')) ?: dhcf_default_name((int) $fighter['serial']);
+
+	/*
+	 * AND WHOSE IT IS. The post said what was waiting and not who asked --
+	 * "I have no clue who requested these approvals" -- which matters the
+	 * moment more than one person is minting: the reviewer cannot tell a
+	 * first-time player from somebody on their fifth, cannot answer a
+	 * question about it in the channel, and cannot chase the right person if
+	 * something is wrong with the build.
+	 *
+	 * Read here rather than passed in, because every caller already has the
+	 * user id and none of them has the name.
+	 */
+	$asker = '';
+	$ur = @$conn->query('SELECT username FROM users WHERE id = ' . (int) $userId . ' LIMIT 1');
+	if ($ur && $ur->num_rows) $asker = trim((string) $ur->fetch_assoc()['username']);
+
 	/* THE REVIEWER IS PINGED, not the channel. A request sitting unseen is a
 	   player waiting, and the whole queue is one person's attention. */
-	dhcmint_announce('Mint request: ' . $who,
-		'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ') is waiting on '
+	dhcmint_announce('Mint request: ' . $who . ($asker !== '' ? ' - ' . $asker : ''),
+		'**' . $who . '** (' . dhcmint_asset_plain((int) $fighter['serial']) . ')'
+		. ($asker !== '' ? ' for **' . $asker . '**' : '') . ' is waiting on '
 		. 'a look before it mints on ' . $network . '.' . "\n"
 		. 'Check the full-resolution composite - that is the picture that gets minted, and '
 		. 'the only chance to catch layers that collide.', '', $network,
