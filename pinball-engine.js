@@ -3617,6 +3617,9 @@ Pinball.prototype.stepVisuals = function (dt) {
     if (this.letterFlash[lf] > 0) this.letterFlash[lf] -= dt;
   }
   if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
+  /* THE WARDEN'S RECOIL. One decaying number, read only by the
+     renderer -- see wardenKnock(). */
+  if (this.wardenHurt > 0) this.wardenHurt = Math.max(0, this.wardenHurt - dt);
   if (this.say && this.clock > this.sayUntil) this.say = '';
 };
 
@@ -3940,6 +3943,29 @@ Pinball.prototype.markCheat = function (why) {
   this.events.push({ type: 'cheat', why: why || '' });
 };
 
+/**
+ * Where the Warden's head should be drawn relative to where it lives,
+ * in world units: [dx, dy, scale].
+ *
+ * A DAMPED ROCK, NOT A JITTER. Random offsets per frame read as
+ * interference; one oscillation that decays reads as mass being
+ * struck and settling. The scale punch is tiny and only on the way
+ * out, which is what sells the hit landing rather than the head
+ * wobbling.
+ *
+ * Returns null when there is nothing to do, so the renderer can skip
+ * the whole branch on the frames that are most of them.
+ */
+Pinball.prototype.wardenKnock = function () {
+  var k = this.wardenHurt || 0;
+  if (k <= 0) return null;
+  var p = k / this.WARDEN_KNOCK;                 /* 1 at the hit, 0 at rest */
+  var amp = 0.046 * p * p;                       /* a sixth of a ball, decaying */
+  var osc = Math.sin((1 - p) * 34);
+  var a = this.wardenHurtAt || 0;
+  return [Math.cos(a) * amp * osc, Math.sin(a) * amp * osc, 1 + 0.05 * p * p];
+};
+
 Pinball.prototype.newGame = function () {
   this.score = 0;
   this.ballNo = 1;
@@ -3994,6 +4020,7 @@ Pinball.prototype.newGame = function () {
   this.modesDone = {};
   /* THE WARDEN, reset per game: armour state, damage taken, and how
      many times it has been killed (it comes back angrier). */
+  this.wardenHurt = 0;
   this.wardenOpen = false;
   this.wardDown = {};
   this.wardenHits = 0;
@@ -4429,11 +4456,31 @@ Pinball.prototype.stepBonus = function (dt) {
  */
 Pinball.prototype.SKULL_HP = 8;
 
+/*
+ * HOW LONG THE WARDEN ROCKS AFTER A HIT, and how far.
+ *
+ * "The hits on the warden's skull do not react. The head doesn't shake
+ * when you hit the warden." It did not: the skull was drawn at a fixed
+ * point whatever was happening to it, so eight hits on the biggest
+ * target on the table looked identical to eight hits on nothing. The
+ * only feedback was a number going up.
+ *
+ * A quarter of a second of damped rocking, in a direction picked per
+ * hit so a run of them does not pulse in one axis. Small -- a sixth of
+ * a ball at the peak -- because the thing is anchored to the floor and
+ * a boss that bounces reads as light.
+ */
+Pinball.prototype.WARDEN_KNOCK = 0.26;
+
 Pinball.prototype.onCore = function () {
   /* A CORPSE DOES NOT TAKE DAMAGE. The death runs for a second and a
      half with three balls loose in a sealed floor, so without this the
      ladder is half spent before the thing is back on its feet. */
   if (this.wphase) { this.add(PTS.bumper); return; }
+  /* It rocks EVERY time it is struck, including the hit that kills it
+     -- the recoil belongs to the impact, not to the outcome. */
+  this.wardenHurt = this.WARDEN_KNOCK;
+  this.wardenHurtAt = Math.random() * Math.PI * 2;
   this.wardenHits = (this.wardenHits || 0) + 1;
   var hp = this.SKULL_HP;
 

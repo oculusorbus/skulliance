@@ -1325,6 +1325,27 @@ View.prototype.drawFeatures = function () {
         var kh = (qy1 - qy0) * PPU, kw = kh * (ksp.width / ksp.height);
         var kcx = this.px((qx0 + qx1) / 2), kcy = this.py(qy1) + kh / 2;
         /*
+         * AND IT ROCKS WHEN IT IS STRUCK.
+         *
+         * "The hits on the warden's skull do not react. The head
+         * doesn't shake when you hit the warden." It was drawn at a
+         * fixed point whatever was happening to it, so eight hits on
+         * the biggest target on the table looked exactly like eight
+         * hits on nothing.
+         *
+         * The engine owns the number -- wardenKnock() -- because the
+         * hit is a rule and the renderer only ever reads state. The
+         * offset is in world units, so it is the same recoil at every
+         * zoom.
+         */
+        var knk = gg.wardenKnock && gg.wardenKnock();
+        if (knk) {
+          kcx += knk[0] * PPU;
+          kcy -= knk[1] * PPU;
+          kw  *= knk[2];
+          kh  *= knk[2];
+        }
+        /*
          * AND IT COMES APART ON SCREEN.
          *
          * The death is drawn as the painting itself in nine wedges,
