@@ -78,30 +78,51 @@ var SX = {
      MEASURED AGAINST THE RAILS, not chosen: see the note in
      pinball-seraphim-room.js. The room file is what actually sets it. */
   BAT_Y: 2.70,
-  /* The face, its size and where its centre sits. */
-  HEAD_Y: 6.12,
-  HEAD_W: 1.60,
   /*
-   * AND WHERE THE HOLE IS INSIDE THAT FACE.
+   * THE ONE ANCHOR: THE HOLE IN THE BOARD.
    *
-   * "The rings need to be perfectly centered over the hole on the
-   * face, otherwise it looks odd and off-center." They were centred on
-   * the SPRITE, which is not the same thing: the painted core sits at
-   * 0.4841 across and 0.4482 down its own plate, a touch left of
-   * centre and noticeably high of it, because the face has a jaw under
-   * the core and a crown over it and the two are not the same height.
+   * "The glowing white circle isn't lining up with the big hole...
+   * really at this point it seems like we just need to focus on
+   * centering elements so that everything's cohesive."
    *
-   * Measured off h2.png rather than eyeballed -- the hole is the only
-   * opaque near-black blob in the middle third, so it can simply be
-   * found: 3,874 pixels centred at (418.3, 516.3) of 864 x 1152.
+   * Right, and the fix is to stop having several centres. The room's
+   * own painting has a hole in it -- that is the hole, it cannot move,
+   * and everything else registers to it: the rings turn about it, the
+   * core shot is measured to it, the ejector throws out of it, and the
+   * FACE IS POSITIONED SO ITS OWN PAINTED CORE LANDS ON IT.
    *
-   * Everything that means "the core" reads this: the rings, the shot
-   * that ends the fight, and the ejector that throws a ball back out
-   * of it. One point, so they cannot disagree about where the middle
-   * of the boss is.
+   * Measured off bg.png, not eyeballed: the only round near-black blob
+   * in the halo, 78 x 78 pixels at 0.96 roundness, centred at u 0.4964
+   * v 0.2503 of 832 x 1248 and stable at every threshold from 6 to 14.
+   * The plate fills the room's window, so u and v are simply fractions
+   * of 6.00 by 9.00.
+   */
+  CORE_X: 2.978,                     /* 0.4964 * 6.00 */
+  CORE_Y: 6.747,                     /* (1 - 0.2503) * 9.00 */
+  /* The painted hole's radius, 39px of 832, which is what the core
+     shot is measured against rather than a number picked to feel
+     right: the target IS the hole in the picture. */
+  CORE_R: 0.281,
+
+  /*
+   * WHERE THE HOLE IS INSIDE THE FACE, as a fraction of that plate.
+   * Measured the same way off h2.png: 3,874 opaque near-black pixels
+   * centred at (418.3, 516.3) of 864 x 1152. Left of the plate's
+   * centre and high of it, because the face has a jaw under the core
+   * and a crown over it.
+   *
+   * This is not a position. It is the offset that DERIVES one -- see
+   * cfg(), which places the face so this point lands on the board's
+   * hole. Nothing reads it directly.
    */
   CORE_U: 0.4841,
   CORE_V: 0.4482,
+
+  /* The face's size, and the centre cfg() computes from the two above. */
+  HEAD_W: 1.60,
+  HEAD_X: 3.00,
+  HEAD_Y: 6.12,
+
   /* The counters, in the owner's words. */
   FACE_HITS: 4,
   OPEN_HITS: 4,
@@ -129,10 +150,7 @@ Pinball.SX = SX;
  * measures up.
  */
 Pinball.prototype.sxCore = function () {
-  var H = global.SX_HEAD;
-  var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
-  return [T.W / 2 + (SX.CORE_U - 0.5) * SX.HEAD_W,
-          T.DECKS * T.PITCH + SX.HEAD_Y + (0.5 - SX.CORE_V) * SX.HEAD_W * asp];
+  return [SX.CORE_X, T.DECKS * T.PITCH + SX.CORE_Y];
 };
 
 function cfg() {
@@ -149,6 +167,20 @@ function cfg() {
   SX.GAP    = num('gap', SX.GAP);
   var r = room();
   if (r && r.spawn && r.spawn.length === 2) SX.SPAWN = r.spawn;
+
+  /*
+   * AND THE FACE IS HUNG ON THE HOLE, not placed beside it.
+   *
+   * Its painted core sits at (CORE_U, CORE_V) of its own plate, so the
+   * plate's centre has to go wherever puts that point on the board's
+   * hole. Derived rather than tuned, which means resizing the face
+   * cannot knock it out of register -- the only way to move it now is
+   * to move the hole, and the hole is in the painting.
+   */
+  var H = global.SX_HEAD;
+  var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
+  SX.HEAD_X = SX.CORE_X - (SX.CORE_U - 0.5) * SX.HEAD_W;
+  SX.HEAD_Y = SX.CORE_Y - (0.5 - SX.CORE_V) * SX.HEAD_W * asp;
 }
 cfg();
 
@@ -490,7 +522,7 @@ Pinball.prototype.sxHitFace = function (ball, poly) {
   var s = this.sx, p = ball.getPosition();
   /* The FACE's centre: the normal has to point away from the shape the
      outline describes, not away from the hole in the middle of it. */
-  var cx = T.W / 2, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  var cx = SX.HEAD_X, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
   var v = ball.getLinearVelocity();
   var n = normalAt(poly, p.x, p.y, cx, cy);
   var dot = v.x * n[0] + v.y * n[1];
@@ -747,8 +779,8 @@ Pinball.prototype.stepSeraphim = function (dt) {
 
   var p = b.getPosition();
   /* The FACE's centre, for the silhouette test -- the outline was
-     traced against the whole plate. */
-  var fx = T.W / 2, fy = T.DECKS * T.PITCH + SX.HEAD_Y;
+     traced against the whole plate. Hung off the hole; see cfg(). */
+  var fx = SX.HEAD_X, fy = T.DECKS * T.PITCH + SX.HEAD_Y;
   /* And the CORE's, which is not the same point. */
   var core = this.sxCore(), cx = core[0], cy = core[1];
   var dx = p.x - cx, dy = p.y - cy;
@@ -799,7 +831,7 @@ Pinball.prototype.stepSeraphim = function (dt) {
     return;
   }
 
-  if (s.phase === 'core' && dist < 0.30) {
+  if (s.phase === 'core' && dist < SX.CORE_R) {
     this.endSeraphim(true);
   }
 };

@@ -2065,8 +2065,10 @@ View.prototype.drawSeraphim = function () {
   if (!s || !s.live) return;
   var A = global.PBSeraphArt, ctx = this.ctx;
   var T2 = Pinball.T, SX = Pinball.SX;
-  /* The FACE's centre, which is where the plates are stamped. */
-  var cx = T2.W / 2, cy = T2.DECKS * T2.PITCH + SX.HEAD_Y;
+  /* The FACE's centre, which is where the plates are stamped -- hung
+     off the board's hole rather than on the room's midline, so the
+     painted core lands on the painted hole. See cfg(). */
+  var cx = SX.HEAD_X, cy = T2.DECKS * T2.PITCH + SX.HEAD_Y;
   var sx = this.px(cx), sy = this.py(cy);
   /*
    * And the CORE's, which is NOT the same point -- the painted hole
@@ -2220,7 +2222,7 @@ View.prototype.drawSeraphim = function () {
   /* THE CORE, once there is nothing in front of it. A lit ring rather
      than a label: it is the only thing left to aim at. */
   if (s.phase === 'core') {
-    var r = 0.30 * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
+    var r = SX.CORE_R * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
     ctx.save();
     ctx.lineWidth = Math.max(2, 3 * LW);
     ctx.strokeStyle = '#d8c9a8';
