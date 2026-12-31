@@ -207,27 +207,25 @@ Table.prototype.buildSeraphim = function () {
   this.chain([Vec2(T.W - 0.07, 0), Vec2(T.W - 0.07, 8.96)], MAT.wall, 'sxside');
 
   /*
-   * A SHIELD OVER EACH BAT PIVOT.
+   * NO GUIDE OVER THE BAT PIVOTS, AND THE ONE I ADDED WAS THE TRAP.
    *
-   * "Bats are blocking the rail to the point of it stopping." A ball
-   * that lands on a flipper's shoulder -- the flat 0.112 of bat either
-   * side of the hinge -- sits there, and flipping does not help:
-   * rotating a bat about a point barely moves whatever is balanced ON
-   * that point. Every real table covers that spot with the slingshot's
-   * lower corner; this room was an empty box with two bats in it.
+   * It ran from (1.80, 3.22) to (2.18, 2.98) to stop a ball perching on
+   * the flipper's shoulder. Rail one already passes through that space
+   * on its way down -- at x 1.80 it is at y 2.943 -- so the guide sat
+   * 0.277 above it. The ball is 0.270 across.
    *
-   * So each pivot gets a short guide sloping inboard-down, close
-   * enough that a ball cannot fit between it and the bat (0.12 against
-   * a 0.27 ball, so SHUT, not wedged) and far enough that the bat's
-   * own sweep never touches it. A ball coming down the side now lands
-   * on the guide and is delivered onto the bat FACE, which is where it
-   * is supposed to arrive.
+   * That is the table's own forbidden band, written down in the engine:
+   * NEVER PUT A PASS-OR-BLOCK DECISION WITHIN 0.08 OF THE BALL
+   * DIAMETER. Wide enough to enter, too narrow to pass, and a ball that
+   * finds it is not stuck on anything -- it is wedged between two
+   * things that are each doing their job. "Stuck on rail."
+   *
+   * So the guides are gone. The rail's own lower end already terminates
+   * above the pivot, and the perch it does not cover is handled by the
+   * stall watch below, which is the honest answer anyway: a ball that
+   * has stopped gets shaken, and if that fails it gets taken. That is
+   * what a real machine does and it cannot invent a new gap.
    */
-  var pivL = (T.W - 1.920) / 2, pivR = T.W - pivL;
-  this.chain([Vec2(pivL - 0.24, SX.BAT_Y + 0.42), Vec2(pivL + 0.14, SX.BAT_Y + 0.18)],
-             MAT.wall, 'sxguide');
-  this.chain([Vec2(pivR + 0.24, SX.BAT_Y + 0.42), Vec2(pivR - 0.14, SX.BAT_Y + 0.18)],
-             MAT.wall, 'sxguide');
 
   /*
    * THE CORE. A sensor rather than a hole in the floor: it only
@@ -587,22 +585,27 @@ Pinball.prototype.stepSeraphim = function (dt) {
    * end until the core is shot, and the player is left watching two
    * rings turn forever with nothing to press.
    *
-   * So the chamber watches for it. Three seconds under a crawl and it
-   * is nudged; three more and it is read as the drain it has become,
-   * which costs a life and serves the next ball. A life is the right
-   * price: it is what a ball that stopped being in play costs
-   * everywhere else on this table.
+   * So the chamber watches for it. Two seconds under a crawl and it is
+   * nudged; three more and it is read as the drain it has become, which
+   * costs a life and serves the next ball. A life is the right price:
+   * it is what a ball that stopped being in play costs everywhere else
+   * on this table.
+   *
+   * THIS IS THE ONLY THING BETWEEN A PERCH AND A DEAD GAME, now that
+   * the pivot guides are gone -- they solved one perch by inventing a
+   * wedge. A nudge cannot invent a gap, which is why it is the right
+   * tool and a wall is not.
    */
   var vv = b.getLinearVelocity();
   var speed = Math.sqrt(vv.x * vv.x + vv.y * vv.y);
   if (speed < 0.45) {
     s.still = (s.still || 0) + dt;
-    if (s.still > 3 && !s.nudged) {
+    if (s.still > 2 && !s.nudged) {
       s.nudged = true;
       b.setLinearVelocity(Vec2((Math.random() - 0.5) * 7, -4.5));
       this.jolt(4);
       this.talk('SHAKE IT LOOSE', 1.6);
-    } else if (s.still > 6) {
+    } else if (s.still > 5) {
       this.world.destroyBody(b);
       this.balls.splice(0, 1);
       if (b === this.ball) this.ball = null;
@@ -713,6 +716,31 @@ Pinball.prototype.sxDrained = function () {
             + (s.lives === 1 ? ' BALL LEFT' : ' BALLS LEFT'), 2.8);
   this.sxServe();
   return true;
+};
+
+/**
+ * THE STANDING INSTRUCTION, while the fight runs.
+ *
+ * Every other line the HUD can print is about a deck -- a lock, a raid
+ * clock, a skull to break -- and none of them is true in here. The room
+ * says what it wants and how far through it you are, because the counts
+ * are the whole mechanic and a player who cannot see them is guessing.
+ */
+Pinball.prototype.sxGoal = function () {
+  var s = this.sx;
+  if (!s || !s.live) return '';
+  if (s.phase === 'fade')     return 'THE SARCOPHAGUS OPENS';
+  if (s.phase === 'face')     return 'BREAK THE FACE  ' + s.face + '/' + SX.FACE_HITS;
+  if (s.phase === 'opening')  return 'IT SPLITS';
+  if (s.phase === 'open')     return 'THE CORE  ' + s.open + '/' + SX.OPEN_HITS;
+  if (s.phase === 'rings') {
+    return (s.outer < SX.OUTER_HITS)
+      ? 'STRIP THE OUTER RING  ' + s.outer + '/' + SX.OUTER_HITS
+      : 'STRIP THE INNER RING  ' + s.inner + '/' + SX.INNER_HITS;
+  }
+  if (s.phase === 'breaking') return 'IT COMES APART';
+  if (s.phase === 'core')     return 'SHOOT THE CORE';
+  return '';
 };
 
 /* What the HUD calls this floor. */
