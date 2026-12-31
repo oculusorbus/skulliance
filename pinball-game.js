@@ -2138,25 +2138,37 @@ View.prototype.drawSeraphim = function () {
     ctx.restore();
   }
 
-  /*
-   * THE LIVES, as pips beside the core.
-   *
-   * They are not the game's balls and must not read as them, so they
-   * sit up here on the boss rather than down on the apron where the
-   * ball count lives. One dims per drain.
-   */
-  if (s.phase !== 'fade') {
-    var n = s.livesMax, px0 = sx - (n - 1) * 7 * LW / 2, py0 = this.py(
-      T2.DECKS * T2.PITCH + 8.45);
-    ctx.save();
-    for (var i = 0; i < n; i++) {
-      ctx.beginPath();
-      ctx.arc(px0 + i * 7 * LW, py0, 2.6 * LW, 0, 7);
-      ctx.fillStyle = (i < s.lives) ? '#d8c9a8' : 'rgba(216,201,168,.22)';
-      ctx.fill();
-    }
-    ctx.restore();
+};
+
+/*
+ * THE LIVES, as pips over the chamber.
+ *
+ * DRAWN OUTSIDE THE BOARD-WIDE SHAKE, for the same reason the SKULL
+ * letters are: "the 3 circle life bars shouldn't vibrate when the head
+ * vibrates. It's distracting." Everything inside that transform is a
+ * photograph of a thing bolted to a table, and when the table moves it
+ * moves. A readout is not bolted to anything -- it is printed over the
+ * top, closer to the score than to the boss it counts for -- and a
+ * readout that shakes says the SCREEN is shaking.
+ *
+ * The camera still applies, because py() lives in the projection and
+ * not in the transform, so they stay with the room they belong to.
+ */
+View.prototype.drawSeraphimPips = function () {
+  var g = this.g, s = g.sx;
+  if (!s || !s.live || s.phase === 'fade') return;
+  var ctx = this.ctx, T2 = Pinball.T;
+  var n = s.livesMax;
+  var x0 = this.px(T2.W / 2) - (n - 1) * 7 * LW / 2;
+  var y0 = this.py(T2.DECKS * T2.PITCH + 8.45);
+  ctx.save();
+  for (var i = 0; i < n; i++) {
+    ctx.beginPath();
+    ctx.arc(x0 + i * 7 * LW, y0, 2.6 * LW, 0, 7);
+    ctx.fillStyle = (i < s.lives) ? '#d8c9a8' : 'rgba(216,201,168,.22)';
+    ctx.fill();
   }
+  ctx.restore();
 };
 
 /*
@@ -2831,6 +2843,7 @@ View.prototype.draw = function () {
    * transform, so the letters still track the floor they belong to.
    */
   this.drawLetters();
+  this.drawSeraphimPips();
 
   this.ctx = saveCtx;
   this.present();

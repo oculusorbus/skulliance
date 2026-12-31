@@ -230,11 +230,20 @@ Table.prototype.buildSeraphim = function () {
    */
 
   /*
-   * THE CORE. A sensor rather than a hole in the floor: it only
-   * swallows the ball once the face is gone, and a scoop that is live
-   * from the first second would end the fight on a lucky first shot.
+   * AND NO SCOOP ON THE CORE.
+   *
+   * There was one, declared with a kick of 0, and that is what ate the
+   * ball: a scoop STOPS THE BALL DEAD AND PARKS IT -- the device exists
+   * to buy the game a moment off the playfield -- and one with no kick
+   * never gives it back. The ball vanished into the middle of the face
+   * on the first shot at the rings and the fight could not continue.
+   * "Ball got stuck in the hole on the first shot of the saw blades."
+   *
+   * It was never needed. stepSeraphim() already tests the ball against
+   * the core by distance, and only once the face is gone, which is the
+   * same shot without a device that can hold anything. The hole in the
+   * painting is the target; nothing has to be bolted into it.
    */
-  this.scoop('sxcore' + this.deckTag, T.W / 2, SX.HEAD_Y, 0.30, 0, 0);
 };
 
 /* ------------------------------------------------------------------ *
@@ -345,6 +354,18 @@ Pinball.prototype.sxServe = function () {
   this.plunger = 0;
   this.plungerHeld = false;
   var nb = this.addBall(x, y);
+  /*
+   * A SERVE THAT PRODUCED NOTHING IS NOT A TURN TAKEN.
+   *
+   * planck's createBody returns NULL while the world is locked, so
+   * addBall can hand back nothing at all -- and an empty room reads as
+   * a drain on the very next frame, which reads as another, and three
+   * lives are gone in three frames with nothing having happened. Seen
+   * once from the console. Marked here and retried by stepSeraphim
+   * rather than charged for.
+   */
+  if (!nb) { if (this.sx) this.sx.owed = true; return; }
+  if (this.sx) this.sx.owed = false;
   if (nb) {
     /*
      * IT DROPS. NOTHING PUSHES IT.
@@ -593,6 +614,8 @@ Pinball.prototype.stepSeraphim = function (dt) {
     this.sxDrained();
     return;
   }
+  /* A serve that could not be made is retried, not charged for. */
+  if (!b && s.owed) { this.sxServe(); return; }
   /* And a ball lost any other way -- the engine's cull, a seam -- is
      the same loss and must not leave the room empty and unwinnable. */
   if (!b) { this.sxDrained(); return; }
@@ -731,6 +754,16 @@ Pinball.prototype.sxDrained = function () {
   var s = this.sx;
   if (!s || !s.live) return false;
   if (s.phase === 'fade') return true;        /* nothing is in play yet */
+  /*
+   * ONE LIFE PER HALF SECOND, AT MOST.
+   *
+   * Every way the room can lose a ball is tested once per frame, so
+   * anything that leaves the room empty for more than one frame spends
+   * the whole stack before the player sees a single pip go out. A
+   * drain is an event, not a state; this makes it one.
+   */
+  if (this.clock - (s.lostAt || -9) < 0.5) return true;
+  s.lostAt = this.clock;
 
   s.lives--;
   this.events.push({ type: 'sxLife', left: s.lives });
