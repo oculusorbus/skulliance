@@ -84,14 +84,15 @@ flip.</b> Space serves a ball.</p>
 
     <details class="sx-card" data-k="fight" open>
       <summary>The fight</summary>
-      <label>Head hit size <output id="o-hhs"></output>
-        <input type="range" id="hhs" min="0.10" max="0.60" step="0.01" value="0.40"></label>
+      <label>Head hit scale <output id="o-hhs"></output>
+        <input type="range" id="hhs" min="0.60" max="1.40" step="0.01" value="1.00"></label>
       <label>Seconds between hits <output id="o-gap"></output>
         <input type="range" id="gap" min="0.00" max="0.60" step="0.02" value="0.20"></label>
       <label><input type="checkbox" id="showhit"> Show the hit areas</label>
-      <p class="sx-note">Hit size is a fraction of the head sprite's width, so it
-      follows the art rather than sitting at a fixed radius. Turn the hit areas on to
-      see exactly what the ball has to touch.</p>
+      <p class="sx-note">The head's hit area is its own <b>traced outline</b>, not a
+      circle - the jaw, the crown and the horn roots, taken off the plate's alpha. The
+      scale swells or shrinks that shape about its centre; <b>1.00 is the silhouette
+      exactly</b>. Turn the hit areas on to see it.</p>
       <label>Head hits to crack <output id="o-hp"></output>
         <input type="range" id="hp" min="1" max="16" step="1" value="4"></label>
       <p class="sx-note">Four by default, which is what lights the Warden's eyes:
@@ -276,6 +277,10 @@ flip.</b> Space serves a ball.</p>
 </style>
 
 <script src="dist/planck-1.4.2.min.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php /* The room's committed baseline -- the rails, the tuned numbers and the
+         head's traced outline. See the file's header for why they are no
+         longer only in one browser's localStorage. */ ?>
+<script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
   var pl = window.planck, Vec2 = pl.Vec2;
@@ -409,6 +414,89 @@ flip.</b> Space serves a ball.</p>
    * and a gap that closes on it between two counter-rotating bodies is
    * the worst version of that.
    * ---------------------------------------------------------------- */
+  /* ---------------------------------------------------------------- *
+   * THE HEAD'S SHAPE, AS A HIT AREA
+   *
+   * "Hit area isn't very accurate for the head shape." It was a circle
+   * on a head with a jaw, a crown and two horns -- a radius wide
+   * enough to cover the jaw also covers a lot of empty sky beside the
+   * temples, and one narrow enough to miss the sky cuts the chin off.
+   * There is no radius that is right.
+   *
+   * "The art isolated with a transparent background, so just stamp the
+   * outline and match it for the hit box." Which is what this is: the
+   * alpha edge of the h1 plate, traced to 45 points, normalised, and
+   * carried in pinball-seraphim-room.js so it scales with the art
+   * instead of with a number somebody has to remember to keep in step.
+   *
+   * THE SLIDER SURVIVES AS A SCALE. The shape is right; how generous
+   * it is is still a feel question, so hhs multiplies the polygon
+   * about the head's centre instead of setting a radius. 1.00 is the
+   * silhouette exactly.
+   * ---------------------------------------------------------------- */
+
+  /* World-space outline, rebuilt only when the size or height moves. */
+  var headPoly = null, headPolyKey = '';
+  function headOutline() {
+    var H = window.SX_HEAD;
+    if (!H || !H.pts || H.pts.length < 3) return null;
+    var hs = val('hs'), k = val('hhs'), y = HEAD.y, x = HEAD.x;
+    var key = hs + '|' + k + '|' + x + '|' + y;
+    if (headPoly && headPolyKey === key) return headPoly;
+    /* The plate's own aspect, not the loaded image's: the points were
+       measured on THAT picture, and a differently-proportioned plate
+       would stretch the outline off its own art. */
+    var asp = H.h / H.w;
+    var out = new Array(H.pts.length);
+    for (var i = 0; i < H.pts.length; i++) {
+      var u = H.pts[i][0], v = H.pts[i][1];
+      /* Screen y runs down and world y runs up, so v flips. */
+      out[i] = [x + (u - 0.5) * hs * k, y + (0.5 - v) * hs * asp * k];
+    }
+    headPoly = out; headPolyKey = key;
+    return out;
+  }
+
+  /* Crossing number. Cheap, and 45 points is nothing per frame. */
+  function inPoly(poly, px, py) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if ((yi > py) !== (yj > py)
+          && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  /*
+   * THE EDGE IT CAME IN THROUGH, so the ball leaves along that edge's
+   * normal rather than straight back the way it arrived.
+   *
+   * "Right now it's not really reacting to the hits, and it's pretty
+   * static." Half of that is the head not moving; the other half is
+   * that every hit bounced the same way whatever it struck. A ball
+   * that hits the jaw from below should come off the jaw.
+   */
+  function nearestNormal(poly, px, py) {
+    var best = 1e9, nx = 0, ny = 1;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var ax = poly[j][0], ay = poly[j][1], bx = poly[i][0], by = poly[i][1];
+      var ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
+      var t = L2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / L2)) : 0;
+      var dx = px - (ax + t * ex), dy = py - (ay + t * ey);
+      var d2 = dx * dx + dy * dy;
+      if (d2 >= best) continue;
+      best = d2;
+      /* Outward normal: the edge normal, flipped to point away from
+         the head's centre so a hit always pushes the ball out. */
+      var L = Math.sqrt(L2) || 1;
+      var ox = ey / L, oy = -ex / L;
+      if (ox * (px - HEAD.x) + oy * (py - HEAD.y) < 0) { ox = -ox; oy = -oy; }
+      nx = ox; ny = oy;
+    }
+    return [nx, ny];
+  }
+
   function gaps() {
     var ro = val('ro'), ri = val('ri'), br = val('br'), no = val('no'), ni = val('ni');
     return {
@@ -839,11 +927,31 @@ flip.</b> Space serves a ball.</p>
        * rather than the whole painted head -- the horns and the halo are
        * not meant to be hittable.
        */
-      if ((phase === 'head' || phase === 'exposed') && d < val('hs') * val('hhs')
-          && simT - lastHeadHit >= val('gap')) {
+      var poly = (phase === 'head' || phase === 'exposed') ? headOutline() : null;
+      var onHead = poly
+        ? inPoly(poly, p.x, p.y)
+        : (phase === 'head' || phase === 'exposed') && d < val('hs') * val('hhs');
+      if (onHead && simT - lastHeadHit >= val('gap')) {
         lastHeadHit = simT;
         var v = ball.getLinearVelocity();
-        ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
+        if (poly) {
+          /*
+           * OFF THE EDGE IT STRUCK. Reflected about the local normal and
+           * then given a floor on the outward component, because a
+           * glancing hit that leaves the ball crawling along the jaw
+           * re-triggers on the next frame the debounce allows and reads
+           * as the head eating the ball.
+           */
+          var n = nearestNormal(poly, p.x, p.y);
+          var dot = v.x * n[0] + v.y * n[1];
+          var rx = v.x - 2 * dot * n[0], ry = v.y - 2 * dot * n[1];
+          var sp = Math.sqrt(rx * rx + ry * ry) || 1;
+          var out = rx * n[0] + ry * n[1];
+          var kick = Math.max(0, 2.6 - out);
+          ball.setLinearVelocity(Vec2(rx * 0.82 + n[0] * kick, ry * 0.82 + n[1] * kick));
+        } else {
+          ball.setLinearVelocity(Vec2(v.x * -0.7, Math.abs(v.y) * 0.8 + 1.5));
+        }
         hitHead();
       }
       if (phase === 'shield') {
@@ -1010,7 +1118,14 @@ flip.</b> Space serves a ball.</p>
       if (phase === 'head' || phase === 'exposed') {
         ctx.strokeStyle = '#8fbf7f';
         ctx.beginPath();
-        ctx.arc(sx(HEAD.x), sy(HEAD.y), val('hs') * val('hhs') * PPU, 0, 7);
+        var hp = headOutline();
+        if (hp) {
+          ctx.moveTo(sx(hp[0][0]), sy(hp[0][1]));
+          for (var hi = 1; hi < hp.length; hi++) ctx.lineTo(sx(hp[hi][0]), sy(hp[hi][1]));
+          ctx.closePath();
+        } else {
+          ctx.arc(sx(HEAD.x), sy(HEAD.y), val('hs') * val('hhs') * PPU, 0, 7);
+        }
         ctx.stroke();
       }
       if (phase === 'shield') {
@@ -1275,8 +1390,12 @@ flip.</b> Space serves a ball.</p>
       /* The hit size means nothing as a fraction, so it is also shown in
          the units the rest of the page is measured in. */
       if (id === 'hhs') {
+        /* A scale on the traced outline now, not a radius -- 1.00 is the
+           silhouette exactly. The old reading said "0.49 (0.78 radius)",
+           which described a circle that is no longer what is tested. */
+        var pc = Math.round(parseFloat(el.value) * 100);
         out.textContent = parseFloat(el.value).toFixed(2)
-          + ' (' + (parseFloat(el.value) * val('hs')).toFixed(2) + ' radius)';
+          + (pc === 100 ? ' (the outline)' : ' (' + pc + '% of the outline)');
       } else if (id === 'spin') {
         var r = parseFloat(el.value);
         out.textContent = r.toFixed(2) + ' (' + (r / (2 * Math.PI)).toFixed(2) + ' rev/s)';
@@ -1328,13 +1447,38 @@ flip.</b> Space serves a ball.</p>
 
   function restore() {
     var raw = null;
-    try { raw = localStorage.getItem(SKEY); } catch (e) { return; }
-    if (!raw) return;
-    var d; try { d = JSON.parse(raw); } catch (e) { return; }
-    if (!d || d.v !== 1) return;
+    try { raw = localStorage.getItem(SKEY); } catch (e) {}
+    var d = null;
+    if (raw) { try { d = JSON.parse(raw); } catch (e) { d = null; } }
+    /*
+     * THE REPO IS THE BASELINE, THE BROWSER IS THE OVERRIDE.
+     *
+     * This used to return early with nothing saved, which meant a fresh
+     * browser -- or a cleared one, or anybody else opening the page --
+     * got an empty board and no rails, while the room he had actually
+     * built existed only in one Chrome profile. The design is in
+     * pinball-seraphim-room.js now and this falls back to it.
+     *
+     * Which also fixes "start over": the wipe button removes the key
+     * and reloads, so it lands HERE, and starting over now means back
+     * to the committed room rather than back to nothing.
+     */
+    if (!d || d.v !== 1) d = window.SX_ROOM || null;
+    if (!d) return;
 
     CTRLS.forEach(function (id) {
-      if (d.n && d.n[id] !== undefined) document.getElementById(id).value = d.n[id];
+      if (!d.n || d.n[id] === undefined) return;
+      var v = d.n[id];
+      /*
+       * hhs CHANGED MEANING, so an old value cannot be restored as a new
+       * one. It used to be a fraction of the sprite width setting a
+       * RADIUS (0.10-0.60); it is now a scale on the traced outline
+       * (0.60-1.40). A stored 0.49 would clamp to 0.60 and silently
+       * shrink the head's hit area by 40%, which is the same class of
+       * bug the outline was added to fix.
+       */
+      if (id === 'hhs' && parseFloat(v) < 0.60) v = '1.00';
+      document.getElementById(id).value = v;
     });
     SELS.forEach(function (id) {
       if (d.s && d.s[id] !== undefined) document.getElementById(id).value = d.s[id];

@@ -796,6 +796,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			b._servedOn = -1;
 			b._spireServedOn = -1;
 			game.talk('ADMIN - DECK ' + (d + 1), 1.6);
+			/* AND THE RUN STOPS COUNTING. Putting a ball on deck three
+			   without climbing to it is the whole point of this key, and
+			   the same reason the score cannot go on the board next to
+			   one that climbed. See markCheat. */
+			game.markCheat('deck ' + (d + 1));
 		});
 	}
 
@@ -1135,6 +1140,23 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	function bank(g) {
 		if (banked) return;
 		banked = true;
+		/*
+		 * AN ADMIN RUN IS NOT SAVED AT ALL.
+		 *
+		 * Not sent and rejected -- not sent. The deck keys exist to reach
+		 * floor three in ten seconds, so a run that used one is not
+		 * comparable to one that climbed, and the only place that can
+		 * know is here: the server is handed a score and has no way to
+		 * tell how it was reached.
+		 *
+		 * It still says so. The card going quiet after a long game is the
+		 * report that cost us an afternoon of instrumenting this page.
+		 */
+		if (g.cheated) {
+			$carbon.textContent = 'ADMIN RUN - NOT COUNTED';
+			$carbon.classList.add('pb-no');
+			return;
+		}
 		var body = new URLSearchParams({
 			score:   Math.round(g.score || 0),
 			balls:   g.ballsPerGame || 0,

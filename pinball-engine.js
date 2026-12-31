@@ -3853,6 +3853,21 @@ var STANDUP_LETTER = {
    of this map is a second thing to forget -- see baseId. */
 Pinball.STANDUP_LETTER = STANDUP_LETTER;
 
+/**
+ * Say the run was helped, and say so on screen.
+ *
+ * ANNOUNCED, NOT SILENT. A key pressed by accident that quietly voids
+ * the next twenty minutes is worse than no key at all -- and the line
+ * is the only warning there is, because the save is the next time
+ * anything mentions it.
+ */
+Pinball.prototype.markCheat = function (why) {
+  if (this.cheated) return;
+  this.cheated = true;
+  this.talk('ADMIN - THIS RUN WILL NOT COUNT', 3);
+  this.events.push({ type: 'cheat', why: why || '' });
+};
+
 Pinball.prototype.newGame = function () {
   this.score = 0;
   this.ballNo = 1;
@@ -3877,6 +3892,20 @@ Pinball.prototype.newGame = function () {
   this.jackpots = 0;            /* collected this multiball */
   this.jackpotPot = 0;          /* the super is the SUM of what you built */
   this.raidLevel = 0;           /* multiballs started this game */
+  /*
+   * A RUN THAT WAS HELPED IS NOT A RUN.
+   *
+   * The admin deck keys put a ball on floor three without climbing to
+   * it, which is exactly what they are for -- and exactly why a score
+   * that used them cannot sit on the same board as one that did not.
+   * The flag is sticky for the whole run, survives a resume (see
+   * snapshot), and is read once, by the save.
+   *
+   * Set here rather than guessed at the end: by the time the game is
+   * over there is nothing left in the state that says a key was ever
+   * pressed.
+   */
+  this.cheated = false;
   this.combo = 0;
   this.comboAt = 0;
   this.ballBase = 0;
@@ -4016,7 +4045,10 @@ Pinball.prototype.snapshot = function () {
 		skulls: this.skulls || 0, raids: this.raidLevel || 0,
 		wardens: this.wardenRage || 0, best: this.bestFloor || 0,
 		clock: Math.round(this.clock || 0), mult: this.playMult || 1,
-		locks: this.locks || 0, lit: !!this.lockLit
+		locks: this.locks || 0, lit: !!this.lockLit,
+		/* STICKY ACROSS A RESUME. Without this, pressing a deck key and
+		   then backgrounding the app launders the run clean. */
+		cheat: !!this.cheated
 	};
 };
 
@@ -4038,6 +4070,7 @@ Pinball.prototype.restoreRun = function (s) {
 	this.playMult   = Math.max(1, +s.mult || 1);
 	this.locks      = +s.locks   || 0;
 	this.lockLit    = !!s.lit;
+	this.cheated    = !!s.cheat;
 	var ball = Math.max(1, +s.ball || 1);
 	if (ball > this.ballsPerGame) {
 		this.ballNo = this.ballsPerGame;
