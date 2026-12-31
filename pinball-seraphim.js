@@ -648,7 +648,9 @@ Pinball.prototype.sxHitBlade = function (ball, which) {
        breaks the face, which is why the break timer starts here. */
     s.phase = 'breaking';
     s.t = this.SX_BREAK;
-    this.shake = 26;
+    this.freezeTable();          /* the pieces are the shot, not the ball */
+    this.shake = 38;
+    this.jolt(12);
     this.events.push({ type: 'sxBreak' });
     this.talk('IT COMES APART', 2.6);
   } else {
@@ -847,8 +849,18 @@ Pinball.prototype.stepSeraphim = function (dt) {
   }
   if (s.phase === 'breaking') {
     s.t -= dt;
+    /*
+     * THE BOARD GOES WITH IT. The break used to set shake once and let
+     * it decay inside a quarter of a second, so the rest of the beat
+     * played on a still table -- the same fault the Warden's death had
+     * and for the same reason. Hardest at the instant it gives, easing
+     * as the pieces get further away.
+     */
+    var bk = 1 - Math.max(0, s.t) / this.SX_BREAK;
+    this.shake = Math.max(this.shake, 34 * Math.max(0, 1 - bk * 1.1) + 4);
     if (s.t <= 0) {
       s.phase = 'core';
+      this.thawTable();
       this.talk('SHOOT THE CORE', 3.0);
       this.events.push({ type: 'sxCoreLit' });
     }

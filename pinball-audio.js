@@ -1541,45 +1541,56 @@ function sxFace(n, of) {
          a: 0.002, d: 0.26, pd: 0.20, g: 0.26, bus: mechBus, prio: 8 });
 }
 
-/* The 1.1 seconds of it giving way: a tearing band that climbs the
-   whole time, under a groan that does not resolve. */
+/*
+ * THE 1.1 SECONDS OF IT GIVING WAY.
+ *
+ * "There should be some sort of sound when the normal head transitions
+ * to the open head. We have amazing graphics on the transition, but
+ * there's not audio to match." There WAS one; it was on the score bus,
+ * which this function's own duck was pulling down, so the loudest
+ * thing in it was quieter than the ball.
+ *
+ * Everything structural moved to the mechanical bus, which is never
+ * ducked -- see duck(). It is bone splitting under stone: a tearing
+ * band that climbs the whole beat, a grind that gets coarser, and a
+ * sub that rises and does not resolve until the snap takes it.
+ */
 function sxOpening() {
   if (!ctx) return;
-  duck(0.55, 1.0, 0.5);
-  noise({ type: 'bandpass', f: 240, f2: 1900, fd: 1.0, q: 3.2, d: 1.05,
-          g: 0.34, a: 0.12, prio: 9 });
-  tone({ w: 'sawtooth', f: SX_ROOT * 1.5, f2: SX_ROOT * 2.52, a: 0.20, d: 1.0,
-         pd: 0.95, g: 0.20, lp: 900, lp2: 2600, bus: mechBus, prio: 8 });
+  duck(0.45, 1.0, 0.5);
+  noise({ type: 'bandpass', f: 220, f2: 2300, fd: 1.0, q: 2.4, d: 1.05,
+          g: 0.52, a: 0.10, bus: mechBus, prio: 10 });
+  /* The grind: six passes of the same tear, biting harder each time,
+     so the beat has a pulse rather than being one long hiss. */
+  for (var i = 0; i < 6; i++) {
+    noise({ type: 'bandpass', f: 380 + i * 210, q: 7.0, d: 0.10 + i * 0.012,
+            g: 0.26 + i * 0.02, a: 0.004, at: 0.04 + i * 0.145,
+            bus: mechBus, prio: 9 });
+  }
+  tone({ w: 'sawtooth', f: SX_ROOT * 1.5, f2: SX_ROOT * 3.2, a: 0.25, d: 1.0,
+         pd: 0.98, g: 0.34, lp: 700, lp2: 3000, bus: mechBus, prio: 9 });
 }
 
-/* And the moment it gives. One transient, the hardest thing in the
-   room, with the rubble after it. */
+/*
+ * AND THE MOMENT IT GIVES. The hardest transient in the room, and it
+ * is allowed to be: this is the single frame the whole beat was
+ * building to, and everything else is out of the way for it.
+ */
 function sxSnap() {
   if (!ctx) return;
-  noise({ type: 'highpass', f: 2800, q: 0.7, d: 0.05, g: 0.52, a: 0.0004, prio: 10 });
-  noise({ type: 'bandpass', f: 1400, f2: 180, fd: 0.5, q: 0.9, d: 0.55,
-          g: 0.44, a: 0.0006, prio: 10 });
-  tone({ w: 'sine', f: SX_ROOT * 1.5, f2: SX_ROOT * 0.6, a: 0.002, d: 0.9, pd: 0.7,
-         g: 0.40, bus: mechBus, prio: 10 });
-  for (var i = 0; i < 7; i++) {
-    noise({ type: 'bandpass', f: 700 + ((i * 523) % 1400), q: 5.0, d: 0.05,
-            g: 0.14, a: 0.0006, at: 0.06 + i * 0.055, prio: 7 });
+  duck(0.25, 0.7, 0.6);
+  noise({ type: 'highpass', f: 2600, q: 0.7, d: 0.06, g: 0.60, a: 0.0004,
+          bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 1600, f2: 140, fd: 0.55, q: 0.8, d: 0.62,
+          g: 0.56, a: 0.0006, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: SX_ROOT * 1.6, f2: SX_ROOT * 0.55, a: 0.002, d: 1.0,
+         pd: 0.8, g: 0.52, bus: mechBus, prio: 10 });
+  /* The pieces of it, unevenly spaced so it is rubble and not a roll. */
+  for (var i = 0; i < 9; i++) {
+    noise({ type: 'bandpass', f: 600 + ((i * 613) % 1900), q: 5.5, d: 0.06,
+            g: 0.20, a: 0.0006, at: 0.05 + i * 0.048 + Math.random() * 0.02,
+            bus: mechBus, prio: 8 });
   }
-}
-
-/* Two things being dragged in from somewhere else. Two passes,
-   offset, because they arrive on opposite diagonals and should not
-   read as one sound. Rising the whole way, and the pitch does not
-   resolve until they land. */
-function sxSummon() {
-  if (!ctx) return;
-  duck(0.5, 1.1, 0.5);
-  noise({ type: 'bandpass', f: 140, f2: 2400, fd: 1.25, q: 5.0, d: 1.3,
-          g: 0.30, a: 0.55, prio: 9 });
-  noise({ type: 'bandpass', f: 180, f2: 3100, fd: 1.1, q: 6.5, d: 1.15,
-          g: 0.24, a: 0.50, at: 0.14, prio: 8 });
-  tone({ w: 'sawtooth', f: SX_ROOT * 0.75, f2: SX_ROOT * 6, a: 0.70, d: 1.25,
-         pd: 1.2, g: 0.26, lp: 600, lp2: 4200, bus: mechBus, prio: 8 });
 }
 
 /* The rings come out. */
@@ -1593,70 +1604,132 @@ function sxRings() {
 }
 
 /*
- * A BLADE TAKEN OFF. METAL, NOT A NOTE.
+ * A BLADE TAKEN OFF. A RATCHET, NOT A NOTE.
  *
- * "The sounds when you hit the saw blades are cheesy sounding. They're
- * almost like melodic tones that go up in pitch." They were exactly
- * that -- a bell whose pitch climbed with the hit count, which turns
- * eight hits into a scale and a boss fight into a xylophone.
+ * TWO NOTES AT ONCE, AND BOTH ARE RIGHT. "The sounds when you hit the
+ * saw blades are cheesy sounding... almost like melodic tones that go
+ * up in pitch" -- and then, "I do like your concept of the pitch going
+ * up, because it helps you to understand how close you're getting to
+ * finishing it... This is a dark, evil looking boss, and we've got
+ * these little bell tones going on."
  *
- * What it should be is a steel blade struck and torn off its mount, so
- * it is noise first: a hard transient, a shriek that falls rather than
- * rises, and the clang of the piece coming loose. The only pitched
- * part is a short inharmonic ring with a RANDOM detune, which is what
- * stops eight of them sounding like one sample eight times without
- * ever implying a key.
+ * So the information was right and the instrument was wrong. The
+ * answer is to carry progress in TIMBRE instead of in pitch.
  *
- * The two rings differ by size, not by melody: the outer one is bigger
- * metal and rings lower and longer, the inner is tighter and harsher.
- * The last blade of a ring gets the full tear, because something
- * actually came apart.
+ * A blade is a RATCHET: a burst of impulses, teeth catching. As a ring
+ * is stripped it draws in and speeds up, so the teeth catch FASTER --
+ * eight impulses in 90ms at the start, twice that by the last blade.
+ * You hear how close you are as a rate, which is a texture and not a
+ * key, and a rate cannot be out of tune with the music.
+ *
+ * Under it, a high-Q band that rises with the same progress. It is a
+ * RESONANCE, not an oscillator -- filtered noise has no fundamental to
+ * hum -- so it brightens and tightens without ever becoming a melody.
+ *
+ * Plus the parts that do not change: the strike, a shriek that FALLS
+ * (a blade losing its grip, not gaining one), and the dull end of it
+ * on the mechanical bus beside the ball. All of it on that bus, so
+ * nothing here can be ducked out from under the player.
+ *
+ * The two rings differ by SIZE. The outer one is bigger metal: slower
+ * teeth, lower body, longer. The last blade of a ring tears its mount
+ * out, because something actually came apart.
  */
 function sxBlade(ring, n, of) {
   if (!ctx) return;
   var hi = (ring === 'inner');
   var last = (n >= of);
-  /* Detune per hit, not per position in a scale. */
-  var jig = 0.86 + Math.random() * 0.30;
+  /* 0 at the first blade, 1 at the last. */
+  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
+  /* Detuned per hit so repeats are not one sample over and over. */
+  var jig = 0.90 + Math.random() * 0.20;
 
   /* The strike. */
-  noise({ type: 'highpass', f: hi ? 5200 : 3800, q: 0.8, d: 0.016,
-          g: 0.34, a: 0.0003, prio: 9 });
-  /* The shriek, FALLING -- a blade losing its grip, not gaining one. */
-  noise({ type: 'bandpass', f: (hi ? 4200 : 2800) * jig, f2: (hi ? 900 : 520) * jig,
-          fd: hi ? 0.13 : 0.20, q: 9.0, d: hi ? 0.15 : 0.23,
-          g: 0.30, a: 0.0006, prio: 9 });
-  /* The body of the thing, inharmonic and short. */
-  noise({ type: 'bandpass', f: (hi ? 1500 : 850) * jig, q: 16.0,
-          d: hi ? 0.22 : 0.34, g: 0.20, a: 0.001, prio: 8 });
-  /* And the dull end of it, on the mechanical bus with the ball. */
-  noise({ type: 'lowpass', f: hi ? 420 : 280, f2: hi ? 160 : 110, fd: 0.18,
-          q: 0.7, d: 0.22, g: 0.24, a: 0.0008, bus: mechBus, prio: 8 });
+  noise({ type: 'highpass', f: (hi ? 5400 : 4000) * jig, q: 0.8, d: 0.014,
+          g: 0.42, a: 0.0003, bus: mechBus, prio: 9 });
+
+  /*
+   * THE TEETH. Spacing tightens with k, which is the whole progress
+   * cue -- and each impulse is jittered, because a perfectly even
+   * burst is a buzz and an uneven one is a mechanism.
+   */
+  var teeth = hi ? 9 : 7;
+  var gap   = (hi ? 0.0062 : 0.0082) * (1.45 - 0.70 * k);
+  for (var i = 0; i < teeth; i++) {
+    noise({ type: 'bandpass', f: (hi ? 3100 : 2200) * jig * (1 + 0.10 * (i & 1)),
+            q: 12.0, d: 0.018, g: 0.20 - i * 0.012,
+            a: 0.0003, at: i * gap * (0.85 + Math.random() * 0.3),
+            bus: mechBus, prio: 8 });
+  }
+
+  /*
+   * THE RESONANCE, climbing with k. Noise through a very narrow band,
+   * so it is the ring getting tighter and brighter as it closes on the
+   * core -- the information the bell was carrying, without the bell.
+   */
+  var res = (hi ? 1800 : 1100) * jig * (1 + 1.15 * k);
+  noise({ type: 'bandpass', f: res, q: 22.0, d: hi ? 0.20 : 0.30,
+          g: 0.26, a: 0.0012, bus: mechBus, prio: 9 });
+
+  /* The shriek, falling. */
+  noise({ type: 'bandpass', f: (hi ? 4400 : 3000) * jig, f2: (hi ? 820 : 480) * jig,
+          fd: hi ? 0.12 : 0.19, q: 7.0, d: hi ? 0.14 : 0.22,
+          g: 0.30, a: 0.0006, bus: mechBus, prio: 9 });
+
+  /* And the weight of it. */
+  noise({ type: 'lowpass', f: hi ? 440 : 290, f2: hi ? 170 : 115, fd: 0.18,
+          q: 0.7, d: 0.24, g: 0.30, a: 0.0008, bus: mechBus, prio: 8 });
 
   if (!last) return;
-  /* The mount gives. Three ragged pieces, unevenly spaced. */
-  for (var i = 0; i < 3; i++) {
-    noise({ type: 'bandpass', f: (700 + ((i * 787) % 1600)) * jig, q: 6.0,
-            d: 0.10, g: 0.17, a: 0.0006, at: 0.05 + i * 0.07 + Math.random() * 0.02,
-            prio: 7 });
+  /* The mount gives. */
+  duck(0.6, 0.35, 0.35);
+  noise({ type: 'bandpass', f: 2600 * jig, f2: 260, fd: 0.45, q: 1.2, d: 0.5,
+          g: 0.44, a: 0.0008, bus: mechBus, prio: 10 });
+  for (var j = 0; j < 4; j++) {
+    noise({ type: 'bandpass', f: (650 + ((j * 787) % 1700)) * jig, q: 6.0,
+            d: 0.11, g: 0.22, a: 0.0006,
+            at: 0.05 + j * 0.075 + Math.random() * 0.025,
+            bus: mechBus, prio: 8 });
   }
-  noise({ type: 'lowpass', f: 220, f2: 70, fd: 0.5, q: 0.6, d: 0.55,
-          g: 0.28, a: 0.002, bus: mechBus, prio: 9 });
+  noise({ type: 'lowpass', f: 230, f2: 70, fd: 0.55, q: 0.6, d: 0.6,
+          g: 0.34, a: 0.002, bus: mechBus, prio: 9 });
 }
 
-/* The last ring goes into the core and the face comes apart. */
+/*
+ * THE LAST RING GOES INTO THE CORE AND THE FACE COMES APART.
+ *
+ * "The death of the boss is kind of anticlimactic. It just kind of
+ * shakes and fades away, and then there's this big, huge, core ending
+ * that's cool, but the kill of the boss doesn't match the dramatics of
+ * that."
+ *
+ * This is the SECOND biggest moment in the room and it was a wash and
+ * a sigh. It gets the shape the ending has: one enormous transient,
+ * then a long fall with the pieces of it arriving the whole way down,
+ * everything else held out of the way -- but no clean note at the end,
+ * because the fight is not over. What is left is the core, exposed and
+ * humming, and that is the next sound you hear.
+ */
 function sxBreak() {
   if (!ctx) return;
-  duck(0.4, 1.3, 0.8);
-  noise({ type: 'bandpass', f: 2400, f2: 150, fd: 1.1, q: 0.8, d: 1.25,
-          g: 0.48, a: 0.001, prio: 10 });
-  tone({ w: 'sine', f: SX_ROOT * 2, f2: SX_ROOT * 0.5, a: 0.002, d: 1.4, pd: 1.1,
-         g: 0.44, bus: mechBus, prio: 10 });
-  for (var i = 0; i < 12; i++) {
-    noise({ type: 'bandpass', f: 500 + ((i * 911) % 2300), q: 4.0,
-            d: 0.07 + (12 - i) * 0.006, g: 0.15, a: 0.0006,
-            at: 0.03 + i * 0.075, prio: 7 });
+  duck(0.22, 1.6, 0.9);
+  /* The bone going. */
+  noise({ type: 'highpass', f: 2400, q: 0.7, d: 0.07, g: 0.58, a: 0.0004,
+          bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 2800, f2: 110, fd: 1.5, q: 0.6, d: 1.7,
+          g: 0.54, a: 0.001, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: SX_ROOT * 2.2, f2: SX_ROOT * 0.5, a: 0.002, d: 1.8,
+         pd: 1.4, g: 0.54, bus: mechBus, prio: 10 });
+  /* Eighteen pieces of it, arriving unevenly for a second and a half. */
+  for (var i = 0; i < 18; i++) {
+    noise({ type: 'bandpass', f: 420 + ((i * 1109) % 2700), q: 4.0,
+            d: 0.09 + (18 - i) * 0.005, g: 0.20, a: 0.0006,
+            at: 0.03 + i * 0.082 + Math.random() * 0.035,
+            bus: mechBus, prio: 8 });
   }
+  /* And the room answering it. */
+  tone({ w: 'organ', f: SX_ROOT, a: 0.30, d: 2.0, g: 0.20, at: 0.5,
+         lp: 1200, bus: mechBus, prio: 7 });
 }
 
 /* The core, lit and waiting. The only clean pitch in the room, and it

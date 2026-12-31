@@ -2137,6 +2137,10 @@ View.prototype.drawSeraphim = function () {
 
   if (s.phase !== 'core' && A) {
     var shut = A.get('head'), open = A.get('headOpen');
+    /* The face's own screen centre, which the wedges draw from while
+       being clipped about the CORE -- two different points, and the
+       break needs both. */
+    var cx2 = sx + ox, cy2 = sy + oy;
     var im0 = (s.phase === 'face' || s.phase === 'fade') ? shut : open;
     var w = SX.HEAD_W * PPU;
 
@@ -2220,20 +2224,77 @@ View.prototype.drawSeraphim = function () {
       }
       ctx.restore();
 
+    } else if (s.phase === 'breaking' && open) {
+      /*
+       * IT COMES APART IN PIECES.
+       *
+       * "The death of the boss is kind of anticlimactic. It just kind
+       * of shakes and fades away, and then there's this big, huge,
+       * core ending that's cool, but the kill of the boss doesn't
+       * match the dramatics of that."
+       *
+       * It was a fade and a 35% scale, which is the cheapest edit
+       * there is. The face is cut into eleven wedges about its own
+       * core and each one is thrown outward, tumbling, the way the
+       * Warden's skull already does downstairs -- same idea, and it is
+       * the right one twice.
+       *
+       * The pieces are deterministic per index: the same death every
+       * time, rather than noise that re-rolls each frame.
+       */
+      var t = 1 - Math.max(0, s.t) / g.SX_BREAK;
+      var fly = Math.pow(t, 1.65);              /* slow lip, then gone */
+      var hh2 = w * (open.height / open.width);
+      var N = 11;
+      ctx.save();
+      for (var wi2 = 0; wi2 < N; wi2++) {
+        var a0 = (wi2 / N) * Math.PI * 2, a1 = ((wi2 + 1) / N) * Math.PI * 2;
+        var mid = (a0 + a1) / 2;
+        var hs2 = ((wi2 * 2654435761) % 1000) / 1000;
+        var dist2 = (0.55 + hs2 * 0.85) * fly * w * 2.1;
+        var spin = (hs2 - 0.5) * fly * 3.4;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - Math.pow(t, 2.4));
+        /* Clip to this wedge AT THE CORE, before the piece moves, so
+           the cuts are the face's own and not the screen's. */
+        ctx.beginPath();
+        ctx.moveTo(kx, ky);
+        ctx.arc(kx, ky, w * 1.9, a0, a1);
+        ctx.closePath();
+        ctx.clip();
+        ctx.translate(kx + Math.cos(mid) * dist2, ky + Math.sin(mid) * dist2);
+        ctx.rotate(spin);
+        ctx.translate(-kx, -ky);
+        ctx.drawImage(open, cx2 - w / 2, cy2 - hh2 / 2, w, hh2);
+        ctx.restore();
+      }
+      /* The flash out of the core as it goes, and the embers after. */
+      ctx.globalCompositeOperation = 'lighter';
+      var fl = Math.max(0, 1 - t * 3.2);
+      if (fl > 0.01) {
+        var gr = ctx.createRadialGradient(kx, ky, 0, kx, ky, w * 1.1);
+        gr.addColorStop(0, 'rgba(255,248,226,' + (0.95 * fl).toFixed(3) + ')');
+        gr.addColorStop(1, 'rgba(255,214,150,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(kx, ky, w * 1.1, 0, 7); ctx.fill();
+      }
+      for (var ei = 0; ei < 20; ei++) {
+        var eh = ((ei * 40503) % 1000) / 1000;
+        var ea = (ei / 20) * Math.PI * 2 + eh;
+        var ed = (0.3 + eh * 1.5) * fly * w * 2.6;
+        var ealpha = Math.max(0, 1 - t * 1.25);
+        if (ealpha <= 0.01) continue;
+        ctx.fillStyle = 'rgba(255,236,196,' + (ealpha * 0.85).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(kx + Math.cos(ea) * ed, ky + Math.sin(ea) * ed,
+                Math.max(1, 2.6 * LW * (1 - t)), 0, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+
     } else if (im0) {
       var h = w * (im0.height / im0.width);
-      ctx.save();
-      /* The break is a shrink and a fade, not a swap: the face is
-         still there, it is simply coming apart. */
-      if (s.phase === 'breaking') {
-        var t = 1 - Math.max(0, s.t) / g.SX_BREAK;
-        ctx.globalAlpha = Math.max(0, 1 - t);
-        ctx.translate(sx + ox, sy + oy);
-        ctx.scale(1 + t * 0.35, 1 + t * 0.35);
-        ctx.translate(-sx - ox, -sy - oy);
-      }
       ctx.drawImage(im0, sx + ox - w / 2, sy + oy - h / 2, w, h);
-      ctx.restore();
     }
   }
 
