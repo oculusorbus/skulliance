@@ -217,10 +217,29 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 				         the next thing that mentions it, by which point the game
 				         is over. */ ?>
 				<?php if ($pb_admin): ?>
-					<div class="pb-keys pb-keys-adm">
-						<span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> deck</span>
-						<span><kbd>4</kbd> one hit from the boss</span>
-						<span><kbd>0</kbd> align</span>
+					<?php
+					/*
+					 * BUTTONS, NOT A LEGEND, BECAUSE A PHONE HAS NO KEYS.
+					 *
+					 * "As the admin, I need a way to jump between levels on
+					 * mobile since I can't press keys." The legend was also
+					 * inside .pb-keys, which the phone layout hides outright
+					 * -- so on the one device the owner tests boss art from,
+					 * the admin controls did not exist at all.
+					 *
+					 * Each button DISPATCHES ITS OWN KEY rather than calling
+					 * anything: the handlers above stay the only
+					 * implementation, so a button and a key can never come to
+					 * mean different things, and adding a key gives a button
+					 * for free.
+					 */
+					?>
+					<div class="pb-adm" id="pb-adm">
+						<button type="button" data-key="1">1</button>
+						<button type="button" data-key="2">2</button>
+						<button type="button" data-key="3">3</button>
+						<button type="button" data-key="4" class="boss">BOSS</button>
+						<button type="button" data-key="0" class="quiet">ALIGN</button>
 						<span class="warn">these void the run</span>
 					</div>
 				<?php endif; ?>
@@ -331,8 +350,18 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-keys { display:flex; justify-content:space-between; gap:6px; margin-top:8px;
   font-size:.58rem; letter-spacing:.06em; }
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
-.pb-keys-adm { margin-top:4px; opacity:.7; }
-.pb-keys-adm .warn { color:#e8b14c; }
+/* The admin row. Deliberately NOT .pb-keys: that class is hidden on a
+   phone, and a phone is where these are needed most. */
+.pb-adm { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:6px; }
+.pb-adm button { font:inherit; font-size:.62rem; letter-spacing:.1em; cursor:pointer;
+  padding:7px 11px; min-height:34px; min-width:34px; border-radius:4px;
+  border:1px solid rgba(201,188,168,.35); background:rgba(201,188,168,.10);
+  color:#c9bca8; -webkit-user-select:none; user-select:none;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.pb-adm button:active { background:rgba(201,188,168,.26); transform:translateY(1px); }
+.pb-adm button.boss { border-color:#e8b14c; color:#e8b14c; }
+.pb-adm button.quiet { opacity:.72; }
+.pb-adm .warn { color:#e8b14c; font-size:.56rem; letter-spacing:.08em; opacity:.8; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
 .pb-ctl { display:flex; align-items:center; gap:10px; margin-top:8px; }
 /*
@@ -820,6 +849,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * the whole afternoon when the thing being tested is the second
 		 * after it.
 		 */
+		/*
+		 * THE ON-SCREEN ADMIN ROW. One listener, delegated, turning a tap
+		 * into the keydown the handlers below already answer -- so the
+		 * buttons have no behaviour of their own to keep in step.
+		 */
+		var admRow = document.getElementById('pb-adm');
+		if (admRow) admRow.addEventListener('click', function (e) {
+			var b = e.target.closest ? e.target.closest('button[data-key]') : null;
+			if (!b) return;
+			e.preventDefault();
+			document.dispatchEvent(new KeyboardEvent('keydown',
+				{ key: b.getAttribute('data-key'), bubbles: true }));
+			b.blur();          /* or the next flipper press re-triggers it */
+		});
+
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '4') return;
 			e.preventDefault();
