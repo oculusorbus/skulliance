@@ -264,9 +264,17 @@ Pinball.prototype.startSeraphim = function () {
     angO: 0, angI: 0,
     lastHit: -9, lastBlade: -9,
     shake: 0, crack: 0, debris: [],
-    /* Where the balls were, so the raid can be given back exactly as
-       it was found. The room borrows them; it does not spend them. */
-    held: this.balls.length
+    /*
+     * Where the balls were, so the raid can be given back exactly as
+     * it was found. The room borrows them; it does not spend them.
+     *
+     * PENDING ONES COUNT. A raid feeds its second and third balls in
+     * over the next few seconds, so a kill landed quickly arrives here
+     * with one ball on the table and two still owed -- and giving back
+     * only what was physically there would turn the fastest kill on
+     * the table into the one that ends multiball.
+     */
+    held: Math.min(3, this.balls.length + (this.pendingBalls || 0))
   };
 
   /* Everything stops for the fade, the same freeze the Warden's death
