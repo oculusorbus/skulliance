@@ -1562,6 +1562,22 @@ flip.</b> Space serves a ball.</p>
   });
   CHKS.forEach(function (id) { document.getElementById(id).addEventListener('change', saveSoon); });
 
+  /*
+   * AND THE READOUTS CATCH UP WITH THE RESTORED VALUES.
+   *
+   * restore() writes .value straight onto the inputs, which moves the
+   * slider and changes nothing else -- so every <output> beside one kept
+   * showing the number in the markup. The page said OUTER RADIUS 1.20
+   * over a slider set to 0.97 for as long as this room has existed, and
+   * the readout is the half anybody actually reads.
+   *
+   * After the listeners, not inside restore(), because this IS the
+   * listener firing -- doing it earlier would reach nothing.
+   */
+  CTRLS.concat(SELS).forEach(function (id) {
+    document.getElementById(id).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   var last = 0;
   (function frame(now) {
     requestAnimationFrame(frame);
