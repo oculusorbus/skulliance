@@ -261,7 +261,7 @@ admin_chrome('queenroom');
                 minionHead:'Minion head' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
-  var Z = ['plate','headRage','headCalm','minionHead',
+  var Z = ['headRage','headCalm','minionHead','plate',
            'minion','bodyHurt','body'];
   var cur = 'body';
 
@@ -355,15 +355,18 @@ admin_chrome('queenroom');
     return im;
   }
   /*
-   * EVERY HEAD PAINTS OVER EVERY BODY. The cutouts carry a few inches
-   * of neck and shoulder that repeat the body art underneath, which is
-   * what lets a head sit at any angle and still join -- but only in
-   * that order. Underneath, the body's own neck prints through the
-   * seam. The plate is armour and stays on top of both.
+   * HEADS ON TOP OF EVERYTHING -- body and breastplate both.
+   *
+   * The cutouts carry a few inches of neck and shoulder that repeat the
+   * art underneath, which is what lets a head sit at any angle and
+   * still join, but only in that order. Under the plate, the plate's
+   * collar cuts the throat off and the join stops reading. The plate
+   * still covers the bodies: it is armour over the chest, and the head
+   * comes down over the top of it the way a head does.
    */
   var ZI = { body: 10, bodyHurt: 10, minion: 10, minion2: 10,
-             minionHead: 20, minionHead2: 20,
-             headCalm: 20, headRage: 20, plate: 30 };
+             plate: 20,
+             minionHead: 30, minionHead2: 30, headCalm: 30, headRage: 30 };
   var SPRITE = { minion2: 'minion',                 /* same cutout, flipped */
                  minionHead: 'minionHeadL', minionHead2: 'minionHeadR' };
   Object.keys(ZI).forEach(function (k) {
