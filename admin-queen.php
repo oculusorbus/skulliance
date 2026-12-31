@@ -136,7 +136,8 @@ admin_chrome('queenroom');
 
       <p class="adm-note" style="margin:0 0 10px">
         <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
-        handle to resize it. Arrow keys nudge, shift-arrow resizes, F flips it.
+        handle to resize it. Arrow keys nudge, shift-arrow resizes, F flips it,
+        M matches the other side.
       </p>
 
       <div class="aq-list" id="aq-pieces"></div>
@@ -152,6 +153,10 @@ admin_chrome('queenroom');
        * neither control is ever telling a different story from the other.
        */
       ?>
+      <div class="aq-row"><b>Match sides</b>
+        <button type="button" class="adm-btn" id="aq-link"
+                style="flex:1 1 auto">Match sides: on</button>
+        <output id="o-l"></output></div>
       <div class="aq-row"><b>Facing</b>
         <button type="button" class="adm-btn adm-btn-quiet" id="aq-flip"
                 style="flex:1 1 auto">Flip</button>
@@ -249,6 +254,29 @@ admin_chrome('queenroom');
   var Z = ['plate','headRage','headCalm','minionHeadL','minionHeadR',
            'minion','bodyHurt','body'];
   var cur = 'body';
+
+  /*
+   * TWO SIDES, ONE SET OF SLIDERS. The minion bodies were already a
+   * mirrored pair -- minion2 is drawn at (1 - u) off minion's own
+   * numbers -- but the heads are separate pieces, so arranging the
+   * court meant doing every slide twice and landing a pixel off.
+   *
+   * With Match sides on, moving one head writes the mirror of it into
+   * the other: u becomes 1 - u, everything else copies across. The
+   * flip copies UNCHANGED, which looks wrong written down and is
+   * right on the board -- the two cutouts are already a mirrored pair,
+   * so giving them the same flip is what makes them face the same way
+   * relative to her, not the same way as each other.
+   */
+  var PAIR = { minionHeadL: 'minionHeadR', minionHeadR: 'minionHeadL' };
+  var link = true;
+  try { var lv = localStorage.getItem('aq-link'); if (lv !== null) link = (lv === '1'); } catch (e) {}
+  function mirror(k) {
+    var o = PAIR[k]; if (!link || !o) return;
+    var a = LAYOUT[k], b = LAYOUT[o];
+    b.u = +(1 - a.u).toFixed(4); b.t = a.t; b.h = a.h; b.f = a.f;
+  }
+  function changed() { mirror(cur); sync(); redraw(); save(); }
 
   try { var sv = localStorage.getItem('aq-layout-v2');
         if (sv) { var j = JSON.parse(sv); for (var k in LAYOUT) if (j[k]) LAYOUT[k] = j[k]; } } catch (e) {}
@@ -419,7 +447,7 @@ admin_chrome('queenroom');
          on one axis is not the figure any more. */
       L.h = Math.max(0.02, drag.L.h + (p.y - drag.p.y) / SH);
     }
-    sync(); redraw(); save();
+    changed();
     e.preventDefault();
   });
   function stop() { drag = null; save(); }
@@ -433,9 +461,10 @@ admin_chrome('queenroom');
     else if (e.key === 'ArrowUp')    { if (e.shiftKey) L.h -= step; else L.t -= step; }
     else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
     else if (e.key === 'f' || e.key === 'F') { L.f = L.f ? 0 : 1; }
+    else if (e.key === 'm' || e.key === 'M') { setLink(!link); used = false; }
     else if (e.key === 'g' || e.key === 'G') { setGuide(!guide); }
     else used = false;
-    if (used) { e.preventDefault(); sync(); redraw(); save(); }
+    if (used) { e.preventDefault(); changed(); }
   });
 
   /* --- the piece list, for reaching something buried ----------------- */
@@ -454,6 +483,8 @@ admin_chrome('queenroom');
     var L = LAYOUT[cur];
     SU.value = L.u; ST.value = L.t; SH_.value = L.h;
     document.getElementById('o-f').textContent = L.f ? 'mirrored' : 'as drawn';
+    var ol = document.getElementById('o-l');
+    if (ol) ol.textContent = PAIR[cur] ? 'paired' : 'single';
     document.getElementById('o-u').textContent = (+L.u).toFixed(3);
     document.getElementById('o-t').textContent = (+L.t).toFixed(3);
     document.getElementById('o-h').textContent = (+L.h).toFixed(3);
@@ -466,7 +497,8 @@ admin_chrome('queenroom');
       document.getElementById('o-u').textContent = L.u.toFixed(3);
       document.getElementById('o-t').textContent = L.t.toFixed(3);
       document.getElementById('o-h').textContent = L.h.toFixed(3);
-      redraw(); save();
+      mirror(cur); redraw(); save();   /* not sync(): don't write back
+         into the slider the thumb is still holding. */
     });
   });
 
@@ -486,8 +518,18 @@ admin_chrome('queenroom');
     try { localStorage.setItem('aq-guide', guide ? '1' : '0'); } catch (e) {}
     paintGuide();
   }
+  var lbtn = document.getElementById('aq-link');
+  function setLink(on) {
+    link = !!on;
+    try { localStorage.setItem('aq-link', link ? '1' : '0'); } catch (e) {}
+    lbtn.textContent = 'Match sides: ' + (link ? 'on' : 'off');
+    lbtn.className = link ? 'adm-btn' : 'adm-btn adm-btn-quiet';
+    document.getElementById('o-l').textContent = PAIR[cur] ? 'paired' : 'single';
+    if (link) { mirror(cur); redraw(); save(); }
+  }
+  lbtn.addEventListener('click', function () { setLink(!link); });
   document.getElementById('aq-flip').addEventListener('click', function () {
-    var L = LAYOUT[cur]; L.f = L.f ? 0 : 1; sync(); redraw(); save();
+    var L = LAYOUT[cur]; L.f = L.f ? 0 : 1; changed();
   });
   tplO.addEventListener('input', function () { if (!guide) setGuide(true); else paintGuide(); });
   btn.addEventListener('click', function () { setGuide(!guide); });
@@ -526,6 +568,7 @@ admin_chrome('queenroom');
       : '<b class="ok-dot">All pieces loaded.</b>';
   }
 
+  setLink(link);
   measure(); sync();
   var tries = 0;
   (function warm() {
