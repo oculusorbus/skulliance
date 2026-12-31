@@ -77,13 +77,28 @@ var QX = {
   PLATE_X: 3.00, PLATE_Y: 5.80, PLATE_W: 1.55,
   CORE_X: 3.00, CORE_Y: 5.55, CORE_R: 0.46,
 
-  /* The court: where each one stands, how far it shuttles, how big. */
-  M_X: 1.30, M_Y: 3.95, M_W: 1.55,
-  M_SWING: 0.62, M_RATE: 0.62,
+  /*
+   * The court: where each one stands, how far it shuttles, how big.
+   *
+   * SIZED AGAINST HER, NOT AGAINST THE BOARD. At 1.55 they were small
+   * dark figures on a very dark painting and simply did not read --
+   * the thing you are supposed to be shooting has to be findable
+   * before it has to be hittable. 2.10 puts them at about two thirds
+   * of her height, which is the proportion the mockup draws them at.
+   *
+   * And they stand FURTHER OUT and HIGHER: at 1.30 and y 3.95 they
+   * were down by her legs and inside her silhouette at the ends of
+   * their swing. Out at 1.15 and up at 4.35 they flank her torso with
+   * clear board behind them, which is where a flanking figure belongs
+   * and where a shot at one is not also a shot at her.
+   */
+  M_X: 1.15, M_Y: 4.35, M_W: 2.10,
+  M_SWING: 0.50, M_RATE: 0.62,
   /* What it takes to hit one: a box rather than a circle, because a
      standing figure is twice as tall as it is wide and a circle that
-     covers the feet also covers the board either side of the hips. */
-  M_HALF_X: 0.46, M_HALF_Y: 1.00,
+     covers the feet also covers the board either side of the hips.
+     Grown with the art, so the picture and the hit test agree. */
+  M_HALF_X: 0.60, M_HALF_Y: 1.32,
 
   /* The bats, as in the Seraphim's room. */
   BAT_Y: 2.70,

@@ -2565,6 +2565,24 @@ View.prototype.drawQueen = function () {
     if (!im) continue;
     ctx.save();
     ctx.translate(this.px(at[0]), this.py(at[1]));
+    /*
+     * A SHADOW BEHIND IT, AND IT IS NOT DECORATION.
+     *
+     * This board is near-black and so is everything standing on it, so
+     * a figure drawn straight onto it disappears into the tubing. The
+     * shadow is what gives it an edge: a soft dark pool behind the
+     * body darkens the busy painting just enough that the silhouette
+     * reads, without putting a line round it or lifting its own
+     * colour out of the set the room is painted in.
+     *
+     * The Queen does not need one. She is a third of the board wide
+     * and dead centre; these are not.
+     */
+    var sg = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.46);
+    sg.addColorStop(0, 'rgba(0,0,0,0.62)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.ellipse(0, 0, w * 0.52, h * 0.46, 0, 0, 7); ctx.fill();
     if (flip) ctx.scale(-1, 1);
     ctx.drawImage(im, -w / 2, -h / 2, w, h);
     ctx.restore();
