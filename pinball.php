@@ -519,6 +519,14 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php if ($pb_admin): ?><script>window.PB_ADMIN = true;</script><?php endif; ?>
 <script src="pinball-sprites.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php /* THE CHAMBER ABOVE THE VAULT. Order matters: the room's numbers and
+         its art are data, pinball-seraphim.js reads them and registers
+         Pinball.SX, and the Table constructor asks for Pinball.SX when it
+         builds the fourth set of bats -- so all three have to be in before
+         pinball-game.js starts a game. */ ?>
+<script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-seraphim-art.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
@@ -834,11 +842,24 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			game.lockLit = false;
 			game.wardenLock = false;
 			if (!game.arena) game.startArena();
-			/* And the Warden one hit from the kill that ends the raid --
-			   which is the kill the Seraphim will intercept. */
-			game.wardenHits = game.SKULL_HP - 1;
-			game.talk('ADMIN - ONE HIT FROM THE BOSS', 2.4);
+			/*
+			 * AND STRAIGHT IN, rather than one hit short of it.
+			 *
+			 * It used to leave the Warden at seven of eight so the ball
+			 * would land the last hit itself, which was the honest
+			 * version while there was nothing on the far side. Now there
+			 * is: "I want to see the transition and the whole experience
+			 * to test and provide feedback but I can't do that on demand
+			 * if I'm locked out."
+			 *
+			 * So the raid is sealed, the kill is credited exactly as a
+			 * real one would be, and the chamber opens.
+			 */
+			game.wardenHits = 0;
+			game.wardenRage = (game.wardenRage || 0) + 1;
 			game.markCheat('boss');
+			if (game.startSeraphim) game.startSeraphim();
+			else game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4);
 		});
 
 		document.addEventListener('keydown', function (e) {
@@ -1140,7 +1161,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		var fl = game.floor || 0;
 		if (fl !== lastDeck) {
 			lastDeck = fl;
-			$deck.textContent = (fl + 1) + '  x' + [1, 2, 3][fl];
+			/* The chamber is not a deck and has no floor multiplier -- it
+			   is named instead, because "4 x?" says nothing and the one
+			   room on this table with a name should use it. */
+			$deck.textContent = (fl >= 3) ? 'BOSS'
+			                              : (fl + 1) + '  x' + [1, 2, 3][fl];
 		}
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';
 		/* Not a second copy of the goal line. At rest that read

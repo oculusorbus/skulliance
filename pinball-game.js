@@ -367,7 +367,11 @@ View.prototype.track = function (dt) {
 
 function deckIndex(y) {
   var d = Math.floor(y / T.PITCH);
-  return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
+  /* ROOMS, not DECKS -- the camera has to be able to follow the ball
+     into the Seraphim's chamber, which is a room above the third deck
+     and not a fourth deck. See T.ROOMS. */
+  var n = T.ROOMS || T.DECKS;
+  return d < 0 ? 0 : (d >= n ? n - 1 : d);
 }
 
 /*
@@ -2006,6 +2010,117 @@ View.prototype.drawLetters = function () {
   }
 };
 
+/* ------------------------------------------------------------------ *
+ * THE SERAPHIM
+ *
+ * Four sprites and a handful of state. The face is stamped at the size
+ * and height the room was tuned to; the rings are each ONE image spun
+ * about the core rather than a blade tiled around it, which is the
+ * mistake that produced a ring of rings the first time.
+ *
+ * A ring's SCALE is its strength: eight hits strip the outer one and
+ * it closes on the core as it goes, which is the owner's "the last
+ * ring shrinks to the centre" made literal rather than animated.
+ * ------------------------------------------------------------------ */
+View.prototype.drawSeraphim = function () {
+  var g = this.g, s = g.sx;
+  if (!s || !s.live) return;
+  var A = global.PBSeraphArt, ctx = this.ctx;
+  var T2 = Pinball.T, SX = Pinball.SX;
+  var cx = T2.W / 2, cy = T2.DECKS * T2.PITCH + SX.HEAD_Y;
+  var sx = this.px(cx), sy = this.py(cy);
+
+  /*
+   * THE FADE. The chamber rises out of black rather than cutting to
+   * it: "the way in which we present and then transition between the
+   * levels will be what sells the gravitas of this boss."
+   */
+  if (s.phase === 'fade') {
+    var k = Math.max(0, Math.min(1, s.t / g.SX_FADE));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + k.toFixed(3) + ')';
+    ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
+    ctx.restore();
+  }
+
+  /* The face, while there is one. A hit shoves it a pixel or two off
+     centre, which is the cheapest honest way to say it was struck --
+     and the complaint was that it was not reacting at all. */
+  var jig = s.shake > 0 ? s.shake * 3 : 0;
+  var ox = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
+  var oy = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
+
+  if (s.phase !== 'core' && A) {
+    var whole = (s.phase === 'face' || s.phase === 'fade' || s.phase === 'opening');
+    var im = A.get(whole ? 'head' : 'headOpen');
+    if (im) {
+      var w = SX.HEAD_W * PPU, h = w * (im.height / im.width);
+      ctx.save();
+      /* The break is a shrink and a fade, not a swap: the face is
+         still there, it is simply coming apart. */
+      if (s.phase === 'breaking') {
+        var t = 1 - Math.max(0, s.t) / g.SX_BREAK;
+        ctx.globalAlpha = Math.max(0, 1 - t);
+        ctx.translate(sx + ox, sy + oy);
+        ctx.scale(1 + t * 0.35, 1 + t * 0.35);
+        ctx.translate(-sx - ox, -sy - oy);
+      }
+      ctx.drawImage(im, sx + ox - w / 2, sy + oy - h / 2, w, h);
+      ctx.restore();
+    }
+  }
+
+  /* The rings, each one image, each at its own angle -- they slow
+     apart, so one shared angle would show a spent ring keeping pace
+     with a live one. */
+  if (s.phase === 'rings' && A) {
+    ring(A.get('ringOut'), SX.R_OUT * s.rO, 1.15, s.angO);
+    ring(A.get('ringIn'),  SX.R_IN  * s.rI, 1.15, s.angI);
+  }
+  function ring(im, radius, scale, ang) {
+    if (!im || radius <= 0.01) return;
+    var w = 2 * radius * PPU * scale, h = w * (im.height / im.width);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  /* THE CORE, once there is nothing in front of it. A lit ring rather
+     than a label: it is the only thing left to aim at. */
+  if (s.phase === 'core') {
+    var r = 0.30 * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
+    ctx.save();
+    ctx.lineWidth = Math.max(2, 3 * LW);
+    ctx.strokeStyle = '#d8c9a8';
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+
+  /*
+   * THE LIVES, as pips beside the core.
+   *
+   * They are not the game's balls and must not read as them, so they
+   * sit up here on the boss rather than down on the apron where the
+   * ball count lives. One dims per drain.
+   */
+  if (s.phase !== 'fade') {
+    var n = s.livesMax, px0 = sx - (n - 1) * 7 * LW / 2, py0 = this.py(
+      T2.DECKS * T2.PITCH + 8.45);
+    ctx.save();
+    for (var i = 0; i < n; i++) {
+      ctx.beginPath();
+      ctx.arc(px0 + i * 7 * LW, py0, 2.6 * LW, 0, 7);
+      ctx.fillStyle = (i < s.lives) ? '#d8c9a8' : 'rgba(216,201,168,.22)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+};
+
 /*
  * RUN A DRAW CALLBACK ON THIS FLOOR'S PIXEL GRID.
  *
@@ -2649,6 +2764,9 @@ View.prototype.draw = function () {
   if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
   this.drawTable();
   this.drawFeatures();
+  /* The chamber's own objects, over its board and under the bats and
+     the ball. Nothing draws when the fight is not running. */
+  this.drawSeraphim();
   /* Every deck's, not just the bottom one's -- on a stack the player
      can be on any floor, and the others are visible as they scroll by. */
   for (var d = 0; d < this.g.decks.length; d++) {

@@ -126,13 +126,27 @@ var T = {
   LANE_X: 0.63,       /* centre of the left lane -- where the plunger feeds */
   WALL: 0.07
 };
-T.H = T.PITCH * (T.DECKS - 1) + T.PLAY + T.SHAFT;
+/*
+ * ROOMS, NOT DECKS. DECKS is how many playfields the chassis builder
+ * makes -- three, the Pit, the Crypt and the Vault, each a copy of the
+ * same shell with different content. ROOMS is how many places the ball
+ * can be, which is four: the Seraphim's chamber sits above the Vault
+ * and is built by its own file, shares none of the shell, and is still
+ * a region of the SAME world at the same pitch.
+ *
+ * They are separate numbers because every loop that says "build a
+ * deck" means three and every clamp that says "which floor is the ball
+ * on" means four, and conflating them is how the room would end up
+ * with a shooter lane and a set of drop banks.
+ */
+T.ROOMS = T.DECKS + 1;
+T.H = T.PITCH * (T.ROOMS - 1) + T.PLAY + T.SHAFT;
 
 /* Which deck a world y belongs to. The ball's deck is the only thing
    the camera, the drain rule and the HUD need to agree on. */
 function deckOf(y) {
   var d = Math.floor(y / T.PITCH);
-  return d < 0 ? 0 : (d >= T.DECKS ? T.DECKS - 1 : d);
+  return d < 0 ? 0 : (d >= T.ROOMS ? T.ROOMS - 1 : d);
 }
 
 /*
@@ -388,6 +402,14 @@ Table.prototype.build = function () {
     this.deckTag = d ? '#' + d : '';
     this.buildChassis(d);
     this.buildUpper(d, d === T.DECKS - 1);
+  }
+  /* The chamber above the Vault, if its file is loaded. It builds none
+     of the shell -- no lane, no banks, no apron -- so it is a call
+     rather than a fourth turn of the loop. */
+  if (this.buildSeraphim) {
+    this.dy = T.DECKS * T.PITCH;
+    this.deckTag = '#' + T.DECKS;
+    this.buildSeraphim();
   }
   this.dy = 0;
   this.deckTag = '';
@@ -2538,6 +2560,26 @@ function Pinball(opts) {
       flipR: new Flipper(this.world, pivR, y0 + (d === 0 ? pitY(1.30) + PIT_BAT_LIFT : 1.30), 1)
     });
   }
+  /*
+   * AND THE CHAMBER'S PAIR, which sit far higher up their room than
+   * any deck's do -- 2.80 against 1.30 -- because the Seraphim's
+   * board has no lower half: the drain is most of its width and the
+   * bats are the only thing between the ball and it.
+   *
+   * Pushed here rather than inside the loop above so the room cannot
+   * accidentally inherit a deck's shell, and so that a build without
+   * pinball-seraphim.js loaded simply has three decks and no boss
+   * rather than a fourth floor with nothing on it.
+   */
+  if (Pinball.SX && Pinball.SX.BAT_Y) {
+    this.decks.push({
+      index: T.DECKS,
+      y0: T.DECKS * T.DECK_H,
+      boss: true,
+      flipL: new Flipper(this.world, pivL, T.DECKS * T.DECK_H + Pinball.SX.BAT_Y, -1),
+      flipR: new Flipper(this.world, pivR, T.DECKS * T.DECK_H + Pinball.SX.BAT_Y, 1)
+    });
+  }
   /* The bottom deck's pair stay reachable under the old names: every
      harness and the renderer were written against them. */
   this.flipL = this.decks[0].flipL;
@@ -3668,6 +3710,10 @@ Pinball.prototype.trackOrbits = function () {
 };
 
 Pinball.prototype.ballInLane = function () {
+  /* THERE IS NO SHOOTER LANE IN THE CHAMBER, and its right-hand rail
+     runs through the x band this test uses. Without this the auto
+     launcher fires at a ball that is playing the boss. */
+  if (this.inSeraphim && this.inSeraphim()) return false;
   for (var i = 0; i < this.balls.length; i++) {
     var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
     if (p.x > T.W - LANE_IN && p.y < 2.0 && Math.abs(v.y) < 6) return true;
@@ -4402,8 +4448,24 @@ Pinball.prototype.onCore = function () {
     this.wardenHits = 0;
     this.wardenRage = (this.wardenRage || 0) + 1;
 
-    /* In the raid, this kill is the one that breaks the seal. */
-    if (this.arena) { this.wardenFall(true); return; }
+    /*
+     * IN THE RAID, THIS KILL IS THE DOOR TO THE SARCOPHAGUS.
+     *
+     * "Killing the warden with multiball in a locked state on stage 3
+     * should fade to the sarcophagus/seraphim boss instead of
+     * resurrecting." It is the one kill on the table that costs a
+     * SKULL, three locks and sixteen hits on the core, so it is the
+     * one that earns a room nobody has seen.
+     *
+     * Falls back to the old behaviour -- break the seal, resurrect --
+     * when pinball-seraphim.js is not loaded, so the table is never
+     * left with a kill that does nothing.
+     */
+    if (this.arena) {
+      if (this.startSeraphim && !this.inSeraphim()) { this.startSeraphim(); return; }
+      this.wardenFall(true);
+      return;
+    }
 
     /*
      * AND THE KILL IS A LOCK, NOT A FREE MULTIBALL.
@@ -5213,6 +5275,12 @@ Pinball.prototype.jackpot = function () {
 Pinball.prototype.tick = function (dt) {
   this.clock += dt;
   this.stepVisuals(dt);
+
+  /* THE CHAMBER RUNS FIRST AND ON ITS OWN. While the Seraphim fight is
+     live the ball is a deck above the Vault, nothing on the table can
+     reach it, and the room's own rules decide everything that happens
+     to it -- including its drain, which is a life rather than a ball. */
+  if (this.stepSeraphim) this.stepSeraphim(dt);
 
   if (this.ready || this.ballInLane()) {
     if (this.plungerHeld) this.plunger = Math.min(1, this.plunger + dt / 0.9);
