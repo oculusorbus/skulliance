@@ -132,6 +132,16 @@ flip.</b> Space serves a ball.</p>
         <input type="file" id="a-ri" accept="image/*"></label>
       <p class="sx-note">Each image is a complete ring. It is drawn once and spun as
       a whole - outer one way, inner the other.</p>
+
+      <?php /* The art has to leave this browser before the room can become a
+               stage in the game: the plate pipeline and the sprite pipeline
+               both read FILES, and these five live in IndexedDB on one
+               machine. See ajax/seraphim-art-push.php. */ ?>
+      <p class="sx-note"><b>These five live in this browser only.</b> Send them to the
+      server and they can be baked into the board and the sprites the game draws -
+      and they stop being one cleared cache from gone.</p>
+      <button type="button" id="sx-push">Send the art to the server</button>
+      <p class="sx-note" id="sx-push-say"></p>
       <label>Outer ring scale <output id="o-ros"></output>
         <input type="range" id="ros" min="0.60" max="2.00" step="0.01" value="1.15"></label>
       <label>Inner ring scale <output id="o-ris"></output>
@@ -1538,6 +1548,55 @@ flip.</b> Space serves a ball.</p>
     });
     saveSoon();
     tell = 'Controls back to defaults - outer clockwise, inner counter. Art and rails kept.';
+  });
+
+  /*
+   * HAND THE PLATES BACK.
+   *
+   * Reads each blob straight out of IndexedDB -- the original file, not a
+   * canvas re-encode, so what lands on the server is what was picked --
+   * and posts them one at a time so a failure names the plate it was on
+   * rather than the batch.
+   */
+  document.getElementById('sx-push').addEventListener('click', function () {
+    var btn = this, say = document.getElementById('sx-push-say');
+    var keys = ['bg', 'h1', 'h2', 'ro', 'ri'];
+    var names = { bg: 'background', h1: 'head', h2: 'open head',
+                  ro: 'outer ring', ri: 'inner ring' };
+    btn.disabled = true;
+    say.textContent = 'Reading...';
+    var done = [], missing = [], failed = [];
+
+    function next(i) {
+      if (i >= keys.length) {
+        btn.disabled = false;
+        var out = [];
+        if (done.length)    out.push('Sent: ' + done.join(', ') + '.');
+        if (missing.length) out.push('Not loaded here: ' + missing.join(', ') + '.');
+        if (failed.length)  out.push('Failed: ' + failed.join(', ') + '.');
+        say.textContent = out.join(' ') || 'Nothing to send.';
+        return;
+      }
+      var k = keys[i];
+      idbGet(k, function (blob) {
+        if (!blob) { missing.push(names[k]); return next(i + 1); }
+        say.textContent = 'Sending ' + names[k] + '...';
+        var fd = new FormData();
+        fd.append('key', k);
+        fd.append('file', blob, k + '.png');
+        fetch('ajax/seraphim-art-push.php', {
+          method: 'POST', credentials: 'same-origin', body: fd
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && d.ok) done.push(names[k] + ' (' + d.w + 'x' + d.h + ')');
+          else failed.push(names[k] + ' - ' + ((d && d.why) || 'no answer'));
+          next(i + 1);
+        }).catch(function (e) {
+          failed.push(names[k] + ' - ' + e);
+          next(i + 1);
+        });
+      });
+    }
+    next(0);
   });
 
   document.getElementById('sx-wipe').addEventListener('click', function () {
