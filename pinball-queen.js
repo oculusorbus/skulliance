@@ -243,12 +243,37 @@ Table.prototype.buildQueen = function () {
   var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00;
   var wM = hM * QX.RAIL_ASPECT;
   var topM = (1 - QX.V_MIN_TOP) * 9.00;
-  [[QX.U_MINION_L * T.W, 1], [QX.U_MINION_R * T.W, -1]].forEach(function (side) {
-    var cx = side[0], dir = side[1], pts = [];
+  /*
+   * AND THE LEG HAS TO MEET THE BAT, NOT NEARLY MEET IT.
+   *
+   * "Ball sticks." "Sticks on the other side too. Can't play." Traced
+   * whole, the leg ran past the pivot and stopped, leaving a slot
+   * between the shin and the back of the bat that measured 0.319
+   * against a 0.270 ball -- 0.049 of daylight. That is the exact band
+   * the table's one rule forbids: never put a pass-or-block decision
+   * within 0.08 of the ball's diameter. The ball went in, wedged, and
+   * the flipper sweeps the other way so nothing could reach it.
+   *
+   * So the rail stops above the bats and runs into the pivot instead.
+   * What is left is a wall that ends 0.028 off the bat's own cap --
+   * far too tight to swallow a ball -- and a leg that now delivers to
+   * the flipper the way an inlane should. The ankle and foot below are
+   * art from here down, which also takes out the cup they made under
+   * the bats: a trap under the flippers is worse than a drain, because
+   * a drain at least ends.
+   */
+  var pivX = (T.W - T.PIV_SEP) / 2;
+  var SEAL = 0.14;                 /* out from the pivot: > the 0.112 cap */
+  var CUT  = QX.BAT_Y + 0.25;      /* trace above this, seal below it */
+  [[QX.U_MINION_L * T.W, 1, pivX], [QX.U_MINION_R * T.W, -1, T.W - pivX]]
+      .forEach(function (side) {
+    var cx = side[0], dir = side[1], px = side[2], pts = [];
     for (var i = 0; i < QX.RAIL.length; i++) {
-      var q = QX.RAIL[i];
-      pts.push(Vec2(cx + dir * (q[0] - 0.5) * wM, topM - q[1] * hM));
+      var q = QX.RAIL[i], y = topM - q[1] * hM;
+      if (y < CUT) break;
+      pts.push(Vec2(cx + dir * (q[0] - 0.5) * wM, y));
     }
+    pts.push(Vec2(px - dir * SEAL, QX.BAT_Y));
     self.chain(pts, MAT.wall, 'qleg');
   });
 

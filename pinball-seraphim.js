@@ -547,7 +547,26 @@ Pinball.prototype.endSeraphim = function (won) {
     /* STRAIGHT THROUGH. The room she is in is the next one up, and the
        player arrives there having just killed what was keeping them
        out -- see the note in the win branch below. */
-    this.floor = T.ROOM_SERAPH;
+    /*
+     * AND THE COLLAPSE IS THE LAST THING SEEN OF THIS ROOM.
+     *
+     * "Why did you change the core animation in seraph, it was perfect
+     * at the end. Now you got the ball falling out of the hole." The
+     * ending itself never changed -- what changed is what came after
+     * it. The camera was left on the Seraphim's room for the whole of
+     * her fade with his fight already torn down, so the boss vanished
+     * and the ball sat alone in the dark at the hole he used to have.
+     *
+     * The ball he caught goes with him, and the camera is in her room
+     * before her fade starts, which is what that fade is for: the room
+     * rises out of black. She serves her own ball when it finishes.
+     */
+    while (this.balls.length) {
+      var gb = this.balls.pop();
+      this.world.destroyBody(gb);
+      if (gb === this.ball) this.ball = null;
+    }
+    this.floor = T.ROOM_QUEEN;
     var v2 = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v2);
     this.bumpMult(15, 'THE SERAPHIM FALLS');

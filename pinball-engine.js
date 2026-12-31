@@ -142,6 +142,13 @@ var T = {
 T.ROOMS = T.DECKS + 2;
 /* Named, because "room 3" and "room 4" in a dozen call sites is how two
    of them come to mean different rooms. */
+/*
+ * HOW FAR APART THE BATS ARE PIVOTED. Named because the boss rooms
+ * have to meet them: a rail that ends a ball's width from a pivot
+ * makes a pocket the flipper cannot reach into, and a rail that does
+ * not know where the pivot is cannot avoid making one.
+ */
+T.PIV_SEP = 1.920;
 T.ROOM_SERAPH = T.DECKS;
 T.ROOM_QUEEN  = T.DECKS + 1;
 T.H = T.PITCH * (T.ROOMS - 1) + T.PLAY + T.SHAFT;
@@ -2548,7 +2555,7 @@ function Pinball(opts) {
    * a real table either. A predictable loss teaches; a random one
    * demoralises, and the old -0.004 was random.
    */
-  var pivL = (T.W - 1.920) / 2, pivR = T.W - pivL;
+  var pivL = (T.W - T.PIV_SEP) / 2, pivR = T.W - pivL;
 
   /*
    * ONE PAIR PER DECK, ALL DRIVEN BY THE SAME TWO BUTTONS.

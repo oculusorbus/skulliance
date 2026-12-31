@@ -2559,19 +2559,6 @@ View.prototype.drawQueen = function () {
     fig(hurt ? 'bodyHurt' : 'body', A.get(hurt ? 'bodyHurt' : 'body'),
         { alpha: bodyA, drop: drop });
 
-    /*
-     * Her face. The two heads are different shapes -- the screaming
-     * one is taller for its width because the jaw is open -- so each
-     * is placed on its own numbers rather than squeezed into one box.
-     * That is what keeps the skull still while the jaw drops, instead
-     * of her appearing to flinch backwards at the moment she comes at
-     * you.
-     */
-    var rage = (s.phase === 'core' || s.phase === 'shatter'
-                || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
-    fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
-        { alpha: bodyA, drop: drop });
-
     /* The breastplate, over the chest the body already paints, while
        she is still wearing it. */
     if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
@@ -2586,6 +2573,24 @@ View.prototype.drawQueen = function () {
       }
       fig('plate', A.get('plate'), { alpha: 1 });
     }
+
+    /*
+     * HER FACE LAST, OVER THE PLATE AND THE BODY BOTH.
+     *
+     * The cutout carries the throat and the top of the collar, which
+     * is what joins it to her -- under the breastplate, the plate's
+     * own collar cuts the throat off and the join stops reading.
+     *
+     * The two heads are different shapes, the screaming one taller for
+     * its width because the jaw is open, so each is placed on its own
+     * numbers rather than squeezed into one box. That is what keeps
+     * the skull still while the jaw drops, instead of her appearing to
+     * flinch backwards at the moment she comes at you.
+     */
+    var rage = (s.phase === 'core' || s.phase === 'shatter'
+                || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
+    fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
+        { alpha: bodyA, drop: drop });
 
     /* The open chest, once it is the target. */
     if (s.phase === 'core') {
@@ -2681,7 +2686,15 @@ View.prototype.drawQueenPips = function () {
   var ctx = this.ctx, T2 = Pinball.T;
   var n = s.livesMax;
   var x0 = this.px(T2.W / 2) - (n - 1) * 7 * LW / 2;
-  var y0 = this.py(T2.ROOM_QUEEN * T2.PITCH + 8.45);
+  /*
+   * AT THE FLOOR, NOT AT THE CEILING.
+   *
+   * The Seraphim's sit at 8.45 because his head hangs below that. Hers
+   * does not -- her crown is at 8.94 -- so the same line put the pips
+   * across her face. They sit under the bats instead, where the only
+   * thing that passes is a ball already on its way out.
+   */
+  var y0 = this.py(T2.ROOM_QUEEN * T2.PITCH + 0.45);
   ctx.save();
   for (var i = 0; i < n; i++) {
     ctx.beginPath();
