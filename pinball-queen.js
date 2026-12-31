@@ -182,6 +182,21 @@ Pinball.prototype.qnExit = function () {
 
 /** Where a minion is right now. side is -1 (left) or 1 (right). */
 /**
+ * How far a struck minion is off its mark: [dx, dy] in world units.
+ * Nothing when it has settled, so the renderer skips the branch on
+ * the frames that are most of them.
+ */
+Pinball.prototype.qnKnock = function (m) {
+  var k = m.knock || 0;
+  if (k <= 0) return null;
+  var pr = k / 0.26;
+  var amp = 0.075 * pr * pr;
+  var osc = Math.sin((1 - pr) * 30);
+  return [Math.cos(m.knockAt || 0) * amp * osc,
+          Math.sin(m.knockAt || 0) * amp * osc];
+};
+
+/**
  * Where a minion is. FIXED, and that is the point.
  *
  * "The minions shouldn't float left to right, they are fixed in place
@@ -212,8 +227,8 @@ Pinball.prototype.startQueen = function () {
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
-      { side: -1, base: QX.U_MINION_L * T.W, hp: QX.MINION_HP, act: 0, dead: 0, roused: false },
-      { side:  1, base: QX.U_MINION_R * T.W, hp: QX.MINION_HP, act: 0, dead: 0, roused: false }
+      { side: -1, base: QX.U_MINION_L * T.W, hp: QX.MINION_HP, knock: 0, dead: 0, roused: false },
+      { side:  1, base: QX.U_MINION_R * T.W, hp: QX.MINION_HP, knock: 0, dead: 0, roused: false }
     ],
     lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
     shake: 0, shards: [],
@@ -337,7 +352,23 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   ball.setLinearVelocity(Vec2(dx / L * sp * 0.86, dy / L * sp * 0.86));
 
   m.hp--;
-  m.act = 0.5;                       /* the throwing pose */
+  /*
+   * IT ROCKS, IT DOES NOT CHANGE POSE.
+   *
+   * There are action plates and they are not usable: no heads were
+   * generated for them, and at the template's height they land 2.7
+   * times wider than the template draws a minion. "It's just not
+   * working on my end in photoshop so I don't want to put you through
+   * trying to make it work with game code."
+   *
+   * A struck figure that recoils says the same thing a second pose
+   * would, costs no art, and cannot be out of register with the first
+   * -- which a swapped pose with different feet always is. Damped,
+   * not jittered, for the reason the Warden's is: one swing that
+   * decays reads as mass being hit and settling.
+   */
+  m.knock = 0.26;
+  m.knockAt = Math.random() * Math.PI * 2;
   this.add(QN_PTS.minion);
   this.jolt(5);
   s.shake = 1;
@@ -554,7 +585,7 @@ Pinball.prototype.stepQueen = function (dt) {
   if (s.phase === 'court' || s.phase === 'core') {
     for (var i = 0; i < s.court.length; i++) {
       var m = s.court[i];
-      if (m.act > 0) m.act = Math.max(0, m.act - dt);
+      if (m.knock > 0) m.knock = Math.max(0, m.knock - dt);
       if (m.dead) continue;
       var at = this.qnMinionAt(m);
       if (Math.abs(p.x - at[0]) < QX.M_HALF_X && Math.abs(p.y - at[1]) < QX.M_HALF_Y

@@ -2616,18 +2616,25 @@ View.prototype.drawQueen = function () {
      * The standing plate is one profile, so the far one is its mirror
      * -- one asset, two figures, and they face in at her.
      */
-    var throwing = (m.act > 0 || m.roused);
-    var im = throwing ? A.get(m.side < 0 ? 'minionR' : 'minionL') : A.get('minion');
+    /*
+     * ONE PLATE, MIRRORED. The action poses are not usable -- no heads
+     * were generated for them and they land far wider than the
+     * template draws a minion -- so a struck one RECOILS instead of
+     * changing pose. A swapped pose with different feet is out of
+     * register the moment it appears; a recoil cannot be.
+     */
+    var im = A.get('minion');
     if (!im) continue;
     var u = (m.side < 0) ? QX.U_MINION_L : QX.U_MINION_R;
-    var flip = (!throwing && m.side > 0);
-    if (!flip) { tile(im, u, QX.V_MIN_TOP, QX.V_MIN_BOT, 1); continue; }
+    var kn = g.qnKnock(m);
     var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00 * PPU;
     var wM = hM * (im.width / im.height);
-    var xM = this.px(u * T2.W), yM = this.py((1 - (QX.V_MIN_TOP + QX.V_MIN_BOT) / 2) * 9.00 + y0);
+    var xM = this.px(u * T2.W) + (kn ? kn[0] * PPU : 0);
+    var yM = this.py((1 - (QX.V_MIN_TOP + QX.V_MIN_BOT) / 2) * 9.00 + y0)
+           - (kn ? kn[1] * PPU : 0);
     ctx.save();
     ctx.translate(xM, yM);
-    ctx.scale(-1, 1);
+    if (m.side > 0) ctx.scale(-1, 1);     /* the far one faces in at her */
     ctx.drawImage(im, -wM / 2, -hM / 2, wM, hM);
     ctx.restore();
   }
