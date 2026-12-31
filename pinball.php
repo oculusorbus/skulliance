@@ -826,9 +826,23 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			var T = Pinball.T;
 			if (!game.balls.length) return;
 			var b = game.balls[0];
-			/* The same arrival a real climb makes -- see the deck keys. */
-			b.setPosition(planck.Vec2(T.W / 2, 2 * T.PITCH + 0.59));
-			b.setLinearVelocity(planck.Vec2(0, 12.3));
+			/*
+			 * ONTO THE VAULT, NOT INTO ITS NEST.
+			 *
+			 * This used to fire the ball up the climb column at 12.3,
+			 * which is the arrival a real climb makes -- and from there
+			 * it flies straight into the bumper nest and lands the last
+			 * core hit within a third of a second, before the raid's
+			 * other two balls have even fed in. "It's still not waiting
+			 * for a multiball warden kill for the transition."
+			 *
+			 * So it arrives ABOVE THE BATS instead, with the crypt
+			 * sealed around it and the Warden one hit short. The kill is
+			 * the player's shot to take, with three balls on the floor,
+			 * which is the thing the chamber is supposed to open on.
+			 */
+			b.setPosition(planck.Vec2(T.W / 2 - 0.9, 2 * T.PITCH + 4.40));
+			b.setLinearVelocity(planck.Vec2(2.6, -2.0));
 			b.setActive(true);
 			game.floor = 2;
 			game.bestFloor = Math.max(game.bestFloor || 0, 2);

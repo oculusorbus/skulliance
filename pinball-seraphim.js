@@ -505,7 +505,32 @@ Pinball.prototype.stepSeraphim = function (dt) {
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
 
   /*
-   * --- THE BALL IS CHECKED BEFORE THE BEATS, NOT AFTER ---------------
+   * --- THE FADE RUNS FIRST, AND NOTHING ELSE RUNS DURING IT ----------
+   *
+   * THE BALLS ARE STILL IN THE VAULT while the table is dimming -- that
+   * is the whole point of the beat, the raid frozen where it was -- and
+   * every check below reads a ball two decks under the room as one that
+   * has fallen out of it. So the drain fired, destroyed a Vault ball,
+   * and RETURNED before the fade timer could advance; the next frame
+   * destroyed the next one, and the fade never ended.
+   *
+   * A permanently black board with a head floating on it. "Blank screen
+   * on pressing 4 now."
+   */
+  if (s.phase === 'fade') {
+    s.t -= dt;
+    if (s.t <= 0) {
+      this.thawTable();
+      this.sxServe();
+      s.phase = 'face';
+      this.talk('BREAK THE FACE', 2.6);
+      this.events.push({ type: 'sxBegin' });
+    }
+    return;
+  }
+
+  /*
+   * --- THE BALL IS CHECKED BEFORE THE OTHER BEATS, NOT AFTER ---------
    *
    * The opening and the breaking each hold the fight for about a
    * second and used to return before any of this ran, so a ball that
@@ -591,17 +616,6 @@ Pinball.prototype.stepSeraphim = function (dt) {
 
 
   /* --- the beats that are not played ----------------------------- */
-  if (s.phase === 'fade') {
-    s.t -= dt;
-    if (s.t <= 0) {
-      this.thawTable();
-      this.sxServe();
-      s.phase = 'face';
-      this.talk('BREAK THE FACE', 2.6);
-      this.events.push({ type: 'sxBegin' });
-    }
-    return;
-  }
   if (s.phase === 'opening') {
     s.t -= dt;
     s.crack = 1 - Math.max(0, s.t) / this.SX_OPEN;
