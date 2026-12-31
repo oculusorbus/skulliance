@@ -234,6 +234,17 @@ admin_chrome('queenroom');
 
   try { var sv = localStorage.getItem('aq-layout-v2');
         if (sv) { var j = JSON.parse(sv); for (var k in LAYOUT) if (j[k]) LAYOUT[k] = j[k]; } } catch (e) {}
+  /*
+   * A saved layout from the one build that had the heads on the wrong
+   * minions would outrank the fix above. Swap them back, but only if
+   * they are still sitting exactly where that build dropped them --
+   * once he has moved either one, his placement wins.
+   */
+  (function () {
+    var a = LAYOUT.minionHeadL, b = LAYOUT.minionHeadR;
+    if (a.u === 0.192 && b.u === 0.808 && a.t === 0.124 && b.t === 0.124
+        && a.h === 0.175 && b.h === 0.175) { a.u = 0.808; b.u = 0.192; }
+  }());
 
   var SW = 460, SH = 690;
   function measure() {
