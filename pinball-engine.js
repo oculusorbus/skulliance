@@ -3477,7 +3477,33 @@ Pinball.prototype.releaseHeld = function () {
      * arrives at the top hole the way the player watched it leave.
      */
   }
-  var kx = h.scoop.kick.x, ky = h.scoop.kick.y;
+  /*
+   * A SAUCER WITH NO KICK CANNOT RELEASE, AND IT TOOK THE GAME WITH IT.
+   *
+   * `kick` is a Vec2 everywhere it is declared properly -- and the
+   * Seraphim's core was added with a plain 0. So kick.x was undefined,
+   * the ball was repositioned to NaN and handed a number where planck
+   * wants a vector, and tick() threw. On that frame and on every frame
+   * after: the picture stopped updating, the bats froze wherever they
+   * happened to be, and nothing answered. Three different-looking
+   * lockups, all of them this.
+   *
+   * The core is not a saucer any more, so this cannot fire today. It
+   * is checked anyway, because the failure is a dead game rather than
+   * a dead device, and a held ball that cannot be let go has to be let
+   * go regardless.
+   */
+  var kv = h.scoop.kick;
+  if (!kv || typeof kv.x !== 'number' || typeof kv.y !== 'number') {
+    if (global.console && console.warn) {
+      console.warn('[pinball] scoop ' + h.scoop.id + ' has no kick vector; dropping the ball');
+    }
+    h.body.setPosition(Vec2(h.scoop.x, h.scoop.y - h.scoop.r - T.BALL_R - 0.02));
+    h.body.setLinearVelocity(Vec2(0, -2));
+    this.events.push({ type: 'eject', id: h.scoop.id });
+    return;
+  }
+  var kx = kv.x, ky = kv.y;
   var kl = Math.sqrt(kx * kx + ky * ky) || 1;
   var out = h.scoop.r + T.BALL_R + 0.02;
   h.body.setPosition(Vec2(h.scoop.x + (kx / kl) * out, h.scoop.y + (ky / kl) * out));
