@@ -583,6 +583,8 @@ include 'header.php';
   #dm-done .ring{animation:none;border-top-color:transparent}
   #dm-done.landed .art,#dm-done.landed .sweep{animation:none}
   #dm-done .sweep{display:none}
+}
+
 .dm-tag{display:inline-block;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;
   padding:2px 6px;margin-top:6px;border:1px solid currentColor}
 .dm-minted{color:#00c8a0}.dm-wait{color:#e8b14c}.dm-no{color:#ff5c5c}
