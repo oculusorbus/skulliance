@@ -1592,18 +1592,56 @@ function sxRings() {
           g: 0.22, a: 0.05, prio: 8 });
 }
 
-/* A blade taken off. The outer ring is bigger and rings lower; the
-   inner one is tighter and brighter, so you can hear which you are on
-   without reading the line. */
+/*
+ * A BLADE TAKEN OFF. METAL, NOT A NOTE.
+ *
+ * "The sounds when you hit the saw blades are cheesy sounding. They're
+ * almost like melodic tones that go up in pitch." They were exactly
+ * that -- a bell whose pitch climbed with the hit count, which turns
+ * eight hits into a scale and a boss fight into a xylophone.
+ *
+ * What it should be is a steel blade struck and torn off its mount, so
+ * it is noise first: a hard transient, a shriek that falls rather than
+ * rises, and the clang of the piece coming loose. The only pitched
+ * part is a short inharmonic ring with a RANDOM detune, which is what
+ * stops eight of them sounding like one sample eight times without
+ * ever implying a key.
+ *
+ * The two rings differ by size, not by melody: the outer one is bigger
+ * metal and rings lower and longer, the inner is tighter and harsher.
+ * The last blade of a ring gets the full tear, because something
+ * actually came apart.
+ */
 function sxBlade(ring, n, of) {
   if (!ctx) return;
   var hi = (ring === 'inner');
-  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
-  var f = (hi ? SX_ROOT * 12 : SX_ROOT * 7) * (1 + 0.45 * k);
-  noise({ type: 'bandpass', f: hi ? 3400 : 2100, q: 7.0, d: 0.09, g: 0.30,
-          a: 0.0005, prio: 8 });
-  tone({ w: 'bell', f: f, a: 0.001, d: hi ? 0.34 : 0.46, g: 0.22, prio: 8 });
-  tone({ w: 'triangle', f: f / 2, a: 0.002, d: 0.14, g: 0.14, bus: mechBus, prio: 6 });
+  var last = (n >= of);
+  /* Detune per hit, not per position in a scale. */
+  var jig = 0.86 + Math.random() * 0.30;
+
+  /* The strike. */
+  noise({ type: 'highpass', f: hi ? 5200 : 3800, q: 0.8, d: 0.016,
+          g: 0.34, a: 0.0003, prio: 9 });
+  /* The shriek, FALLING -- a blade losing its grip, not gaining one. */
+  noise({ type: 'bandpass', f: (hi ? 4200 : 2800) * jig, f2: (hi ? 900 : 520) * jig,
+          fd: hi ? 0.13 : 0.20, q: 9.0, d: hi ? 0.15 : 0.23,
+          g: 0.30, a: 0.0006, prio: 9 });
+  /* The body of the thing, inharmonic and short. */
+  noise({ type: 'bandpass', f: (hi ? 1500 : 850) * jig, q: 16.0,
+          d: hi ? 0.22 : 0.34, g: 0.20, a: 0.001, prio: 8 });
+  /* And the dull end of it, on the mechanical bus with the ball. */
+  noise({ type: 'lowpass', f: hi ? 420 : 280, f2: hi ? 160 : 110, fd: 0.18,
+          q: 0.7, d: 0.22, g: 0.24, a: 0.0008, bus: mechBus, prio: 8 });
+
+  if (!last) return;
+  /* The mount gives. Three ragged pieces, unevenly spaced. */
+  for (var i = 0; i < 3; i++) {
+    noise({ type: 'bandpass', f: (700 + ((i * 787) % 1600)) * jig, q: 6.0,
+            d: 0.10, g: 0.17, a: 0.0006, at: 0.05 + i * 0.07 + Math.random() * 0.02,
+            prio: 7 });
+  }
+  noise({ type: 'lowpass', f: 220, f2: 70, fd: 0.5, q: 0.6, d: 0.55,
+          g: 0.28, a: 0.002, bus: mechBus, prio: 9 });
 }
 
 /* The last ring goes into the core and the face comes apart. */
@@ -1639,15 +1677,35 @@ function sxLife(left) {
          g: 0.20, prio: 8 });
 }
 
-/* It falls. */
+/*
+ * IT FALLS, AND THE ROOM GOES WITH IT.
+ *
+ * "It felt a little anticlimactic transitioning back to the warden
+ * stage." The kill was a bell and a dip. This is the biggest thing in
+ * the game and it is allowed to be the loudest: the hit, then the
+ * whole chamber collapsing for two seconds under everything else
+ * ducked almost to nothing, then one clean note left ringing in the
+ * silence it made.
+ */
 function sxWin() {
   if (!ctx) return;
-  duck(0.3, 1.6, 1.2);
-  tone({ w: 'bell', f: SX_ROOT * 8, a: 0.004, d: 2.2, g: 0.40, prio: 10 });
-  tone({ w: 'bell', f: SX_ROOT * 12, a: 0.004, d: 2.0, g: 0.30, at: 0.10, prio: 10 });
-  tone({ w: 'organ', f: SX_ROOT * 2, a: 0.08, d: 2.4, g: 0.26, lp: 2000, prio: 9 });
-  noise({ type: 'bandpass', f: 3000, f2: 200, fd: 1.4, q: 0.7, d: 1.6,
-          g: 0.34, a: 0.002, prio: 9 });
+  duck(0.18, 2.2, 1.4);
+  /* The shot landing. */
+  noise({ type: 'highpass', f: 3000, q: 0.7, d: 0.06, g: 0.54, a: 0.0004, prio: 10 });
+  tone({ w: 'sine', f: SX_ROOT * 2, f2: SX_ROOT * 0.5, a: 0.002, d: 2.2, pd: 1.6,
+         g: 0.52, bus: mechBus, prio: 10 });
+  /* The room coming down: a long fall, and rubble all the way through. */
+  noise({ type: 'bandpass', f: 2600, f2: 90, fd: 2.0, q: 0.6, d: 2.2,
+          g: 0.46, a: 0.004, prio: 10 });
+  for (var i = 0; i < 16; i++) {
+    noise({ type: 'bandpass', f: 400 + ((i * 1013) % 2600), q: 3.5,
+            d: 0.08 + (16 - i) * 0.006, g: 0.16, a: 0.0006,
+            at: 0.05 + i * 0.105 + Math.random() * 0.03, prio: 7 });
+  }
+  /* And what is left when it stops. */
+  tone({ w: 'bell', f: SX_ROOT * 8, a: 0.01, d: 2.6, g: 0.34, at: 1.55, prio: 10 });
+  tone({ w: 'organ', f: SX_ROOT * 2, a: 0.20, d: 2.8, g: 0.22, at: 1.55,
+         lp: 1800, prio: 8 });
 }
 
 /* It holds, and you are put back on the floor below. */

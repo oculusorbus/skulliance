@@ -339,6 +339,21 @@ Pinball.prototype.SX_BREAK = 1.4;   /* it comes apart */
  * and they are already turning when they land.
  */
 Pinball.prototype.SX_SUMMON = 1.30;
+/*
+ * AND THE KILL IS NOT A HANDOVER.
+ *
+ * "It felt a little anticlimactic transitioning back to the warden
+ * stage. I think that there needs to be more shaking of the screen or
+ * something dramatic to indicate that you beat the boss."
+ *
+ * Right, and it was the one beat with nothing on it: the ball went in
+ * and the Vault was simply there again. The room now comes down first
+ * -- the table stops, the shake climbs for two full seconds, a
+ * shockwave goes out of the core and the whole chamber washes out --
+ * and only then does it put the player back. The spectacle is the
+ * receipt.
+ */
+Pinball.prototype.SX_WIN = 2.10;
 
 /** Is the player in the chamber right now? */
 Pinball.prototype.inSeraphim = function () { return !!(this.sx && this.sx.live); };
@@ -476,6 +491,22 @@ Pinball.prototype.sxServe = function () {
  * won: the core was shot. Otherwise the lives ran out, and the only
  * thing that costs is the award and the trip -- the ball comes back.
  */
+/**
+ * The core is shot. Stop everything and play the collapse; the return
+ * itself happens when that finishes, in sxReturn().
+ */
+Pinball.prototype.sxFell = function () {
+  var s = this.sx;
+  if (!s || s.phase === 'won') return;
+  s.phase = 'won';
+  s.t = this.SX_WIN;
+  this.freezeTable();
+  this.shake = 30;
+  this.jolt(12);
+  this.events.push({ type: 'sxWin' });
+  this.talk('THE SERAPHIM FALLS', 3.4);
+};
+
 Pinball.prototype.endSeraphim = function (won) {
   if (!this.sx) return;
   var give = Math.max(1, this.sx.held || 1);
@@ -516,8 +547,10 @@ Pinball.prototype.endSeraphim = function (won) {
     var v = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v);
     this.bumpMult(15, 'THE SERAPHIM FALLS');
-    this.events.push({ type: 'sxWin' });
-    this.talk('THE SERAPHIM FALLS - BACK TO THE CRYPT', 4.0);
+    /* The sound and the shout already went with sxFell(); this is the
+       landing, two seconds later, and it says where you are. */
+    this.shake = Math.max(this.shake, 16);
+    this.talk('BACK TO THE CRYPT - THE WARDEN IS WAITING', 4.0);
   } else {
     this.events.push({ type: 'sxOut' });
     this.talk('IT HOLDS - THE DAMAGE KEEPS', 3.4);
@@ -646,6 +679,20 @@ Pinball.prototype.stepSeraphim = function (dt) {
    * A permanently black board with a head floating on it. "Blank screen
    * on pressing 4 now."
    */
+  /*
+   * THE COLLAPSE. Before the ball checks, for the same reason the fade
+   * is: the table is frozen and the one ball left is about to stop
+   * existing, so nothing below here has anything true to say about it.
+   */
+  if (s.phase === 'won') {
+    s.t -= dt;
+    var wk = 1 - Math.max(0, s.t) / this.SX_WIN;
+    /* Climbing the whole way and hardest at the end -- the room is
+       failing, not settling. */
+    this.shake = Math.max(this.shake, 8 + 34 * wk * wk);
+    if (s.t <= 0) this.endSeraphim(true);
+    return;
+  }
   if (s.phase === 'fade') {
     s.t -= dt;
     if (s.t <= 0) {
@@ -879,7 +926,7 @@ Pinball.prototype.stepSeraphim = function (dt) {
        white circle has been marking. */
     var ex = this.sxExit();
     var edx = p.x - ex[0], edy = p.y - ex[1];
-    if (Math.sqrt(edx * edx + edy * edy) < SX.EXIT_R) this.endSeraphim(true);
+    if (Math.sqrt(edx * edx + edy * edy) < SX.EXIT_R) this.sxFell();
   }
 };
 
@@ -935,6 +982,7 @@ Pinball.prototype.sxGoal = function () {
   }
   if (s.phase === 'breaking') return 'IT COMES APART';
   if (s.phase === 'core')     return 'SHOOT THE CORE';
+  if (s.phase === 'won')      return 'THE SERAPHIM FALLS';
   return '';
 };
 

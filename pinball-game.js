@@ -2097,6 +2097,37 @@ View.prototype.drawSeraphim = function () {
     ctx.restore();
   }
 
+  /*
+   * THE COLLAPSE, and it is drawn over everything else in the room.
+   *
+   * A shockwave out of the hole the ball went into, and the whole
+   * chamber washing out behind it. "It felt a little anticlimactic
+   * transitioning back to the warden stage." Two seconds of the room
+   * failing, and the last half of it is white.
+   */
+  if (s.phase === 'won') {
+    var wk = Math.max(0, Math.min(1, 1 - (s.t || 0) / g.SX_WIN));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    /* Three waves, staggered, each one leaving the core. */
+    for (var wi = 0; wi < 3; wi++) {
+      var wp = wk * 1.5 - wi * 0.22;
+      if (wp <= 0 || wp >= 1.2) continue;
+      var wr = Math.pow(Math.min(1, wp), 0.6) * 5.2 * PPU;
+      ctx.lineWidth = Math.max(2, (10 - wi * 2.5) * LW * (1 - Math.min(1, wp)));
+      ctx.strokeStyle = 'rgba(255,246,222,' + (0.55 * (1 - Math.min(1, wp))).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(ex, ey, wr, 0, 7); ctx.stroke();
+    }
+    /* And the wash, which only arrives in the second half. */
+    var wash = Math.max(0, (wk - 0.45) / 0.55);
+    if (wash > 0) {
+      ctx.fillStyle = 'rgba(255,248,230,' + (wash * wash * 0.92).toFixed(3) + ')';
+      ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
+    }
+    ctx.restore();
+    return;                       /* nothing of the boss is left to draw */
+  }
+
   /* The face, while there is one. A hit shoves it a pixel or two off
      centre, which is the cheapest honest way to say it was struck --
      and the complaint was that it was not reacting at all. */
@@ -2274,7 +2305,10 @@ View.prototype.drawSeraphim = function () {
  */
 View.prototype.drawSeraphimPips = function () {
   var g = this.g, s = g.sx;
-  if (!s || !s.live || s.phase === 'fade') return;
+  /* Not during the two beats that are not played: nothing is at stake
+     in the fade, and the collapse is a wash the pips would sit on top
+     of looking like a readout on a cutscene. */
+  if (!s || !s.live || s.phase === 'fade' || s.phase === 'won') return;
   var ctx = this.ctx, T2 = Pinball.T;
   var n = s.livesMax;
   var x0 = this.px(T2.W / 2) - (n - 1) * 7 * LW / 2;
