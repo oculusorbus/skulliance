@@ -85,6 +85,7 @@ if ($r) while ($row = $r->fetch_assoc()) $dm_rows[] = $row;
  * between visits is one nobody learns the shape of.
  */
 function dm_rank($f) {
+	global $dm_appr;
 	$state = (string) $f['state'];
 	/*
 	 * A MINTED FIGHTER WHOSE TOKEN IS BEHIND IS NOT "DONE". It is the only
@@ -94,12 +95,33 @@ function dm_rank($f) {
 	 * it" is a question with a hundred cards between it and the answer.
 	 */
 	if (in_array($state, array('submitted', 'confirmed'), true)) {
-		return dm_is_stale($f) ? 2 : 4;
+		return dm_is_stale($f) ? 3 : 5;
 	}
-	if (trim((string) $f['name']) === '')                        return 3;  /* unnameable */
-	if ($state === 'rejected')                                   return 3;
-	if ($state === 'requested')                                  return 1;  /* nearly */
-	return 0;                                                               /* ready */
+	if (trim((string) $f['name']) === '')                        return 4;  /* unnameable */
+	if ($state === 'rejected')                                   return 4;
+	if ($state === 'requested')                                  return 2;  /* nearly */
+	/*
+	 * APPROVED AND NOT-YET-ASKED ARE TWO DIFFERENT ANSWERS TO "WHAT NOW".
+	 * They used to share one group called Ready, and a player who had been
+	 * approved overnight could not tell which of his Fighters that was --
+	 * he asked in Discord whether he was supposed to be waiting for
+	 * something. One of these is "press mint", the other is "press ask",
+	 * so they are counted and filtered apart.
+	 */
+	if ($dm_appr && !dm_is_approved($f))                         return 1;  /* ask first */
+	return 0;                                                               /* mint now */
+}
+
+/**
+ * Approved FOR THIS BUILD, which is the question the server's gate asks too.
+ * approved_at on its own only says somebody once said yes to something; an
+ * empty approved_hash is a row approved before the column existed, and the
+ * gate accepts those, so this does.
+ */
+function dm_is_approved($f) {
+	if (empty($f['approved_at'])) return false;
+	$h = trim((string) ($f['approved_hash'] ?? ''));
+	return $h === '' || $h === (string) ($f['traits_hash'] ?? '');
 }
 /** Is this one's token behind the Fighter? Flag or comparison, either will do. */
 function dm_is_stale($f) {
@@ -109,9 +131,8 @@ function dm_is_stale($f) {
 
 /** One name for the rank, used by the filter chips and the cards alike. */
 function dm_group($f) {
-	$r = dm_rank($f);
-	return $r === 0 ? 'ready' : ($r === 1 ? 'waiting'
-	     : ($r === 2 ? 'update' : ($r === 3 ? 'blocked' : 'done')));
+	$names = array('approved', 'ready', 'waiting', 'update', 'blocked', 'done');
+	return $names[dm_rank($f)];
 }
 
 usort($dm_rows, function ($a, $b) {
@@ -120,9 +141,20 @@ usort($dm_rows, function ($a, $b) {
 	return (int) $a['serial'] - (int) $b['serial'];
 });
 
-$dm_counts = array('ready' => 0, 'waiting' => 0, 'update' => 0, 'blocked' => 0, 'done' => 0);
+$dm_counts = array('approved' => 0, 'ready' => 0, 'waiting' => 0,
+                   'update' => 0, 'blocked' => 0, 'done' => 0);
 foreach ($dm_rows as $f) {
 	$dm_counts[dm_group($f)]++;
+}
+
+/*
+ * THE GRID OPENS ON WHATEVER THERE IS SOMETHING TO DO WITH. It used to open
+ * on Ready always, which on an account whose Fighters are all in review is a
+ * first screen reading "Nothing here. Try another filter."
+ */
+$dm_first = 'all';
+foreach (array('approved', 'ready', 'update', 'waiting', 'blocked', 'done') as $g) {
+	if ($dm_counts[$g]) { $dm_first = $g; break; }
 }
 
 /*
@@ -554,6 +586,17 @@ include 'header.php';
 .dm-tag{display:inline-block;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;
   padding:2px 6px;margin-top:6px;border:1px solid currentColor}
 .dm-minted{color:#00c8a0}.dm-wait{color:#e8b14c}.dm-no{color:#ff5c5c}
+/* Approved is the only tag that is an instruction rather than a status, so it
+   is the only filled one. Everything else on a card is outlined. */
+.dm-go{background:#00c8a0;border-color:#00c8a0;color:#07111d;font-weight:700}
+
+/* --- where you stand, before you have picked anything ------------------ */
+.dm-state{display:flex;flex-direction:column;gap:7px;margin:14px 0 2px;padding:13px 15px;
+  border:1px solid rgba(0,200,160,.22);background:rgba(0,200,160,.05)}
+.dm-state b{color:var(--dm-text)}
+.dm-state p{margin:0;font-size:.88rem;line-height:1.5;color:var(--dm-dim)}
+.dm-state p.go{color:var(--dm-text)}
+.dm-state p.go b{color:var(--dm-teal)}
 .dm-steps{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .dm-steps button{font:inherit;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;
   padding:11px 18px;min-height:44px;cursor:pointer;border:1px solid #00c8a0;background:#00c8a0;color:#07111d;
@@ -672,6 +715,57 @@ include 'dhc-nav.php';
 
     <?php
     /*
+     * WHAT NOW, ANSWERED BEFORE THEY HAVE PICKED ANYTHING.
+     *
+     * A player asked in Discord whether he was supposed to be waiting for
+     * something: he had asked for a review, read "you will be told in
+     * Discord", and had no way to tell that two of his Fighters had been
+     * approved hours earlier. The page knew. It just never said so until he
+     * clicked the right card.
+     *
+     * So the counts get read out in order of who is being waited on -- you
+     * first, then us -- and each line says what the next press is.
+     */
+    $dm_lines = array();
+    if ($dm_counts['approved']) {
+        $dm_lines[] = array(true, $dm_counts['approved'] === 1
+            ? '<b>One Fighter is approved.</b> You can mint it right now.'
+            : '<b>' . $dm_counts['approved'] . ' Fighters are approved.</b> You can mint '
+              . 'those right now.');
+    }
+    if ($dm_appr && $dm_counts['ready']) {
+        $dm_lines[] = array(false, $dm_counts['ready'] === 1
+            ? 'One is ready to go in for a look. Pick it and press <b>Ask to mint</b>.'
+            : $dm_counts['ready'] . ' are ready to go in for a look. Pick one and press '
+              . '<b>Ask to mint</b>.');
+    }
+    if ($dm_counts['update']) {
+        $dm_lines[] = array(false, ($dm_counts['update'] === 1 ? 'One minted Fighter has'
+                                                               : $dm_counts['update'] . ' minted Fighters have')
+            . ' changed since minting. Updating the token brings the NFT back in line.');
+    }
+    if ($dm_counts['waiting']) {
+        $dm_lines[] = array(false, ($dm_counts['waiting'] === 1 ? 'One is in review.'
+                                                                : $dm_counts['waiting'] . ' are in review.')
+            . ' <b>Nothing for you to do.</b> You get a Discord message when it is looked at,'
+            . ' and it turns up here under <b>Mint now</b> the moment it is approved. Checking'
+            . ' back on this page works just as well.');
+    }
+    if ($dm_counts['blocked']) {
+        $dm_lines[] = array(false, ($dm_counts['blocked'] === 1 ? 'One cannot be minted yet'
+                                                                : $dm_counts['blocked'] . ' cannot be minted yet')
+            . ' &mdash; it needs a name, or there is a note on it saying what is being sorted out.');
+    }
+    if ($dm_lines): ?>
+      <div class="dm-state">
+        <?php foreach ($dm_lines as $L): ?>
+          <p<?php echo $L[0] ? ' class="go"' : ''; ?>><?php echo $L[1]; ?></p>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+
+    <?php
+    /*
      * THE FILTER DEFAULTS TO WHAT CAN BE MINTED. With a hundred Fighters,
      * "all of them" is not a useful first view -- most cannot be minted
      * today, and the ones that can are what the page is for. Every other
@@ -697,7 +791,21 @@ include 'dhc-nav.php';
           <option value="name">Name</option>
         </select>
       </label>
-      <button type="button" class="dm-chip on" data-filter="ready">Ready <i><?php echo $dm_counts['ready']; ?></i></button>
+      <?php
+      /* Every chip is written the same way, so "which one am I on" is never a
+         question of remembering which of them is special. */
+      $dm_chip = function ($key, $label) use ($dm_counts, $dm_first) {
+          if (!$dm_counts[$key] && $key !== $dm_first) return;
+          printf('<button type="button" class="dm-chip%s" data-filter="%s">%s <i>%d</i></button>',
+                 $key === $dm_first ? ' on' : '', $key, $label, $dm_counts[$key]);
+      };
+      if ($dm_appr) {
+          $dm_chip('approved', 'Mint now');
+          $dm_chip('ready', 'Ask first');
+      } else {
+          $dm_chip('approved', 'Ready');
+      }
+      ?>
       <?php if ($dm_counts['update']): ?>
         <button type="button" class="dm-chip" data-filter="update">Needs an update <i><?php echo $dm_counts['update']; ?></i></button>
       <?php endif; ?>
@@ -730,18 +838,7 @@ include 'dhc-nav.php';
              data-pow="<?php echo (int) $f['pow']; ?>"
              data-hp="<?php echo (int) $f['hp']; ?>"
              data-created="<?php echo (int) strtotime((string) $f['created_at']); ?>"
-             <?php
-             /*
-              * APPROVED FOR *THIS* BUILD, which is the same question the gate
-              * asks -- approved_at alone says somebody once said yes to
-              * something. An empty approved_hash is a row approved before the
-              * column existed and is accepted, exactly as the gate accepts it.
-              */
-             $dm_ok = !empty($f['approved_at'])
-                   && (trim((string) $f['approved_hash']) === ''
-                       || (string) $f['approved_hash'] === (string) $f['traits_hash']);
-             ?>
-             data-approved="<?php echo $dm_ok ? '1' : '0'; ?>"
+             data-approved="<?php echo dm_is_approved($f) ? '1' : '0'; ?>"
              data-prepared="<?php echo trim((string) $f['image_cid']) !== '' ? '1' : '0'; ?>"
              data-tx="<?php echo htmlspecialchars((string) $f['tx_hash']); ?>"
              <?php /* The flag OR the comparison. Either says the token is behind;
@@ -774,8 +871,8 @@ include 'dhc-nav.php';
             <span class="dm-tag dm-no">Not approved</span>
           <?php elseif ($nm === ''): ?>
             <span class="dm-tag dm-no">Needs a name</span>
-          <?php elseif (!empty($f['approved_at'])): ?>
-            <span class="dm-tag dm-minted">Approved</span>
+          <?php elseif (dm_is_approved($f)): ?>
+            <span class="dm-tag dm-go">Mint now</span>
           <?php endif; ?>
         </button>
       <?php endforeach; ?>
@@ -1253,14 +1350,28 @@ include 'dhc-nav.php';
         said('Something to sort out first - it is still in the queue:\n\n'
            + card.dataset.reason);
       } else {
-        said('Asked. You will be told in Discord as soon as it has been looked at.');
+        /*
+         * "YOU WILL BE TOLD IN DISCORD" ON ITS OWN IS A DEAD END. It tells
+         * them to go somewhere else and watch for something, with no idea
+         * what it looks like or how long it takes -- a tester asked in
+         * Discord whether he was supposed to be waiting for something, not
+         * knowing two of his Fighters had already been approved. So say the
+         * three things that were missing: there is nothing left for them to
+         * do, the page is a second place to find out, and this is what it
+         * will look like when it happens.
+         */
+        said('Asked, and that is everything you have to do.\n\n'
+           + 'You get a Discord message when it has been looked at. This page is the other '
+           + 'place to find out: once it is approved the Fighter moves to the MINT NOW '
+           + 'group at the top and gets a Mint button.');
       }
       button('Check again', function () { location.reload(); }, true);
       return;
     }
     if (st === 'ask') {
       said('We take a quick look at every Fighter first - checking the layers sit right '
-         + 'at full size, not whether it is worth minting. Nearly everything goes through.');
+         + 'at full size, not whether it is worth minting. Nearly everything goes through, '
+         + 'and you do not have to stay on this page while it happens.');
       button('Ask to mint', function (done) {
         say('--- asking for this Fighter to be reviewed');
         /*
@@ -1385,7 +1496,7 @@ include 'dhc-nav.php';
    * name the player gave it, lowercased on the server so this does no work
    * per keystroke beyond indexOf.
    */
-  var filter = 'ready', search = '';
+  var filter = <?php echo json_encode($dm_first); ?>, search = '';
   function applyFilter() {
     var shown = 0;
     cards.forEach(function (c) {

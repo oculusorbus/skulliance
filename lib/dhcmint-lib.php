@@ -2017,9 +2017,14 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 			'**' . $who . '** has had its look and is cleared to '
 			. ($isUpdate ? 'update' : 'mint')
 			. (!empty($x['username']) ? ' for **' . $x['username'] . '**' : '') . '.'
+			/* WITH THE DOOR, NOT JUST THE NEWS. "Go and mint it" with nothing to
+			   press means finding the page again from a Discord message, and
+			   the first tester who got one of these came back to ask whether
+			   he was meant to be waiting for something else. */
 			. "\n" . ($isUpdate
-				? 'Push the update whenever you like - the token catches up, artwork and all.'
-				: 'Go and mint it whenever you like.'), '', (string) $x['network'],
+				? 'Push the update whenever you like - the token catches up, artwork and all: '
+				: 'Go and mint it whenever you like: ')
+			. 'https://skulliance.io/staking/dhcmint.php', '', (string) $x['network'],
 			preg_replace('/[^0-9]/', '', (string) $x['discord_id']),
 			dhcmint_card_url((int) $x['serial']));
 	}
