@@ -31,6 +31,22 @@ include 'header.php';
 admin_chrome('dhcpoll');
 ?>
 <?php include 'admin-css.php'; ?>
+<style>
+/* The two numbers the poll exists to produce, and a bar inside the count
+   cell so the shape of the answers reads without arithmetic. */
+.dp-heads{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.dp-heads>div{flex:1 1 220px;padding:12px 14px;background:#07111d;
+  border:1px solid rgba(0,200,160,.18)}
+.dp-heads>div.key{border-color:rgba(0,200,160,.45)}
+.dp-heads span{display:block;font-size:.66rem;letter-spacing:.12em;
+  text-transform:uppercase;color:#7e97aa}
+.dp-heads b{display:block;margin:4px 0 2px;font-size:1.7rem;line-height:1;
+  color:#00c8a0;font-variant-numeric:tabular-nums}
+.dp-heads i{font-style:normal;font-size:.76rem;color:#7e97aa}
+.adm-table td{font-variant-numeric:tabular-nums}
+.dp-bar{display:block;height:3px;margin-top:4px;background:#00c8a0;opacity:.5;
+  min-width:1px}
+</style>
 
 <h1 class="adm-h1">MINT PRICE POLL</h1>
 <p class="adm-note">
@@ -82,22 +98,89 @@ admin_chrome('dhcpoll');
       That column is the one that decides the price &mdash; the rest are opinions about
       somebody else&rsquo;s purchase.
     </p>
+    <?php
+    /*
+     * THE SLIDER HAS NO OPTIONS, AND THIS TABLE WAS STILL ASKING FOR THEM.
+     *
+     * It was written for the earlier poll, which offered four preset rungs;
+     * dhcpoll_current() stopped returning 'options' when the question became
+     * a slider, and the page printed two PHP warnings in place of the result
+     * on every load. Nothing read the warnings as a missing feature, which is
+     * the worst kind of broken: the number this poll exists to produce -- the
+     * median -- was never on the page at all.
+     *
+     * A slider's answers are a DISTRIBUTION, so they are bucketed. Fixed
+     * buckets rather than one row per distinct figure, because three answers
+     * and three hundred have to read the same way.
+     */
+    $dp_buckets = array(
+        array(0,   0,   '$0'),       array(1,   5,   '$1 - $5'),
+        array(6,   10,  '$6 - $10'), array(11,  15,  '$11 - $15'),
+        array(16,  20,  '$16 - $20'),array(21,  30,  '$21 - $30'),
+        array(31,  50,  '$31 - $50'),array(51,  75,  '$51 - $75'),
+        array(76,  99,  '$76 - $99'),array(100, PHP_INT_MAX, '$100+'),
+    );
+    $dp_rows = array();
+    foreach ($dp_buckets as $b) $dp_rows[$b[2]] = array('all' => 0, 'holders' => 0, 'none' => 0);
+    foreach ($dp_res['by'] as $choice => $c) {
+        if (!preg_match('/^[0-9]+$/', (string) $choice)) continue;   /* 'no' is not a price */
+        $v = (int) $choice;
+        foreach ($dp_buckets as $b) {
+            if ($v < $b[0] || $v > $b[1]) continue;
+            $dp_rows[$b[2]]['all']     += (int) $c['all'];
+            $dp_rows[$b[2]]['holders'] += (int) $c['holders'];
+            $dp_rows[$b[2]]['none']    += (int) $c['none'];
+            break;
+        }
+    }
+    $dp_priced = (int) ($dp_res['priced'] ?? 0);
+    $dp_peak   = 0;
+    foreach ($dp_rows as $r) if ($r['all'] > $dp_peak) $dp_peak = $r['all'];
+    ?>
+
+    <?php
+    /*
+     * THE MEDIAN IS THE ANSWER. It goes above the table, because the table is
+     * how you check it rather than how you read it -- and the holders' median
+     * is the one that decides a price, since the rest are opinions about
+     * somebody else's purchase.
+     */
+    ?>
+    <div class="dp-heads">
+      <div>
+        <span>Median, everyone</span>
+        <b><?php echo $dp_res['median'] === null ? '-' : '$' . (int) $dp_res['median']; ?></b>
+        <i><?php echo $dp_priced; ?> priced answer<?php echo $dp_priced === 1 ? '' : 's'; ?></i>
+      </div>
+      <div class="key">
+        <span>Median, Fighter holders</span>
+        <b><?php echo $dp_res['median_holders'] === null ? '-' : '$' . (int) $dp_res['median_holders']; ?></b>
+        <i><?php echo (int) $dp_res['holders']; ?> of them hold at least one</i>
+      </div>
+    </div>
+
     <div class="adm-tablewrap">
     <table class="adm-table">
-      <tr><th>Answer</th><th>All</th><th>Hold Fighters</th><th>Hold none</th><th>Share</th></tr>
-      <?php foreach ($dp_poll['options'] as $o):
-        $b = $dp_res['by'][$o['id']] ?? array('all' => 0, 'holders' => 0, 'none' => 0);
-        $pct = $dp_res['total'] ? round($b['all'] / $dp_res['total'] * 100) : 0;
+      <tr><th>Price</th><th>All</th><th>Hold Fighters</th><th>Hold none</th><th>Share</th></tr>
+      <?php foreach ($dp_rows as $label => $b):
+        if (!$b['all']) continue;                      /* empty buckets are noise */
+        $pct = $dp_priced ? round($b['all'] / $dp_priced * 100) : 0;
       ?>
         <tr>
-          <td><?php echo htmlspecialchars($o['label']); ?>
-              <small><?php echo htmlspecialchars($o['sub']); ?></small></td>
-          <td><?php echo (int) $b['all']; ?></td>
+          <td><?php echo htmlspecialchars($label); ?></td>
+          <td><?php echo (int) $b['all']; ?>
+              <?php /* A bar in the cell, so the shape of the answers is
+                       readable without doing arithmetic down the column. */ ?>
+              <i class="dp-bar" style="width:<?php
+                echo $dp_peak ? round($b['all'] / $dp_peak * 100) : 0; ?>%"></i></td>
           <td><b><?php echo (int) $b['holders']; ?></b></td>
           <td><?php echo (int) $b['none']; ?></td>
           <td><?php echo $pct; ?>%</td>
         </tr>
       <?php endforeach; ?>
+      <?php if (!$dp_priced): ?>
+        <tr><td colspan="5">Nobody has given a price yet.</td></tr>
+      <?php endif; ?>
     </table>
     </div>
     <?php
@@ -107,8 +190,8 @@ admin_chrome('dhcpoll');
      * says lower the price, when what it actually says is that the price is
      * not the lever for those people.
      */
-    $no = $dp_res['by']['no']['all'] ?? 0;
-    $priced = $dp_res['total'] - $no;
+    $no     = (int) ($dp_res['refused'] ?? 0);
+    $priced = $dp_priced;
     ?>
     <p class="adm-note">
       <b><?php echo (int) $no; ?></b> would not mint at any price, so
