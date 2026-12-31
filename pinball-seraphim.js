@@ -321,6 +321,12 @@ Pinball.prototype.sxServe = function () {
     if (b === this.ball) this.ball = null;
   }
   if (this.sx) { this.sx.still = 0; this.sx.nudged = false; }
+  /* NOTHING IS PLUNGED IN HERE. The chamber serves out of a hole, so a
+     `ready` left over from the lane would arm a plunger that is two
+     decks below and print PULL BACK AND RELEASE over a boss fight. */
+  this.ready = false;
+  this.plunger = 0;
+  this.plungerHeld = false;
   var nb = this.addBall(x, y);
   if (nb) {
     /*

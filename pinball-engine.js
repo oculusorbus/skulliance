@@ -5827,15 +5827,16 @@ Pinball.prototype.litScoop = function () {
 
 Pinball.prototype.goal = function () {
   if (this.over) return '';
-  if (this.ready) return 'PULL BACK AND RELEASE';
   /*
-   * THE CHAMBER OUTRANKS EVERYTHING, because none of the lines below
-   * are about the room the player is standing in. The raid is still
+   * THE CHAMBER OUTRANKS EVERYTHING, INCLUDING THE PLUNGER, because
+   * none of the lines below are about the room the player is standing
+   * in. The raid is still
    * technically sealed while the Seraphim fight runs, so the goal line
    * read SEALED - BREAK THE SKULL (9) over a floor with no skull on it
    * and a clock that means nothing up here.
    */
   if (this.sxGoal) { var sg = this.sxGoal(); if (sg) return sg; }
+  if (this.ready) return 'PULL BACK AND RELEASE';
   /*
    * THE ARENA OUTRANKS THE RAID LINE, because it is a different
    * situation with a clock on it: the floor is sealed, the only shot
