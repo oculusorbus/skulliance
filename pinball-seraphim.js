@@ -37,11 +37,25 @@
  * plus a fourth for lighting the Super Jackpot in that raid, which is
  * shooting well rather than slowly.
  *
- * AND DAMAGE PERSISTS. A drain costs a life and never costs progress,
- * and what the room has taken off the Seraphim is kept for the whole
- * run. Three visits chipping it down is the shape this wants, the same
- * way locks already carry across floors -- and it is what makes one
- * life a bad trip rather than a wasted one.
+ * AND EVERY VISIT STARTS THE SERAPHIM WHOLE.
+ *
+ * It did not, at first. Damage carried for the whole run, on the
+ * reasoning that a trip ending in a drain should still count for
+ * something -- and then it was played: "it was jumping past all the
+ * sections. Like one hit cleared the head, one hit cleared the open
+ * head, one hit was clearing the saw blades."
+ *
+ * Which is what carried damage HAS to do, and the owner's call on it
+ * is the right one: "I feel like the balance is really good against
+ * the boss with 3 lives. It's challenging and it's doable... I think
+ * they need to beat him fair and square from the beginning on the one
+ * chance with the 3 lives."
+ *
+ * So a drain costs a life and never costs progress WITHIN a visit, and
+ * leaving costs all of it. The fight is twenty-two shots long and it
+ * is tuned to be winnable in three balls; letting a second trip skip
+ * two thirds of it does not make the boss easier, it makes him
+ * shorter, and a boss you plough through is not one you beat.
  *
  * NO BALL IS EVER LOST IN HERE. Out of lives returns the player to the
  * Vault with a ball and a save. The game's own three balls are not
@@ -358,20 +372,9 @@ Pinball.prototype.SX_WIN = 2.10;
 /** Is the player in the chamber right now? */
 Pinball.prototype.inSeraphim = function () { return !!(this.sx && this.sx.live); };
 
-/**
- * Damage carried for the whole run, so a trip that ends in a drain is
- * a trip that counted. Kept off `sx` on purpose: `sx` is torn down
- * every time the room is left.
- */
-Pinball.prototype.sxDamage = function () {
-  if (!this.sxDmg) this.sxDmg = { face: 0, open: 0, outer: 0, inner: 0 };
-  return this.sxDmg;
-};
-
 Pinball.prototype.startSeraphim = function () {
   if (this.sx && this.sx.live) return;
   cfg();
-  var d = this.sxDamage();
 
   /*
    * LIVES. The raid's own ball count, plus one for a Super Jackpot lit
@@ -386,7 +389,8 @@ Pinball.prototype.startSeraphim = function () {
     t: this.SX_FADE,
     lives: lives,
     livesMax: lives,
-    face: d.face, open: d.open, outer: d.outer, inner: d.inner,
+    /* WHOLE, EVERY TIME. See the file header. */
+    face: 0, open: 0, outer: 0, inner: 0,
     /* Ring strength, 1 down to 0. The art scales with it, which is
        what "the last ring shrinks to the centre" is. */
     rO: 0, rI: 0,
@@ -532,10 +536,6 @@ Pinball.prototype.sxFell = function () {
 Pinball.prototype.endSeraphim = function (won) {
   if (!this.sx) return;
   var give = Math.max(1, this.sx.held || 1);
-  var d = this.sxDamage();
-  d.face = this.sx.face; d.open = this.sx.open;
-  d.outer = this.sx.outer; d.inner = this.sx.inner;
-
   this.sx = null;
   this.floor = T.DECKS - 1;
 
@@ -565,7 +565,6 @@ Pinball.prototype.endSeraphim = function (won) {
   this.wardenHits = 0;
 
   if (won) {
-    this.sxDmg = null;                 /* killed: it starts whole next time */
     var v = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v);
     this.bumpMult(15, 'THE SERAPHIM FALLS');
@@ -575,7 +574,10 @@ Pinball.prototype.endSeraphim = function (won) {
     this.talk('BACK TO THE CRYPT - THE WARDEN IS WAITING', 4.0);
   } else {
     this.events.push({ type: 'sxOut' });
-    this.talk('IT HOLDS - THE DAMAGE KEEPS', 3.4);
+    /* It heals, and the player has to earn the trip again. Said out
+       loud, because a boss that quietly resets is a boss the player
+       thinks is bugged the second time they reach it. */
+    this.talk('IT HOLDS - IT WILL BE WHOLE AGAIN', 3.4);
   }
 };
 
@@ -987,8 +989,7 @@ Pinball.prototype.sxDrained = function () {
   s.lives--;
   this.events.push({ type: 'sxLife', left: s.lives });
   if (s.lives <= 0) { this.endSeraphim(false); return true; }
-  this.talk('IT KEEPS WHAT YOU TOOK - ' + s.lives
-            + (s.lives === 1 ? ' BALL LEFT' : ' BALLS LEFT'), 2.8);
+  this.talk(s.lives + (s.lives === 1 ? ' BALL LEFT' : ' BALLS LEFT'), 2.8);
   this.sxServe();
   return true;
 };
