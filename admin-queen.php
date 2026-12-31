@@ -215,17 +215,18 @@ admin_chrome('queenroom');
      * the court looks inward at her. Mirroring one would turn both to
      * face the same wall.
      *
-     * The L and R in the file names are which way the head LOOKS, not
-     * which minion wears it -- so the head that looks left belongs to
-     * the minion on the RIGHT, facing in. I had them swapped.
+     * The court faces OUTWARD, not in: the left minion looks off the
+     * left edge, the right one off the right. So the letter in each
+     * file name is also the side it belongs on. I second-guessed that
+     * and swapped them; they are back.
      */
-    minionHeadL: { u: 0.808, t: 0.124, h: 0.175 },
-    minionHeadR: { u: 0.192, t: 0.124, h: 0.175 }
+    minionHeadL: { u: 0.192, t: 0.124, h: 0.175 },
+    minionHeadR: { u: 0.808, t: 0.124, h: 0.175 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
                 headCalm:'Head calm', headRage:'Head rage', minion:'Minion',
-                minionHeadL:'Head, right minion', minionHeadR:'Head, left minion' };
+                minionHeadL:'Head, left minion', minionHeadR:'Head, right minion' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
   var Z = ['plate','headRage','headCalm','minionHeadL','minionHeadR',
@@ -242,8 +243,8 @@ admin_chrome('queenroom');
    */
   (function () {
     var a = LAYOUT.minionHeadL, b = LAYOUT.minionHeadR;
-    if (a.u === 0.192 && b.u === 0.808 && a.t === 0.124 && b.t === 0.124
-        && a.h === 0.175 && b.h === 0.175) { a.u = 0.808; b.u = 0.192; }
+    if (a.u === 0.808 && b.u === 0.192 && a.t === 0.124 && b.t === 0.124
+        && a.h === 0.175 && b.h === 0.175) { a.u = 0.192; b.u = 0.808; }
   }());
 
   var SW = 460, SH = 690;
@@ -473,7 +474,7 @@ admin_chrome('queenroom');
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
     o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
-    o.push('U_MHEAD facing-left head sits on the RIGHT minion');
+    o.push('U_MHEAD the court faces outward: head-l left, head-r right');
     o.push('V_MHEAD_TOP: ' + LAYOUT.minionHeadL.t.toFixed(3)
          + ', V_MHEAD_H: ' + LAYOUT.minionHeadL.h.toFixed(3)
          + ', U_MHEAD_L: ' + LAYOUT.minionHeadL.u.toFixed(3)
