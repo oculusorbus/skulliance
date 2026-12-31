@@ -265,7 +265,7 @@ REF = {0: 'art-source/level1-832x1248.jpg'}
 # away, which would show through its shadows as a bright smear. Its
 # painting is also the darkest on the table, so the default 13 would
 # punch most of it away. 0 means no pixel is ever a hole.
-VOID = {2: 4, 3: 0}
+VOID = {2: 4, 3: 0, 4: 0}
 
 
 def tone_match(im, ref_path):

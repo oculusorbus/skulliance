@@ -357,9 +357,7 @@ View.prototype.deckWant = function (d) {
    * the admin room's canvas exactly -- and then every number that page
    * exports is already right here, with no offset to remember.
    */
-  var want = (T.ROOMS && d >= T.ROOMS - 1 && d >= T.DECKS)
-             ? d * T.PITCH
-             : d * T.PITCH - 0.80;
+  var want = (d >= T.DECKS) ? d * T.PITCH : d * T.PITCH - 0.80;
   var max = Math.max(0, T.H - this.viewH);
   if (want < -0.80) return -0.80;
   return want > max ? max : want;
@@ -389,7 +387,8 @@ View.prototype.track = function (dt) {
    *
    * While the fight is live the room is the view, full stop.
    */
-  if (g.inSeraphim && g.inSeraphim()) d = (T.ROOMS || T.DECKS) - 1;
+  if (g.inSeraphim && g.inSeraphim()) d = T.ROOM_SERAPH;
+  if (g.inQueen && g.inQueen()) d = T.ROOM_QUEEN;
   this.deck = d;
   var want = this.deckWant(d);
 
@@ -2426,6 +2425,205 @@ View.prototype.drawSeraphimPips = function () {
   ctx.restore();
 };
 
+/* ------------------------------------------------------------------ *
+ * THE QUEEN AND HER COURT
+ *
+ * Twenty sprites rather than four, because this fight is about PIECES:
+ * a court that dies one at a time, a plate that comes off whole, a
+ * body under it and a head with two faces. Everything is drawn from
+ * where the engine says it is, so the picture and the hit test cannot
+ * disagree -- qnMinionAt() is the one answer to where a minion is, and
+ * both of them ask it.
+ * ------------------------------------------------------------------ */
+View.prototype.drawQueen = function () {
+  var g = this.g, s = g.qn;
+  if (!s || !s.live) return;
+  var A = global.PBQueenArt, ctx = this.ctx;
+  var T2 = Pinball.T, QX = Pinball.QX;
+  if (!A) return;
+  var y0 = T2.ROOM_QUEEN * T2.PITCH;
+  var self = this;
+
+  function stamp(im, wx, wy, wunits, alpha, rot) {
+    if (!im) return;
+    var w = wunits * PPU, h = w * (im.height / im.width);
+    var x = self.px(wx), y = self.py(wy);
+    ctx.save();
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    if (rot) { ctx.translate(x, y); ctx.rotate(rot); ctx.translate(-x, -y); }
+    ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+    ctx.restore();
+  }
+
+  /* The fade in, same device as the Seraphim's: the room rises out of
+     black rather than cutting to it. */
+  if (s.phase === 'fade') {
+    var k = Math.max(0, Math.min(1, s.t / g.QN_FADE));
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + k.toFixed(3) + ')';
+    ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
+    ctx.restore();
+  }
+
+  /* --- the collapse, over everything, and nothing else drawn ------ */
+  if (s.phase === 'won') {
+    var ex = g.qnExit();
+    var exx = this.px(ex[0]), exy = this.py(ex[1]);
+    var wk = Math.max(0, Math.min(1, 1 - (s.t || 0) / g.QN_WIN));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var wi = 0; wi < 3; wi++) {
+      var wp = wk * 1.5 - wi * 0.22;
+      if (wp <= 0 || wp >= 1.2) continue;
+      var wr = Math.pow(Math.min(1, wp), 0.6) * 5.2 * PPU;
+      ctx.lineWidth = Math.max(2, (10 - wi * 2.5) * LW * (1 - Math.min(1, wp)));
+      ctx.strokeStyle = 'rgba(255,246,222,' + (0.55 * (1 - Math.min(1, wp))).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(exx, exy, wr, 0, 7); ctx.stroke();
+    }
+    var wash = Math.max(0, (wk - 0.45) / 0.55);
+    if (wash > 0) {
+      ctx.fillStyle = 'rgba(255,248,230,' + (wash * wash * 0.92).toFixed(3) + ')';
+      ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
+    }
+    ctx.restore();
+    return;
+  }
+
+  var jig = s.shake > 0 ? s.shake * 2.4 : 0;
+  var ox = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
+  var oy = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
+
+  /* --- HER ------------------------------------------------------- */
+  var gone = (s.phase === 'exit');
+  if (!gone) {
+    var hurt = (s.phase === 'core' || s.phase === 'wake' || s.phase === 'shatter');
+    var body = A.get(hurt ? 'bodyHurt' : 'body');
+    var bodyA = 1, bodyScale = QX.Q_W;
+    if (s.phase === 'shatter') {
+      /* She does not fade. She comes apart, and the debris the engine
+         is already throwing is the thing doing it -- so the body only
+         has to get out of the way, which it does by going dark and
+         small rather than transparent. */
+      var t = 1 - Math.max(0, s.t) / g.QN_SHATTER;
+      bodyA = Math.max(0, 1 - t * 1.4);
+      bodyScale = QX.Q_W * (1 - t * 0.12);
+    }
+    stamp(body, QX.Q_X + ox / PPU, y0 + QX.Q_Y + oy / PPU, bodyScale, bodyA);
+
+    /* Her head, which is a separate piece so the expression can
+       change without redrawing her. */
+    var rage = (s.phase === 'core' || s.phase === 'shatter'
+                || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
+    stamp(A.get(rage ? 'headRage' : 'headCalm'),
+          QX.HEAD_X + ox / PPU, y0 + QX.HEAD_Y + oy / PPU, QX.HEAD_W, bodyA);
+
+    /* The breastplate, while she is still wearing it. */
+    if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
+      var pa = 1;
+      if (s.ring > 0) {
+        /* A SOFT HIT RINGS. The plate flashes white and nothing else
+           happens, which is the only feedback that says "right place,
+           not hard enough" without a sentence. */
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        stamp(A.get('plate'), QX.PLATE_X, y0 + QX.PLATE_Y, QX.PLATE_W,
+              Math.min(0.9, s.ring * 2.2));
+        ctx.restore();
+      }
+      stamp(A.get('plate'), QX.PLATE_X + ox / PPU, y0 + QX.PLATE_Y + oy / PPU,
+            QX.PLATE_W, pa);
+    }
+
+    /* The open chest, once it is the target. */
+    if (s.phase === 'core') {
+      var cr = QX.CORE_R * PPU * (1 + 0.07 * Math.sin(g.clock * 6));
+      ctx.save();
+      ctx.lineWidth = Math.max(2, 3 * LW);
+      ctx.strokeStyle = '#d8c9a8';
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(this.px(QX.CORE_X), this.py(y0 + QX.CORE_Y), cr, 0, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* --- THE COURT ------------------------------------------------- */
+  for (var i = 0; i < s.court.length; i++) {
+    var m = s.court[i];
+    if (m.dead) continue;
+    var at = g.qnMinionAt(m);
+    /* Standing, or mid-throw. The action plates face opposite ways, so
+       each side uses the one that faces inward at her. */
+    var im = (m.act > 0 || m.orbit)
+      ? A.get(m.side < 0 ? 'minionR' : 'minionL')
+      : A.get('minion');
+    /* The standing plate is drawn in one profile only, so the far side
+       is its mirror -- one asset, two minions, and they face in. */
+    var flip = (!m.act && !m.orbit && m.side > 0);
+    var w = QX.M_W * PPU, h = im ? w * (im.height / im.width) : 0;
+    if (!im) continue;
+    ctx.save();
+    ctx.translate(this.px(at[0]), this.py(at[1]));
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  /* --- WEAPONS IN THE AIR ---------------------------------------- */
+  if (g.bullets) {
+    for (var bi = 0; bi < g.bulletCap; bi++) {
+      var bu = g.bullets[bi];
+      if (!bu.live || bu.deck !== T2.ROOM_QUEEN) continue;
+      var wim = A.weapon(bu.kind);
+      if (!wim) continue;
+      /* Spun by how far it has flown, so a slow orb turns lazily and a
+         shuriken is a blur -- the speed is readable off the spin. */
+      stamp(wim, bu.x, bu.y, bu.r * 2.6, 1, bu.t * (6 + bu.kind * 3));
+    }
+  }
+
+  /* --- DEBRIS ----------------------------------------------------- */
+  for (var di = 0; di < s.shards.length; di++) {
+    var sh = s.shards[di];
+    var sim = A.shard(sh.k);
+    if (!sim) continue;
+    stamp(sim, sh.x, sh.y, 0.34, Math.max(0, 1 - sh.t / sh.life), sh.rot);
+  }
+
+  /* --- THE WAY OUT ------------------------------------------------ */
+  if (s.phase === 'exit') {
+    var ex2 = g.qnExit();
+    var r2 = QX.EXIT_R * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
+    ctx.save();
+    ctx.lineWidth = Math.max(2, 3 * LW);
+    ctx.strokeStyle = '#d8c9a8';
+    ctx.beginPath(); ctx.arc(this.px(ex2[0]), this.py(ex2[1]), r2, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath(); ctx.arc(this.px(ex2[0]), this.py(ex2[1]), r2 * 1.5, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+};
+
+/* Her lives, outside the board shake for the reason the Seraphim's
+   are: a readout that shakes says the screen is shaking. */
+View.prototype.drawQueenPips = function () {
+  var g = this.g, s = g.qn;
+  if (!s || !s.live || s.phase === 'fade' || s.phase === 'won') return;
+  var ctx = this.ctx, T2 = Pinball.T;
+  var n = s.livesMax;
+  var x0 = this.px(T2.W / 2) - (n - 1) * 7 * LW / 2;
+  var y0 = this.py(T2.ROOM_QUEEN * T2.PITCH + 8.45);
+  ctx.save();
+  for (var i = 0; i < n; i++) {
+    ctx.beginPath();
+    ctx.arc(x0 + i * 7 * LW, y0, 2.6 * LW, 0, 7);
+    ctx.fillStyle = (i < s.lives) ? '#d8c9a8' : 'rgba(216,201,168,.22)';
+    ctx.fill();
+  }
+  ctx.restore();
+};
+
 /*
  * RUN A DRAW CALLBACK ON THIS FLOOR'S PIXEL GRID.
  *
@@ -3072,6 +3270,7 @@ View.prototype.draw = function () {
   /* The chamber's own objects, over its board and under the bats and
      the ball. Nothing draws when the fight is not running. */
   this.drawSeraphim();
+  this.drawQueen();
   /* Every deck's, not just the bottom one's -- on a stack the player
      can be on any floor, and the others are visible as they scroll by. */
   for (var d = 0; d < this.g.decks.length; d++) {
@@ -3099,6 +3298,7 @@ View.prototype.draw = function () {
    */
   this.drawLetters();
   this.drawSeraphimPips();
+  this.drawQueenPips();
 
   this.ctx = saveCtx;
   this.present();

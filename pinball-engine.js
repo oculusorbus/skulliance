@@ -139,7 +139,11 @@ var T = {
  * on" means four, and conflating them is how the room would end up
  * with a shooter lane and a set of drop banks.
  */
-T.ROOMS = T.DECKS + 1;
+T.ROOMS = T.DECKS + 2;
+/* Named, because "room 3" and "room 4" in a dozen call sites is how two
+   of them come to mean different rooms. */
+T.ROOM_SERAPH = T.DECKS;
+T.ROOM_QUEEN  = T.DECKS + 1;
 T.H = T.PITCH * (T.ROOMS - 1) + T.PLAY + T.SHAFT;
 
 /* Which deck a world y belongs to. The ball's deck is the only thing
@@ -407,9 +411,14 @@ Table.prototype.build = function () {
      of the shell -- no lane, no banks, no apron -- so it is a call
      rather than a fourth turn of the loop. */
   if (this.buildSeraphim) {
-    this.dy = T.DECKS * T.PITCH;
-    this.deckTag = '#' + T.DECKS;
+    this.dy = T.ROOM_SERAPH * T.PITCH;
+    this.deckTag = '#' + T.ROOM_SERAPH;
     this.buildSeraphim();
+  }
+  if (this.buildQueen) {
+    this.dy = T.ROOM_QUEEN * T.PITCH;
+    this.deckTag = '#' + T.ROOM_QUEEN;
+    this.buildQueen();
   }
   this.dy = 0;
   this.deckTag = '';
@@ -2573,11 +2582,23 @@ function Pinball(opts) {
    */
   if (Pinball.SX && Pinball.SX.BAT_Y) {
     this.decks.push({
-      index: T.DECKS,
-      y0: T.DECKS * T.DECK_H,
+      index: T.ROOM_SERAPH,
+      y0: T.ROOM_SERAPH * T.DECK_H,
       boss: true,
-      flipL: new Flipper(this.world, pivL, T.DECKS * T.DECK_H + Pinball.SX.BAT_Y, -1),
-      flipR: new Flipper(this.world, pivR, T.DECKS * T.DECK_H + Pinball.SX.BAT_Y, 1)
+      flipL: new Flipper(this.world, pivL, T.ROOM_SERAPH * T.DECK_H + Pinball.SX.BAT_Y, -1),
+      flipR: new Flipper(this.world, pivR, T.ROOM_SERAPH * T.DECK_H + Pinball.SX.BAT_Y, 1)
+    });
+  }
+  /* And the Queen's, one room higher again. Same reasoning: pushed
+     rather than looped, so a build without pinball-queen.js simply has
+     no Queen instead of an empty floor with bats on it. */
+  if (Pinball.QX && Pinball.QX.BAT_Y) {
+    this.decks.push({
+      index: T.ROOM_QUEEN,
+      y0: T.ROOM_QUEEN * T.DECK_H,
+      boss: true,
+      flipL: new Flipper(this.world, pivL, T.ROOM_QUEEN * T.DECK_H + Pinball.QX.BAT_Y, -1),
+      flipR: new Flipper(this.world, pivR, T.ROOM_QUEEN * T.DECK_H + Pinball.QX.BAT_Y, 1)
     });
   }
   /* The bottom deck's pair stay reachable under the old names: every
@@ -3855,6 +3876,7 @@ Pinball.prototype.ballInLane = function () {
      runs through the x band this test uses. Without this the auto
      launcher fires at a ball that is playing the boss. */
   if (this.inSeraphim && this.inSeraphim()) return false;
+  if (this.inQueen && this.inQueen()) return false;
   for (var i = 0; i < this.balls.length; i++) {
     var p = this.balls[i].getPosition(), v = this.balls[i].getLinearVelocity();
     if (p.x > T.W - LANE_IN && p.y < 2.0 && Math.abs(v.y) < 6) return true;
@@ -4135,6 +4157,7 @@ Pinball.prototype.newGame = function () {
   this.wardenHurt = 0;
   this.tilted = false;
   this.tiltWarn = 0;
+  this.queenOpen = false;
   this.wardenOpen = false;
   this.wardDown = {};
   this.wardenHits = 0;
@@ -4677,7 +4700,11 @@ Pinball.prototype.onCore = function () {
        *
        * wToSx is read in exactly one place, at the end of the quake.
        */
-      if (this.startSeraphim && !this.inSeraphim()) this.wToSx = true;
+      /* WHICH DOOR. The Seraphim until it has been beaten, the Queen
+         afterwards -- see endSeraphim(). One kill, two destinations,
+         decided by what the run has already done. */
+      if (this.queenOpen && this.startQueen && !this.inQueen()) this.wToQn = true;
+      else if (this.startSeraphim && !this.inSeraphim()) this.wToSx = true;
       this.wardenFall(true);
       return;
     }
@@ -4916,12 +4943,13 @@ Pinball.prototype.stepFall = function (dt) {
      * to happen next. The table stays frozen straight through into the
      * chamber's own fade, so there is no gap between the two.
      */
-    if (this.wToSx && this.startSeraphim) {
-      this.wToSx = false;
+    if ((this.wToSx && this.startSeraphim) || (this.wToQn && this.startQueen)) {
+      var toQueen = this.wToQn;
+      this.wToSx = false; this.wToQn = false;
       this.wphase = '';
       this.wtime = 0;
       this.wfly = 1;                 /* it never came back together */
-      this.startSeraphim();
+      if (toQueen) this.startQueen(); else this.startSeraphim();
       return;
     }
     this.wphase = 'rise';
@@ -5390,7 +5418,7 @@ Pinball.prototype.stepArena = function (dt) {
    * and announces it over a boss fight two decks up. The chamber ends
    * the raid itself, on the way out.
    */
-  if (this.inSeraphim && this.inSeraphim()) return;
+  if ((this.inSeraphim && this.inSeraphim()) || (this.inQueen && this.inQueen())) return;
   if (this.over || this.bonus) { this.endArena(); return; }
   if (this.clock >= this.arenaEnds) { this.endArena(); return; }
   var y0 = (T.DECKS - 1) * T.PITCH, hit = false;
@@ -5523,6 +5551,7 @@ Pinball.prototype.tick = function (dt) {
      reach it, and the room's own rules decide everything that happens
      to it -- including its drain, which is a life rather than a ball. */
   if (this.stepSeraphim) this.stepSeraphim(dt);
+  if (this.stepQueen) this.stepQueen(dt);
 
   if (this.ready || this.ballInLane()) {
     if (this.plungerHeld) this.plunger = Math.min(1, this.plunger + dt / 0.9);
@@ -6082,6 +6111,7 @@ Pinball.prototype.goal = function () {
    * and a clock that means nothing up here.
    */
   if (this.sxGoal) { var sg = this.sxGoal(); if (sg) return sg; }
+  if (this.qnGoal) { var qg = this.qnGoal(); if (qg) return qg; }
   if (this.ready) return 'PULL BACK AND RELEASE';
   /*
    * THE ARENA OUTRANKS THE RAID LINE, because it is a different

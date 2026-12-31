@@ -1819,6 +1819,185 @@ function searchHit() {
           g: 0.22, a: 0.002, bus: mechBus, prio: 7 });
 }
 
+/* ------------------------------------------------------------------ *
+ * THE QUEEN'S COURT
+ *
+ * A FIFTH AGAINST THE SERAPHIM, NOT ANOTHER OCTAVE DOWN. That room
+ * roots at 55Hz because arriving there is the one move on this table
+ * that goes down, and taking the next one lower again would be a
+ * competition nothing wins. Hers sits a fifth above it -- 82.4Hz, E2
+ * -- which is the one interval that reads as a RELATION rather than a
+ * new place: her chamber is above his and belongs to the same thing.
+ *
+ * And the material is different. The Seraphim is stone and saw blades;
+ * the court is BODIES AND THROWN METAL, so the vocabulary here is
+ * impact and flight rather than grinding.
+ * ------------------------------------------------------------------ */
+var QN_ROOT = 82.41;                       /* E2, a fifth over the Seraphim */
+
+/* The doors open on a court that was already waiting. */
+function qnEnter() {
+  if (!ctx) return;
+  duck(0.35, 2.0, 1.0);
+  tone({ w: 'sine', f: QN_ROOT * 2, f2: QN_ROOT * 0.5, a: 0.20, d: 2.4, pd: 2.0,
+         g: 0.48, bus: mechBus, prio: 10 });
+  /* Three of them, breathing in. */
+  for (var i = 0; i < 3; i++) {
+    noise({ type: 'bandpass', f: 300 + i * 160, f2: 120, fd: 0.9, q: 3.0, d: 1.0,
+            g: 0.24, a: 0.30, at: i * 0.28, bus: mechBus, prio: 9 });
+  }
+}
+
+/* A minion taking a hit. Bone over metal: a body, not a wall. */
+function qnMinion(hp) {
+  if (!ctx) return;
+  var jig = 0.88 + Math.random() * 0.24;
+  noise({ type: 'bandpass', f: 520 * jig, q: 2.0, d: 0.13, g: 0.38,
+          a: 0.0006, bus: mechBus, prio: 9 });
+  noise({ type: 'highpass', f: 4200, q: 0.8, d: 0.018, g: 0.24, a: 0.0004,
+          bus: mechBus, prio: 9 });
+  tone({ w: 'triangle', f: QN_ROOT * 3 * jig, f2: QN_ROOT * 1.5, a: 0.002,
+         d: 0.22, pd: 0.18, g: 0.24, bus: mechBus, prio: 8 });
+}
+
+/* And one going down: the body falls and the head goes with it. */
+function qnMinionDown() {
+  if (!ctx) return;
+  duck(0.55, 0.6, 0.5);
+  noise({ type: 'bandpass', f: 1900, f2: 130, fd: 0.7, q: 0.9, d: 0.8,
+          g: 0.46, a: 0.0008, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: QN_ROOT * 1.5, f2: QN_ROOT * 0.6, a: 0.002, d: 0.9,
+         pd: 0.7, g: 0.40, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 6; i++) {
+    noise({ type: 'bandpass', f: 500 + ((i * 677) % 1700), q: 5.0, d: 0.07,
+            g: 0.18, a: 0.0006, at: 0.05 + i * 0.06 + Math.random() * 0.02,
+            bus: mechBus, prio: 8 });
+  }
+}
+
+/* A weapon leaving a hand. Short, dry, and pitched by which one it is
+   so the four are told apart before they arrive. */
+function qnThrow(kind) {
+  if (!ctx) return;
+  var f = [1500, 2900, 2100, 1100][kind & 3];
+  noise({ type: 'bandpass', f: f, f2: f * 0.55, fd: 0.14, q: 6.0, d: 0.16,
+          g: 0.22, a: 0.0008, bus: mechBus, prio: 7 });
+}
+
+/*
+ * THE PLATE REFUSING A SOFT SHOT. The most important sound in the
+ * room: it is the only feedback that says right place, wrong weight.
+ * A bell struck with a fingernail -- bright, brief, and going nowhere.
+ */
+function qnRing() {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 3100, q: 18.0, d: 0.30, g: 0.30, a: 0.0006,
+          bus: mechBus, prio: 9 });
+  noise({ type: 'highpass', f: 6000, q: 0.8, d: 0.02, g: 0.20, a: 0.0003,
+          bus: mechBus, prio: 9 });
+}
+
+/* And giving. */
+function qnPlateHit() {
+  if (!ctx) return;
+  duck(0.4, 0.5, 0.5);
+  noise({ type: 'highpass', f: 2600, q: 0.7, d: 0.05, g: 0.52, a: 0.0004,
+          bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 1400, f2: 180, fd: 0.5, q: 1.0, d: 0.6,
+          g: 0.44, a: 0.0006, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: QN_ROOT * 2, f2: QN_ROOT * 0.7, a: 0.002, d: 0.8,
+         pd: 0.6, g: 0.42, bus: mechBus, prio: 10 });
+}
+
+/* She stands up. */
+function qnWake() {
+  if (!ctx) return;
+  duck(0.25, 1.6, 0.9);
+  tone({ w: 'sawtooth', f: QN_ROOT * 0.75, f2: QN_ROOT * 4, a: 0.9, d: 1.7,
+         pd: 1.6, g: 0.34, lp: 500, lp2: 3400, bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 180, f2: 2600, fd: 1.5, q: 2.0, d: 1.7,
+          g: 0.38, a: 0.7, bus: mechBus, prio: 10 });
+}
+
+/* A hit on the open chest. */
+function qnCore(n, of) {
+  if (!ctx) return;
+  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
+  noise({ type: 'bandpass', f: 700 + 500 * k, q: 3.0, d: 0.18, g: 0.42,
+          a: 0.0006, bus: mechBus, prio: 9 });
+  tone({ w: 'triangle', f: QN_ROOT * (2 + k), f2: QN_ROOT, a: 0.002, d: 0.3,
+         pd: 0.24, g: 0.28, bus: mechBus, prio: 9 });
+}
+
+/* Three weapons at once. */
+function qnVolley() {
+  if (!ctx) return;
+  for (var i = 0; i < 3; i++) {
+    noise({ type: 'bandpass', f: 1700 + i * 420, f2: 900, fd: 0.16, q: 6.0,
+            d: 0.18, g: 0.20, a: 0.0008, at: i * 0.045, bus: mechBus, prio: 7 });
+  }
+}
+
+/* She comes apart. */
+function qnShatter() {
+  if (!ctx) return;
+  duck(0.22, 1.7, 0.9);
+  noise({ type: 'highpass', f: 2400, q: 0.7, d: 0.08, g: 0.58, a: 0.0004,
+          bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 3000, f2: 100, fd: 1.6, q: 0.6, d: 1.8,
+          g: 0.54, a: 0.001, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: QN_ROOT * 2.2, f2: QN_ROOT * 0.5, a: 0.002, d: 1.9,
+         pd: 1.5, g: 0.52, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 20; i++) {
+    noise({ type: 'bandpass', f: 450 + ((i * 1013) % 2600), q: 4.0,
+            d: 0.08 + (20 - i) * 0.005, g: 0.19, a: 0.0006,
+            at: 0.03 + i * 0.075 + Math.random() * 0.03, bus: mechBus, prio: 8 });
+  }
+}
+
+function qnExitLit() {
+  if (!ctx) return;
+  tone({ w: 'bell', f: QN_ROOT * 8, a: 0.004, d: 1.4, g: 0.26, prio: 9 });
+  tone({ w: 'organ', f: QN_ROOT * 4, a: 0.06, d: 1.6, g: 0.16, lp: 2400, prio: 7 });
+}
+
+function qnLife() {
+  if (!ctx) return;
+  noise({ type: 'lowpass', f: 420, f2: 120, fd: 0.5, q: 0.7, d: 0.55,
+          g: 0.26, a: 0.004, prio: 8 });
+  tone({ w: 'triangle', f: QN_ROOT * 4, f2: QN_ROOT * 2, a: 0.004, d: 0.5,
+         pd: 0.42, g: 0.20, prio: 8 });
+}
+
+/* The court falls with her. */
+function qnWin() {
+  if (!ctx) return;
+  duck(0.18, 2.2, 1.4);
+  noise({ type: 'highpass', f: 3000, q: 0.7, d: 0.06, g: 0.54, a: 0.0004,
+          bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: QN_ROOT * 2, f2: QN_ROOT * 0.5, a: 0.002, d: 2.2, pd: 1.6,
+         g: 0.52, bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 2600, f2: 90, fd: 2.0, q: 0.6, d: 2.2,
+          g: 0.46, a: 0.004, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 16; i++) {
+    noise({ type: 'bandpass', f: 400 + ((i * 1013) % 2600), q: 3.5,
+            d: 0.08 + (16 - i) * 0.006, g: 0.16, a: 0.0006,
+            at: 0.05 + i * 0.105 + Math.random() * 0.03, bus: mechBus, prio: 7 });
+  }
+  /* Two notes, a fifth apart, which is the interval her room is built
+     on -- the only time it is ever spelled out. */
+  tone({ w: 'bell', f: QN_ROOT * 8, a: 0.01, d: 2.6, g: 0.34, at: 1.55, prio: 10 });
+  tone({ w: 'bell', f: QN_ROOT * 12, a: 0.01, d: 2.4, g: 0.26, at: 1.70, prio: 10 });
+}
+
+function qnOut() {
+  if (!ctx) return;
+  tone({ w: 'sine', f: QN_ROOT * 3, f2: QN_ROOT * 1.5, a: 0.01, d: 1.2, pd: 1.0,
+         g: 0.30, bus: mechBus, prio: 9 });
+  noise({ type: 'lowpass', f: 300, f2: 90, fd: 1.0, q: 0.6, d: 1.1,
+          g: 0.24, a: 0.02, bus: mechBus, prio: 8 });
+}
+
 PBAudio.event = function (e, game) {
   if (!ctx || off || !e) return;
   var g = game || G;
@@ -1869,6 +2048,21 @@ PBAudio.event = function (e, game) {
     case 'sxLife':      sxLife(e.left); break;
     case 'sxWin':       sxWin(); break;
     case 'sxOut':       sxOut(); break;
+    /* The Queen's court. A fifth above the Seraphim -- see the block. */
+    case 'qnEnter':     qnEnter(); break;
+    case 'qnMinion':    qnMinion(e.hp); break;
+    case 'qnMinionDown':qnMinionDown(); break;
+    case 'qnThrow':     qnThrow(e.kind); break;
+    case 'qnRing':      qnRing(); break;
+    case 'qnPlateHit':  qnPlateHit(); break;
+    case 'qnWake':      qnWake(); break;
+    case 'qnCore':      qnCore(e.n, e.of); break;
+    case 'qnVolley':    qnVolley(); break;
+    case 'qnShatter':   qnShatter(); break;
+    case 'qnExitLit':   qnExitLit(); break;
+    case 'qnLife':      qnLife(); break;
+    case 'qnWin':       qnWin(); break;
+    case 'qnOut':       qnOut(); break;
   }
 };
 

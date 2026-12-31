@@ -172,12 +172,12 @@ Pinball.prototype.sxCore = function () {
   var H = global.SX_HEAD;
   var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
   return [SX.HEAD_X + (SX.CORE_U - 0.5) * SX.HEAD_W,
-          T.DECKS * T.PITCH + SX.HEAD_Y + (0.5 - SX.CORE_V) * SX.HEAD_W * asp];
+          T.ROOM_SERAPH * T.PITCH + SX.HEAD_Y + (0.5 - SX.CORE_V) * SX.HEAD_W * asp];
 };
 
 /** The big hole in the board, above the face: the way back to the Vault. */
 Pinball.prototype.sxExit = function () {
-  return [SX.EXIT_X, T.DECKS * T.PITCH + SX.EXIT_Y];
+  return [SX.EXIT_X, T.ROOM_SERAPH * T.PITCH + SX.EXIT_Y];
 };
 
 function cfg() {
@@ -437,7 +437,7 @@ Pinball.prototype.startSeraphim = function () {
 
 /** Put one ball in the chamber, out of the hole at the top left. */
 Pinball.prototype.sxServe = function () {
-  var x = SX.SPAWN[0], y = T.DECKS * T.PITCH + SX.SPAWN[1];
+  var x = SX.SPAWN[0], y = T.ROOM_SERAPH * T.PITCH + SX.SPAWN[1];
   /* Every other ball leaves the world: the chamber is single-ball by
      design, because the ring choreography reads as chaos with three in
      it and the lives ARE the queue. They are handed back on the way
@@ -483,10 +483,10 @@ Pinball.prototype.sxServe = function () {
      * it hits on the way down is the player's problem to read.
      */
     nb.setLinearVelocity(Vec2(0, 0));
-    nb._played = T.DECKS;
-    nb._deck = T.DECKS;
+    nb._played = T.ROOM_SERAPH;
+    nb._deck = T.ROOM_SERAPH;
   }
-  this.floor = T.DECKS;
+  this.floor = T.ROOM_SERAPH;
 };
 
 /**
@@ -568,6 +568,22 @@ Pinball.prototype.endSeraphim = function (won) {
     var v = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v);
     this.bumpMult(15, 'THE SERAPHIM FALLS');
+    /*
+     * AND THE SERAPHIM WAS THE DOOR.
+     *
+     * Beating it opens the Queen's chamber for the rest of the run, so
+     * the next qualifying Warden kill goes one room higher instead of
+     * back to this one. The Sarcophagus is a guard, and killing a
+     * guard is how you find out what it was guarding.
+     *
+     * A FLAG ON THE RUN, NOT A SECOND FIGHT BOLTED ON THE END. Sending
+     * the player straight up would make one unbroken sequence of
+     * thirty-six shots with no breath in it -- and the whole lesson of
+     * tuning the Seraphim was that shorter is better. They go back to
+     * the Vault, earn another raid, and the door they open is a
+     * different one.
+     */
+    this.queenOpen = true;
     /* The sound and the shout already went with sxFell(); this is the
        landing, two seconds later, and it says where you are. */
     this.shake = Math.max(this.shake, 16);
@@ -593,7 +609,7 @@ Pinball.prototype.sxHitFace = function (ball, poly) {
   var s = this.sx, p = ball.getPosition();
   /* The FACE's centre: the normal has to point away from the shape the
      outline describes, not away from the hole in the middle of it. */
-  var cx = SX.HEAD_X, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  var cx = SX.HEAD_X, cy = T.ROOM_SERAPH * T.PITCH + SX.HEAD_Y;
   var v = ball.getLinearVelocity();
   var n = normalAt(poly, p.x, p.y, cx, cy);
   var dot = v.x * n[0] + v.y * n[1];
@@ -740,7 +756,7 @@ Pinball.prototype.stepSeraphim = function (dt) {
    * beat finished -- and a drain during a beat fell two decks into the
    * Vault with the boss fight still notionally running.
    */
-  var y0 = T.DECKS * T.PITCH;
+  var y0 = T.ROOM_SERAPH * T.PITCH;
   var b = this.balls[0];
 
   /*
@@ -905,7 +921,7 @@ Pinball.prototype.stepSeraphim = function (dt) {
   var p = b.getPosition();
   /* The FACE's centre, for the silhouette test -- the outline was
      traced against the whole plate. Hung off the hole; see cfg(). */
-  var fx = SX.HEAD_X, fy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  var fx = SX.HEAD_X, fy = T.ROOM_SERAPH * T.PITCH + SX.HEAD_Y;
   /* And the CORE's, which is not the same point. */
   var core = this.sxCore(), cx = core[0], cy = core[1];
   var dx = p.x - cx, dy = p.y - cy;

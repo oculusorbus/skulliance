@@ -1,0 +1,632 @@
+/*
+ * pinball-queen.js -- THE QUEEN AND HER COURT.
+ *
+ * The room above the Seraphim's, and deliberately NOT another one of
+ * it. The Seraphim is one object that stands still while you take it
+ * apart; every shot is at the same point and the only thing that
+ * changes is a counter. That was right once. Doing it twice would make
+ * the second boss a reskin, which is the exact note: "this needs to
+ * take it another notch up and not rely on the same approach."
+ *
+ * SO THIS ONE MOVES AND SHOOTS BACK.
+ *
+ *   THE COURT STANDS BETWEEN YOU AND HER. Two minions flank the
+ *   Queen, shuttling along their own side of the board. She cannot be
+ *   touched while either of them is up -- a shot at her rings off.
+ *
+ *   HITTING A MINION MAKES IT THROW. It snaps to its action pose and
+ *   puts a weapon in the air, aimed at the ball. Three hits each.
+ *   This is the first thing on the table that attacks the ball rather
+ *   than merely being in its way, and it is why the room needs no
+ *   rings: the danger is incoming instead of orbiting.
+ *
+ *   THE BREASTPLATE IS NOT CHIPPED, IT IS BROKEN. With the court down
+ *   her plate is exposed, and a soft shot rings off it however many
+ *   times you land one. It only gives to a HARD hit. That is a verb
+ *   this game has never asked for -- not "hit it again" but "set up a
+ *   real shot" -- and it is the one moment where a dribbled ball is
+ *   worth nothing at all.
+ *
+ *   THEN SHE WAKES, and the fight inverts. The plate goes, her face
+ *   changes, the court comes back in their throwing poses and ORBIT
+ *   her rather than shuttling, and she fires volleys herself. Her open
+ *   chest is the target now.
+ *
+ *   AND THE WAY OUT IS ABOVE HER, the hole in the halo -- the same
+ *   device the Seraphim's room ends on, because that one shot is
+ *   already learned and making the player learn a second exit would be
+ *   novelty for its own sake.
+ *
+ * FOURTEEN SHOTS AGAINST THE SERAPHIM'S TWENTY-TWO, and harder per
+ * shot: six of them are at moving targets, two have to be hard, and
+ * five are taken with weapons in the air. Shorter and meaner was the
+ * lesson from the last one.
+ *
+ * FOUR LIVES rather than three. The room can take a ball off you
+ * through no fault of your aim -- that is what a bullet is for -- so
+ * it owes one more than a room that cannot.
+ */
+(function (global) {
+'use strict';
+
+var Pinball = global.Pinball;
+if (!Pinball || !global.planck) return;
+
+var pl = global.planck, Vec2 = pl.Vec2;
+var T = Pinball.T, MAT = Pinball.MAT;
+
+/* ------------------------------------------------------------------ *
+ * THE ROOM'S NUMBERS
+ *
+ * Measured off board.jpg where they could be and set by eye where they
+ * could not: the board carries no figures, so where the Queen stands
+ * is a decision rather than a measurement. Everything is in room-local
+ * units -- the plate fills 6.00 by 9.00 -- so they read straight off
+ * the painting.
+ * ------------------------------------------------------------------ */
+var QX = {
+  /* The hole in the halo, above her crown. The way out. */
+  EXIT_X: 3.00, EXIT_Y: 7.78, EXIT_R: 0.30,
+
+  /* The Queen. Her sprite is headless -- the neck is a stub -- so the
+     head is placed separately and can change expression without
+     redrawing her. */
+  Q_X: 3.00, Q_Y: 4.55, Q_W: 3.55,
+  HEAD_X: 3.00, HEAD_Y: 6.78, HEAD_W: 1.15,
+  /* The breastplate over her chest, and the core under it. */
+  PLATE_X: 3.00, PLATE_Y: 5.80, PLATE_W: 1.55,
+  CORE_X: 3.00, CORE_Y: 5.55, CORE_R: 0.46,
+
+  /* The court: where each one stands, how far it shuttles, how big. */
+  M_X: 1.30, M_Y: 3.95, M_W: 1.55,
+  M_SWING: 0.62, M_RATE: 0.62,
+  /* What it takes to hit one: a box rather than a circle, because a
+     standing figure is twice as tall as it is wide and a circle that
+     covers the feet also covers the board either side of the hips. */
+  M_HALF_X: 0.46, M_HALF_Y: 1.00,
+
+  /* The bats, as in the Seraphim's room. */
+  BAT_Y: 2.70,
+
+  /* The counters. */
+  MINION_HP: 3,
+  PLATE_HP: 2,
+  CORE_HP: 5,
+  LIVES: 4,
+
+  /* A hit on the plate only counts above this. Measured against the
+     table: a flipper shot from the bats arrives here around 16-22 u/s
+     and a dribble off the slings around 6-9, so 13 separates a shot
+     that was aimed from one that merely arrived. */
+  HARD: 13.0,
+
+  /* No two hits on the same thing inside this. */
+  GAP: 0.22,
+  /* Where the ball is served from, and comes back to after a drain. */
+  SPAWN: [1.45, 6.60]
+};
+Pinball.QX = QX;
+
+/* ------------------------------------------------------------------ *
+ * BUILDING THE ROOM
+ * ------------------------------------------------------------------ */
+var Table = global.PinballTable;
+
+Table.prototype.buildQueen = function () {
+  /*
+   * THE SERAPHIM'S RAILS, FOR NOW, AND SAID OUT LOUD.
+   *
+   * Both boards are the same shape -- an arched panel inside a
+   * rectangular frame, 6 by 9 -- and those five runs trace that arch.
+   * They are not traced off THIS painting, so they will be close
+   * rather than exact, and the honest place to fix that is
+   * admin-seraphim.php: draw this board's own rails there and export
+   * them, the same loop the Seraphim's came through.
+   *
+   * Reused rather than re-guessed, because a hand-written approximation
+   * of a traced shape is worse than the traced shape of a similar one.
+   */
+  var r = global.SX_ROOM;
+  var rails = (r && r.rails) || [];
+  for (var i = 0; i < rails.length; i++) {
+    var pts = rails[i];
+    if (!pts || pts.length < 2) continue;
+    var v = [];
+    for (var j = 0; j < pts.length; j++) v.push(Vec2(pts[j][0], pts[j][1]));
+    this.chain(v, MAT.wall, 'qrail');
+  }
+  /* The box the rails do not close. */
+  this.chain([Vec2(0, 8.96), Vec2(T.W, 8.96)], MAT.wall, 'qroof');
+  this.chain([Vec2(0.07, 0), Vec2(0.07, 8.96)], MAT.wall, 'qside');
+  this.chain([Vec2(T.W - 0.07, 0), Vec2(T.W - 0.07, 8.96)], MAT.wall, 'qside');
+};
+
+/* ------------------------------------------------------------------ *
+ * THE FIGHT
+ * ------------------------------------------------------------------ */
+Pinball.prototype.QN_FADE    = 1.5;
+Pinball.prototype.QN_WAKE    = 1.7;   /* the plate goes and she stands up */
+Pinball.prototype.QN_SHATTER = 1.8;   /* her body comes apart */
+Pinball.prototype.QN_WIN     = 2.1;   /* the room comes down */
+
+Pinball.prototype.inQueen = function () { return !!(this.qn && this.qn.live); };
+
+/** The way out, in world units. */
+Pinball.prototype.qnExit = function () {
+  return [QX.EXIT_X, T.ROOM_QUEEN * T.PITCH + QX.EXIT_Y];
+};
+
+/** Where a minion is right now. side is -1 (left) or 1 (right). */
+Pinball.prototype.qnMinionAt = function (m) {
+  var y0 = T.ROOM_QUEEN * T.PITCH;
+  var s = this.qn;
+  if (m.orbit) {
+    /* AFTER SHE WAKES THEY CIRCLE HER instead of shuttling. Different
+       motion, not a faster version of the same one -- a player who has
+       learned to lead a sideways target has to learn this one. */
+    var a = m.phase + s.clock * 1.15 * m.side;
+    return [QX.Q_X + Math.cos(a) * 1.72,
+            y0 + QX.CORE_Y + Math.sin(a) * 1.05];
+  }
+  return [m.base + Math.sin(s.clock * QX.M_RATE + m.phase) * QX.M_SWING,
+          y0 + QX.M_Y];
+};
+
+Pinball.prototype.startQueen = function () {
+  if (this.qn && this.qn.live) return;
+  var lives = QX.LIVES;
+  this.qn = {
+    live: true, phase: 'fade', t: this.QN_FADE, clock: 0,
+    lives: lives, livesMax: lives,
+    plate: 0, core: 0,
+    /* Two of them, mirrored, out of step so they never line up. */
+    court: [
+      { side: -1, base: QX.M_X,        phase: 0,          hp: QX.MINION_HP, act: 0, dead: 0, orbit: false },
+      { side:  1, base: T.W - QX.M_X,  phase: Math.PI * 0.8, hp: QX.MINION_HP, act: 0, dead: 0, orbit: false }
+    ],
+    lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
+    shake: 0, shards: [],
+    held: Math.min(3, this.balls.length + (this.pendingBalls || 0))
+  };
+  this.pendingBalls = 0;
+  this.freezeTable();
+  this.shake = 24;
+  this.events.push({ type: 'qnEnter' });
+  this.talk("THE QUEEN'S CHAMBER", 3.2);
+  if (global.PBQueenArt) global.PBQueenArt.preload();
+};
+
+/** One ball, out of the hole at the top left. */
+Pinball.prototype.qnServe = function () {
+  if (this.qn) { this.qn.still = 0; this.qn.nudged = false; }
+  var y0 = T.ROOM_QUEEN * T.PITCH;
+  while (this.balls.length) {
+    var b = this.balls.pop();
+    this.world.destroyBody(b);
+    if (b === this.ball) this.ball = null;
+  }
+  var nb = this.addBall(QX.SPAWN[0], y0 + QX.SPAWN[1]);
+  if (!nb) { if (this.qn) this.qn.owed = true; return; }
+  if (this.qn) this.qn.owed = false;
+  nb.setLinearVelocity(Vec2(0, 0));           /* it drops; nothing pushes it */
+  nb._played = T.ROOM_QUEEN;
+  nb._deck = T.ROOM_QUEEN;
+  this.ready = false; this.plunger = 0; this.plungerHeld = false;
+  this.floor = T.ROOM_QUEEN;
+};
+
+Pinball.prototype.endQueen = function (won) {
+  if (!this.qn) return;
+  var give = Math.max(1, this.qn.held || 1);
+  this.qn = null;
+  this.clearBullets && this.clearBullets(T.ROOM_QUEEN);
+  this.floor = T.DECKS - 1;
+
+  while (this.balls.length) {
+    var b = this.balls.pop();
+    this.world.destroyBody(b);
+    if (b === this.ball) this.ball = null;
+  }
+  for (var i = 0; i < give; i++) {
+    var nb = this.addBall(T.W / 2 + (i - 1) * 0.45, (T.DECKS - 1) * T.PITCH + 5.60);
+    if (nb) {
+      nb.setLinearVelocity(Vec2((i - 1) * 2.0, -3.0));
+      nb._played = T.DECKS - 1;
+      nb._deck = T.DECKS - 1;
+    }
+  }
+  this.multiball = this.balls.length > 1;
+  this.ballSave = Math.max(this.ballSave, 8);
+  this.arena = false;
+  this.pendingBalls = 0;
+  this.wardenLock = true;
+  this.wardenLockAt = this.clock;
+  this.wardenHits = 0;
+
+  if (won) {
+    var v = 5000000 * (1 + (this.raidLevel || 0));
+    this.add(v);
+    this.bumpMult(20, 'THE QUEEN IS DEAD');
+    this.shake = Math.max(this.shake, 18);
+    this.talk('BACK TO THE CRYPT', 4.0);
+  } else {
+    this.events.push({ type: 'qnOut' });
+    this.talk('THE COURT HOLDS - SHE WILL BE WHOLE AGAIN', 3.4);
+  }
+};
+
+/* Flat and small, for the reason the Seraphim's are: the boss pays in
+   progress, not in points. Points per minute on this table already
+   climbs 139x with game length. */
+var QN_PTS = { minion: 30000, plate: 60000, core: 80000 };
+
+/* ------------------------------------------------------------------ *
+ * THROWING
+ * ------------------------------------------------------------------ */
+/**
+ * A minion puts a weapon in the air.
+ *
+ * Aimed at the ball rather than led, which is the bullet system's own
+ * rule: leading is what turns a readable pattern into an unfair one.
+ * The four weapons differ in SPEED AND SIZE rather than in behaviour,
+ * so a glance at what is coming tells you how long you have.
+ */
+var WEAPON = [
+  { speed: 5.2, r: 0.17 },   /* the saw disc: big and slow */
+  { speed: 8.6, r: 0.10 },   /* the shuriken: fast and small */
+  { speed: 6.4, r: 0.14 },   /* the spiked ring */
+  { speed: 4.4, r: 0.19 }    /* the orb: the slowest thing in the room */
+];
+
+Pinball.prototype.qnThrow = function (x, y, kind) {
+  var w = WEAPON[kind & 3];
+  var b = this.nearestBall(x, y);
+  if (!b) return;
+  var p = b.getPosition();
+  var dx = p.x - x, dy = p.y - y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+  this.fireBullet(x, y, dx / d * w.speed, dy / d * w.speed, w.r, kind & 3);
+  this.events.push({ type: 'qnThrow', kind: kind & 3 });
+};
+
+/* ------------------------------------------------------------------ *
+ * HITS
+ * ------------------------------------------------------------------ */
+Pinball.prototype.qnHitMinion = function (ball, m, i) {
+  var s = this.qn;
+  var at = this.qnMinionAt(m);
+  var p = ball.getPosition();
+  var v = ball.getLinearVelocity();
+  /* Off the figure, away from its centre -- it is a body, not a wall. */
+  var dx = p.x - at[0], dy = p.y - at[1], L = Math.sqrt(dx * dx + dy * dy) || 1;
+  var sp = Math.max(9, Math.sqrt(v.x * v.x + v.y * v.y));
+  ball.setLinearVelocity(Vec2(dx / L * sp * 0.86, dy / L * sp * 0.86));
+
+  m.hp--;
+  m.act = 0.5;                       /* the throwing pose */
+  this.add(QN_PTS.minion);
+  this.jolt(5);
+  s.shake = 1;
+  /* It throws BECAUSE it was hit, which is what makes hitting one a
+     decision rather than a free counter. */
+  this.qnThrow(at[0], at[1], (i * 2 + m.hp) & 3);
+  this.events.push({ type: 'qnMinion', hp: m.hp });
+
+  if (m.hp > 0) { this.talk('THE COURT ANSWERS', 1.3); return; }
+
+  m.dead = 1;
+  this.qnShards(at[0], at[1], 7);
+  this.shake = Math.max(this.shake, 20);
+  this.events.push({ type: 'qnMinionDown' });
+  var alive = 0;
+  for (var k = 0; k < s.court.length; k++) if (!s.court[k].dead) alive++;
+  if (alive) { this.talk('ONE DOWN', 2.0); return; }
+  s.phase = 'plate';
+  this.talk('THE COURT IS DOWN - BREAK THE PLATE', 3.0);
+  this.events.push({ type: 'qnPlate' });
+};
+
+Pinball.prototype.qnHitPlate = function (ball, speed) {
+  var s = this.qn;
+  var y0 = T.ROOM_QUEEN * T.PITCH;
+  var p = ball.getPosition();
+  var v = ball.getLinearVelocity();
+  /* Straight back off it, always: the plate is armour and armour does
+     not absorb. */
+  ball.setLinearVelocity(Vec2(v.x * 0.5, -Math.abs(v.y) * 0.9 - 3.0));
+
+  if (speed < QX.HARD) {
+    /*
+     * IT RINGS. Nothing else happens, and the sound says so -- this
+     * is the one place on the table where a shot can be right in aim
+     * and wrong in weight.
+     */
+    s.ring = 0.35;
+    this.jolt(3);
+    this.events.push({ type: 'qnRing' });
+    this.talk('NOT HARD ENOUGH', 1.6);
+    return;
+  }
+  s.plate++;
+  this.add(QN_PTS.plate);
+  this.shake = Math.max(this.shake, 22);
+  this.jolt(9);
+  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 5);
+  this.events.push({ type: 'qnPlateHit', n: s.plate, of: QX.PLATE_HP });
+  if (s.plate < QX.PLATE_HP) { this.talk('IT CRACKS', 1.8); return; }
+
+  /* The plate is gone and she stands up. */
+  s.phase = 'wake';
+  s.t = this.QN_WAKE;
+  this.freezeTable();
+  this.shake = 34;
+  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 12);
+  this.events.push({ type: 'qnWake' });
+  this.talk('SHE WAKES', 3.0);
+};
+
+Pinball.prototype.qnHitCore = function (ball) {
+  var s = this.qn;
+  var y0 = T.ROOM_QUEEN * T.PITCH;
+  var p = ball.getPosition();
+  var v = ball.getLinearVelocity();
+  var dx = p.x - QX.CORE_X, dy = p.y - (y0 + QX.CORE_Y);
+  var L = Math.sqrt(dx * dx + dy * dy) || 1;
+  var sp = Math.max(10, Math.sqrt(v.x * v.x + v.y * v.y));
+  ball.setLinearVelocity(Vec2(dx / L * sp * 0.88, dy / L * sp * 0.88));
+
+  s.core++;
+  this.add(QN_PTS.core);
+  this.jolt(7);
+  s.shake = 1.2;
+  this.events.push({ type: 'qnCore', n: s.core, of: QX.CORE_HP });
+  if (s.core < QX.CORE_HP) {
+    this.talk('SHE FEELS IT - ' + s.core + '/' + QX.CORE_HP, 1.4);
+    return;
+  }
+  s.phase = 'shatter';
+  s.t = this.QN_SHATTER;
+  this.freezeTable();
+  this.shake = 40;
+  this.qnShards(QX.Q_X, y0 + QX.CORE_Y, 18);
+  this.events.push({ type: 'qnShatter' });
+  this.talk('SHE COMES APART', 3.0);
+};
+
+/** Debris, which the renderer draws and the engine owns. */
+Pinball.prototype.qnShards = function (x, y, n) {
+  var s = this.qn;
+  if (!s) return;
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * Math.PI * 2;
+    var sp = 1.6 + Math.random() * 4.2;
+    s.shards.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+                    rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 9,
+                    t: 0, life: 0.8 + Math.random() * 0.7, k: (Math.random() * 6) | 0 });
+  }
+  /* A hard ceiling, because a room that throws debris on every hit can
+     otherwise accumulate it faster than it sheds it. */
+  if (s.shards.length > 90) s.shards.splice(0, s.shards.length - 90);
+};
+
+/* ------------------------------------------------------------------ *
+ * THE TICK
+ * ------------------------------------------------------------------ */
+Pinball.prototype.stepQueen = function (dt) {
+  var s = this.qn;
+  if (!s || !s.live) return;
+  var y0 = T.ROOM_QUEEN * T.PITCH;
+  s.clock += dt;
+  if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
+  if (s.ring > 0)  s.ring  = Math.max(0, s.ring - dt * 3);
+
+  /* Debris, wherever we are in the fight. */
+  for (var d = s.shards.length - 1; d >= 0; d--) {
+    var sh = s.shards[d];
+    sh.t += dt;
+    if (sh.t >= sh.life) { s.shards.splice(d, 1); continue; }
+    sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    sh.vy -= 7.0 * dt;                 /* they fall */
+    sh.rot += sh.spin * dt;
+  }
+
+  /* --- the beats that are not played ----------------------------- */
+  if (s.phase === 'fade') {
+    s.t -= dt;
+    if (s.t <= 0) {
+      this.thawTable();
+      this.qnServe();
+      s.phase = 'court';
+      this.talk('KILL THE COURT FIRST', 2.8);
+      this.events.push({ type: 'qnBegin' });
+    }
+    return;
+  }
+  if (s.phase === 'won') {
+    s.t -= dt;
+    var wk = 1 - Math.max(0, s.t) / this.QN_WIN;
+    this.shake = Math.max(this.shake, 8 + 34 * wk * wk);
+    if (s.t <= 0) this.endQueen(true);
+    return;
+  }
+
+  /* --- the ball, and whether there still is one ------------------- */
+  var b = this.balls[0];
+  if (b && !(isFinite(b.getPosition().x) && isFinite(b.getPosition().y))) {
+    this.world.destroyBody(b); this.balls.splice(0, 1);
+    if (b === this.ball) this.ball = null;
+    this.qnDrained(); return;
+  }
+  if (b && b.getPosition().y < y0 - 0.30) {
+    this.world.destroyBody(b); this.balls.splice(0, 1);
+    if (b === this.ball) this.ball = null;
+    this.qnDrained(); return;
+  }
+  if (!b && s.owed) { this.qnServe(); return; }
+  if (!b) { this.qnDrained(); return; }
+
+  /* A ball that has stopped is a dead room -- see the Seraphim's. */
+  var vv = b.getLinearVelocity();
+  var speed = Math.sqrt(vv.x * vv.x + vv.y * vv.y);
+  if (speed < 0.45) {
+    s.still = (s.still || 0) + dt;
+    if (s.still > 2 && !s.nudged) {
+      s.nudged = true;
+      b.setLinearVelocity(Vec2((Math.random() - 0.5) * 7, -4.5));
+      this.jolt(4);
+      this.talk('SHAKE IT LOOSE', 1.6);
+    } else if (s.still > 5) {
+      this.world.destroyBody(b); this.balls.splice(0, 1);
+      if (b === this.ball) this.ball = null;
+      this.qnDrained(); return;
+    }
+  } else { s.still = 0; s.nudged = false; }
+
+  /* --- the two timed beats that still need the ball watched ------- */
+  if (s.phase === 'wake') {
+    s.t -= dt;
+    this.shake = Math.max(this.shake, 6 + 18 * (1 - Math.max(0, s.t) / this.QN_WAKE));
+    if (s.t <= 0) {
+      s.phase = 'core';
+      this.thawTable();
+      /* The court comes back, in their throwing poses, circling. */
+      for (var c = 0; c < s.court.length; c++) {
+        s.court[c].dead = 0; s.court[c].hp = 1; s.court[c].orbit = true;
+        s.court[c].phase = c * Math.PI;
+      }
+      s.volleyAt = s.clock + 1.6;
+      this.talk('THE COURT RETURNS - HIT HER CHEST', 3.2);
+      this.events.push({ type: 'qnCoreLit' });
+    }
+    return;
+  }
+  if (s.phase === 'shatter') {
+    s.t -= dt;
+    this.shake = Math.max(this.shake, 34 * Math.max(0, 1 - (1 - s.t / this.QN_SHATTER) * 1.1) + 4);
+    if (s.t <= 0) {
+      s.phase = 'exit';
+      this.thawTable();
+      this.clearBullets && this.clearBullets(T.ROOM_QUEEN);
+      this.talk('THE WAY OUT IS ABOVE HER', 3.0);
+      this.events.push({ type: 'qnExitLit' });
+    }
+    return;
+  }
+
+  var p = b.getPosition();
+
+  /* --- the court ------------------------------------------------- */
+  if (s.phase === 'court' || s.phase === 'core') {
+    for (var i = 0; i < s.court.length; i++) {
+      var m = s.court[i];
+      if (m.act > 0) m.act = Math.max(0, m.act - dt);
+      if (m.dead) continue;
+      var at = this.qnMinionAt(m);
+      if (Math.abs(p.x - at[0]) < QX.M_HALF_X && Math.abs(p.y - at[1]) < QX.M_HALF_Y
+          && this.clock - s.lastHit >= QX.GAP) {
+        s.lastHit = this.clock;
+        /* AFTER SHE WAKES THE COURT IS A HAZARD, NOT A TARGET. They
+           are back on one hit each and they throw when struck, but
+           killing them again does not advance anything -- the fight is
+           her now, and a player who spends the phase clearing adds is
+           a player who has not noticed. */
+        this.qnHitMinion(b, m, i);
+        return;
+      }
+    }
+  }
+
+  /* --- her ------------------------------------------------------- */
+  if (s.phase === 'plate') {
+    if (Math.abs(p.x - QX.PLATE_X) < QX.PLATE_W * 0.42
+        && Math.abs(p.y - (y0 + QX.PLATE_Y)) < QX.PLATE_W * 0.34
+        && this.clock - s.lastPlate >= QX.GAP) {
+      s.lastPlate = this.clock;
+      this.qnHitPlate(b, speed);
+    }
+    return;
+  }
+
+  if (s.phase === 'core') {
+    var cdx = p.x - QX.CORE_X, cdy = p.y - (y0 + QX.CORE_Y);
+    if (Math.sqrt(cdx * cdx + cdy * cdy) < QX.CORE_R
+        && this.clock - s.lastPlate >= QX.GAP) {
+      s.lastPlate = this.clock;
+      this.qnHitCore(b);
+      return;
+    }
+    /* AND SHE THROWS. A spread rather than an aimed shot, because by
+       now there are two of them aiming and a third aimed shot would
+       simply be unavoidable. */
+    if (s.clock >= s.volleyAt) {
+      s.volleyAt = s.clock + 2.4;
+      var bb = this.nearestBall(QX.CORE_X, y0 + QX.CORE_Y);
+      if (bb) {
+        var bp = bb.getPosition();
+        var aim = Math.atan2(bp.y - (y0 + QX.CORE_Y), bp.x - QX.CORE_X);
+        this.fireArc(QX.CORE_X, y0 + QX.CORE_Y, 3, 5.6, 0.14, aim, 0.75);
+        this.events.push({ type: 'qnVolley' });
+      }
+    }
+    return;
+  }
+
+  if (s.phase === 'exit') {
+    var ex = this.qnExit();
+    var edx = p.x - ex[0], edy = p.y - ex[1];
+    if (Math.sqrt(edx * edx + edy * edy) < QX.EXIT_R) {
+      s.phase = 'won';
+      s.t = this.QN_WIN;
+      for (var q = 0; q < this.balls.length; q++) {
+        var qb = this.balls[q];
+        qb.setLinearVelocity(Vec2(0, 0));
+        qb.setAngularVelocity(0);
+        qb.setPosition(Vec2(ex[0], ex[1]));
+      }
+      this.freezeTable();
+      this.shake = 32;
+      this.jolt(12);
+      this.events.push({ type: 'qnWin' });
+      this.talk('THE QUEEN IS DEAD', 3.4);
+    }
+  }
+};
+
+/** A ball lost in the chamber. Costs a life, never progress. */
+Pinball.prototype.qnDrained = function () {
+  var s = this.qn;
+  if (!s || !s.live) return false;
+  if (s.phase === 'fade' || s.phase === 'won') return true;
+  if (this.clock - (s.lostAt || -9) < 0.5) return true;
+  s.lostAt = this.clock;
+  s.lives--;
+  this.clearBullets && this.clearBullets(T.ROOM_QUEEN);
+  this.events.push({ type: 'qnLife', left: s.lives });
+  if (s.lives <= 0) { this.endQueen(false); return true; }
+  this.talk(s.lives + (s.lives === 1 ? ' BALL LEFT' : ' BALLS LEFT'), 2.6);
+  this.qnServe();
+  return true;
+};
+
+/** The standing instruction, while the fight runs. */
+Pinball.prototype.qnGoal = function () {
+  var s = this.qn;
+  if (!s || !s.live) return '';
+  if (s.phase === 'fade')    return "THE QUEEN'S CHAMBER";
+  if (s.phase === 'court') {
+    var left = 0;
+    for (var i = 0; i < s.court.length; i++) if (!s.court[i].dead) left += s.court[i].hp;
+    return 'KILL THE COURT  ' + left + ' LEFT';
+  }
+  if (s.phase === 'plate')   return 'BREAK THE PLATE - HIT IT HARD  '
+                                  + s.plate + '/' + QX.PLATE_HP;
+  if (s.phase === 'wake')    return 'SHE WAKES';
+  if (s.phase === 'core')    return 'HER CHEST  ' + s.core + '/' + QX.CORE_HP;
+  if (s.phase === 'shatter') return 'SHE COMES APART';
+  if (s.phase === 'exit')    return 'SHOOT THE HALO';
+  if (s.phase === 'won')     return 'THE QUEEN IS DEAD';
+  return '';
+};
+
+Pinball.QN_NAME = "THE QUEEN'S CHAMBER";
+
+})(typeof window !== 'undefined' ? window : globalThis);
