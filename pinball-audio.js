@@ -1567,6 +1567,21 @@ function sxSnap() {
   }
 }
 
+/* Two things being dragged in from somewhere else. Two passes,
+   offset, because they arrive on opposite diagonals and should not
+   read as one sound. Rising the whole way, and the pitch does not
+   resolve until they land. */
+function sxSummon() {
+  if (!ctx) return;
+  duck(0.5, 1.1, 0.5);
+  noise({ type: 'bandpass', f: 140, f2: 2400, fd: 1.25, q: 5.0, d: 1.3,
+          g: 0.30, a: 0.55, prio: 9 });
+  noise({ type: 'bandpass', f: 180, f2: 3100, fd: 1.1, q: 6.5, d: 1.15,
+          g: 0.24, a: 0.50, at: 0.14, prio: 8 });
+  tone({ w: 'sawtooth', f: SX_ROOT * 0.75, f2: SX_ROOT * 6, a: 0.70, d: 1.25,
+         pd: 1.2, g: 0.26, lp: 600, lp2: 4200, bus: mechBus, prio: 8 });
+}
+
 /* The rings come out. */
 function sxRings() {
   if (!ctx) return;
@@ -1683,6 +1698,7 @@ PBAudio.event = function (e, game) {
     case 'sxOpen':      sxFace(e.n, e.of); break;
     case 'sxOpening':   sxOpening(); break;
     case 'sxSnap':      sxSnap(); break;
+    case 'sxSummon':    sxSummon(); break;
     case 'sxRings':     sxRings(); break;
     case 'sxBlade':     sxBlade(e.ring, e.n, e.of); break;
     case 'sxBreak':     sxBreak(); break;

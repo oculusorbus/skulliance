@@ -2079,6 +2079,10 @@ View.prototype.drawSeraphim = function () {
    */
   var core = g.sxCore ? g.sxCore() : [cx, cy];
   var kx = this.px(core[0]), ky = this.py(core[1]);
+  /* And the BIG hole in the board, up in the halo above the face: the
+     way out, and the only thing the white circle ever marks. */
+  var exit = g.sxExit ? g.sxExit() : core;
+  var ex = this.px(exit[0]), ey = this.py(exit[1]);
 
   /*
    * THE FADE. The chamber rises out of black rather than cutting to
@@ -2205,15 +2209,35 @@ View.prototype.drawSeraphim = function () {
   /* The rings, each one image, each at its own angle -- they slow
      apart, so one shared angle would show a spent ring keeping pace
      with a live one. */
-  if (s.phase === 'rings' && A) {
-    ring(A.get('ringOut'), SX.R_OUT * s.rO, 1.15, s.angO);
-    ring(A.get('ringIn'),  SX.R_IN  * s.rI, 1.15, s.angI);
+  if ((s.phase === 'rings' || s.phase === 'summon') && A) {
+    /*
+     * THEY ARE DRAGGED IN FROM OUTSIDE THE ROOM.
+     *
+     * "Maybe the saw blade should assemble from different directions
+     * off screen... like they were being sucked in and magnetized and
+     * pulled to the face, and then they begin spinning violently."
+     *
+     * Opposite diagonals, so you read two objects arriving rather than
+     * one effect switching on, and a cubed approach so the first half
+     * of the beat barely moves them and the last few frames are a
+     * snatch. A magnet, not a delivery.
+     */
+    var pull = (s.phase === 'summon') ? Math.max(0, Math.min(1, s.pull || 0)) : 1;
+    var come = 1 - Math.pow(pull, 3);
+    ring(A.get('ringOut'), SX.R_OUT * s.rO, 1.15, s.angO, come, -0.78, 0.62);
+    ring(A.get('ringIn'),  SX.R_IN  * s.rI, 1.15, s.angI, come,  0.80, -0.60);
   }
-  function ring(im, radius, scale, ang) {
+  function ring(im, radius, scale, ang, come, dirx, diry) {
     if (!im || radius <= 0.01) return;
-    var w = 2 * radius * PPU * scale, h = w * (im.height / im.width);
+    come = come || 0;
+    /* Bigger and fainter the further out it still is, which reads as
+       distance without a second camera. */
+    var grow = 1 + come * 1.5;
+    var w = 2 * radius * PPU * scale * grow, h = w * (im.height / im.width);
+    var travel = come * 7.0 * PPU;
     ctx.save();
-    ctx.translate(kx, ky);
+    if (come > 0.001) ctx.globalAlpha = Math.max(0, 1 - come * 0.85);
+    ctx.translate(kx + dirx * travel, ky - diry * travel);
     ctx.rotate(ang);
     ctx.drawImage(im, -w / 2, -h / 2, w, h);
     ctx.restore();
@@ -2222,13 +2246,13 @@ View.prototype.drawSeraphim = function () {
   /* THE CORE, once there is nothing in front of it. A lit ring rather
      than a label: it is the only thing left to aim at. */
   if (s.phase === 'core') {
-    var r = SX.CORE_R * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
+    var r = SX.EXIT_R * PPU * (1 + 0.06 * Math.sin(g.clock * 7));
     ctx.save();
     ctx.lineWidth = Math.max(2, 3 * LW);
     ctx.strokeStyle = '#d8c9a8';
-    ctx.beginPath(); ctx.arc(kx, ky, r, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, r, 0, 7); ctx.stroke();
     ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.arc(kx, ky, r * 1.5, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, r * 1.5, 0, 7); ctx.stroke();
     ctx.restore();
   }
 

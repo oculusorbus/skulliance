@@ -79,49 +79,53 @@ var SX = {
      pinball-seraphim-room.js. The room file is what actually sets it. */
   BAT_Y: 2.70,
   /*
-   * THE ONE ANCHOR: THE HOLE IN THE BOARD.
+   * THERE ARE TWO HOLES IN THIS ROOM AND THEY DO DIFFERENT JOBS.
    *
-   * "The glowing white circle isn't lining up with the big hole...
-   * really at this point it seems like we just need to focus on
-   * centering elements so that everything's cohesive."
+   * THE FACE'S CORE is the one the rings guard. It is painted into the
+   * open-face plate, so it travels with the face wherever the face is
+   * hung, and it is what the rings turn about: "the rings need to be
+   * perfectly centered over the hole on the face."
    *
-   * Right, and the fix is to stop having several centres. The room's
-   * own painting has a hole in it -- that is the hole, it cannot move,
-   * and everything else registers to it: the rings turn about it, the
-   * core shot is measured to it, the ejector throws out of it, and the
-   * FACE IS POSITIONED SO ITS OWN PAINTED CORE LANDS ON IT.
+   * THE BIG HOLE IN THE BOARD is the way out. It is painted into the
+   * room itself, up in the halo ABOVE the face -- the face sits on the
+   * shoulders, below it -- and it is what the white circle marks once
+   * the Seraphim is gone: "the big hole is what you need to shoot to
+   * transition back to the game."
    *
-   * Measured off bg.png, not eyeballed: the only round near-black blob
-   * in the halo, 78 x 78 pixels at 0.96 roundness, centred at u 0.4964
-   * v 0.2503 of 832 x 1248 and stable at every threshold from 6 to 14.
-   * The plate fills the room's window, so u and v are simply fractions
-   * of 6.00 by 9.00.
+   * I briefly hung the face off the big hole, which moved it off the
+   * shoulders. It stays where it was put; only the exit marker was
+   * ever in the wrong place.
    */
-  CORE_X: 2.978,                     /* 0.4964 * 6.00 */
-  CORE_Y: 6.747,                     /* (1 - 0.2503) * 9.00 */
-  /* The painted hole's radius, 39px of 832, which is what the core
-     shot is measured against rather than a number picked to feel
-     right: the target IS the hole in the picture. */
-  CORE_R: 0.281,
 
+  /* The face: where it hangs and how big it is. Set in
+     admin-seraphim.php against the art, read from the room file. */
+  HEAD_W: 1.60,
+  HEAD_X: 3.00,
+  HEAD_Y: 6.12,
   /*
-   * WHERE THE HOLE IS INSIDE THE FACE, as a fraction of that plate.
-   * Measured the same way off h2.png: 3,874 opaque near-black pixels
-   * centred at (418.3, 516.3) of 864 x 1152. Left of the plate's
-   * centre and high of it, because the face has a jaw under the core
-   * and a crown over it.
-   *
-   * This is not a position. It is the offset that DERIVES one -- see
-   * cfg(), which places the face so this point lands on the board's
-   * hole. Nothing reads it directly.
+   * The painted core's position inside that plate, as a fraction of
+   * it. Measured off h2.png rather than eyeballed: 3,874 opaque
+   * near-black pixels centred at (418.3, 516.3) of 864 x 1152. Left of
+   * the plate's centre and high of it, because the face has a jaw
+   * under the core and a crown over it.
    */
   CORE_U: 0.4841,
   CORE_V: 0.4482,
 
-  /* The face's size, and the centre cfg() computes from the two above. */
-  HEAD_W: 1.60,
-  HEAD_X: 3.00,
-  HEAD_Y: 6.12,
+  /*
+   * The way out, in room-local units. Measured off bg.png the same
+   * way: the only round near-black blob in the halo, 78 x 78 pixels at
+   * 0.96 roundness, centred at u 0.4964 v 0.2503 of 832 x 1248 and
+   * stable at every threshold from 6 to 14. The plate fills the room's
+   * window, so u and v are simply fractions of 6.00 by 9.00.
+   *
+   * EXIT_R is that hole's own 39px radius. The shot is measured
+   * against the painted hole rather than a number picked to feel
+   * right: the target IS the hole in the picture.
+   */
+  EXIT_X: 2.978,
+  EXIT_Y: 6.747,
+  EXIT_R: 0.281,
 
   /* The counters, in the owner's words. */
   FACE_HITS: 4,
@@ -149,8 +153,17 @@ Pinball.SX = SX;
  * and v flips, because the picture measures downward and the world
  * measures up.
  */
+/** The painted core inside the face: what the rings guard and turn about. */
 Pinball.prototype.sxCore = function () {
-  return [SX.CORE_X, T.DECKS * T.PITCH + SX.CORE_Y];
+  var H = global.SX_HEAD;
+  var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
+  return [SX.HEAD_X + (SX.CORE_U - 0.5) * SX.HEAD_W,
+          T.DECKS * T.PITCH + SX.HEAD_Y + (0.5 - SX.CORE_V) * SX.HEAD_W * asp];
+};
+
+/** The big hole in the board, above the face: the way back to the Vault. */
+Pinball.prototype.sxExit = function () {
+  return [SX.EXIT_X, T.DECKS * T.PITCH + SX.EXIT_Y];
 };
 
 function cfg() {
@@ -167,20 +180,6 @@ function cfg() {
   SX.GAP    = num('gap', SX.GAP);
   var r = room();
   if (r && r.spawn && r.spawn.length === 2) SX.SPAWN = r.spawn;
-
-  /*
-   * AND THE FACE IS HUNG ON THE HOLE, not placed beside it.
-   *
-   * Its painted core sits at (CORE_U, CORE_V) of its own plate, so the
-   * plate's centre has to go wherever puts that point on the board's
-   * hole. Derived rather than tuned, which means resizing the face
-   * cannot knock it out of register -- the only way to move it now is
-   * to move the hole, and the hole is in the painting.
-   */
-  var H = global.SX_HEAD;
-  var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
-  SX.HEAD_X = SX.CORE_X - (SX.CORE_U - 0.5) * SX.HEAD_W;
-  SX.HEAD_Y = SX.CORE_Y - (0.5 - SX.CORE_V) * SX.HEAD_W * asp;
 }
 cfg();
 
@@ -325,6 +324,21 @@ Table.prototype.buildSeraphim = function () {
 Pinball.prototype.SX_FADE  = 1.5;   /* the table dims and the chamber rises */
 Pinball.prototype.SX_OPEN  = 1.1;   /* the face cracks and splits */
 Pinball.prototype.SX_BREAK = 1.4;   /* it comes apart */
+/*
+ * THE RINGS ARRIVE, THEY DO NOT APPEAR.
+ *
+ * "I'm wondering if maybe the saw blade should assemble from different
+ * directions off screen... like they were being sucked in and
+ * magnetized and pulled to the face, and then they begin spinning
+ * violently."
+ *
+ * Which is the same note as the face opening, one beat later: a thing
+ * that switches on has no weight. So they come from outside the room,
+ * on opposite diagonals so you see two objects and not one effect,
+ * slowly at first and then far too fast -- a magnet, not a delivery --
+ * and they are already turning when they land.
+ */
+Pinball.prototype.SX_SUMMON = 1.30;
 
 /** Is the player in the chamber right now? */
 Pinball.prototype.inSeraphim = function () { return !!(this.sx && this.sx.live); };
@@ -557,11 +571,13 @@ Pinball.prototype.sxHitFace = function (ball, poly) {
   this.add(SX_PTS.open);
   this.events.push({ type: 'sxOpen', n: s.open, of: SX.OPEN_HITS });
   if (s.open >= SX.OPEN_HITS) {
-    s.phase = 'rings';
+    s.phase = 'summon';
+    s.t = this.SX_SUMMON;
+    s.pull = 0;
     s.rO = 1; s.rI = 1;
-    this.shake = 18;
-    this.events.push({ type: 'sxRings' });
-    this.talk('THE RINGS COME OUT', 2.8);
+    this.shake = 10;
+    this.events.push({ type: 'sxSummon' });
+    this.talk('SOMETHING IS BEING PULLED IN', 2.6);
   } else {
     this.talk('THE CORE - ' + s.open + '/' + SX.OPEN_HITS, 1.4);
   }
@@ -758,6 +774,30 @@ Pinball.prototype.stepSeraphim = function (dt) {
     if (s.t <= 0) { s.phase = 'open'; this.talk('THE CORE IS SHOWING', 2.2); }
     return;
   }
+  if (s.phase === 'summon') {
+    s.t -= dt;
+    s.pull = 1 - Math.max(0, s.t) / this.SX_SUMMON;
+    /*
+     * ALREADY TURNING ON THE WAY IN, and turning too fast when they
+     * land -- the overspeed is what makes the arrival violent rather
+     * than tidy. It bleeds off over the first second of the fight.
+     */
+    var sp = SX.SPIN * (0.25 + 2.1 * s.pull * s.pull);
+    s.angO += dt * sp;
+    s.angI -= dt * sp;
+    /* The pull tightens all the way to the snap. */
+    this.shake = Math.max(this.shake, 3 + 9 * s.pull * s.pull);
+    if (s.t <= 0) {
+      s.phase = 'rings';
+      s.pull = 1;
+      s.spinUp = 1.9;                  /* decays in stepSeraphim's rings beat */
+      this.shake = 34;
+      this.jolt(10);
+      this.events.push({ type: 'sxRings' });
+      this.talk('THE RINGS ARE OUT - STRIP THEM', 2.8);
+    }
+    return;
+  }
   if (s.phase === 'breaking') {
     s.t -= dt;
     if (s.t <= 0) {
@@ -772,9 +812,11 @@ Pinball.prototype.stepSeraphim = function (dt) {
   if (s.phase === 'rings') {
     /* "If you run the fight you can see how they slow down, the code
        is already working" -- the same curve the room uses: strength
-       drives speed, so a ring on its last blade is barely turning. */
-    s.angO += dt * SX.SPIN * (0.35 + 0.65 * s.rO);
-    s.angI -= dt * SX.SPIN * (0.35 + 0.65 * s.rI);
+       drives speed, so a ring on its last blade is barely turning.
+       The arrival's overspeed sits on top of it and bleeds away. */
+    s.spinUp = Math.max(1, (s.spinUp || 1) - dt * 1.1);
+    s.angO += dt * SX.SPIN * s.spinUp * (0.35 + 0.65 * s.rO);
+    s.angI -= dt * SX.SPIN * s.spinUp * (0.35 + 0.65 * s.rI);
   }
 
   var p = b.getPosition();
@@ -831,8 +873,13 @@ Pinball.prototype.stepSeraphim = function (dt) {
     return;
   }
 
-  if (s.phase === 'core' && dist < SX.CORE_R) {
-    this.endSeraphim(true);
+  if (s.phase === 'core') {
+    /* THE WAY OUT IS THE BOARD'S HOLE, not the face's -- the face is
+       gone by now, and the hole left in the painting is the one the
+       white circle has been marking. */
+    var ex = this.sxExit();
+    var edx = p.x - ex[0], edy = p.y - ex[1];
+    if (Math.sqrt(edx * edx + edy * edy) < SX.EXIT_R) this.endSeraphim(true);
   }
 };
 
@@ -880,6 +927,7 @@ Pinball.prototype.sxGoal = function () {
   if (s.phase === 'face')     return 'BREAK THE FACE  ' + s.face + '/' + SX.FACE_HITS;
   if (s.phase === 'opening')  return 'IT SPLITS';
   if (s.phase === 'open')     return 'THE CORE  ' + s.open + '/' + SX.OPEN_HITS;
+  if (s.phase === 'summon')   return 'IT IS ARMING ITSELF';
   if (s.phase === 'rings') {
     return (s.outer < SX.OUTER_HITS)
       ? 'STRIP THE OUTER RING  ' + s.outer + '/' + SX.OUTER_HITS
