@@ -3142,6 +3142,18 @@ function bindInput(game, canvas) {
     if (code === 'right') game.pressRight(on);
     if (code === 'launch') game.plungerHeld = on;
   }
+  /*
+   * THE NUDGE KEYS FLANK THE FLIPPER KEYS. A and D already flip, so Q
+   * and E are the shoves either side of them and S is the shove
+   * forward -- the hand never leaves the cluster it is already on, and
+   * none of the three is a key the game already means something by.
+   */
+  function nudgeKey(k) {
+    if (k === 'q' || k === 'Q') return [-1, 0.25];
+    if (k === 'e' || k === 'E') return [1, 0.25];
+    if (k === 's' || k === 'S') return [0, 1];
+    return null;
+  }
   function keyCode(e) {
     var k = e.key;
     if (k === 'ArrowLeft' || k === 'a' || k === 'A' || k === 'z' || k === 'Z') return 'left';
@@ -3154,6 +3166,8 @@ function bindInput(game, canvas) {
     return null;
   }
   global.addEventListener('keydown', function (e) {
+    var nk = nudgeKey(e.key);
+    if (nk) { e.preventDefault(); game.nudge(nk[0], nk[1]); return; }
     var c = keyCode(e); if (!c) return; e.preventDefault(); set(c, true);
   });
   global.addEventListener('keyup', function (e) {
@@ -3206,6 +3220,49 @@ function bindInput(game, canvas) {
   canvas.addEventListener('touchstart', onStart, { passive: false });
   canvas.addEventListener('touchend', onEnd, { passive: false });
   canvas.addEventListener('touchcancel', onEnd, { passive: false });
+
+  /*
+   * AND ON A PHONE YOU SHAKE THE PHONE.
+   *
+   * "Maybe we need a tilt gesture..." -- the gesture is the real one.
+   * Every touch on the glass already means a flipper, so there is no
+   * swipe or multi-touch left to spend on this without taking
+   * something away; the accelerometer is the one input the table is
+   * not already using, and shoving the machine IS the action.
+   *
+   * iOS needs permission and will only grant it from inside a user
+   * gesture, so the ask rides the first tap on the board. Declining it
+   * costs nothing: the keys still work, and nothing else on the table
+   * depends on motion.
+   */
+  var lastShake = 0;
+  function onMotion(e) {
+    var a = e.accelerationIncludingGravity || e.acceleration;
+    if (!a) return;
+    var now = (global.performance && performance.now ? performance.now() : Date.now());
+    if (now - lastShake < 260) return;
+    /* Sideways and forward only. Up and down is the player walking. */
+    var ax = a.x || 0, ay = a.y || 0;
+    var mag = Math.sqrt(ax * ax + ay * ay);
+    if (mag < 11) return;                 /* a deliberate shove, not a wobble */
+    lastShake = now;
+    game.nudge(ax / mag, Math.max(0, -ay / mag) * 0.6);
+  }
+  function wantMotion() {
+    if (!global.DeviceMotionEvent) return;
+    var DM = global.DeviceMotionEvent;
+    if (typeof DM.requestPermission === 'function') {
+      DM.requestPermission().then(function (r) {
+        if (r === 'granted') global.addEventListener('devicemotion', onMotion);
+      }).catch(function () {});
+    } else {
+      global.addEventListener('devicemotion', onMotion);
+    }
+  }
+  canvas.addEventListener('touchstart', function once() {
+    canvas.removeEventListener('touchstart', once);
+    wantMotion();
+  }, { passive: true });
 }
 
 /* ------------------------------------------------------------------ *

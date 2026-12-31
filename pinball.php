@@ -212,6 +212,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					<span><kbd>&uarr;</kbd><kbd>Space</kbd> plunger</span>
 					<span><kbd>&rarr;</kbd><kbd>/</kbd> right</span>
 				</div>
+				<?php /* The nudge, and what it costs. A table that can be
+				         shoved has to say so, and has to say the price in the
+				         same breath -- a player who finds TILT without ever
+				         having been told it exists has found a bug. */ ?>
+				<div class="pb-keys pb-nudge">
+					<span><kbd>Q</kbd><kbd>S</kbd><kbd>E</kbd> nudge</span>
+					<span class="dim">shake the phone</span>
+					<span class="warn">four in a row tilts</span>
+				</div>
 				<?php /* ADMIN ONLY, and it says what each key costs. A key that
 				         silently voids the run is worse than no key: the save is
 				         the next thing that mentions it, by which point the game
@@ -352,6 +361,17 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
 /* The admin row. Deliberately NOT .pb-keys: that class is hidden on a
    phone, and a phone is where these are needed most. */
+.pb-nudge { margin-top:3px; opacity:.72; }
+.pb-nudge .dim { opacity:.75; }
+.pb-nudge .warn { color:#e8b14c; }
+/* The legend hides on a phone, but the nudge line is the one piece of
+   it a phone player needs -- it is the only place the shake gesture is
+   ever mentioned. */
+@media (max-width:560px) {
+  .pb-nudge { display:flex !important; justify-content:center; gap:10px;
+    font-size:.5rem; letter-spacing:.05em; }
+  .pb-nudge span:first-child { display:none; }
+}
 .pb-adm { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:6px; }
 .pb-adm button { font:inherit; font-size:.62rem; letter-spacing:.1em; cursor:pointer;
   padding:7px 11px; min-height:34px; min-width:34px; border-radius:4px;

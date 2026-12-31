@@ -1790,6 +1790,35 @@ function sxOut() {
           g: 0.24, a: 0.02, prio: 8 });
 }
 
+/* The cabinet taking a shove: a dull body blow, not a hit on the ball. */
+function nudgeHit() {
+  if (!ctx) return;
+  noise({ type: 'lowpass', f: 260, f2: 90, fd: 0.16, q: 0.7, d: 0.20,
+          g: 0.30, a: 0.0008, bus: mechBus, prio: 7 });
+  noise({ type: 'bandpass', f: 1300, q: 2.0, d: 0.05, g: 0.14, a: 0.0005,
+          bus: mechBus, prio: 6 });
+}
+
+/* And the machine taking the ball off you. Flat, mechanical, final --
+   a relay dropping out, not a musical sting. */
+function tiltHit() {
+  if (!ctx) return;
+  duck(0.4, 0.8, 0.6);
+  noise({ type: 'lowpass', f: 420, f2: 70, fd: 0.55, q: 0.6, d: 0.65,
+          g: 0.42, a: 0.001, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 3; i++) {
+    noise({ type: 'bandpass', f: 900, q: 3.0, d: 0.05, g: 0.24, a: 0.0006,
+            at: i * 0.075, bus: mechBus, prio: 9 });
+  }
+}
+
+/* The table going looking for a ball it has lost track of. */
+function searchHit() {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 700, f2: 300, fd: 0.2, q: 2.5, d: 0.22,
+          g: 0.22, a: 0.002, bus: mechBus, prio: 7 });
+}
+
 PBAudio.event = function (e, game) {
   if (!ctx || off || !e) return;
   var g = game || G;
@@ -1822,6 +1851,9 @@ PBAudio.event = function (e, game) {
     case 'multiball':   multiball(); break;
     case 'drain':       drain(); break;
     case 'knock':       knocker(); break;
+    case 'nudge':       nudgeHit(); break;
+    case 'tilt':        tiltHit(); break;
+    case 'search':      searchHit(); break;
     /* The chamber. See the block above for why it lives an octave
        below every deck. */
     case 'sxEnter':     sxEnter(); break;

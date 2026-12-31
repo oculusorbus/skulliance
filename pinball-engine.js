@@ -2605,11 +2605,11 @@ function Pinball(opts) {
  * still moving on a frozen table is the one the player is holding.
  */
 Pinball.prototype.pressLeft = function (on) {
-  if (this.wphase) on = false;
+  if (this.wphase || this.tilted) on = false;
   for (var i = 0; i < this.decks.length; i++) this.decks[i].flipL.press(on);
 };
 Pinball.prototype.pressRight = function (on) {
-  if (this.wphase) on = false;
+  if (this.wphase || this.tilted) on = false;
   for (var i = 0; i < this.decks.length; i++) this.decks[i].flipR.press(on);
 };
 
@@ -3625,8 +3625,55 @@ Pinball.prototype.stepVisuals = function (dt) {
 
 Pinball.prototype.ballSearch = function (dt) {
   if (this.over || this.bonus || !this.balls.length) { this.searchAt = this.clock; return; }
-  for (var i = 0; i < this.balls.length; i++) {
-    var p = this.balls[i].getPosition();
+  if (this.frozen || this.wphase) return;        /* a cutscene is not a stall */
+
+  /*
+   * A JAM IS PER BALL, AND THE TABLE-WIDE VERSION COULD NOT SEE ONE.
+   *
+   * This used to give up the moment ANY ball was within reach of a
+   * bat, on the reasoning that if something is in play the game is
+   * not stuck. In multiball that is exactly backwards: one ball wedged
+   * in the crossing rails upstairs while two more rattle around the
+   * flippers resets this timer on every single frame, so the jam can
+   * never be found and the stuck ball sits there for the rest of the
+   * game. "Traffic jam lockup."
+   *
+   * So every ball is watched on its own. One that has not moved for
+   * four seconds gets a shove; if that does not free it, the shove
+   * gets harder. Nothing else about the game has to be stalled for a
+   * ball to be stuck.
+   */
+  var i, b, p, v, sp;
+  for (i = 0; i < this.balls.length; i++) {
+    b = this.balls[i];
+    /* A ball a saucer is holding is not stalled -- it is in a device,
+       and that device has its own clock. */
+    if (this.heldBall && this.heldBall.body === b) { b._stuck = 0; continue; }
+    v = b.getLinearVelocity();
+    sp = Math.sqrt(v.x * v.x + v.y * v.y);
+    if (sp > 0.55) { b._stuck = 0; b._shoves = 0; continue; }
+    b._stuck = (b._stuck || 0) + dt;
+    if (b._stuck < 4) continue;
+    b._stuck = 0;
+    b._shoves = (b._shoves || 0) + 1;
+    /* Away from wherever it is wedged: sideways alternating, and
+       always downward, because down is where the flippers are and a
+       freed ball should come back into play rather than further up. */
+    var side = (b._shoves % 2) ? 1 : -1;
+    var kick = 2.4 + 1.6 * b._shoves;
+    b.setLinearVelocity(Vec2(side * kick, -kick * 0.8));
+    this.events.push({ type: 'search' });
+    if (b._shoves === 1) this.talk('BALL SEARCH', 1.4);
+  }
+
+  /*
+   * AND THE WHOLE-TABLE SEARCH STAYS, for the other failure: a ball
+   * that is never still and never comes back -- an orbit it can hold
+   * forever, a nest that keeps re-energising it. That one is not
+   * stuck, it is BUSY, and no per-ball speed test can see it.
+   */
+  for (i = 0; i < this.balls.length; i++) {
+    p = this.balls[i].getPosition();
     var ly = p.y - Math.floor(p.y / T.PITCH) * T.PITCH;
     if (ly < 2.4) { this.searchAt = this.clock; return; }   /* in reach of a bat */
   }
@@ -3637,9 +3684,74 @@ Pinball.prototype.ballSearch = function (dt) {
   this.searchAt = this.clock;
   this.talk('BALL SEARCH', 1.6);
   for (i = 0; i < this.balls.length; i++) {
-    var b = this.balls[i], v = b.getLinearVelocity();
+    b = this.balls[i]; v = b.getLinearVelocity();
     b.setLinearVelocity(Vec2(v.x * 0.35, -Math.abs(v.y) * 0.35 - 2.0 * n));
   }
+};
+
+/* ------------------------------------------------------------------ *
+ * THE NUDGE, AND THE TILT THAT PAYS FOR IT
+ * ------------------------------------------------------------------ *
+ *
+ * "Maybe we need a tilt gesture and key command with thresholds to
+ * prevent abuse like any normal pinball to shake out jams or remedy
+ * down the middle un-battable angles."
+ *
+ * Which is the oldest mechanism in the game and the right answer to
+ * both halves of the problem. A real machine lets you shove it, and
+ * then watches how hard: shove it once and the ball moves, shove it
+ * four times in six seconds and the machine takes the ball off you.
+ *
+ * WHY IT IS NOT JUST A FREE SHAKE. Without the penalty a nudge is a
+ * second pair of flippers and the drain stops being a loss. The
+ * warning ladder is what makes it a RISK rather than a control, and
+ * that is what stops it being used on every ball.
+ *
+ * TILT HERE KILLS THE BAT AND THE SCORE, NOT THE GAME. The bats go
+ * dead and nothing scores until the ball drains, which is the WPC
+ * behaviour; the ball itself is not taken, because a tilt that eats a
+ * ball on a table this punishing would simply mean nobody ever
+ * nudges, and a mechanism nobody uses is not a mechanism.
+ */
+Pinball.prototype.TILT_WINDOW  = 6.0;   /* warnings fade over this */
+Pinball.prototype.TILT_LIMIT   = 3;     /* the fourth one tilts */
+Pinball.prototype.NUDGE_POWER  = 3.4;   /* u/s added to every ball */
+
+Pinball.prototype.nudge = function (dx, dy) {
+  if (this.over || this.tilted || this.frozen || this.wphase) return false;
+  if (this.clock - (this.nudgeAt || -9) < 0.18) return false;   /* no mashing */
+  this.nudgeAt = this.clock;
+
+  /* Warnings decay, so a nudge now and a nudge a minute ago are not
+     the same player doing the same thing. */
+  var age = this.clock - (this.tiltAt || -99);
+  if (age > this.TILT_WINDOW) this.tiltWarn = 0;
+  this.tiltAt = this.clock;
+  this.tiltWarn = (this.tiltWarn || 0) + 1;
+
+  var n = this.NUDGE_POWER;
+  for (var i = 0; i < this.balls.length; i++) {
+    var b = this.balls[i], v = b.getLinearVelocity();
+    b.setLinearVelocity(Vec2(v.x + dx * n, v.y + dy * n));
+    b._stuck = 0;
+  }
+  this.shake = Math.max(this.shake, 9);
+  this.events.push({ type: 'nudge' });
+
+  if (this.tiltWarn > this.TILT_LIMIT) { this.tilt(); return true; }
+  if (this.tiltWarn === this.TILT_LIMIT) this.talk('DANGER', 1.6);
+  else if (this.tiltWarn === this.TILT_LIMIT - 1) this.talk('CAREFUL', 1.2);
+  return true;
+};
+
+Pinball.prototype.tilt = function () {
+  if (this.tilted) return;
+  this.tilted = true;
+  this.tiltWarn = 0;
+  this.pressLeft(false);
+  this.pressRight(false);
+  this.events.push({ type: 'tilt' });
+  this.talk('TILT', 3.0);
 };
 
 Pinball.prototype.trackDecks = function () {
@@ -4021,6 +4133,8 @@ Pinball.prototype.newGame = function () {
   /* THE WARDEN, reset per game: armour state, damage taken, and how
      many times it has been killed (it comes back angrier). */
   this.wardenHurt = 0;
+  this.tilted = false;
+  this.tiltWarn = 0;
   this.wardenOpen = false;
   this.wardDown = {};
   this.wardenHits = 0;
@@ -4182,6 +4296,11 @@ Pinball.prototype.restoreRun = function (s) {
 };
 
 Pinball.prototype.startBall = function () {
+  /* A NEW BALL IS A CLEAN TABLE. Tilt lasts exactly as long as the
+     ball it was earned on, which is what makes it a cost rather than
+     a punishment that outlives the mistake. */
+  this.tilted = false;
+  this.tiltWarn = 0;
   /* The floor resets with the ball: a new ball always serves on the
      Pit, so it always starts earning at x1. The LESSON about what a
      fall costs is told once per game, not once per ball. */
@@ -4323,6 +4442,10 @@ Pinball.prototype.resetOneBank = function (id) {
 var FLOOR_X = [1, 2, 3];
 
 Pinball.prototype.add = function (n) {
+  /* A TILTED TABLE PAYS NOTHING. That is the whole price of the
+     nudge, and it has to be charged here rather than at the hundred
+     call sites that score. */
+  if (this.tilted) return 0;
   n = n * (FLOOR_X[this.floor || 0] || 1);
   var pts = Math.round(n * this.playMult);
   this.score += pts;
@@ -5946,6 +6069,10 @@ Pinball.prototype.litScoop = function () {
 
 Pinball.prototype.goal = function () {
   if (this.over) return '';
+  /* NOTHING ELSE MATTERS WHILE IT IS TILTED, and the player has to be
+     told why the bats stopped answering -- a dead flipper with no
+     explanation reads as a broken game. */
+  if (this.tilted) return 'TILT - WAIT FOR THE NEXT BALL';
   /*
    * THE CHAMBER OUTRANKS EVERYTHING, INCLUDING THE PLUNGER, because
    * none of the lines below are about the room the player is standing
