@@ -1494,6 +1494,156 @@ PBAudio.attach = function (game) {
  * count for the bumper ladder, the multiplier for an award -- and never
  * writes to it.
  */
+/* ------------------------------------------------------------------ *
+ * THE SERAPHIM'S CHAMBER
+ *
+ * A ROOM BELOW THE THREE FLOORS, IN PITCH AS WELL AS IN FICTION. The
+ * decks are rooted A2, E3, A3 and climb as you climb; the chamber
+ * roots an octave UNDER the Pit, at 55Hz, so arriving there is the one
+ * move on this table that goes DOWN. Nothing else is allowed to use
+ * that register, which is what makes it read as a different place
+ * rather than a fourth floor.
+ *
+ * And the sounds are STRUCTURAL, not musical. The face is stone over
+ * metal, the rings are saw blades, and the core is the only thing in
+ * here with a tone -- so the fight is mostly noise and the one pitched
+ * sound is the thing you are trying to reach.
+ * ------------------------------------------------------------------ */
+var SX_ROOT = 55.00;                       /* A1, an octave under the Pit */
+
+/* The lid comes off. Long, low, and ducking everything: this is the
+   only moment on the table where the game stops to show you something
+   and the sound has to agree that it stopped. */
+function sxEnter() {
+  if (!ctx) return;
+  duck(0.35, 2.0, 1.0);
+  tone({ w: 'sine', f: SX_ROOT * 2, f2: SX_ROOT * 0.5, a: 0.18, d: 2.4, pd: 2.0,
+         g: 0.50, bus: mechBus, prio: 10 });
+  noise({ type: 'lowpass', f: 180, f2: 60, fd: 2.2, q: 0.6, d: 2.4,
+          g: 0.34, a: 0.35, prio: 9 });
+  /* Stone dragging on stone, in four passes that get slower. */
+  for (var i = 0; i < 4; i++) {
+    noise({ type: 'bandpass', f: 520 - i * 90, q: 2.2, d: 0.34 + i * 0.1,
+            g: 0.22, a: 0.06, at: 0.25 + i * 0.42, prio: 8 });
+  }
+}
+
+/* A hit on the face. Stone first, then the metal under it, and the
+   pitch of the metal climbs with the count so four hits are a phrase
+   rather than the same sound four times. */
+function sxFace(n, of) {
+  if (!ctx) return;
+  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
+  noise({ type: 'bandpass', f: 320 + 140 * k, q: 1.4, d: 0.17, g: 0.40,
+          a: 0.0008, prio: 9 });
+  noise({ type: 'highpass', f: 5200, q: 0.8, d: 0.022, g: 0.26, a: 0.0004, prio: 9 });
+  tone({ w: 'triangle', f: SX_ROOT * (4 + 2 * k), f2: SX_ROOT * 2,
+         a: 0.002, d: 0.26, pd: 0.20, g: 0.26, bus: mechBus, prio: 8 });
+}
+
+/* The 1.1 seconds of it giving way: a tearing band that climbs the
+   whole time, under a groan that does not resolve. */
+function sxOpening() {
+  if (!ctx) return;
+  duck(0.55, 1.0, 0.5);
+  noise({ type: 'bandpass', f: 240, f2: 1900, fd: 1.0, q: 3.2, d: 1.05,
+          g: 0.34, a: 0.12, prio: 9 });
+  tone({ w: 'sawtooth', f: SX_ROOT * 1.5, f2: SX_ROOT * 2.52, a: 0.20, d: 1.0,
+         pd: 0.95, g: 0.20, lp: 900, lp2: 2600, bus: mechBus, prio: 8 });
+}
+
+/* And the moment it gives. One transient, the hardest thing in the
+   room, with the rubble after it. */
+function sxSnap() {
+  if (!ctx) return;
+  noise({ type: 'highpass', f: 2800, q: 0.7, d: 0.05, g: 0.52, a: 0.0004, prio: 10 });
+  noise({ type: 'bandpass', f: 1400, f2: 180, fd: 0.5, q: 0.9, d: 0.55,
+          g: 0.44, a: 0.0006, prio: 10 });
+  tone({ w: 'sine', f: SX_ROOT * 1.5, f2: SX_ROOT * 0.6, a: 0.002, d: 0.9, pd: 0.7,
+         g: 0.40, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 7; i++) {
+    noise({ type: 'bandpass', f: 700 + ((i * 523) % 1400), q: 5.0, d: 0.05,
+            g: 0.14, a: 0.0006, at: 0.06 + i * 0.055, prio: 7 });
+  }
+}
+
+/* The rings come out. */
+function sxRings() {
+  if (!ctx) return;
+  duck(0.6, 0.5, 0.4);
+  tone({ w: 'sawtooth', f: SX_ROOT * 3, f2: SX_ROOT * 9, a: 0.05, d: 0.85, pd: 0.8,
+         g: 0.26, lp: 1200, lp2: 5200, prio: 9 });
+  noise({ type: 'bandpass', f: 900, f2: 3200, fd: 0.8, q: 6.0, d: 0.9,
+          g: 0.22, a: 0.05, prio: 8 });
+}
+
+/* A blade taken off. The outer ring is bigger and rings lower; the
+   inner one is tighter and brighter, so you can hear which you are on
+   without reading the line. */
+function sxBlade(ring, n, of) {
+  if (!ctx) return;
+  var hi = (ring === 'inner');
+  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
+  var f = (hi ? SX_ROOT * 12 : SX_ROOT * 7) * (1 + 0.45 * k);
+  noise({ type: 'bandpass', f: hi ? 3400 : 2100, q: 7.0, d: 0.09, g: 0.30,
+          a: 0.0005, prio: 8 });
+  tone({ w: 'bell', f: f, a: 0.001, d: hi ? 0.34 : 0.46, g: 0.22, prio: 8 });
+  tone({ w: 'triangle', f: f / 2, a: 0.002, d: 0.14, g: 0.14, bus: mechBus, prio: 6 });
+}
+
+/* The last ring goes into the core and the face comes apart. */
+function sxBreak() {
+  if (!ctx) return;
+  duck(0.4, 1.3, 0.8);
+  noise({ type: 'bandpass', f: 2400, f2: 150, fd: 1.1, q: 0.8, d: 1.25,
+          g: 0.48, a: 0.001, prio: 10 });
+  tone({ w: 'sine', f: SX_ROOT * 2, f2: SX_ROOT * 0.5, a: 0.002, d: 1.4, pd: 1.1,
+         g: 0.44, bus: mechBus, prio: 10 });
+  for (var i = 0; i < 12; i++) {
+    noise({ type: 'bandpass', f: 500 + ((i * 911) % 2300), q: 4.0,
+            d: 0.07 + (12 - i) * 0.006, g: 0.15, a: 0.0006,
+            at: 0.03 + i * 0.075, prio: 7 });
+  }
+}
+
+/* The core, lit and waiting. The only clean pitch in the room, and it
+   repeats, because it is the one thing left to aim at. */
+function sxCoreLit() {
+  if (!ctx) return;
+  tone({ w: 'bell', f: SX_ROOT * 8, a: 0.004, d: 1.4, g: 0.26, prio: 9 });
+  tone({ w: 'organ', f: SX_ROOT * 4, a: 0.06, d: 1.6, g: 0.16, lp: 2400, prio: 7 });
+}
+
+/* A ball gone. Not a drain sound -- the game's own balls are safe, and
+   this must not be mistaken for one. */
+function sxLife(left) {
+  if (!ctx) return;
+  noise({ type: 'lowpass', f: 420, f2: 120, fd: 0.5, q: 0.7, d: 0.55,
+          g: 0.26, a: 0.004, prio: 8 });
+  tone({ w: 'triangle', f: SX_ROOT * 4, f2: SX_ROOT * 2, a: 0.004, d: 0.5, pd: 0.42,
+         g: 0.20, prio: 8 });
+}
+
+/* It falls. */
+function sxWin() {
+  if (!ctx) return;
+  duck(0.3, 1.6, 1.2);
+  tone({ w: 'bell', f: SX_ROOT * 8, a: 0.004, d: 2.2, g: 0.40, prio: 10 });
+  tone({ w: 'bell', f: SX_ROOT * 12, a: 0.004, d: 2.0, g: 0.30, at: 0.10, prio: 10 });
+  tone({ w: 'organ', f: SX_ROOT * 2, a: 0.08, d: 2.4, g: 0.26, lp: 2000, prio: 9 });
+  noise({ type: 'bandpass', f: 3000, f2: 200, fd: 1.4, q: 0.7, d: 1.6,
+          g: 0.34, a: 0.002, prio: 9 });
+}
+
+/* It holds, and you are put back on the floor below. */
+function sxOut() {
+  if (!ctx) return;
+  tone({ w: 'sine', f: SX_ROOT * 3, f2: SX_ROOT * 1.5, a: 0.01, d: 1.2, pd: 1.0,
+         g: 0.30, bus: mechBus, prio: 9 });
+  noise({ type: 'lowpass', f: 300, f2: 90, fd: 1.0, q: 0.6, d: 1.1,
+          g: 0.24, a: 0.02, prio: 8 });
+}
+
 PBAudio.event = function (e, game) {
   if (!ctx || off || !e) return;
   var g = game || G;
@@ -1526,6 +1676,20 @@ PBAudio.event = function (e, game) {
     case 'multiball':   multiball(); break;
     case 'drain':       drain(); break;
     case 'knock':       knocker(); break;
+    /* The chamber. See the block above for why it lives an octave
+       below every deck. */
+    case 'sxEnter':     sxEnter(); break;
+    case 'sxFace':      sxFace(e.n, e.of); break;
+    case 'sxOpen':      sxFace(e.n, e.of); break;
+    case 'sxOpening':   sxOpening(); break;
+    case 'sxSnap':      sxSnap(); break;
+    case 'sxRings':     sxRings(); break;
+    case 'sxBlade':     sxBlade(e.ring, e.n, e.of); break;
+    case 'sxBreak':     sxBreak(); break;
+    case 'sxCoreLit':   sxCoreLit(); break;
+    case 'sxLife':      sxLife(e.left); break;
+    case 'sxWin':       sxWin(); break;
+    case 'sxOut':       sxOut(); break;
   }
 };
 

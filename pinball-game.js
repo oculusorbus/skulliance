@@ -2065,8 +2065,18 @@ View.prototype.drawSeraphim = function () {
   if (!s || !s.live) return;
   var A = global.PBSeraphArt, ctx = this.ctx;
   var T2 = Pinball.T, SX = Pinball.SX;
+  /* The FACE's centre, which is where the plates are stamped. */
   var cx = T2.W / 2, cy = T2.DECKS * T2.PITCH + SX.HEAD_Y;
   var sx = this.px(cx), sy = this.py(cy);
+  /*
+   * And the CORE's, which is NOT the same point -- the painted hole
+   * sits left of centre and high of it, because the face has a jaw
+   * under the core and a crown over it. Everything that turns about
+   * the core, or marks it, uses this. "The rings need to be perfectly
+   * centered over the hole on the face."
+   */
+  var core = g.sxCore ? g.sxCore() : [cx, cy];
+  var kx = this.px(core[0]), ky = this.py(core[1]);
 
   /*
    * THE FADE. The chamber rises out of black rather than cutting to
@@ -2089,10 +2099,92 @@ View.prototype.drawSeraphim = function () {
   var oy = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
 
   if (s.phase !== 'core' && A) {
-    var whole = (s.phase === 'face' || s.phase === 'fade' || s.phase === 'opening');
-    var im = A.get(whole ? 'head' : 'headOpen');
-    if (im) {
-      var w = SX.HEAD_W * PPU, h = w * (im.height / im.width);
+    var shut = A.get('head'), open = A.get('headOpen');
+    var im0 = (s.phase === 'face' || s.phase === 'fade') ? shut : open;
+    var w = SX.HEAD_W * PPU;
+
+    if (s.phase === 'opening' && shut && open) {
+      /*
+       * IT SPLITS. IT DOES NOT CUT.
+       *
+       * "The transition from the regular head to the open head is not
+       * very dramatic or interesting. It's kind of like a flip that
+       * just switches." It was -- one `? :` between two plates, which
+       * is a cut, and a cut is the one edit a boss should never get.
+       *
+       * There are only two paintings, so the split is made out of
+       * them: the OPEN face is laid down first, then the CLOSED one is
+       * drawn over it in two halves clipped either side of the centre
+       * line, and those halves slide apart. What is underneath was
+       * always there; the face in front of it is what comes off.
+       *
+       * The timing is a STRAIN AND A SNAP, not a slide. The first 45%
+       * of the beat moves the halves a fifth of the distance -- it is
+       * holding, shuddering, the seam lighting up -- and the rest goes
+       * in the last half second. Linear would read as a door opening.
+       */
+      var k = Math.max(0, Math.min(1, s.crack || 0));
+      var e = (k < 0.45) ? (k / 0.45) * 0.18
+                         : 0.18 + ((k - 0.45) / 0.55) * 0.82;
+      var hh = w * (open.height / open.width);
+
+      ctx.drawImage(open, sx + ox - w / 2, sy + oy - hh / 2, w, hh);
+
+      /* The seam: a hot line down the middle, brightest while the
+         halves are still holding and gone once they are clear. */
+      var seam = (k < 0.45) ? (k / 0.45) : Math.max(0, 1 - (k - 0.45) / 0.35);
+      if (seam > 0.01) {
+        var gsp = ctx.createLinearGradient(sx - w * 0.07, 0, sx + w * 0.07, 0);
+        gsp.addColorStop(0,   'rgba(232,210,160,0)');
+        gsp.addColorStop(0.5, 'rgba(255,244,214,' + (0.85 * seam).toFixed(3) + ')');
+        gsp.addColorStop(1,   'rgba(232,210,160,0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = gsp;
+        ctx.fillRect(kx - w * 0.07, sy + oy - hh * 0.46, w * 0.14, hh * 0.92);
+        ctx.restore();
+      }
+
+      /* The two halves of the face that is coming off. */
+      var shh = w * (shut.height / shut.width);
+      var slide = e * w * 0.62, tilt = e * 0.22, fade = Math.max(0, 1 - Math.pow(e, 2.2));
+      [-1, 1].forEach(function (side) {
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        /* Clip to this half BEFORE the slide, so the cut stays on the
+           face's own centre line rather than travelling with it. */
+        if (side < 0) ctx.rect(sx - w, sy + oy - shh, w, shh * 2);
+        else          ctx.rect(sx,     sy + oy - shh, w, shh * 2);
+        ctx.clip();
+        ctx.translate(sx + ox + side * slide, sy + oy);
+        ctx.rotate(side * tilt);
+        ctx.drawImage(shut, -w / 2, -shh / 2, w, shh);
+        ctx.restore();
+      });
+
+      /* Debris off the seam. Deterministic per index, so it is the
+         same shower every time rather than noise that re-rolls each
+         frame -- and no state to keep anywhere. */
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var di = 0; di < 14; di++) {
+        var hsh = (di * 2654435761) % 1000 / 1000;
+        var ang = (hsh - 0.5) * 1.5 + (di % 2 ? 0 : Math.PI);
+        var spd = (0.4 + hsh * 0.9) * e * w * 1.5;
+        var dy2 = ((di * 97) % 100 / 100 - 0.5) * shh * 0.8;
+        var da = Math.max(0, (1 - e) * (k > 0.4 ? 1 : 0));
+        if (da <= 0.01) continue;
+        ctx.fillStyle = 'rgba(255,238,200,' + (da * 0.9).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(ang) * spd, sy + oy + dy2 + Math.sin(ang) * spd * 0.35,
+                Math.max(1, 2.2 * LW * (1 - e)), 0, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+
+    } else if (im0) {
+      var h = w * (im0.height / im0.width);
       ctx.save();
       /* The break is a shrink and a fade, not a swap: the face is
          still there, it is simply coming apart. */
@@ -2103,7 +2195,7 @@ View.prototype.drawSeraphim = function () {
         ctx.scale(1 + t * 0.35, 1 + t * 0.35);
         ctx.translate(-sx - ox, -sy - oy);
       }
-      ctx.drawImage(im, sx + ox - w / 2, sy + oy - h / 2, w, h);
+      ctx.drawImage(im0, sx + ox - w / 2, sy + oy - h / 2, w, h);
       ctx.restore();
     }
   }
@@ -2119,7 +2211,7 @@ View.prototype.drawSeraphim = function () {
     if (!im || radius <= 0.01) return;
     var w = 2 * radius * PPU * scale, h = w * (im.height / im.width);
     ctx.save();
-    ctx.translate(sx, sy);
+    ctx.translate(kx, ky);
     ctx.rotate(ang);
     ctx.drawImage(im, -w / 2, -h / 2, w, h);
     ctx.restore();
@@ -2132,9 +2224,9 @@ View.prototype.drawSeraphim = function () {
     ctx.save();
     ctx.lineWidth = Math.max(2, 3 * LW);
     ctx.strokeStyle = '#d8c9a8';
-    ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(kx, ky, r, 0, 7); ctx.stroke();
     ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.arc(sx, sy, r * 1.5, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(kx, ky, r * 1.5, 0, 7); ctx.stroke();
     ctx.restore();
   }
 

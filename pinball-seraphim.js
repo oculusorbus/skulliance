@@ -81,6 +81,27 @@ var SX = {
   /* The face, its size and where its centre sits. */
   HEAD_Y: 6.12,
   HEAD_W: 1.60,
+  /*
+   * AND WHERE THE HOLE IS INSIDE THAT FACE.
+   *
+   * "The rings need to be perfectly centered over the hole on the
+   * face, otherwise it looks odd and off-center." They were centred on
+   * the SPRITE, which is not the same thing: the painted core sits at
+   * 0.4841 across and 0.4482 down its own plate, a touch left of
+   * centre and noticeably high of it, because the face has a jaw under
+   * the core and a crown over it and the two are not the same height.
+   *
+   * Measured off h2.png rather than eyeballed -- the hole is the only
+   * opaque near-black blob in the middle third, so it can simply be
+   * found: 3,874 pixels centred at (418.3, 516.3) of 864 x 1152.
+   *
+   * Everything that means "the core" reads this: the rings, the shot
+   * that ends the fight, and the ejector that throws a ball back out
+   * of it. One point, so they cannot disagree about where the middle
+   * of the boss is.
+   */
+  CORE_U: 0.4841,
+  CORE_V: 0.4482,
   /* The counters, in the owner's words. */
   FACE_HITS: 4,
   OPEN_HITS: 4,
@@ -98,6 +119,21 @@ var SX = {
   GAP: 0.20
 };
 Pinball.SX = SX;
+
+/**
+ * The centre of the painted core, in world units.
+ *
+ * The plate is drawn HEAD_W wide and centred on (W/2, HEAD_Y), so the
+ * hole's offset is its fraction of the plate scaled by that size --
+ * and v flips, because the picture measures downward and the world
+ * measures up.
+ */
+Pinball.prototype.sxCore = function () {
+  var H = global.SX_HEAD;
+  var asp = (H && H.w) ? (H.h / H.w) : 1.3333;
+  return [T.W / 2 + (SX.CORE_U - 0.5) * SX.HEAD_W,
+          T.DECKS * T.PITCH + SX.HEAD_Y + (0.5 - SX.CORE_V) * SX.HEAD_W * asp];
+};
 
 function cfg() {
   /* Pulled once per build rather than per frame: these cannot change
@@ -452,6 +488,8 @@ var SX_PTS = { face: 25000, open: 40000, blade: 30000 };
 
 Pinball.prototype.sxHitFace = function (ball, poly) {
   var s = this.sx, p = ball.getPosition();
+  /* The FACE's centre: the normal has to point away from the shape the
+     outline describes, not away from the hole in the middle of it. */
   var cx = T.W / 2, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
   var v = ball.getLinearVelocity();
   var n = normalAt(poly, p.x, p.y, cx, cy);
@@ -499,7 +537,8 @@ Pinball.prototype.sxHitFace = function (ball, poly) {
 
 Pinball.prototype.sxHitBlade = function (ball, which) {
   var s = this.sx, p = ball.getPosition();
-  var cx = T.W / 2, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  /* A blade is on a ring, and the rings turn about the CORE. */
+  var core = this.sxCore(), cx = core[0], cy = core[1];
   /* Off the ring, radially: a talon is a sling, and "rings ricochet
      like slings" is the one note the owner gave about how they feel. */
   var dx = p.x - cx, dy = p.y - cy, L = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -667,7 +706,23 @@ Pinball.prototype.stepSeraphim = function (dt) {
   /* --- the beats that are not played ----------------------------- */
   if (s.phase === 'opening') {
     s.t -= dt;
+    var was = s.crack || 0;
     s.crack = 1 - Math.max(0, s.t) / this.SX_OPEN;
+    /*
+     * THE BOARD STRAINS, THEN SNAPS.
+     *
+     * The shake follows the same curve the halves do: a hard tremor
+     * while the face is still holding -- something trying to get out
+     * -- then one spike at the moment it gives, then nothing. A flat
+     * shake across the beat would say "an effect is playing"; this
+     * says the face is being forced.
+     */
+    this.shake = Math.max(this.shake, s.crack < 0.45 ? 6 + 10 * (s.crack / 0.45) : 4);
+    if (was < 0.45 && s.crack >= 0.45) {
+      this.shake = 30;
+      this.jolt(9);
+      this.events.push({ type: 'sxSnap' });
+    }
     if (s.t <= 0) { s.phase = 'open'; this.talk('THE CORE IS SHOWING', 2.2); }
     return;
   }
@@ -691,16 +746,20 @@ Pinball.prototype.stepSeraphim = function (dt) {
   }
 
   var p = b.getPosition();
-  var cx = T.W / 2, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  /* The FACE's centre, for the silhouette test -- the outline was
+     traced against the whole plate. */
+  var fx = T.W / 2, fy = T.DECKS * T.PITCH + SX.HEAD_Y;
+  /* And the CORE's, which is not the same point. */
+  var core = this.sxCore(), cx = core[0], cy = core[1];
   var dx = p.x - cx, dy = p.y - cy;
   var dist = Math.sqrt(dx * dx + dy * dy);
 
   if (s.phase === 'face' || s.phase === 'open') {
-    var poly = outline(cx, cy, SX.HEAD_W);
+    var poly = outline(fx, fy, SX.HEAD_W);
     var on = poly ? inPoly(poly, p.x, p.y) : dist < SX.HEAD_W * 0.5;
     if (on && this.clock - s.lastHit >= SX.GAP) {
       s.lastHit = this.clock;
-      this.sxHitFace(b, poly || outline(cx, cy, SX.HEAD_W) || [[cx, cy]]);
+      this.sxHitFace(b, poly || [[fx, fy]]);
     }
     return;
   }
