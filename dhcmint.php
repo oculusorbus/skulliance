@@ -907,12 +907,30 @@ include 'dhc-nav.php';
     </div>
 
     <div class="dm-stage-steps" id="dm-flow">
+      <?php
+      /*
+       * EACH STEP HAS TWO NAMES: WHAT IT IS, AND WHAT IT WAS.
+       *
+       * "Maybe it would be better if they said the steps above in future
+       * tense like 'Sign and send' until the step is complete, then change
+       * to past tense." -- fomz, and he is right. Every label was written
+       * in the past, which is correct for the steps behind you and a lie
+       * about the one you are standing on: the stepper said SIGNED AND
+       * SENT with the wallet still asking for a signature.
+       *
+       * The done name is rendered in the markup so the list reads
+       * correctly before any script runs; the todo name rides alongside it
+       * and the renderer swaps them. Two attributes rather than two lists,
+       * because a step whose two names can get out of step with each other
+       * is the bug this is fixing, one level up.
+       */
+      ?>
       <ol class="dm-stepper" id="dm-stepper">
-        <?php if ($dm_appr): ?><li data-step="ask">Approved to mint</li><?php endif; ?>
-        <li data-step="wallet">Wallet connected</li>
-        <li data-step="prepare">Artwork stored</li>
-        <li data-step="build">Transaction built</li>
-        <li data-step="sign">Signed and sent</li>
+        <?php if ($dm_appr): ?><li data-step="ask" data-todo="Ask for a look">Approved to mint</li><?php endif; ?>
+        <li data-step="wallet"  data-todo="Connect a wallet">Wallet connected</li>
+        <li data-step="prepare" data-todo="Store the artwork">Artwork stored</li>
+        <li data-step="build"   data-todo="Build the transaction">Transaction built</li>
+        <li data-step="sign"    data-todo="Sign and send">Signed and sent</li>
       </ol>
 
       <p class="dm-said" id="dm-said"></p>
@@ -1273,6 +1291,15 @@ include 'dhc-nav.php';
     }[st] || '');
     [].forEach.call(elStepper.children, function (li, i) {
       li.className = '';
+      /*
+       * PAST TENSE ONLY FOR WHAT HAS ACTUALLY HAPPENED. Behind you it is
+       * a record; on you and ahead of you it is an instruction. The
+       * markup carries the done name, so the first paint is already
+       * right and this only ever swaps forward.
+       */
+      if (!li.dataset.done) li.dataset.done = li.textContent;
+      li.textContent = (i < at) ? li.dataset.done
+                                : (li.dataset.todo || li.dataset.done);
       if (i < at) li.className = 'done';
       else if (i === at) li.className = st === 'waiting' ? 'now wait' : 'now';
     });

@@ -342,6 +342,13 @@ function dhcmint_columns() {
 		'paid_artist'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
 		/* Set when a minted Fighter is re-kitted: the chain is now behind. */
 		'datum_stale'  => 'TINYINT(1) NOT NULL DEFAULT 0',
+		/* WHICH BUILD WE HAVE ALREADY ANNOUNCED AS NEEDING A LOOK.
+		   A flag cannot carry this: datum_stale goes to 1 on the first
+		   change and nothing ever clears it, so a second change would
+		   never be announced. Holding the hash we told the channel
+		   about means each distinct new build announces exactly once,
+		   and a Fighter edited three times says so three times. */
+		'told_hash'    => "CHAR(64) NOT NULL DEFAULT ''",
 		'error'      => "VARCHAR(500) NOT NULL DEFAULT ''",
 		'created_at' => 'DATETIME NOT NULL',
 		'updated_at' => 'DATETIME NOT NULL',
@@ -2467,9 +2474,79 @@ function dhcmint_datum_behind($mintedTraitsJson, $liveHash) {
 }
 
 function dhcmint_mark_stale($conn, $fighterId) {
-	return (bool) @$conn->query(sprintf(
+	$fid = (int) $fighterId;
+	$ok = (bool) @$conn->query(sprintf(
 		"UPDATE dhc_mints SET datum_stale = 1, updated_at = NOW()
-		 WHERE fighter_id = %d AND state IN ('submitted','confirmed')", (int) $fighterId));
+		 WHERE fighter_id = %d AND state IN ('submitted','confirmed')", $fid));
+	dhcmint_announce_stale($conn, $fid);
+	return $ok;
+}
+
+/**
+ * Tell the channel that a minted Fighter has been changed and is waiting
+ * for a look.
+ *
+ * WHY THIS EXISTS. A first mint announces: the player presses Ask to mint
+ * and the request goes to #dhc-mints where everybody, including the
+ * reviewer, can see it. An UPDATE did none of that. Changing a minted
+ * Fighter simply made it appear in an admin list nobody is watching, with
+ * no ping to the reviewer and nothing at all for the player -- "oh I see
+ * it's in a queue that we don't see? maybe post the update requests to the
+ * #dhc-mints channel too so we can see that they were sent?" (fomz).
+ *
+ * He is right, and it is worse than invisible: the player's page says the
+ * new build "is waiting for a look", which is a promise that somebody has
+ * been told. Nobody had been.
+ *
+ * ONCE PER BUILD, keyed on the Fighter's own traits hash rather than on a
+ * flag. datum_stale goes to 1 on the first change and nothing ever clears
+ * it, so a flag-guard would announce the first edit and swallow every one
+ * after it. Comparing against told_hash means each distinct build is
+ * announced exactly once however many times it is edited back and forth.
+ */
+function dhcmint_announce_stale($conn, $fighterId) {
+	$fid = (int) $fighterId;
+	if ($fid <= 0) return;
+	/* told_hash is new, and a SELECT naming a column that is not there
+	   fails SILENTLY through the @ -- which would be this feature doing
+	   nothing, forever, with no error anywhere. install() is static-guarded
+	   and reconciles the columns, so it costs one call per request. */
+	dhcmint_install($conn);
+
+	$r = @$conn->query(sprintf(
+		"SELECT m.id, m.network, m.asset_name, m.user_id, m.told_hash, m.approved_hash,
+		        f.name, f.serial, f.traits_hash, u.username, u.discord_id
+		   FROM dhc_mints m
+		   INNER JOIN dhc_fighters f ON f.id = m.fighter_id
+		   LEFT  JOIN users u ON u.id = m.user_id
+		  WHERE m.fighter_id = %d AND m.state IN ('submitted','confirmed')", $fid));
+	if (!$r) return;
+
+	while ($x = $r->fetch_assoc()) {
+		$live = trim((string) $x['traits_hash']);
+		if ($live === '') continue;
+		/* Already told them about THIS build. */
+		if (hash_equals((string) $x['told_hash'], $live)) continue;
+		/* Already approved for this exact build -- there is nothing to
+		   review and nothing to say. */
+		if (hash_equals((string) $x['approved_hash'], $live)) continue;
+
+		@$conn->query(sprintf("UPDATE dhc_mints SET told_hash = '%s' WHERE id = %d",
+			$conn->real_escape_string($live), (int) $x['id']));
+
+		$who = trim((string) $x['name']) ?: dhcf_default_name((int) $x['serial']);
+		dhcmint_announce('Update requested: ' . $who
+			. (!empty($x['username']) ? ' - ' . $x['username'] : ''),
+			'**' . $who . '** (' . dhcmint_asset_plain((int) $x['serial']) . ')'
+			. (!empty($x['username']) ? ' was changed by **' . $x['username'] . '**' : ' was changed')
+			. ' after minting, so the token no longer describes it.' . "\n"
+			. 'It needs a look before the datum can be updated - the artwork changed '
+			. 'too, and that is what gets checked. Nothing is at risk while it waits: '
+			. 'the token still says exactly what it said before.',
+			'', (string) $x['network'], dhcmint_reviewer_id(),
+			dhcmint_card_url((int) $x['serial']),
+			dhcmint_author($conn, (int) $x['user_id']));
+	}
 }
 
 /** Minted Fighters whose on-chain datum no longer matches the Fighter. */
