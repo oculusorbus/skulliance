@@ -1334,6 +1334,11 @@ function admin_tab_groups() {
 			   the table existed and read by nothing -- which from the
 			   outside is the same as never having been collected. */
 			'sarcophagus' => array('admin-sarcophagus.php', 'Sarcophagus Time'),
+			/* Every number between owning an NFT and being dealt it in the
+			   Gauntlet. "Why am I seeing this? I have over 1500 nfts
+			   staked" is four different questions and the game page can
+			   only answer one of them. */
+			'gauntlethand' => array('admin-gauntlet-hand.php', 'Gauntlet Hand'),
 			/* Every DHC trait name checked against the rest of the set,
 			   with the art beside it. Reports and proposes; it never
 			   writes trait-index.json, which the art pipeline owns. */
