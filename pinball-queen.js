@@ -64,60 +64,69 @@ var T = Pinball.T, MAT = Pinball.MAT;
  * units -- the plate fills 6.00 by 9.00 -- so they read straight off
  * the painting.
  * ------------------------------------------------------------------ */
+/*
+ * EVERY ONE OF THESE IS READ OFF THE TEMPLATE, as fractions of the
+ * board, and that is the whole correction.
+ *
+ * The first version placed the figures by eye in world units and the
+ * result was sprites standing in an open field: "you treated the
+ * figures as sprites in an open game field. The original template
+ * shows you the placement and size of the figures. They need to be
+ * attached appropriately to the backdrop in the same position as the
+ * template."
+ *
+ * mockup.jpg and board.jpg are the same scene with and without the
+ * court, both 832 x 1248, and the board fills the room's 6.00 x 9.00
+ * window. So a figure's place in the painting is a pair of fractions
+ * and nothing has to be guessed: U is its centre across, V_TOP and
+ * V_BOT the top and bottom of the art, measured down from the top of
+ * the board the way the picture is.
+ *
+ * AND EVERY SPRITE IS SIZED BY ITS HEIGHT, never by its box. The
+ * figures' alpha boxes are 0.75 wide-to-tall because their claws
+ * spread; the bodies inside them are a third of that. Fitting a box
+ * would squash every one of them. Fitting the HEIGHT and letting the
+ * width follow puts them exactly where the template draws them --
+ * checked by compositing against it side by side.
+ */
 var QX = {
-  /* The hole in the halo, above her crown. The way out. */
+  /* Fractions of the board, straight off the template. */
+  U_QUEEN: 0.499, U_MINION_L: 0.192, U_MINION_R: 0.808,
+  /* Her body runs from the neck stub to her feet; her head is its own
+     piece above it, which is what lets the face change. */
+  V_BODY_TOP: 0.192, V_BODY_BOT: 0.901,
+  V_HEAD_TOP: 0.048, V_HEAD_BOT: 0.205,
+  V_MIN_TOP:  0.124, V_MIN_BOT:  0.885,
+  /* The breastplate, over the chest the body already paints. */
+  V_PLATE_TOP: 0.236, V_PLATE_BOT: 0.356,
+
+  /* The hole in the halo, above her crown: the way out. */
   EXIT_X: 3.00, EXIT_Y: 7.78, EXIT_R: 0.30,
 
-  /* The Queen. Her sprite is headless -- the neck is a stub -- so the
-     head is placed separately and can change expression without
-     redrawing her. */
-  Q_X: 3.00, Q_Y: 4.55, Q_W: 3.55,
-  HEAD_X: 3.00, HEAD_Y: 6.78, HEAD_W: 1.15,
-  /* The breastplate over her chest, and the core under it. */
-  PLATE_X: 3.00, PLATE_Y: 5.80, PLATE_W: 1.55,
-  CORE_X: 3.00, CORE_Y: 5.55, CORE_R: 0.46,
-
   /*
-   * The court: where each one stands, how far it shuttles, how big.
+   * WHAT YOU CAN ACTUALLY REACH.
    *
-   * SIZED AGAINST HER, NOT AGAINST THE BOARD. At 1.55 they were small
-   * dark figures on a very dark painting and simply did not read --
-   * the thing you are supposed to be shooting has to be findable
-   * before it has to be hittable. 2.10 puts them at about two thirds
-   * of her height, which is the proportion the mockup draws them at.
-   *
-   * And they stand FURTHER OUT and HIGHER: at 1.30 and y 3.95 they
-   * were down by her legs and inside her silhouette at the ends of
-   * their swing. Out at 1.15 and up at 4.35 they flank her torso with
-   * clear board behind them, which is where a flanking figure belongs
-   * and where a shot at one is not also a shot at her.
+   * The figures run the full height of the board, below the bats and
+   * behind them, exactly as the painting does -- but a target under
+   * the flippers is not a target. Each hit box is the part of a figure
+   * that stands in the playfield, in world units, and nothing below
+   * the bats is hittable however much of the art is down there.
    */
-  M_X: 1.15, M_Y: 4.35, M_W: 2.10,
-  M_SWING: 0.50, M_RATE: 0.62,
-  /* What it takes to hit one: a box rather than a circle, because a
-     standing figure is twice as tall as it is wide and a circle that
-     covers the feet also covers the board either side of the hips.
-     Grown with the art, so the picture and the hit test agree. */
-  M_HALF_X: 0.60, M_HALF_Y: 1.32,
+  PLATE_X: 3.00, PLATE_Y: 5.75, PLATE_HALF_X: 0.62, PLATE_HALF_Y: 0.52,
+  CORE_X: 3.00,  CORE_Y: 5.62,  CORE_R: 0.50,
+  M_HALF_X: 0.62, M_HALF_Y: 1.45,
+  /* Where a minion is hit: its torso, not its whole column of art. */
+  M_HIT_Y: 5.35,
 
-  /* The bats, as in the Seraphim's room. */
   BAT_Y: 2.70,
 
-  /* The counters. */
   MINION_HP: 3,
   PLATE_HP: 2,
   CORE_HP: 5,
   LIVES: 4,
 
-  /* A hit on the plate only counts above this. Measured against the
-     table: a flipper shot from the bats arrives here around 16-22 u/s
-     and a dribble off the slings around 6-9, so 13 separates a shot
-     that was aimed from one that merely arrived. */
   HARD: 13.0,
-
-  /* No two hits on the same thing inside this. */
   GAP: 0.22,
-  /* Where the ball is served from, and comes back to after a drain. */
   SPAWN: [1.45, 6.60]
 };
 Pinball.QX = QX;
@@ -172,19 +181,25 @@ Pinball.prototype.qnExit = function () {
 };
 
 /** Where a minion is right now. side is -1 (left) or 1 (right). */
+/**
+ * Where a minion is. FIXED, and that is the point.
+ *
+ * "The minions shouldn't float left to right, they are fixed in place
+ * but have alt poses that may or may not work."
+ *
+ * They were shuttling on a sine, which made them game objects sliding
+ * over a painting instead of two figures standing in it. They are part
+ * of the tableau: they stand exactly where the template stands them,
+ * for the whole fight, and what changes is their POSE.
+ *
+ * Which leaves the room its difficulty somewhere honest. A moving
+ * target is the cheap way to make a shot hard; a fixed one that
+ * answers every hit with a weapon in the air is the expensive way, and
+ * it is the one that suits a court standing guard over a throne.
+ */
 Pinball.prototype.qnMinionAt = function (m) {
   var y0 = T.ROOM_QUEEN * T.PITCH;
-  var s = this.qn;
-  if (m.orbit) {
-    /* AFTER SHE WAKES THEY CIRCLE HER instead of shuttling. Different
-       motion, not a faster version of the same one -- a player who has
-       learned to lead a sideways target has to learn this one. */
-    var a = m.phase + s.clock * 1.15 * m.side;
-    return [QX.Q_X + Math.cos(a) * 1.72,
-            y0 + QX.CORE_Y + Math.sin(a) * 1.05];
-  }
-  return [m.base + Math.sin(s.clock * QX.M_RATE + m.phase) * QX.M_SWING,
-          y0 + QX.M_Y];
+  return [m.base, y0 + QX.M_HIT_Y];
 };
 
 Pinball.prototype.startQueen = function () {
@@ -195,14 +210,19 @@ Pinball.prototype.startQueen = function () {
     lives: lives, livesMax: lives,
     plate: 0, core: 0,
     /* Two of them, mirrored, out of step so they never line up. */
+    /* Two of them, standing where the template stands them. */
     court: [
-      { side: -1, base: QX.M_X,        phase: 0,          hp: QX.MINION_HP, act: 0, dead: 0, orbit: false },
-      { side:  1, base: T.W - QX.M_X,  phase: Math.PI * 0.8, hp: QX.MINION_HP, act: 0, dead: 0, orbit: false }
+      { side: -1, base: QX.U_MINION_L * T.W, hp: QX.MINION_HP, act: 0, dead: 0, roused: false },
+      { side:  1, base: QX.U_MINION_R * T.W, hp: QX.MINION_HP, act: 0, dead: 0, roused: false }
     ],
     lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
     shake: 0, shards: [],
-    held: Math.min(3, this.balls.length + (this.pendingBalls || 0))
+    /* The raid's balls, carried through both chambers. The Seraphim
+       hands its own count over when it opens her door rather than
+       giving them back two floors down. */
+    held: this.qnHeld || Math.min(3, this.balls.length + (this.pendingBalls || 0))
   };
+  this.qnHeld = 0;
   this.pendingBalls = 0;
   this.freezeTable();
   this.shake = 24;
@@ -402,7 +422,7 @@ Pinball.prototype.qnHitCore = function (ball) {
   s.t = this.QN_SHATTER;
   this.freezeTable();
   this.shake = 40;
-  this.qnShards(QX.Q_X, y0 + QX.CORE_Y, 18);
+  this.qnShards((QX.U_QUEEN * T.W), y0 + QX.CORE_Y, 18);
   this.events.push({ type: 'qnShatter' });
   this.talk('SHE COMES APART', 3.0);
 };
@@ -504,9 +524,10 @@ Pinball.prototype.stepQueen = function (dt) {
       s.phase = 'core';
       this.thawTable();
       /* The court comes back, in their throwing poses, circling. */
+      /* THEY STAND BACK UP, in their throwing poses, in the same
+         places. Not a second wave arriving -- the same two, roused. */
       for (var c = 0; c < s.court.length; c++) {
-        s.court[c].dead = 0; s.court[c].hp = 1; s.court[c].orbit = true;
-        s.court[c].phase = c * Math.PI;
+        s.court[c].dead = 0; s.court[c].hp = 1; s.court[c].roused = true;
       }
       s.volleyAt = s.clock + 1.6;
       this.talk('THE COURT RETURNS - HIT HER CHEST', 3.2);
@@ -552,8 +573,8 @@ Pinball.prototype.stepQueen = function (dt) {
 
   /* --- her ------------------------------------------------------- */
   if (s.phase === 'plate') {
-    if (Math.abs(p.x - QX.PLATE_X) < QX.PLATE_W * 0.42
-        && Math.abs(p.y - (y0 + QX.PLATE_Y)) < QX.PLATE_W * 0.34
+    if (Math.abs(p.x - QX.PLATE_X) < QX.PLATE_HALF_X
+        && Math.abs(p.y - (y0 + QX.PLATE_Y)) < QX.PLATE_HALF_Y
         && this.clock - s.lastPlate >= QX.GAP) {
       s.lastPlate = this.clock;
       this.qnHitPlate(b, speed);

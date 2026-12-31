@@ -2444,6 +2444,56 @@ View.prototype.drawQueen = function () {
   var y0 = T2.ROOM_QUEEN * T2.PITCH;
   var self = this;
 
+  /*
+   * EVERYTHING IS PLACED THE WAY THE TEMPLATE PLACES IT.
+   *
+   * `tile` takes a sprite, a centre across the board and the top and
+   * bottom of its art, all as fractions of the board -- which is
+   * exactly how the figures were measured off mockup.jpg. It fits the
+   * HEIGHT and lets the width follow, because every one of these has
+   * an alpha box two thirds wider than the body inside it and fitting
+   * a box would squash all of them.
+   *
+   * This is the same arithmetic the side-by-side comparison against
+   * the template used, which is the only reason the room looks like
+   * the painting rather than like sprites standing on one.
+   */
+  function tile(im, u, vTop, vBot, alpha, rot) {
+    if (!im) return;
+    var h = (vBot - vTop) * 9.00 * PPU;          /* the board is 9 units tall */
+    var w = h * (im.width / im.height);
+    var x = self.px(u * T2.W);
+    var y = self.py((1 - (vTop + vBot) / 2) * 9.00 + y0);
+    ctx.save();
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    if (rot) { ctx.translate(x, y); ctx.rotate(rot); ctx.translate(-x, -y); }
+    ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+    ctx.restore();
+  }
+
+  /*
+   * AND A HEAD IS ANCHORED BY ITS CROWN, NOT BY ITS BOX.
+   *
+   * The two faces are not the same shape -- the screaming one is
+   * taller for its width, because the jaw is open. Fitting both into
+   * one box would shrink the whole head to make room for the jaw,
+   * which reads as her flinching backwards at the exact moment she is
+   * supposed to be coming at you. Matched on WIDTH and hung from the
+   * crown, the skull stays put and the jaw drops, which is the thing
+   * that is actually happening.
+   */
+  function head(im, u, vTop, wUnits, alpha) {
+    if (!im) return;
+    var w = wUnits * PPU;
+    var h = w * (im.height / im.width);
+    var x = self.px(u * T2.W) - w / 2;
+    var y = self.py((1 - vTop) * 9.00 + y0);
+    ctx.save();
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    ctx.drawImage(im, x, y, w, h);
+    ctx.restore();
+  }
+
   function stamp(im, wx, wy, wunits, alpha, rot) {
     if (!im) return;
     var w = wunits * PPU, h = w * (im.height / im.width);
@@ -2455,7 +2505,7 @@ View.prototype.drawQueen = function () {
     ctx.restore();
   }
 
-  /* The fade in, same device as the Seraphim's: the room rises out of
+    /* The fade in, same device as the Seraphim's: the room rises out of
      black rather than cutting to it. */
   if (s.phase === 'fade') {
     var k = Math.max(0, Math.min(1, s.t / g.QN_FADE));
@@ -2497,41 +2547,45 @@ View.prototype.drawQueen = function () {
   var gone = (s.phase === 'exit');
   if (!gone) {
     var hurt = (s.phase === 'core' || s.phase === 'wake' || s.phase === 'shatter');
-    var body = A.get(hurt ? 'bodyHurt' : 'body');
-    var bodyA = 1, bodyScale = QX.Q_W;
+    var bodyA = 1, drop = 0;
     if (s.phase === 'shatter') {
-      /* She does not fade. She comes apart, and the debris the engine
-         is already throwing is the thing doing it -- so the body only
-         has to get out of the way, which it does by going dark and
-         small rather than transparent. */
-      var t = 1 - Math.max(0, s.t) / g.QN_SHATTER;
-      bodyA = Math.max(0, 1 - t * 1.4);
-      bodyScale = QX.Q_W * (1 - t * 0.12);
+      /* She does not fade out. She comes apart, and the debris the
+         engine is already throwing does that -- the body only has to
+         get out of the way. */
+      var tt = 1 - Math.max(0, s.t) / g.QN_SHATTER;
+      bodyA = Math.max(0, 1 - tt * 1.4);
+      drop = tt * 0.02;
     }
-    stamp(body, QX.Q_X + ox / PPU, y0 + QX.Q_Y + oy / PPU, bodyScale, bodyA);
+    /*
+     * THE TWO BODIES SHARE ONE FOOTPRINT. Intact and ruined are the
+     * same figure in the same pose, so both are hung between the same
+     * two fractions -- the swap changes what she is, never where she
+     * is or how big. An overlay that moves on a state change is the
+     * thing the whole template pass was about.
+     */
+    tile(A.get(hurt ? 'bodyHurt' : 'body'), QX.U_QUEEN,
+         QX.V_BODY_TOP + drop, QX.V_BODY_BOT + drop, bodyA);
 
-    /* Her head, which is a separate piece so the expression can
-       change without redrawing her. */
+    /* Her face, hung from the crown so the jaw is what moves. */
     var rage = (s.phase === 'core' || s.phase === 'shatter'
                 || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
-    stamp(A.get(rage ? 'headRage' : 'headCalm'),
-          QX.HEAD_X + ox / PPU, y0 + QX.HEAD_Y + oy / PPU, QX.HEAD_W, bodyA);
+    head(A.get(rage ? 'headRage' : 'headCalm'), QX.U_QUEEN,
+         QX.V_HEAD_TOP, (QX.V_HEAD_BOT - QX.V_HEAD_TOP) * 9.00 * 0.78, bodyA);
 
-    /* The breastplate, while she is still wearing it. */
+    /* The breastplate, over the chest the body already paints, while
+       she is still wearing it. */
     if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
-      var pa = 1;
       if (s.ring > 0) {
-        /* A SOFT HIT RINGS. The plate flashes white and nothing else
-           happens, which is the only feedback that says "right place,
-           not hard enough" without a sentence. */
+        /* A SOFT HIT RINGS. The plate flashes and nothing else happens,
+           which is the only feedback that says right place, not hard
+           enough, without a sentence. */
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        stamp(A.get('plate'), QX.PLATE_X, y0 + QX.PLATE_Y, QX.PLATE_W,
-              Math.min(0.9, s.ring * 2.2));
+        tile(A.get('plate'), QX.U_QUEEN, QX.V_PLATE_TOP, QX.V_PLATE_BOT,
+             Math.min(0.9, s.ring * 2.2));
         ctx.restore();
       }
-      stamp(A.get('plate'), QX.PLATE_X + ox / PPU, y0 + QX.PLATE_Y + oy / PPU,
-            QX.PLATE_W, pa);
+      tile(A.get('plate'), QX.U_QUEEN, QX.V_PLATE_TOP, QX.V_PLATE_BOT, 1);
     }
 
     /* The open chest, once it is the target. */
@@ -2552,39 +2606,29 @@ View.prototype.drawQueen = function () {
   for (var i = 0; i < s.court.length; i++) {
     var m = s.court[i];
     if (m.dead) continue;
-    var at = g.qnMinionAt(m);
-    /* Standing, or mid-throw. The action plates face opposite ways, so
-       each side uses the one that faces inward at her. */
-    var im = (m.act > 0 || m.orbit)
-      ? A.get(m.side < 0 ? 'minionR' : 'minionL')
-      : A.get('minion');
-    /* The standing plate is drawn in one profile only, so the far side
-       is its mirror -- one asset, two minions, and they face in. */
-    var flip = (!m.act && !m.orbit && m.side > 0);
-    var w = QX.M_W * PPU, h = im ? w * (im.height / im.width) : 0;
-    if (!im) continue;
-    ctx.save();
-    ctx.translate(this.px(at[0]), this.py(at[1]));
     /*
-     * A SHADOW BEHIND IT, AND IT IS NOT DECORATION.
+     * STANDING WHERE THE TEMPLATE STANDS THEM, full height, running
+     * behind the bats exactly as the painting does. No shadow and no
+     * tint: they belong to the board, and anything laid under them to
+     * make them "read" is an admission that they have been put
+     * somewhere they do not belong.
      *
-     * This board is near-black and so is everything standing on it, so
-     * a figure drawn straight onto it disappears into the tubing. The
-     * shadow is what gives it an edge: a soft dark pool behind the
-     * body darkens the busy painting just enough that the silhouette
-     * reads, without putting a line round it or lifting its own
-     * colour out of the set the room is painted in.
-     *
-     * The Queen does not need one. She is a third of the board wide
-     * and dead centre; these are not.
+     * The standing plate is one profile, so the far one is its mirror
+     * -- one asset, two figures, and they face in at her.
      */
-    var sg = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.46);
-    sg.addColorStop(0, 'rgba(0,0,0,0.62)');
-    sg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath(); ctx.ellipse(0, 0, w * 0.52, h * 0.46, 0, 0, 7); ctx.fill();
-    if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    var throwing = (m.act > 0 || m.roused);
+    var im = throwing ? A.get(m.side < 0 ? 'minionR' : 'minionL') : A.get('minion');
+    if (!im) continue;
+    var u = (m.side < 0) ? QX.U_MINION_L : QX.U_MINION_R;
+    var flip = (!throwing && m.side > 0);
+    if (!flip) { tile(im, u, QX.V_MIN_TOP, QX.V_MIN_BOT, 1); continue; }
+    var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00 * PPU;
+    var wM = hM * (im.width / im.height);
+    var xM = this.px(u * T2.W), yM = this.py((1 - (QX.V_MIN_TOP + QX.V_MIN_BOT) / 2) * 9.00 + y0);
+    ctx.save();
+    ctx.translate(xM, yM);
+    ctx.scale(-1, 1);
+    ctx.drawImage(im, -wM / 2, -hM / 2, wM, hM);
     ctx.restore();
   }
 

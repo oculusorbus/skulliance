@@ -536,7 +536,24 @@ Pinball.prototype.sxFell = function () {
 Pinball.prototype.endSeraphim = function (won) {
   if (!this.sx) return;
   var give = Math.max(1, this.sx.held || 1);
+  var toQueen = (won && this.startQueen && !this.inQueen());
+  var held = this.sx.held;
   this.sx = null;
+
+  if (toQueen) {
+    /* STRAIGHT THROUGH. The room she is in is the next one up, and the
+       player arrives there having just killed what was keeping them
+       out -- see the note in the win branch below. */
+    this.floor = T.ROOM_SERAPH;
+    var v2 = 2000000 * (1 + (this.raidLevel || 0));
+    this.add(v2);
+    this.bumpMult(15, 'THE SERAPHIM FALLS');
+    this.queenOpen = true;
+    this.qnHeld = held;
+    this.startQueen();
+    return;
+  }
+
   this.floor = T.DECKS - 1;
 
   /* Back into the Vault, at the nest, with the raid as it was found. */
@@ -582,6 +599,22 @@ Pinball.prototype.endSeraphim = function (won) {
      * tuning the Seraphim was that shorter is better. They go back to
      * the Vault, earn another raid, and the door they open is a
      * different one.
+     */
+    /*
+     * AND IT HANDS STRAIGHT OVER. "The queen is accessed after beating
+     * the seraph, not the warden."
+     *
+     * This set a flag and sent the player back to the Vault to earn
+     * another Warden kill, on the reasoning that thirty-six unbroken
+     * shots is too long. That is a scheduling argument and it loses to
+     * a structural one: what is behind the Seraphim is HERS, and
+     * making the player go back downstairs and fight the gatekeeper
+     * again to reach it says the two rooms are unrelated. They are
+     * not. The Sarcophagus guards her.
+     *
+     * So the core shot opens her door instead of the Vault's, and the
+     * balls the chamber borrowed go with the player rather than being
+     * handed back two floors down.
      */
     this.queenOpen = true;
     /* The sound and the shout already went with sxFell(); this is the
