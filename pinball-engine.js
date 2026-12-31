@@ -4462,7 +4462,26 @@ Pinball.prototype.onCore = function () {
      * left with a kill that does nothing.
      */
     if (this.arena) {
-      if (this.startSeraphim && !this.inSeraphim()) { this.startSeraphim(); return; }
+      /*
+       * THE WARDEN DIES FIRST, AND YOU WATCH IT.
+       *
+       * This used to open the chamber on the hit itself, which threw
+       * away the only cutscene on the table: "I can't tell if the
+       * warden is being killed because it isn't doing his death
+       * sequence before transitioning to the Seraphim... the warden
+       * flashes, I can't even tell if it got hit, and then boom, I'm
+       * fighting the Seraphim."
+       *
+       * So the kill runs the death it has always run -- the board
+       * freezes, the skull breaks into wedges and throws them outward,
+       * then the crypt is empty and the shaking builds -- and at the
+       * moment it would reassemble, it does not. That is the beat the
+       * fade belongs on: the thing that always comes back, not coming
+       * back.
+       *
+       * wToSx is read in exactly one place, at the end of the quake.
+       */
+      if (this.startSeraphim && !this.inSeraphim()) this.wToSx = true;
       this.wardenFall(true);
       return;
     }
@@ -4691,6 +4710,24 @@ Pinball.prototype.stepFall = function (dt) {
   }
 
   if (this.wphase === 'quake') {
+    /*
+     * AND IF THE SARCOPHAGUS IS OPENING, NOTHING RISES.
+     *
+     * The quake is a build with nothing to look at -- the part you
+     * FEEL -- and every other time it pays off with the Warden pulling
+     * itself back together. Here it pays off with the opposite, which
+     * only lands because the player has been taught what is supposed
+     * to happen next. The table stays frozen straight through into the
+     * chamber's own fade, so there is no gap between the two.
+     */
+    if (this.wToSx && this.startSeraphim) {
+      this.wToSx = false;
+      this.wphase = '';
+      this.wtime = 0;
+      this.wfly = 1;                 /* it never came back together */
+      this.startSeraphim();
+      return;
+    }
     this.wphase = 'rise';
     this.wtime = this.WARDEN_RISE;
     this.events.push({ type: 'wardenRise' });
@@ -5149,6 +5186,15 @@ Pinball.prototype.stepWardenLock = function () {
  */
 Pinball.prototype.stepArena = function (dt) {
   if (!this.arena) return;
+  /*
+   * THE RAID'S CLOCK DOES NOT RUN IN THE CHAMBER. The crypt is still
+   * sealed while the Seraphim fight is on -- that is what the player
+   * comes back to -- but its eighteen seconds are about a floor
+   * nobody is standing on, and letting them expire breaks the seal
+   * and announces it over a boss fight two decks up. The chamber ends
+   * the raid itself, on the way out.
+   */
+  if (this.inSeraphim && this.inSeraphim()) return;
   if (this.over || this.bonus) { this.endArena(); return; }
   if (this.clock >= this.arenaEnds) { this.endArena(); return; }
   var y0 = (T.DECKS - 1) * T.PITCH, hit = false;

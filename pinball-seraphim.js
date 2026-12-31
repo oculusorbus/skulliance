@@ -300,9 +300,24 @@ Pinball.prototype.startSeraphim = function () {
     held: Math.min(3, this.balls.length + (this.pendingBalls || 0))
   };
 
+  /*
+   * THE RAID STOPS FEEDING. startArena() queues two more balls over the
+   * next few seconds, and that queue does not know the floor it is
+   * feeding has been left behind -- each one arrived in the VAULT while
+   * the fight was running, which the chamber read as its own ball
+   * falling out of the room and charged a life for. Lives ticking down
+   * on their own, with nothing draining.
+   *
+   * They are not lost: `held` above already counted them, so they come
+   * back on the way out.
+   */
+  this.pendingBalls = 0;
+
   /* Everything stops for the fade, the same freeze the Warden's death
      uses and for the same reason: three balls loose in a floor that is
-     about to stop existing. */
+     about to stop existing. Already frozen when the Warden's own death
+     ran straight into this, which is the usual path -- freezing twice
+     is harmless because the velocities are stored on the first. */
   this.freezeTable();
   this.shake = 22;
   this.events.push({ type: 'sxEnter' });
