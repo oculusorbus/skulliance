@@ -247,7 +247,8 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="1">1</button>
 						<button type="button" data-key="2">2</button>
 						<button type="button" data-key="3">3</button>
-						<button type="button" data-key="4" class="boss">BOSS</button>
+						<button type="button" data-key="4" class="boss">SERAPH</button>
+						<button type="button" data-key="5" class="boss">QUEEN</button>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
 						<span class="warn">these void the run</span>
 					</div>
@@ -576,6 +577,12 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-seraphim-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php /* THE QUEEN'S CHAMBER, one room above the Seraphim's. Same ordering
+         rule: its art and its rules are in before pinball-game.js starts a
+         game, because the Table constructor asks for Pinball.QX when it
+         builds the fifth set of bats. */ ?>
+<script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-queen.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {
@@ -882,6 +889,42 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			document.dispatchEvent(new KeyboardEvent('keydown',
 				{ key: b.getAttribute('data-key'), bubbles: true }));
 			b.blur();          /* or the next flipper press re-triggers it */
+		});
+
+		/*
+		 * 5 -- THE QUEEN'S CHAMBER.
+		 *
+		 * The same shape as 4 and for the same reason: the raid sealed,
+		 * the Warden one hit short, and the kill taken by the player so
+		 * the transition plays. The only difference is WHICH DOOR that
+		 * kill opens, which is `queenOpen` -- normally set by beating
+		 * the Seraphim, and set here because an admin jumping straight
+		 * to the second boss has not beaten the first one.
+		 */
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '5') return;
+			e.preventDefault();
+			var T5 = Pinball.T;
+			if (!game.balls.length) return;
+			var b5 = game.balls[0];
+			b5.setPosition(planck.Vec2(T5.W / 2 - 0.9, 2 * T5.PITCH + 4.40));
+			b5.setLinearVelocity(planck.Vec2(2.6, -2.0));
+			b5.setActive(true);
+			game.floor = 2;
+			game.bestFloor = Math.max(game.bestFloor || 0, 2);
+			b5._played = 1; b5._servedOn = -1; b5._spireServedOn = -1;
+			game.locks = 0; game.lockLit = false; game.wardenLock = false;
+			while (game.balls.length > 1) {
+				var ex5 = game.balls.pop();
+				game.world.destroyBody(ex5);
+				if (ex5 === game.ball) game.ball = null;
+			}
+			game.multiball = false;
+			game.queenOpen = true;
+			if (!game.arena) game.startArena();
+			game.wardenHits = game.SKULL_HP - 1;
+			game.talk('ADMIN - ONE HIT FROM THE QUEEN', 2.4);
+			game.markCheat('queen');
 		});
 
 		document.addEventListener('keydown', function (e) {
@@ -1255,8 +1298,13 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			/* The chamber is not a deck and has no floor multiplier -- it
 			   is named instead, because "4 x?" says nothing and the one
 			   room on this table with a name should use it. */
-			$deck.textContent = (fl >= 3) ? 'BOSS'
-			                              : (fl + 1) + '  x' + [1, 2, 3][fl];
+			/* Neither chamber is a deck and neither has a floor multiplier,
+			   so they are named instead -- and named APART, because
+			   "BOSS" over two different rooms is the readout telling you
+			   less the further you get. */
+			$deck.textContent = (fl >= 4) ? 'QUEEN'
+			                  : (fl === 3) ? 'SERAPH'
+			                  : (fl + 1) + '  x' + [1, 2, 3][fl];
 		}
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';
 		/* Not a second copy of the goal line. At rest that read
