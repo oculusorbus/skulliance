@@ -212,6 +212,18 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					<span><kbd>&uarr;</kbd><kbd>Space</kbd> plunger</span>
 					<span><kbd>&rarr;</kbd><kbd>/</kbd> right</span>
 				</div>
+				<?php /* ADMIN ONLY, and it says what each key costs. A key that
+				         silently voids the run is worse than no key: the save is
+				         the next thing that mentions it, by which point the game
+				         is over. */ ?>
+				<?php if ($pb_admin): ?>
+					<div class="pb-keys pb-keys-adm">
+						<span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> deck</span>
+						<span><kbd>4</kbd> one hit from the boss</span>
+						<span><kbd>0</kbd> align</span>
+						<span class="warn">these void the run</span>
+					</div>
+				<?php endif; ?>
 			</div>
 		</div>
 
@@ -319,6 +331,8 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-keys { display:flex; justify-content:space-between; gap:6px; margin-top:8px;
   font-size:.58rem; letter-spacing:.06em; }
 .pb-keys kbd { border-radius:3px; padding:1px 4px; margin-right:2px; font-size:.58rem; }
+.pb-keys-adm { margin-top:4px; opacity:.7; }
+.pb-keys-adm .warn { color:#e8b14c; }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
 .pb-ctl { display:flex; align-items:center; gap:10px; margin-top:8px; }
 /*
@@ -777,6 +791,56 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			if (k === 'ArrowUp')    { align.nudge(0, n);  e.preventDefault(); return; }
 			if (k === 'ArrowDown')  { align.nudge(0, -n); e.preventDefault(); return; }
 		});
+		/*
+		 * 4 -- STAND IN FRONT OF THE BOSS.
+		 *
+		 * "4 key doesn't work. I need to test it." It was never wired,
+		 * because the thing it is meant to jump to does not exist in this
+		 * engine yet -- the Seraphim is still the standalone room in
+		 * admin-seraphim.php, with its own world and no way into a live
+		 * game.
+		 *
+		 * What CAN be jumped to is the moment the handoff happens, which
+		 * is the part worth testing before there is anything on the other
+		 * side of it: the Vault, the crypt sealed, three balls loose, and
+		 * the Warden one core hit from the kill that is going to become
+		 * the fade. Press 4, hit the skull once, and you are standing at
+		 * the door.
+		 *
+		 * Reaching that by playing is a SKULL, three lock shots and eight
+		 * hits on the core, twice -- which is right for a player and is
+		 * the whole afternoon when the thing being tested is the second
+		 * after it.
+		 */
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '4') return;
+			e.preventDefault();
+			var T = Pinball.T;
+			if (!game.balls.length) return;
+			var b = game.balls[0];
+			/* The same arrival a real climb makes -- see the deck keys. */
+			b.setPosition(planck.Vec2(T.W / 2, 2 * T.PITCH + 0.59));
+			b.setLinearVelocity(planck.Vec2(0, 12.3));
+			b.setActive(true);
+			game.floor = 2;
+			game.bestFloor = Math.max(game.bestFloor || 0, 2);
+			b._played = 1;
+			b._servedOn = -1;
+			b._spireServedOn = -1;
+			/* The raid, as a qualified kill would have started it: sealed
+			   floor, three balls, jackpot ladder reset. Called rather than
+			   re-implemented, so this cannot drift from the real path. */
+			game.locks = 0;
+			game.lockLit = false;
+			game.wardenLock = false;
+			if (!game.arena) game.startArena();
+			/* And the Warden one hit from the kill that ends the raid --
+			   which is the kill the Seraphim will intercept. */
+			game.wardenHits = game.SKULL_HP - 1;
+			game.talk('ADMIN - ONE HIT FROM THE BOSS', 2.4);
+			game.markCheat('boss');
+		});
+
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
 			var d = parseInt(e.key, 10) - 1;
