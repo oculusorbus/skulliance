@@ -150,30 +150,6 @@ T.ROOMS = T.DECKS + 2;
  */
 T.PIV_SEP = 1.920;
 
-/*
- * HOW CLOSE A BALL CAME TO A POINT ON ITS WAY THROUGH, not where it
- * happened to be when the frame ended.
- *
- * A hole is tested once a frame against the ball's position, so a hole
- * catches a ball only if a frame lands while the ball is inside it. At
- * 13 u/s that is three frames and certain; off a hard shot at 25 u/s,
- * with the frame stretched by a room decoding a megabyte of art behind
- * it, the ball crosses the whole mouth between two samples and the
- * check never sees it -- "it's bouncing around and falling down the
- * level". Nothing about the hole changed; what changed is how much
- * ground a frame covers.
- *
- * So the test is the SEGMENT the ball travelled this frame against the
- * hole, which cannot be stepped over however long the frame is.
- */
-Pinball.segNear = function (ax, ay, bx, by, px, py) {
-  var dx = bx - ax, dy = by - ay;
-  var L2 = dx * dx + dy * dy;
-  var t = L2 > 1e-9 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0;
-  t = t < 0 ? 0 : (t > 1 ? 1 : t);
-  var qx = ax + t * dx - px, qy = ay + t * dy - py;
-  return Math.sqrt(qx * qx + qy * qy);
-};
 T.ROOM_SERAPH = T.DECKS;
 T.ROOM_QUEEN  = T.DECKS + 1;
 T.H = T.PITCH * (T.ROOMS - 1) + T.PLAY + T.SHAFT;

@@ -548,25 +548,16 @@ Pinball.prototype.endSeraphim = function (won) {
        player arrives there having just killed what was keeping them
        out -- see the note in the win branch below. */
     /*
-     * AND THE COLLAPSE IS THE LAST THING SEEN OF THIS ROOM.
+     * AND NOTHING HERE TOUCHES THE ENDING.
      *
-     * "Why did you change the core animation in seraph, it was perfect
-     * at the end. Now you got the ball falling out of the hole." The
-     * ending itself never changed -- what changed is what came after
-     * it. The camera was left on the Seraphim's room for the whole of
-     * her fade with his fight already torn down, so the boss vanished
-     * and the ball sat alone in the dark at the hole he used to have.
-     *
-     * The ball he caught goes with him, and the camera is in her room
-     * before her fade starts, which is what that fade is for: the room
-     * rises out of black. She serves her own ball when it finishes.
+     * I moved the camera into her room and destroyed his ball at the
+     * end of the collapse, to stop the dead room being held on screen
+     * through her fade. It cost the thing that mattered: "I don't like
+     * the new animation where the ball falls out of the core hole. It
+     * was perfect before." It is his ending; it goes back exactly as
+     * it was, and the fade can look after itself.
      */
-    while (this.balls.length) {
-      var gb = this.balls.pop();
-      this.world.destroyBody(gb);
-      if (gb === this.ball) this.ball = null;
-    }
-    this.floor = T.ROOM_QUEEN;
+    this.floor = T.ROOM_SERAPH;
     var v2 = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v2);
     this.bumpMult(15, 'THE SERAPHIM FALLS');
@@ -1039,9 +1030,8 @@ Pinball.prototype.stepSeraphim = function (dt) {
        gone by now, and the hole left in the painting is the one the
        white circle has been marking. */
     var ex = this.sxExit();
-    var ev = b.getLinearVelocity();
-    if (Pinball.segNear(p.x - ev.x * dt, p.y - ev.y * dt, p.x, p.y,
-                        ex[0], ex[1]) < SX.EXIT_R) this.sxFell();
+    var edx = p.x - ex[0], edy = p.y - ex[1];
+    if (Math.sqrt(edx * edx + edy * edy) < SX.EXIT_R) this.sxFell();
   }
 };
 

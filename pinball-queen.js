@@ -767,12 +767,9 @@ Pinball.prototype.stepQueen = function (dt) {
   }
 
   if (s.phase === 'exit') {
-    /* Swept -- see Pinball.segNear. A way out a fast ball can pass
-       through is a way out that sometimes is not one. */
     var ex = this.qnExit();
-    var ev = b.getLinearVelocity();
-    if (Pinball.segNear(p.x - ev.x * dt, p.y - ev.y * dt, p.x, p.y,
-                        ex[0], ex[1]) < QX.EXIT_R) {
+    var edx = p.x - ex[0], edy = p.y - ex[1];
+    if (Math.sqrt(edx * edx + edy * edy) < QX.EXIT_R) {
       s.phase = 'won';
       s.t = this.QN_WIN;
       for (var q = 0; q < this.balls.length; q++) {
