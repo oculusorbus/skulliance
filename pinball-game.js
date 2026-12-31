@@ -372,6 +372,24 @@ View.prototype.track = function (dt) {
     if (lo === null || y < lo) lo = y;
   }
   var d = (lo === null) ? (this.deck || 0) : deckIndex(lo);
+  /*
+   * THE CHAMBER DOES NOT MOVE.
+   *
+   * "The level slides down after every ball loss on the seraphim, it's
+   * distracting. Should remain stable so the player can track the
+   * falling ball."
+   *
+   * The camera follows the LOWEST ball, which is right on a stack: a
+   * ball falling to the Crypt is the player's problem and the view has
+   * to go with it. In here it is wrong twice over. The ball that left
+   * the room is not on the floor below -- it is gone, and a life with
+   * it -- and the next one is served a fifth of a second later, so the
+   * camera dropped to the Vault and climbed back for nothing, every
+   * time, under the one ball the player most needs to watch.
+   *
+   * While the fight is live the room is the view, full stop.
+   */
+  if (g.inSeraphim && g.inSeraphim()) d = (T.ROOMS || T.DECKS) - 1;
   this.deck = d;
   var want = this.deckWant(d);
 
