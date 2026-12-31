@@ -1328,6 +1328,12 @@ function admin_tab_groups() {
 			   leaving a gap in the wedge band -- is cheaper to see than to
 			   argue about. */
 			'seraphim' => array('admin-seraphim.php', 'Seraphim Room'),
+			/* How long a game of Sarcophagus actually takes, and whether a
+			   long one scores more because the player is better or only
+			   because it is long. secs has been written on every row since
+			   the table existed and read by nothing -- which from the
+			   outside is the same as never having been collected. */
+			'sarcophagus' => array('admin-sarcophagus.php', 'Sarcophagus Time'),
 			/* Every DHC trait name checked against the rest of the set,
 			   with the art beside it. Reports and proposes; it never
 			   writes trait-index.json, which the art pipeline owns. */

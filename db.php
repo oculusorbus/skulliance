@@ -16930,6 +16930,7 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 		'best_floor'    => $best_floor,
 		'skulls'        => $skulls,
 		'wardens'       => $wardens,
+		'secs'          => $secs,
 		'carbon_earned' => $carbon,
 	));
 
@@ -17033,6 +17034,11 @@ function sarcophagusAnnounceResult($conn, $run) {
 	$desc .= "🪜 **Deepest floor:** " . $floor . "\n";
 	if ($skulls > 0)  $desc .= "💀 **SKULLs:** " . number_format($skulls) . "\n";
 	if ($wardens > 0) $desc .= "⚔️ **Wardens felled:** " . number_format($wardens) . "\n";
+	/* HOW LONG IT TOOK. The one fact about a finished game that nobody
+	   else in the channel can work out, and the one that makes a big
+	   score read as the sitting it was. */
+	$secs = intval($run['secs'] ?? 0);
+	if ($secs > 0) $desc .= "⏱️ **Time at the table:** " . sarcophagusDuration($secs) . "\n";
 	if ($badges) $desc .= "\n" . implode("\n", $badges);
 
 	$carbon = intval($run['carbon_earned'] ?? 0);
@@ -17068,6 +17074,19 @@ function sarcophagusIsNewBest($conn, $user_id, $current_run_id, $score) {
  * which would make this board unwinnable for anyone who arrived late
  * in the week.
  */
+/**
+ * Seconds as a human reads them: mm:ss under an hour, h:mm:ss over it.
+ *
+ * SHARED, because three places say it -- the board, the per-game Discord
+ * post and the game-over card -- and a run that reads 1:05:00 in one place
+ * and 65:00 in another is two facts about the same game.
+ */
+function sarcophagusDuration($secs) {
+	$secs = max(0, (int) $secs);
+	$h = intdiv($secs, 3600); $m = intdiv($secs % 3600, 60); $s = $secs % 60;
+	return $h ? sprintf('%d:%02d:%02d', $h, $m, $s) : sprintf('%d:%02d', $m, $s);
+}
+
 function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 	$carbon = SARCOPHAGUS_CARBON;
 	$where  = ($weekly || $rewards) ? "AND sr.reward = 0" : "";
@@ -17080,6 +17099,7 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 			SUM(sr.raids)      AS raids,
 			SUM(sr.skulls)     AS skulls,
 			SUM(sr.wardens)    AS wardens,
+			SUM(sr.secs)       AS secs,
 			COUNT(*)           AS games
 		FROM sarcophagus_runs sr
 		INNER JOIN users u ON u.id = sr.user_id
@@ -17160,6 +17180,19 @@ function checkSarcophagusLeaderboard($conn, $weekly = false, $rewards = false) {
 				'Skulls'  => number_format($row['skulls']),
 				'Wardens' => number_format($row['wardens']),
 				'Games'   => number_format($row['games']),
+				/*
+				 * TIME AT THE TABLE. Written on every row since this table
+				 * existed and shown by nothing -- "why aren't we tracking
+				 * time played on sarcophagus?" It was tracked; it was just
+				 * invisible, which is the same thing from the outside.
+				 *
+				 * The TOTAL rather than the best game's length: it is the
+				 * one the GROUP BY can give honestly, and it is also the
+				 * more interesting of the two on a board already headed by
+				 * a best score. Per-game length is per-game, and is said
+				 * where that belongs -- the card and the Discord post.
+				 */
+				'Time'    => sarcophagusDuration($row['secs']),
 			];
 			$lb_rows[] = ['rank' => $leaderboardCounter, 'trophy' => $trophy, 'avatar_url' => $avatar_url, 'name' => $name_html, 'highlight' => $highlight, 'stats' => $stats, 'reward' => $reward_col];
 			$last_score = $score;

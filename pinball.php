@@ -124,6 +124,12 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 					<div class="pb-over-card">
 						<h2 id="pb-over-t">GAME OVER</h2>
 						<p class="pb-over-s"><b id="pb-final">0</b></p>
+						<?php /* HOW LONG THAT TOOK. The engine has always known and
+						         has always sent it to the server; the player it
+						         belongs to has never been told. A score with no
+						         duration beside it reads the same after four minutes
+						         as after fifty. */ ?>
+						<p class="pb-over-d" id="pb-time"></p>
 						<?php /* Written by the finalize call, not by the game. Empty
 						         until the server has actually banked the score, so it
 						         can never promise CARBON that was refused. */ ?>
@@ -301,6 +307,9 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-over-card h2 { margin:0 0 6px; font:bold .9rem/1 'Courier New',monospace;
   letter-spacing:.2em; text-transform:none; border:0; padding:0; text-align:center; }
 .pb-over-s b { font:bold 2rem/1 'Courier New',monospace;
+  font-variant-numeric:tabular-nums; }
+.pb-over-d { margin:4px 0 0; font:.62rem/1.3 'Courier New',monospace;
+  letter-spacing:.14em; text-transform:uppercase; opacity:.62;
   font-variant-numeric:tabular-nums; }
 .pb-over-card button { margin-top:12px; border-radius:7px; padding:9px 18px;
   font:inherit; font-size:.82rem; cursor:pointer; }
@@ -1036,6 +1045,17 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	var $pl    = document.getElementById('pb-plunge');
 	var $over  = document.getElementById('pb-over');
 	var $final = document.getElementById('pb-final');
+	var $time  = document.getElementById('pb-time');
+
+	/* mm:ss, or h:mm:ss once a game runs past the hour -- which they now
+	   do. The same shape sarcophagusDuration() prints on the board and in
+	   the Discord post, so one game never reads two ways. */
+	function clockText(secs) {
+		secs = Math.max(0, Math.round(secs || 0));
+		var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+		var mm = (h && m < 10 ? '0' : '') + m;
+		return (h ? h + ':' : '') + mm + ':' + (s < 10 ? '0' : '') + s;
+	}
 
 	/* The HUD is written from the game, never the other way round. */
 	var lastScore = -1, lastBall = -1, lastSay = '', lastMult = -1, lastDeck = -1, lastGoal = null;
@@ -1080,6 +1100,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (game.over && $over.hidden) {
 			$over.hidden = false;
 			$final.textContent = game.score.toLocaleString();
+			if ($time) $time.textContent = clockText(game.clock) + ' at the table';
 			shareLink(game);
 			bank(game);
 			/* The run is finished and banked, so there is nothing left to
@@ -1129,6 +1150,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		if (g.wardenRage > 0) {
 			body += '\n\n' + g.wardenRage + ' Warden'
 			      + (g.wardenRage === 1 ? '' : 's') + ' down.';
+		}
+		/* Only once it is worth saying. Five minutes is a game; half an
+		   hour is a sitting, and that is the part worth boasting about. */
+		if ((g.clock || 0) >= 900) {
+			body += '\n' + clockText(g.clock) + ' at the table.';
 		}
 		body += '\n\nThree-deck pinball on Skulliance\n\n@skulliance';
 		$share.href = 'https://x.com/intent/post?text=' + encodeURIComponent(body)
