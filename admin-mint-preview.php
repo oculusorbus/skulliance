@@ -67,7 +67,16 @@ if (!empty($_GET['layers'])) {
 	exit;
 }
 
-$key   = substr((string) ($f['traits_hash'] ?: md5((string) $f['traits'])), 0, 32);
+/*
+ * THE RULES ARE PART OF THE KEY, not just the traits.
+ *
+ * Layer order is decided by dhcfighters-config.php, so fixing a pairing in
+ * there produces a different picture from identical traits -- and a cache
+ * keyed on traits alone keeps serving the broken one. Which is exactly when
+ * a reviewer is looking: right after the fix, to see whether it worked.
+ */
+$key   = substr((string) ($f['traits_hash'] ?: md5((string) $f['traits'])), 0, 32)
+       . '-' . substr(md5((string) @filemtime(__DIR__ . '/dhcfighters-config.php')), 0, 6);
 $dir   = sys_get_temp_dir() . '/sk-mintpreview';
 $cache = $dir . '/' . $key . '-' . $w . '.webp';
 @mkdir($dir, 0775, true);
