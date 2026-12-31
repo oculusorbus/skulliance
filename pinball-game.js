@@ -2472,25 +2472,36 @@ View.prototype.drawQueen = function () {
   }
 
   /*
-   * AND A HEAD IS ANCHORED BY ITS CROWN, NOT BY ITS BOX.
+   * AND THE FIGURES GO WHERE THE PANEL PUTS THEM.
    *
-   * The two faces are not the same shape -- the screaming one is
-   * taller for its width, because the jaw is open. Fitting both into
-   * one box would shrink the whole head to make room for the jaw,
-   * which reads as her flinching backwards at the exact moment she is
-   * supposed to be coming at you. Matched on WIDTH and hung from the
-   * crown, the skull stays put and the jaw drops, which is the thing
-   * that is actually happening.
+   * `fig` is the only way a figure is placed: it takes the piece's
+   * name, looks its four numbers up in QX.FIG -- the arrangement read
+   * out of admin-queen.php -- and draws it. Nothing here chooses a
+   * position, which is the point. When the room is wrong, the panel is
+   * where it gets fixed, and the fix arrives as numbers.
+   *
+   * `mirror` draws the far copy of a piece that stands on both sides:
+   * same numbers at (1 - u), flipped the other way round, which is how
+   * one cutout serves two figures and they stay a matched pair.
    */
-  function head(im, u, vTop, wUnits, alpha) {
+  function fig(key, im, o) {
     if (!im) return;
-    var w = wUnits * PPU;
-    var h = w * (im.height / im.width);
-    var x = self.px(u * T2.W) - w / 2;
-    var y = self.py((1 - vTop) * 9.00 + y0);
+    var L = QX.FIG && QX.FIG[key];
+    if (!L) return;
+    o = o || {};
+    var h = L.h * 9.00 * PPU;
+    var w = h * (im.width / im.height);
+    var u = o.mirror ? (1 - L.u) : L.u;
+    var flip = o.mirror ? !L.f : !!L.f;
+    var kn = o.knock;
+    var x = self.px(u * T2.W) + (kn ? kn[0] * PPU : 0);
+    var y = self.py((1 - (L.t + (o.drop || 0) + L.h / 2)) * 9.00 + y0)
+          - (kn ? kn[1] * PPU : 0);
     ctx.save();
-    if (alpha !== undefined) ctx.globalAlpha = alpha;
-    ctx.drawImage(im, x, y, w, h);
+    if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, -w / 2, -h / 2, w, h);
     ctx.restore();
   }
 
@@ -2563,14 +2574,21 @@ View.prototype.drawQueen = function () {
      * is or how big. An overlay that moves on a state change is the
      * thing the whole template pass was about.
      */
-    tile(A.get(hurt ? 'bodyHurt' : 'body'), QX.U_QUEEN,
-         QX.V_BODY_TOP + drop, QX.V_BODY_BOT + drop, bodyA);
+    fig(hurt ? 'bodyHurt' : 'body', A.get(hurt ? 'bodyHurt' : 'body'),
+        { alpha: bodyA, drop: drop });
 
-    /* Her face, hung from the crown so the jaw is what moves. */
+    /*
+     * Her face. The two heads are different shapes -- the screaming
+     * one is taller for its width because the jaw is open -- so each
+     * is placed on its own numbers rather than squeezed into one box.
+     * That is what keeps the skull still while the jaw drops, instead
+     * of her appearing to flinch backwards at the moment she comes at
+     * you.
+     */
     var rage = (s.phase === 'core' || s.phase === 'shatter'
                 || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
-    head(A.get(rage ? 'headRage' : 'headCalm'), QX.U_QUEEN,
-         QX.V_HEAD_TOP, (QX.V_HEAD_BOT - QX.V_HEAD_TOP) * 9.00 * 0.78, bodyA);
+    fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
+        { alpha: bodyA, drop: drop });
 
     /* The breastplate, over the chest the body already paints, while
        she is still wearing it. */
@@ -2581,11 +2599,10 @@ View.prototype.drawQueen = function () {
            enough, without a sentence. */
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        tile(A.get('plate'), QX.U_QUEEN, QX.V_PLATE_TOP, QX.V_PLATE_BOT,
-             Math.min(0.9, s.ring * 2.2));
+        fig('plate', A.get('plate'), { alpha: Math.min(0.9, s.ring * 2.2) });
         ctx.restore();
       }
-      tile(A.get('plate'), QX.U_QUEEN, QX.V_PLATE_TOP, QX.V_PLATE_BOT, 1);
+      fig('plate', A.get('plate'), { alpha: 1 });
     }
 
     /* The open chest, once it is the target. */
@@ -2625,18 +2642,18 @@ View.prototype.drawQueen = function () {
      */
     var im = A.get('minion');
     if (!im) continue;
-    var u = (m.side < 0) ? QX.U_MINION_L : QX.U_MINION_R;
     var kn = g.qnKnock(m);
-    var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00 * PPU;
-    var wM = hM * (im.width / im.height);
-    var xM = this.px(u * T2.W) + (kn ? kn[0] * PPU : 0);
-    var yM = this.py((1 - (QX.V_MIN_TOP + QX.V_MIN_BOT) / 2) * 9.00 + y0)
-           - (kn ? kn[1] * PPU : 0);
-    ctx.save();
-    ctx.translate(xM, yM);
-    if (m.side > 0) ctx.scale(-1, 1);     /* the far one faces in at her */
-    ctx.drawImage(im, -wM / 2, -hM / 2, wM, hM);
-    ctx.restore();
+    var far = (m.side > 0);               /* the far one is the mirror */
+    fig('minion', im, { mirror: far, knock: kn });
+    /*
+     * AND THE HEAD ON TOP OF IT. One cutout for both sides, because
+     * the two head renders are not a matched pair -- 923 x 938 against
+     * 1002 x 990, framed differently around the skull -- so a single
+     * set of numbers could never place both. The head takes the same
+     * recoil as the body it sits on, or it comes off the neck every
+     * time the minion is struck.
+     */
+    fig('minionHead', A.get('minionHeadL'), { mirror: far, knock: kn });
   }
 
   /* --- WEAPONS IN THE AIR ---------------------------------------- */

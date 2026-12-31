@@ -223,43 +223,26 @@ admin_chrome('queenroom');
    * not draw.
    */
   var LAYOUT = {
-    body:     { u: 0.499, t: 0.192, h: 0.709 },
-    bodyHurt: { u: 0.499, t: 0.192, h: 0.709 },
-    plate:    { u: 0.499, t: 0.236, h: 0.120 },
-    headCalm: { u: 0.499, t: 0.048, h: 0.157 },
-    headRage: { u: 0.499, t: 0.048, h: 0.157 },
-    minion:   { u: 0.192, t: 0.124, h: 0.761 },
     /*
-     * THE MINION HEADS ARE THEIR OWN PIECES. They were left out of the
-     * art module entirely -- "you're missing minion head cutouts" --
-     * which is the same mistake as giving the Queen a fixed head: a
-     * head that cannot be placed on its own cannot be aligned to the
-     * template, and cannot change later either.
+     * WHAT THE GAME HAS. These are the arranged numbers, the same ones
+     * pasted into QF in pinball-queen.js -- so "start over" lands on
+     * the room as it is actually drawn, not on my first guess at it.
+     * Arrange, read the JSON out of the box below, paste it into both.
      *
-     * One per side, because they are drawn facing opposite ways and
-     * the court looks inward at her. Mirroring one would turn both to
-     * face the same wall.
-     *
-     * ONE CONTROL, like the bodies. There are two head cutouts, but
-     * there is one set of numbers: the second is drawn at (1 - u) off
-     * the first, the way minion2 is drawn off minion. Two controls for
-     * a symmetric court meant running every slider twice and landing a
-     * pixel off, and a pair that could silently disagree.
-     *
-     * BOTH COPIES ARE THE SAME CUTOUT. The two head renders are not a
-     * matched pair -- measured off the source plates, head-l trims to
-     * 923 x 938 and head-r to 1002 x 990, a different size and a
-     * different proportion, framed differently around the skull. They
-     * were generated separately, not flipped, so no single set of
-     * numbers can ever place both: line the left one up on its neck
-     * and the right one sits wrong by a few percent.
-     *
-     * So the head is minion-head-l drawn twice, flipped on the second,
-     * which is exactly why the bodies line up -- minion2 is minion.
-     * head-r stays in the art module for the fight, where a head that
-     * is its own drawing is an asset rather than a problem.
+     * ONE MINION HEAD CONTROL, like the bodies: the second copy is
+     * this cutout drawn again at (1 - u) the other way round. The two
+     * head renders are not a matched pair -- 923 x 938 against
+     * 1002 x 990, framed differently around the skull -- so one set of
+     * numbers could never have placed both, which is why nothing lined
+     * up while there were two.
      */
-    minionHead:  { u: 0.192, t: 0.124, h: 0.175, f: 1 }
+    body:       { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
+    bodyHurt:   { u: 0.4953, t: 0.1156, h: 0.871, f: 0 },
+    plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
+    headCalm:   { u: 0.4970, t: 0.0030, h: 0.245, f: 0 },
+    headRage:   { u: 0.4786, t: 0.0147, h: 0.219, f: 0 },
+    minion:     { u: 0.1897, t: 0.1812, h: 0.734, f: 0 },
+    minionHead: { u: 0.2400, t: 0.0915, h: 0.198, f: 1 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',

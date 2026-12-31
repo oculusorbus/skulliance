@@ -99,16 +99,44 @@ var T = Pinball.T, MAT = Pinball.MAT;
  * width follow puts them exactly where the template draws them --
  * checked by compositing against it side by side.
  */
+/*
+ * THE ARRANGEMENT, OUT OF THE PANEL.
+ *
+ * These are not measured off the template by me any more -- they are
+ * the numbers the owner arranged in admin-queen.php and read back out
+ * of it, piece by piece, which is the only reason they register. Every
+ * figure carries its own four: centre across the board, top, height,
+ * and whether it is drawn mirrored. All fractions of the board, so
+ * they survive any resolution.
+ *
+ * TO CHANGE THE ROOM, ARRANGE IT IN THE PANEL AND PASTE THE JSON HERE.
+ * Nudging a number by hand puts the panel and the room out of step,
+ * and then neither one is the authority.
+ *
+ * Each face and each body state has its own entry on purpose: the
+ * screaming head is a different shape from the calm one, and the
+ * ruined body from the whole one, so "the same place" for them is not
+ * the same numbers.
+ */
+var QF = {
+  body:       { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
+  bodyHurt:   { u: 0.4953, t: 0.1156, h: 0.871, f: 0 },
+  plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
+  headCalm:   { u: 0.4970, t: 0.0030, h: 0.245, f: 0 },
+  headRage:   { u: 0.4786, t: 0.0147, h: 0.219, f: 0 },
+  minion:     { u: 0.1897, t: 0.1812, h: 0.734, f: 0 },
+  minionHead: { u: 0.2400, t: 0.0915, h: 0.198, f: 1 }
+};
+
 var QX = {
-  /* Fractions of the board, straight off the template. */
-  U_QUEEN: 0.499, U_MINION_L: 0.192, U_MINION_R: 0.808,
-  /* Her body runs from the neck stub to her feet; her head is its own
-     piece above it, which is what lets the face change. */
-  V_BODY_TOP: 0.192, V_BODY_BOT: 0.901,
-  V_HEAD_TOP: 0.048, V_HEAD_BOT: 0.205,
-  V_MIN_TOP:  0.124, V_MIN_BOT:  0.885,
-  /* The breastplate, over the chest the body already paints. */
-  V_PLATE_TOP: 0.236, V_PLATE_BOT: 0.356,
+  FIG: QF,
+  /* The named fractions the table itself is built from, read off the
+     arrangement rather than kept beside it. */
+  U_QUEEN: QF.body.u, U_MINION_L: QF.minion.u, U_MINION_R: 1 - QF.minion.u,
+  V_BODY_TOP: QF.body.t, V_BODY_BOT: QF.body.t + QF.body.h,
+  V_HEAD_TOP: QF.headCalm.t, V_HEAD_BOT: QF.headCalm.t + QF.headCalm.h,
+  V_MIN_TOP:  QF.minion.t,  V_MIN_BOT:  QF.minion.t + QF.minion.h,
+  V_PLATE_TOP: QF.plate.t, V_PLATE_BOT: QF.plate.t + QF.plate.h,
 
   /* The hole in the halo, above her crown: the way out. */
   EXIT_X: 3.00, EXIT_Y: 7.78, EXIT_R: 0.30,
