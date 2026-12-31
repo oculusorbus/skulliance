@@ -596,9 +596,13 @@ ok(strpos($rd, 'dhcmint_builder(') !== false,
 ok(strpos($rd, 'ctx_params(') !== false,
    'readiness does not check that chain parameters are reachable on the native path');
 
-/* And the switch exists where it can be reached in a hurry. */
-$mint_page = (string) file_get_contents(__DIR__ . '/admin-mint.php');
-ok(strpos($mint_page, "isset(\$_POST['builder'])") !== false,
+/* And the switch exists where it can be reached in a hurry.
+   NAMED FOR THE FILE IT HOLDS: $mint_page means dhcmint.php everywhere else
+   in this harness, and pointing the same name at admin-mint.php for one
+   check is how somebody later asserts the player page against the admin
+   one and gets a green tick for it. */
+$admin_page = (string) file_get_contents(__DIR__ . '/admin-mint.php');
+ok(strpos($admin_page, "isset(\$_POST['builder'])") !== false,
    'admin-mint.php has no control to switch the builder, so a failover needs a deploy');
 
 /* ---------------------------------------------------------------- */
@@ -1092,6 +1096,21 @@ ok(strpos(fn_body($mint_all, 'dhcmint_discount'), 'dhcmint_artist_share(') !== f
  * earn reads as the software being broken rather than as you being early.
  */
 $mint_page = (string) @file_get_contents(__DIR__ . '/dhcmint.php');
+/*
+ * THE SAME FILE WITH COMMENTS STRIPPED, defined HERE rather than wherever it
+ * was first needed.
+ *
+ * Checks that assert what the CODE does must look at this one: a comment
+ * explaining why Escape was removed contains the word Escape, and a lazy
+ * match from there ran eighteen thousand characters down to the Close
+ * handler's own classList.remove. That has now happened five times in this
+ * file.
+ *
+ * It sat below half the checks that use it, so those read an undefined
+ * variable and failed against correct code -- the same ordering trap as
+ * $mint_src. Both are now defined at the point the file is read.
+ */
+$page_code = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $mint_page);
 ok(strpos($mint_page, 'function stage()') !== false,
    'nothing decides which step the player is on, so the buttons are back to guessing');
 ok(strpos($mint_page, 'function sync()') === false,
@@ -1220,9 +1239,21 @@ ok(strpos($mint_page, 'prefers-reduced-motion') !== false,
  * with a class name, which is why this asserts the absence of that selector
  * as well as the presence of the right one.
  */
-ok(strpos($mint_page, "card ? card.querySelector('.dm-art') : null") !== false,
+ok(strpos($page_code, 'cloneArt(') !== false,
    'the overlay does not show the Fighter they minted, which is the only image that '
  . 'means anything on that screen');
+/*
+ * AND THE BIG VIEWS USE THE 1000px ART. The grid is a hundred thumbnails and
+ * 250 is right for them; the stage draws the same Fighter at up to 440 and
+ * the confirmation at 340, so cloning the card's layers unchanged stretched
+ * a 250px image to nearly twice its size on the two screens where somebody
+ * is actually looking at the art -- one of them immediately before signing.
+ */
+ok(strpos($page_code, "replace('/250/', '/1000/')") !== false,
+   'the stage and the confirmation upscale the 250px thumbnail, so the art is blurry on '
+ . 'the two screens that exist to show it');
+ok(substr_count($page_code, 'cloneArt(') >= 3,
+   'only one of the two big views was moved to the full-size art');
 ok(strpos($mint_page, "querySelector('.dm-f.sel .dm-art')") === false,
    'the artwork is found by a CSS class again, which is how it came to show nothing');
 ok(strpos($mint_page, 'dhcmint_explorer_base(') !== false,
@@ -1395,13 +1426,6 @@ ok(strpos($hdr, 'dhcmint.php') > $nftAt,
  * -- the owner lost the screen mid-share. What goes with it exists nowhere
  * else at that moment: the hash, the explorer link and the Share button.
  */
-/*
- * COMMENTS STRIPPED FIRST. The explanation of WHY Escape was removed contains
- * the word Escape, and a lazy match from there runs eighteen thousand
- * characters down to the Close handler's own classList.remove. Fourth time
- * tonight a comment has satisfied a check about the code it describes.
- */
-$page_code = (string) preg_replace(array('~/\*.*?\*/~s', '~^\s*//.*$~m'), '', $mint_page);
 ok(strpos($page_code, 'Escape') === false,
    'Escape still closes the confirmation, and Escape is what dismisses a wallet popup');
 ok(strpos($mint_page, "doneEl.querySelector('.shut').onclick") !== false,

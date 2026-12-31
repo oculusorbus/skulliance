@@ -932,6 +932,33 @@ include 'dhc-nav.php';
   function picked() { return card ? card.dataset.id : null; }
 
   /*
+   * THE BIG VIEWS USE THE 1000px ART, NOT THE CARD'S 250.
+   *
+   * The grid is a hundred thumbnails and 250 is right for them. The stage
+   * draws that same Fighter at up to 440 and the confirmation at 340, both
+   * by cloning the card's layers -- so a 250px image was being stretched
+   * nearly twice its size on the two screens where somebody is actually
+   * looking at the art, one of them immediately before they sign for it.
+   *
+   * Rewritten on clone rather than carried twice on every card: the layer
+   * order, the nudges and the clip paths all stay the single thing the
+   * server rendered, and only the resolution changes. Every trait has a
+   * 1000px file -- the assembler canvas and the Fighter panel both draw from
+   * that directory.
+   */
+  function cloneArt(from, into) {
+    into.querySelectorAll('img').forEach(function (i) { i.remove(); });
+    if (!from) return;
+    from.querySelectorAll('img').forEach(function (i) {
+      var c = i.cloneNode(true);
+      c.removeAttribute('loading');   /* it is on screen; do not defer it */
+      var src = c.getAttribute('src') || '';
+      if (src.indexOf('/250/') !== -1) c.setAttribute('src', src.replace('/250/', '/1000/'));
+      into.appendChild(c);
+    });
+  }
+
+  /*
    * DISCOVERED BEFORE ANYTHING RENDERS, not after.
    *
    * This sat below render() and below the ?fighter= deep-link that calls it.
@@ -1081,8 +1108,7 @@ include 'dhc-nav.php';
     if (!card) { if (elBar) elBar.style.width = '0%'; return; }
 
     /* The chosen Fighter, where the grid was. */
-    document.getElementById('dm-chosen-art').innerHTML =
-      card.querySelector('.dm-art').innerHTML;
+    cloneArt(card.querySelector('.dm-art'), document.getElementById('dm-chosen-art'));
     document.getElementById('dm-chosen-name').textContent =
       card.querySelector('.nm').textContent;
     document.getElementById('dm-chosen-serial').textContent =
@@ -1752,15 +1778,7 @@ include 'dhc-nav.php';
      * `card` is the element itself. A reference cannot fall out of step with
      * a class name.
      */
-    var src = card ? card.querySelector('.dm-art') : null;
-    var art = el.querySelector('.art');
-    art.querySelectorAll('img').forEach(function (i) { i.remove(); });
-    if (!src) return;
-    src.querySelectorAll('img').forEach(function (i) {
-      var c = i.cloneNode(true);
-      c.removeAttribute('loading');   /* it is on screen; do not defer it */
-      art.appendChild(c);
-    });
+    cloneArt(card ? card.querySelector('.dm-art') : null, el.querySelector('.art'));
   }
 
   /* Waiting on a block. Honest about which of the two facts is true. */
