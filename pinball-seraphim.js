@@ -768,6 +768,13 @@ Pinball.prototype.stepSeraphim = function (dt) {
     if (s.t <= 0) this.endSeraphim(true);
     return;
   }
+  /* A JUMP STRAIGHT PAST THE FADE still has to thaw and serve -- the
+     admin key sets the phase, and everything the fade would have done
+     is this branch's job whether or not it ran. */
+  if (s.phase !== 'fade' && this.frozen && !this.balls.length) {
+    this.thawTable();
+    this.sxServe();
+  }
   if (s.phase === 'fade') {
     s.t -= dt;
     if (s.t <= 0) {

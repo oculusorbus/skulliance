@@ -1339,6 +1339,13 @@ function admin_tab_groups() {
 			   staked" is four different questions and the game page can
 			   only answer one of them. */
 			'gauntlethand' => array('admin-gauntlet-hand.php', 'Gauntlet Hand'),
+			/* Arrange the Queen's chamber against its own template. Built
+			   after placing those figures by measurement twice and being
+			   wrong twice: the board and the figures are both near-black,
+			   so differencing them is noise, and every number derived from
+			   it was a guess wearing arithmetic. He drags, the numbers get
+			   read back out and committed -- the Seraphim room's loop. */
+			'queenroom' => array('admin-queen.php', 'Queen Layout'),
 			/* Every DHC trait name checked against the rest of the set,
 			   with the art beside it. Reports and proposes; it never
 			   writes trait-index.json, which the art pipeline owns. */

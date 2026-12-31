@@ -892,39 +892,39 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		});
 
 		/*
-		 * 5 -- THE QUEEN'S CHAMBER.
+		 * 5 -- THE DOOR TO THE QUEEN, WHICH IS THE SERAPHIM'S LAST SHOT.
 		 *
-		 * The same shape as 4 and for the same reason: the raid sealed,
-		 * the Warden one hit short, and the kill taken by the player so
-		 * the transition plays. The only difference is WHICH DOOR that
-		 * kill opens, which is `queenOpen` -- normally set by beating
-		 * the Seraphim, and set here because an admin jumping straight
-		 * to the second boss has not beaten the first one.
+		 * "You're still not starting the 5 jump at the seraphim ending.
+		 * We do not go from warden to queen. We go from seraphim to
+		 * queen. The 5 jump should land on the open core and give the
+		 * player a shot to the core hole for the transition."
+		 *
+		 * It was sealing a raid and leaving the Warden one hit short,
+		 * which is 4's job and tests the wrong seam entirely. Her
+		 * chamber is not reached from the Vault at all -- it is reached
+		 * by finishing the Seraphim -- so this drops the player into
+		 * that room with the face already gone, the rings already
+		 * stripped and the hole in the halo lit. One shot, and the
+		 * transition it tests is the one that actually exists.
 		 */
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '5') return;
 			e.preventDefault();
-			var T5 = Pinball.T;
-			if (!game.balls.length) return;
-			var b5 = game.balls[0];
-			b5.setPosition(planck.Vec2(T5.W / 2 - 0.9, 2 * T5.PITCH + 4.40));
-			b5.setLinearVelocity(planck.Vec2(2.6, -2.0));
-			b5.setActive(true);
-			game.floor = 2;
-			game.bestFloor = Math.max(game.bestFloor || 0, 2);
-			b5._played = 1; b5._servedOn = -1; b5._spireServedOn = -1;
-			game.locks = 0; game.lockLit = false; game.wardenLock = false;
-			while (game.balls.length > 1) {
-				var ex5 = game.balls.pop();
-				game.world.destroyBody(ex5);
-				if (ex5 === game.ball) game.ball = null;
-			}
-			game.multiball = false;
-			game.queenOpen = true;
-			if (!game.arena) game.startArena();
-			game.wardenHits = game.SKULL_HP - 1;
-			game.talk('ADMIN - ONE HIT FROM THE QUEEN', 2.4);
+			if (!game.startSeraphim) { game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4); return; }
 			game.markCheat('queen');
+			if (!game.inSeraphim()) game.startSeraphim();
+			var sx = game.sx;
+			if (!sx) return;
+			/* Straight to the end of that fight: everything down, the
+			   core open, and the way out already showing. */
+			sx.phase = 'core';
+			sx.t = 0;
+			sx.face = game.SX && Pinball.SX ? Pinball.SX.FACE_HITS : 4;
+			sx.open = Pinball.SX.OPEN_HITS;
+			sx.outer = Pinball.SX.OUTER_HITS;
+			sx.inner = Pinball.SX.INNER_HITS;
+			sx.rO = 0; sx.rI = 0;
+			game.talk('ADMIN - ONE SHOT FROM THE QUEEN', 2.6);
 		});
 
 		document.addEventListener('keydown', function (e) {
