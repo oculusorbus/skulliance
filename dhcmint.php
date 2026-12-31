@@ -1088,14 +1088,49 @@ include 'dhc-nav.php';
    * Nothing below depends on the DOM, so there is no reason it was late
    * except the order it happened to be written in.
    */
+  /*
+   * AND IT IS LOOKED UP EVERY TIME, NOT ONCE.
+   *
+   * "It's like it's not properly detecting Eternl even after doing the
+   * wallet connect"... then, after connecting Lace instead: "it's now
+   * showing me both Lace and Eternl buttons on the mint page! Weird!"
+   *
+   * Not weird. This was a snapshot of window.cardano taken the instant
+   * the script ran, and extensions do not all inject by then. Lace is
+   * there early; Eternl injects late and sometimes seconds late. The
+   * second visit found it only because the page had been open longer by
+   * then -- so whether a wallet existed came down to how fast the
+   * browser got round to it that time.
+   *
+   * So nothing is cached. The list is read when it is about to be drawn,
+   * and the page keeps looking for a few seconds after load, redrawing
+   * if something new turns up. Wallets that announce themselves get
+   * picked up on the event as well.
+   */
   /* CIP-30 puts wallets on window.cardano keyed by name, each with enable(). */
-  var WALLETS = [];
-  if (window.cardano) {
-    Object.keys(window.cardano).forEach(function (k) {
-      var w = window.cardano[k];
-      if (w && typeof w.enable === 'function' && k !== 'enable') WALLETS.push(k);
+  /*
+   * ETERNL ANSWERS TO TWO NAMES. It injects `eternl` and also `ccvault`,
+   * its old brand, and both work -- so without this it draws two buttons
+   * for one wallet and whichever one you press, you get the same wallet.
+   */
+  var ALIAS = { ccvault: 'eternl', nami: 'nami' };
+  function scanWallets() {
+    var out = [], seen = {};
+    var c = window.cardano;
+    if (!c) return out;
+    Object.keys(c).forEach(function (k) {
+      var w = c[k];
+      if (!w || typeof w.enable !== 'function' || k === 'enable') return;
+      var id = ALIAS[k] || k;
+      if (seen[id]) return;
+      /* Prefer the modern key when a wallet answers to both. */
+      if (id !== k && c[id] && typeof c[id].enable === 'function') return;
+      seen[id] = 1;
+      out.push(k);
     });
+    return out;
   }
+  var WALLETS = scanWallets();
   /*
    * NO RANKING. Every CIP-30 wallet gets an equal button, in whatever order
    * the browser reports them.
@@ -1217,6 +1252,29 @@ include 'dhc-nav.php';
     return a;
   }
 
+  /*
+   * THE WATCH. Six seconds of looking, then it stops: an extension that
+   * has not injected by then is not coming, and a timer that runs for
+   * ever on a page somebody leaves open is its own bug. Only redraws
+   * when the set actually changed, so it cannot stamp on a button the
+   * player is in the middle of pressing.
+   */
+  function watchWallets() {
+    var was = WALLETS.join(','), t0 = Date.now();
+    var iv = setInterval(function () {
+      var now = scanWallets();
+      if (now.join(',') !== was) {
+        was = now.join(','); WALLETS = now;
+        render();
+      }
+      if (Date.now() - t0 > 6000) clearInterval(iv);
+    }, 300);
+  }
+  window.addEventListener('cardano#initialized', function () {
+    var now = scanWallets();
+    if (now.join(',') !== WALLETS.join(',')) { WALLETS = now; render(); }
+  });
+
   function render() {
     var st = stage();
 
@@ -1332,6 +1390,7 @@ include 'dhc-nav.php';
       /* The update spends from their wallet and they sign it, so the wallet
          comes first here exactly as it does for a mint. */
       if (!api) {
+        WALLETS = scanWallets();
         if (!WALLETS.length) {
           link('Install Lace', 'https://www.lace.io/');
         } else {
@@ -1427,6 +1486,7 @@ include 'dhc-nav.php';
       return;
     }
     if (st === 'wallet') {
+      WALLETS = scanWallets();
       if (!WALLETS.length) {
         said('No Cardano wallet found in this browser.', 'bad');
         link('Install Lace', 'https://www.lace.io/');
@@ -1851,6 +1911,9 @@ include 'dhc-nav.php';
   }
 
   render();
+  /* And keep looking: the first draw is only as good as what had loaded
+     by the time it ran. */
+  watchWallets();
 
   /*
    * THE OVERLAY IS BUILT ONCE AND REUSED, and it is created from script
