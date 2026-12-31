@@ -99,15 +99,30 @@ admin_chrome('mintqueue');
   opacity:0;transition:opacity .18s ease}
 .mq-zoom:hover .mq-zoom-hint,.mq-zoom:focus-visible .mq-zoom-hint{opacity:1}
 
+/*
+ * THE WHOLE COMPOSITE, AS LARGE AS THE SCREEN ALLOWS.
+ *
+ * This constrained the image by WIDTH only. The render is square --
+ * imagecreatetruecolor($w, $w) -- so on a wide screen max-width:100% made it
+ * as tall as the window is wide, roughly 700px taller than the viewport, and
+ * the reviewer had to scroll a composite they are supposed to take in at a
+ * glance. Reported as "way too big".
+ *
+ * A column flex with the image track taking the slack, so the picture is
+ * bounded by BOTH dimensions and the bar never overlaps it. "Actual size"
+ * lifts both bounds and the track scrolls, which is the mode that exists for
+ * looking closely at one spot.
+ */
 #mq-view{position:fixed;inset:0;z-index:200;display:none;background:rgba(3,7,12,.97);
-  overflow:auto;padding:0;cursor:zoom-out}
-#mq-view.on{display:block}
-/* The image is as big as the viewport allows and never smaller than its own
-   pixels would be at 1:1 -- the point is to inspect it, so it may overflow
-   and scroll rather than being shrunk to fit. */
-#mq-view img{display:block;margin:0 auto;max-width:100%;height:auto}
-#mq-view.actual img{max-width:none}
-#mq-bar{position:sticky;top:0;z-index:1;display:flex;gap:10px;align-items:center;
+  padding:0;cursor:zoom-out}
+#mq-view.on{display:flex;flex-direction:column}
+#mq-pic{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;
+  overflow:auto;padding:10px}
+#mq-view img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;
+  object-fit:contain}
+#mq-view.actual #mq-pic{align-items:flex-start;justify-content:flex-start}
+#mq-view.actual img{max-width:none;max-height:none}
+#mq-bar{flex:0 0 auto;z-index:1;display:flex;gap:10px;align-items:center;
   flex-wrap:wrap;padding:10px 14px;background:rgba(3,7,12,.92);cursor:auto;
   border-bottom:1px solid rgba(0,200,160,.18)}
 #mq-bar b{color:#e6f2ff;font-size:13px;margin-right:auto}
@@ -293,8 +308,10 @@ admin_chrome('mintqueue');
     <button type="button" id="mq-actual">Actual size</button>
     <button type="button" id="mq-close">Close</button>
   </div>
-  <p class="load" id="mq-load">Rendering at 2500px&hellip;</p>
-  <img id="mq-img" alt="">
+  <div id="mq-pic">
+    <p class="load" id="mq-load">Rendering at 2500px&hellip;</p>
+    <img id="mq-img" alt="">
+  </div>
 </div>
 <script>
 (function () {
@@ -337,8 +354,11 @@ admin_chrome('mintqueue');
   document.getElementById('mq-close').onclick = close;
   /* Clicking the backdrop closes; clicking the bar or the image does not, so
      dragging to scan a large image cannot dismiss it by accident. */
+  /* The picture track fills the view now, so a click on the empty space
+     around the image lands on IT rather than on the backdrop. Both count as
+     outside; the image and the bar do not. */
   view.onclick = function (e) {
-    if (e.target === view) close();
+    if (e.target === view || e.target.id === 'mq-pic') close();
   };
   document.getElementById('mq-actual').onclick = function (e) {
     e.stopPropagation();
