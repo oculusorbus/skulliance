@@ -114,3 +114,10 @@ data/
 # .htaccess regardless; this keeps it out of the repo as well.
 logs/
 *.mov
+
+# Source art for the pinball bosses. This repo carries no images -- art
+# deploys by FTP and the game's plates are baked into .js -- and this
+# folder is the raw material those are built FROM, several megabytes of
+# it. Dropped here because it is where the work happens, not because it
+# belongs in the history.
+pinball/
