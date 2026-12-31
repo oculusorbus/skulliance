@@ -37,6 +37,36 @@ $f = $r->fetch_assoc();
 $traits = json_decode((string) $f['traits'], true);
 if (!is_array($traits) || !$traits) { http_response_code(404); exit; }
 
+/*
+ * &layers=1 -- THE STACK, IN WORDS.
+ *
+ * Layer order is decided by half a dozen pairwise rules that move slots past
+ * each other, and when a composite looks wrong the question is always "what
+ * is actually on top of what". Reading that off the picture is guesswork;
+ * reading it off the renderer is not. Same function the mint calls, so this
+ * is the real answer and not a second opinion.
+ */
+if (!empty($_GET['layers'])) {
+	header('Content-Type: text/plain; charset=utf-8');
+	$eff = function_exists('dhcf_effective_traits') ? dhcf_effective_traits($traits) : $traits;
+	echo "fighter $fid  (DHC2F" . (int) $f['serial'] . ")\n\nTRAITS AS SAVED\n";
+	foreach ($traits as $k => $v) if ($v !== '') echo sprintf("  %-12s %s\n", $k, $v);
+	echo "\nAFTER THE PAIRING RULES\n";
+	foreach ($eff as $k => $v) {
+		$was = isset($traits[$k]) ? $traits[$k] : '';
+		echo sprintf("  %-12s %s%s\n", $k, $v === '' ? '(dropped)' : $v,
+		             $was === $v ? '' : '   <-- changed, was ' . ($was === '' ? '(none)' : $was));
+	}
+	echo "\nDRAWN IN THIS ORDER, BACK TO FRONT\n";
+	$n = 0;
+	foreach (dhcf_layers($traits, __DIR__ . '/dhc/web') as $L) {
+		echo sprintf("  %2d. %-14s %s%s%s\n", ++$n, $L['cat'], $L['slug'],
+		             $L['nudge'] ? '   nudge ' . $L['nudge'] . '%' : '',
+		             $L['clip'] ? '   clipped ' . $L['clip'] : '');
+	}
+	exit;
+}
+
 $key   = substr((string) ($f['traits_hash'] ?: md5((string) $f['traits'])), 0, 32);
 $dir   = sys_get_temp_dir() . '/sk-mintpreview';
 $cache = $dir . '/' . $key . '-' . $w . '.webp';
