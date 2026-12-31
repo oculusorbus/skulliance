@@ -34,6 +34,16 @@ require_once __DIR__ . '/admin-lib.php';
 admin_require();
 
 /*
+ * NEVER SERVE THIS PAGE FROM CACHE. The whole panel -- the layout, the
+ * flips, the readout -- is inline in this document, so a cached copy is
+ * a cached tool, and "it still looks wrong" becomes impossible to tell
+ * apart from "the fix is not here yet". The build stamp at the top of
+ * the page is the other half of that: it says which copy you are on.
+ */
+header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Pragma: no-cache');
+
+/*
  * THE ART COMES FROM THE COMMITTED MODULES, not from the server.
  *
  * pinball-queen-art.js already carries every sprite as a data URL -- the
@@ -119,6 +129,10 @@ admin_chrome('queenroom');
 
     <div class="aq-side">
       <p class="adm-note" id="aq-missing" style="margin:0 0 10px"></p>
+      <p class="adm-note" style="margin:0 0 10px;opacity:.75">
+        Build <?php echo htmlspecialchars(skl_asset_v()); ?> &middot;
+        heads mirrored to face inward. If this stamp does not change after a
+        push, you are on a cached copy.</p>
 
       <p class="adm-note" style="margin:0 0 10px">
         <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
@@ -183,8 +197,6 @@ admin_chrome('queenroom');
   </div>
 </div>
 
-<script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
-<script src="pinball-queen-template.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function (global) {
   'use strict';
