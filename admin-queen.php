@@ -148,12 +148,28 @@ admin_chrome('queenroom');
         <input type="range" id="aq-h" min="0.02" max="1.3" step="0.001">
         <output id="o-h"></output></div>
 
+      <?php
+      /*
+       * THE GUIDE IS A LAYER WITH A SWITCH, not a button you hold.
+       *
+       * "Give me the reference image as a layer that can be switched on
+       * over the backdrop so I can align the figures to the guide then
+       * hide the guide." Aligning is two-handed work -- a slider in one
+       * hand and a figure under the other -- and anything that needs a
+       * third hand to keep the reference visible is not a reference.
+       *
+       * It sits OVER the figures rather than under them, so what he is
+       * matching is a silhouette laid on top of his placement. The
+       * slider is what ON means; the switch is on or off.
+       */
+      ?>
       <div class="aq-row">
-        <button class="adm-btn" type="button" id="aq-tplbtn">Hold to see the template</button>
+        <button class="adm-btn" type="button" id="aq-tplbtn">Guide: off</button>
+        <span class="adm-note" style="margin:0 0 0 8px;font-size:.68rem">or press G</span>
       </div>
-      <div class="aq-row"><b>Template</b>
-        <input type="range" id="aq-tpl-o" min="0" max="1" step="0.01" value="0">
-        <output id="o-tpl">0.00</output></div>
+      <div class="aq-row"><b>Guide opacity</b>
+        <input type="range" id="aq-tpl-o" min="0.05" max="1" step="0.01" value="0.6">
+        <output id="o-tpl">0.60</output></div>
 
       <p class="adm-note" style="margin:12px 0 6px"><b>Where everything is.</b>
         Live, as fractions of the board. Nothing to press -- this is the answer.</p>
@@ -352,6 +368,7 @@ admin_chrome('queenroom');
     else if (e.key === 'ArrowRight') L.u += step;
     else if (e.key === 'ArrowUp')    { if (e.shiftKey) L.h -= step; else L.t -= step; }
     else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
+    else if (e.key === 'g' || e.key === 'G') { setGuide(!guide); }
     else used = false;
     if (used) { e.preventDefault(); sync(); redraw(); save(); }
   });
@@ -389,18 +406,23 @@ admin_chrome('queenroom');
 
   /* --- the template, held rather than toggled ------------------------ */
   var tplO = document.getElementById('aq-tpl-o');
-  function setTpl(v) {
-    tplImg.style.opacity = v;
-    document.getElementById('o-tpl').textContent = (+v).toFixed(2);
-  }
-  tplO.addEventListener('input', function () { setTpl(tplO.value); });
   var btn = document.getElementById('aq-tplbtn');
-  ['pointerdown'].forEach(function (ev) {
-    btn.addEventListener(ev, function (e) { e.preventDefault(); setTpl(0.75); });
-  });
-  ['pointerup','pointerleave','pointercancel'].forEach(function (ev) {
-    btn.addEventListener(ev, function () { setTpl(tplO.value); });
-  });
+  var guide = false;
+  try { guide = localStorage.getItem('aq-guide') === '1'; } catch (e) {}
+  function paintGuide() {
+    tplImg.style.opacity = guide ? tplO.value : 0;
+    btn.textContent = 'Guide: ' + (guide ? 'on' : 'off');
+    btn.className = guide ? 'adm-btn' : 'adm-btn adm-btn-quiet';
+    document.getElementById('o-tpl').textContent = (+tplO.value).toFixed(2);
+  }
+  function setGuide(on) {
+    guide = !!on;
+    try { localStorage.setItem('aq-guide', guide ? '1' : '0'); } catch (e) {}
+    paintGuide();
+  }
+  tplO.addEventListener('input', function () { if (!guide) setGuide(true); else paintGuide(); });
+  btn.addEventListener('click', function () { setGuide(!guide); });
+  paintGuide();
 
   /* --- the answer, always on screen ---------------------------------- */
   function report() {
