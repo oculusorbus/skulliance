@@ -131,13 +131,13 @@ admin_chrome('queenroom');
       <p class="adm-note" id="aq-missing" style="margin:0 0 10px"></p>
       <p class="adm-note" style="margin:0 0 10px;opacity:.75">
         Build <?php echo htmlspecialchars(skl_asset_v()); ?> &middot;
-        heads mirrored to face inward. If this stamp does not change after a
+        one minion head control, both sides follow it. If this stamp does not change after a
         push, you are on a cached copy.</p>
 
       <p class="adm-note" style="margin:0 0 10px">
         <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
         handle to resize it. Arrow keys nudge, shift-arrow resizes, F flips it,
-        M matches the other side, R starts that piece over.
+        R starts that piece over.
       </p>
 
       <div class="aq-list" id="aq-pieces"></div>
@@ -153,10 +153,6 @@ admin_chrome('queenroom');
        * neither control is ever telling a different story from the other.
        */
       ?>
-      <div class="aq-row"><b>Match sides</b>
-        <button type="button" class="adm-btn" id="aq-link"
-                style="flex:1 1 auto">Match sides: on</button>
-        <output id="o-l"></output></div>
       <div class="aq-row"><b>Facing</b>
         <button type="button" class="adm-btn adm-btn-quiet" id="aq-flip"
                 style="flex:1 1 auto">Flip</button>
@@ -200,10 +196,8 @@ admin_chrome('queenroom');
       <?php
       /*
        * TWO RESETS, because "start this piece over" and "start the
-       * whole board over" are not the same ask. Matching sides copies
-       * one head onto the other, so a head that was already dragged
-       * somewhere wrong takes its partner with it -- and the only way
-       * out of that was to throw away the entire arrangement.
+       * whole board over" are not the same ask, and until there were
+       * two, one dragged-wrong piece cost the whole arrangement.
        */
       ?>
       <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset1">Start this piece over</button>
@@ -246,47 +240,38 @@ admin_chrome('queenroom');
      * the court looks inward at her. Mirroring one would turn both to
      * face the same wall.
      *
-     * Each head stays on the minion whose letter it carries, and each
-     * is MIRRORED (`f: 1`), because both cutouts look away from the
-     * board and the court has to look at her. Position was never the
-     * problem -- facing was, and swapping sides only moved the stare
-     * to the other wall. Flip, don't swap.
+     * ONE CONTROL, like the bodies. There are two head cutouts, but
+     * there is one set of numbers: the second is drawn at (1 - u) off
+     * the first, the way minion2 is drawn off minion. Two controls for
+     * a symmetric court meant running every slider twice and landing a
+     * pixel off, and a pair that could silently disagree.
+     *
+     * The second copy uses the OTHER cutout rather than a mirror of
+     * this one, because the pair was drawn, not flipped -- head-l
+     * looks left, head-r looks right. They take the same flip, which
+     * reads wrong and is right on the board: the same flip on an
+     * already-mirrored pair is what points both of them the same way
+     * relative to her.
      */
-    minionHeadL: { u: 0.192, t: 0.124, h: 0.175, f: 1 },
-    minionHeadR: { u: 0.808, t: 0.124, h: 0.175, f: 1 }
+    minionHead:  { u: 0.192, t: 0.124, h: 0.175, f: 1 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
                 headCalm:'Head calm', headRage:'Head rage', minion:'Minion',
-                minionHeadL:'Head, left minion', minionHeadR:'Head, right minion' };
+                minionHead:'Minion head' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
-  var Z = ['plate','headRage','headCalm','minionHeadL','minionHeadR',
+  var Z = ['plate','headRage','headCalm','minionHead',
            'minion','bodyHurt','body'];
   var cur = 'body';
 
   /*
-   * TWO SIDES, ONE SET OF SLIDERS. The minion bodies were already a
-   * mirrored pair -- minion2 is drawn at (1 - u) off minion's own
-   * numbers -- but the heads are separate pieces, so arranging the
-   * court meant doing every slide twice and landing a pixel off.
-   *
-   * With Match sides on, moving one head writes the mirror of it into
-   * the other: u becomes 1 - u, everything else copies across. The
-   * flip copies UNCHANGED, which looks wrong written down and is
-   * right on the board -- the two cutouts are already a mirrored pair,
-   * so giving them the same flip is what makes them face the same way
-   * relative to her, not the same way as each other.
+   * The mirrored copies: one piece's numbers, drawn twice. Clicking
+   * either half picks the piece, so the right-hand figures are not
+   * dead to the touch just because they have no numbers of their own.
    */
-  var PAIR = { minionHeadL: 'minionHeadR', minionHeadR: 'minionHeadL' };
-  var link = true;
-  try { var lv = localStorage.getItem('aq-link'); if (lv !== null) link = (lv === '1'); } catch (e) {}
-  function mirror(k) {
-    var o = PAIR[k]; if (!link || !o) return;
-    var a = LAYOUT[k], b = LAYOUT[o];
-    b.u = +(1 - a.u).toFixed(4); b.t = a.t; b.h = a.h; b.f = a.f;
-  }
-  function changed() { mirror(cur); sync(); redraw(); save(); }
+  var MIRROR = { minion: 'minion2', minionHead: 'minionHead2' };
+  function changed() { sync(); redraw(); save(); }
 
   try { var sv = localStorage.getItem('aq-layout-v2');
         if (sv) { var j = JSON.parse(sv); for (var k in LAYOUT) if (j[k]) LAYOUT[k] = j[k]; } } catch (e) {}
@@ -297,9 +282,16 @@ admin_chrome('queenroom');
    * once he has moved either one, his placement wins.
    */
   (function () {
-    var a = LAYOUT.minionHeadL, b = LAYOUT.minionHeadR;
-    if (a.u === 0.808 && b.u === 0.192 && a.t === 0.124 && b.t === 0.124
-        && a.h === 0.175 && b.h === 0.175) { a.u = 0.192; b.u = 0.808; }
+    /* The build with two head pieces saved two of them. Keep the left
+       one's numbers, which is the half this control now drives, and
+       drop the right one's -- it is computed from here on. */
+    try {
+      var j = JSON.parse(localStorage.getItem('aq-layout-v2') || '{}');
+      if (j.minionHeadL && !j.minionHead) LAYOUT.minionHead = j.minionHeadL;
+      if (LAYOUT.minionHead && LAYOUT.minionHead.u > 0.5) {
+        LAYOUT.minionHead.u = +(1 - LAYOUT.minionHead.u).toFixed(4);
+      }
+    } catch (e) {}
     /* Saves written before the flip existed have no `f` at all. */
     Object.keys(LAYOUT).forEach(function (k) {
       if (LAYOUT[k].f === undefined) LAYOUT[k].f = START[k].f || 0;
@@ -329,10 +321,11 @@ admin_chrome('queenroom');
     MASK[name] = { w: MW, h: mh, d: x.getImageData(0, 0, MW, mh).data };
     return MASK[name];
   }
-  function solid(name, fx, fy) {        /* fx, fy are 0..1 inside the sprite */
+  /* fx, fy are 0..1 inside the SPRITE -- the caller undoes any flip,
+     because only the caller knows which copy was touched. */
+  function solid(name, fx, fy) {
     var im = el(name); if (!im || !im.naturalWidth) return false;
     var m = maskOf(name, im);
-    if (LAYOUT[name] && LAYOUT[name].f) fx = 1 - fx;   /* mirrored on screen */
     var px = Math.min(m.w - 1, Math.max(0, Math.floor(fx * m.w)));
     var py = Math.min(m.h - 1, Math.max(0, Math.floor(fy * m.h)));
     return m.d[(py * m.w + px) * 4 + 3] > 40;
@@ -369,10 +362,12 @@ admin_chrome('queenroom');
    * seam. The plate is armour and stays on top of both.
    */
   var ZI = { body: 10, bodyHurt: 10, minion: 10, minion2: 10,
-             minionHeadL: 20, minionHeadR: 20,
+             minionHead: 20, minionHead2: 20,
              headCalm: 20, headRage: 20, plate: 30 };
+  var SPRITE = { minion2: 'minion',                 /* same cutout, flipped */
+                 minionHead: 'minionHeadL', minionHead2: 'minionHeadR' };
   Object.keys(ZI).forEach(function (k) {
-    mk(k, A.src(k === 'minion2' ? 'minion' : k), ZI[k]);
+    mk(k, A.src(SPRITE[k] || k), ZI[k]);
   });
   var tplImg = mk('tpl', TP.url('mockup'), 50);
   tplImg.className = 'tpl'; tplImg.style.opacity = 0;
@@ -392,12 +387,18 @@ admin_chrome('queenroom');
       im.style.transform = L_(k).f ? 'scaleX(-1)' : 'none';
       im.style.display = visible(k) ? 'block' : 'none';
     });
-    var m2 = el('minion2'), r2 = rect('minion', true);
-    if (m2 && r2) {
-      m2.style.left = r2.x + 'px'; m2.style.top = r2.y + 'px';
-      m2.style.width = r2.w + 'px'; m2.style.height = r2.h + 'px';
-      m2.style.transform = 'scaleX(-1)'; m2.style.display = 'block';
-    }
+    Object.keys(MIRROR).forEach(function (k) {
+      var im = el(MIRROR[k]), r = rect(k, true);
+      if (!im || !r) return;
+      im.style.left = r.x + 'px'; im.style.top = r.y + 'px';
+      im.style.width = r.w + 'px'; im.style.height = r.h + 'px';
+      /* The minion body is the same cutout flipped, so it always
+         flips. The head is its own drawing and takes the piece's own
+         flip, same as the half it mirrors. */
+      im.style.transform = (k === 'minion')
+        ? 'scaleX(-1)' : (L_(k).f ? 'scaleX(-1)' : 'none');
+      im.style.display = 'block';
+    });
     var rc = rect(cur, false);
     if (rc) {
       sel.style.left = rc.x + 'px'; sel.style.top = rc.y + 'px';
@@ -423,13 +424,22 @@ admin_chrome('queenroom');
       var r = rect(k, false);
       if (!r) continue;
       if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) continue;
-      if (solid(k, (p.x - r.x) / r.w, (p.y - r.y) / r.h)) return k;
+      var fx = (p.x - r.x) / r.w;
+      if (L_(k).f) fx = 1 - fx;
+      if (solid(k, fx, (p.y - r.y) / r.h)) return k;
     }
-    /* The mirrored minion answers for the real one. */
-    var rm = rect('minion', true);
-    if (rm && p.x >= rm.x && p.x <= rm.x + rm.w && p.y >= rm.y && p.y <= rm.y + rm.h
-        && solid('minion', 1 - (p.x - rm.x) / rm.w, (p.y - rm.y) / rm.h)) return 'minion';
-    return null;
+    /* A mirrored copy answers for the piece it is drawn from, so the
+       right-hand figures are not dead to the touch. */
+    var hit = null;
+    Object.keys(MIRROR).forEach(function (k) {
+      if (hit) return;
+      var r = rect(k, true); if (!r) return;
+      if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return;
+      var f = (k === 'minion') ? 1 : L_(k).f;      /* how that copy is drawn */
+      var fx = (p.x - r.x) / r.w; if (f) fx = 1 - fx;
+      if (solid(MIRROR[k], fx, (p.y - r.y) / r.h)) hit = k;
+    });
+    return hit;
   }
   stage.addEventListener('pointerdown', function (e) {
     measure();
@@ -471,7 +481,6 @@ admin_chrome('queenroom');
     else if (e.key === 'ArrowUp')    { if (e.shiftKey) L.h -= step; else L.t -= step; }
     else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
     else if (e.key === 'f' || e.key === 'F') { L.f = L.f ? 0 : 1; }
-    else if (e.key === 'm' || e.key === 'M') { setLink(!link); used = false; }
     else if (e.key === 'r' || e.key === 'R') { resetOne(); used = false; }
     else if (e.key === 'g' || e.key === 'G') { setGuide(!guide); }
     else used = false;
@@ -494,11 +503,8 @@ admin_chrome('queenroom');
     var L = LAYOUT[cur];
     SU.value = L.u; ST.value = L.t; SH_.value = L.h;
     document.getElementById('o-f').textContent = L.f ? 'mirrored' : 'as drawn';
-    var ol = document.getElementById('o-l');
-    if (ol) ol.textContent = PAIR[cur] ? 'paired' : 'single';
     var r1 = document.getElementById('aq-reset1');
-    if (r1) r1.textContent = (link && PAIR[cur])
-      ? 'Start both heads over' : 'Start ' + LABEL[cur].toLowerCase() + ' over';
+    if (r1) r1.textContent = 'Start ' + LABEL[cur].toLowerCase() + ' over';
     document.getElementById('o-u').textContent = (+L.u).toFixed(3);
     document.getElementById('o-t').textContent = (+L.t).toFixed(3);
     document.getElementById('o-h').textContent = (+L.h).toFixed(3);
@@ -511,8 +517,8 @@ admin_chrome('queenroom');
       document.getElementById('o-u').textContent = L.u.toFixed(3);
       document.getElementById('o-t').textContent = L.t.toFixed(3);
       document.getElementById('o-h').textContent = L.h.toFixed(3);
-      mirror(cur); redraw(); save();   /* not sync(): don't write back
-         into the slider the thumb is still holding. */
+      redraw(); save();   /* not sync(): don't write back into the
+         slider the thumb is still holding. */
     });
   });
 
@@ -532,16 +538,6 @@ admin_chrome('queenroom');
     try { localStorage.setItem('aq-guide', guide ? '1' : '0'); } catch (e) {}
     paintGuide();
   }
-  var lbtn = document.getElementById('aq-link');
-  function setLink(on) {
-    link = !!on;
-    try { localStorage.setItem('aq-link', link ? '1' : '0'); } catch (e) {}
-    lbtn.textContent = 'Match sides: ' + (link ? 'on' : 'off');
-    lbtn.className = link ? 'adm-btn' : 'adm-btn adm-btn-quiet';
-    document.getElementById('o-l').textContent = PAIR[cur] ? 'paired' : 'single';
-    if (link) { mirror(cur); redraw(); save(); }
-  }
-  lbtn.addEventListener('click', function () { setLink(!link); });
   document.getElementById('aq-flip').addEventListener('click', function () {
     var L = LAYOUT[cur]; L.f = L.f ? 0 : 1; changed();
   });
@@ -559,12 +555,12 @@ admin_chrome('queenroom');
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
     o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
-    o.push('MIRRORED: ' + Object.keys(LAYOUT).filter(function (k) {
-      return LAYOUT[k].f; }).join(', ') || 'MIRRORED: none');
-    o.push('V_MHEAD_TOP: ' + LAYOUT.minionHeadL.t.toFixed(3)
-         + ', V_MHEAD_H: ' + LAYOUT.minionHeadL.h.toFixed(3)
-         + ', U_MHEAD_L: ' + LAYOUT.minionHeadL.u.toFixed(3)
-         + ', U_MHEAD_R: ' + LAYOUT.minionHeadR.u.toFixed(3));
+    o.push('V_MHEAD_TOP: ' + LAYOUT.minionHead.t.toFixed(3)
+         + ', V_MHEAD_H: ' + LAYOUT.minionHead.h.toFixed(3)
+         + ', U_MHEAD: ' + LAYOUT.minionHead.u.toFixed(3)
+         + ' (other side at ' + (1 - LAYOUT.minionHead.u).toFixed(3) + ')');
+    o.push('MIRRORED: ' + (Object.keys(LAYOUT).filter(function (k) {
+      return LAYOUT[k].f; }).join(', ') || 'none'));
     o.push(''); o.push(JSON.stringify(LAYOUT));
     document.getElementById('aq-json').value = o.join('\n');
   }
@@ -576,8 +572,7 @@ admin_chrome('queenroom');
    * again two drags later.
    */
   function resetOne() {
-    var ks = [cur]; if (link && PAIR[cur]) ks.push(PAIR[cur]);
-    ks.forEach(function (k) { LAYOUT[k] = JSON.parse(JSON.stringify(START[k])); });
+    LAYOUT[cur] = JSON.parse(JSON.stringify(START[cur]));
     sync(); redraw(); save();
   }
   document.getElementById('aq-reset1').addEventListener('click', resetOne);
@@ -594,7 +589,6 @@ admin_chrome('queenroom');
       : '<b class="ok-dot">All pieces loaded.</b>';
   }
 
-  setLink(link);
   measure(); sync();
   var tries = 0;
   (function warm() {
