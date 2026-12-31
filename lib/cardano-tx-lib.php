@@ -549,6 +549,30 @@ function ctx_dummy_witness() {
 	return array(str_repeat('00', 32), str_repeat('00', 64));
 }
 
+/**
+ * The same transaction, with the measuring witnesses taken back out.
+ *
+ * WHY IT CANNOT GO TO THE WALLET WITH THEM IN. The fee is settled against
+ * two correctly-sized placeholder witnesses, and both are 32 zero bytes and
+ * 64 zero bytes -- identical. Under Conway a transaction's vkey witnesses
+ * are a SET, and Eternl 2.4.3.4 checks that before it will sign:
+ *
+ *   "Set-like collections must not contain duplicate elements"
+ *   position: transaction.witness_set.vkey_witness[1]
+ *
+ * and it refuses the signature. Reported from both iOS and desktop, which is
+ * what ruled out anything local to one machine.
+ *
+ * Dropping them changes nothing that matters: the transaction id is the hash
+ * of the BODY, so the id everyone signs is the same either way, and the fee
+ * stays correct because the two real signatures that replace them are
+ * exactly the size the placeholders were. The script stays -- a native-script
+ * mint is only valid with it, and it was measured too.
+ */
+function ctx_for_signing($body, $nativeScripts = array()) {
+	return ctx_transaction($body, ctx_witness_set(array(), $nativeScripts));
+}
+
 /* ------------------------------------------------------------------ *
  * The mint.
  * ------------------------------------------------------------------ */
@@ -742,7 +766,9 @@ function ctx_build_mint_inner($cfg) {
 			/* Settled: the fee covers the size and is not wastefully over it. */
 			return array(
 				'ok'          => true, 'error' => '',
-				'transaction' => bin2hex($tx),
+				/* Measured with placeholders, handed over without them --
+				   see ctx_for_signing(). */
+				'transaction' => bin2hex(ctx_for_signing($body, array($script))),
 				'body'        => bin2hex($body),
 				'tx_id'       => bin2hex(cardano_blake2b($body, 32)),
 				'fee'         => $fee,
@@ -986,7 +1012,9 @@ function ctx_build_update_inner($cfg) {
 		if ($want <= $fee && $fee - $want < 2000) {
 			return array(
 				'ok'          => true, 'error' => '',
-				'transaction' => bin2hex($tx),
+				/* Without the placeholders -- see ctx_for_signing(). No
+				   script on this one: nothing is being minted. */
+				'transaction' => bin2hex(ctx_for_signing($body, array())),
 				'body'        => bin2hex($body),
 				'tx_id'       => bin2hex(cardano_blake2b($body, 32)),
 				'fee'         => $fee,

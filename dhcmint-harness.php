@@ -1473,14 +1473,20 @@ ok(strpos($page_code, 'var WALLETS') < strpos($page_code, 'function render()'),
 
 /*
  * EVERY ANNOUNCEMENT, AUDITED AS A SET rather than fixed one report at a
- * time. Four of them: asked, approved, held, minted. Each must reach the
- * mints channel, ping the one person who is waiting, and carry a picture.
+ * time. Five of them: asked, approved, held, minted, and changed after
+ * minting. Each must reach the mints channel, ping the one person who is
+ * waiting, and carry a picture. The count below is derived from this list,
+ * so adding a path here is the whole job -- a number typed in two places is
+ * a number that disagrees with itself.
  */
 $ann_paths = array(
 	'dhcmint_request' => 'dhcmint_reviewer_id()',   /* whoever reviews is waiting */
 	'dhcmint_approve' => "\$x['discord_id']",        /* the player is waiting */
 	'dhcmint_revise'  => "\$x['discord_id']",
 	'dhcmint_refresh' => 'dhcmint_discord_id(',
+	/* A minted Fighter changed after the fact: the reviewer is the one
+	   waiting, because nothing can be updated until it is looked at. */
+	'dhcmint_announce_stale' => 'dhcmint_reviewer_id()',
 );
 /* Every announcement names WHOSE Fighter it is. The request post did not,
    and with several people minting the reviewer could not tell a first-timer
@@ -1495,8 +1501,10 @@ foreach ($ann_paths as $fn => $who) {
 	ok(strpos($bodyf, $who) !== false,
 	   "$fn announces without pinging the person who is actually waiting on it");
 }
-ok(substr_count(nocomm($mint_src), 'dhcmint_announce(') === 5,
-   'an announcement path has been added or lost without this audit noticing');
+ok(substr_count(nocomm($mint_src), 'dhcmint_announce(') === count($ann_paths) + 1,
+   'an announcement path has been added or lost without this audit noticing'
+ . ' -- ' . substr_count(nocomm($mint_src), 'dhcmint_announce(') . ' calls against '
+ . (count($ann_paths) + 1) . ' audited (the paths above, plus the function itself)');
 
 /*
  * AND A CONFIRMATION CAN ONLY BE CLAIMED ONCE.
