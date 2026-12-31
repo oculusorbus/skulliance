@@ -214,14 +214,18 @@ admin_chrome('queenroom');
      * One per side, because they are drawn facing opposite ways and
      * the court looks inward at her. Mirroring one would turn both to
      * face the same wall.
+     *
+     * The L and R in the file names are which way the head LOOKS, not
+     * which minion wears it -- so the head that looks left belongs to
+     * the minion on the RIGHT, facing in. I had them swapped.
      */
-    minionHeadL: { u: 0.192, t: 0.124, h: 0.175 },
-    minionHeadR: { u: 0.808, t: 0.124, h: 0.175 }
+    minionHeadL: { u: 0.808, t: 0.124, h: 0.175 },
+    minionHeadR: { u: 0.192, t: 0.124, h: 0.175 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
   var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
                 headCalm:'Head calm', headRage:'Head rage', minion:'Minion',
-                minionHeadL:'Minion head L', minionHeadR:'Minion head R' };
+                minionHeadL:'Head, right minion', minionHeadR:'Head, left minion' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
   var Z = ['plate','headRage','headCalm','minionHeadL','minionHeadR',
@@ -284,10 +288,18 @@ admin_chrome('queenroom');
     stage.appendChild(im);
     return im;
   }
-  ['body','bodyHurt','minion','minion2','minionHeadL','minionHeadR',
-   'headCalm','headRage','plate'].forEach(function (k) {
-    mk(k, A.src(k === 'minion2' ? 'minion' : k),
-       k === 'plate' ? 30 : (k.indexOf('ead') > 0 ? 20 : 10));
+  /*
+   * EVERY HEAD PAINTS OVER EVERY BODY. The cutouts carry a few inches
+   * of neck and shoulder that repeat the body art underneath, which is
+   * what lets a head sit at any angle and still join -- but only in
+   * that order. Underneath, the body's own neck prints through the
+   * seam. The plate is armour and stays on top of both.
+   */
+  var ZI = { body: 10, bodyHurt: 10, minion: 10, minion2: 10,
+             minionHeadL: 20, minionHeadR: 20,
+             headCalm: 20, headRage: 20, plate: 30 };
+  Object.keys(ZI).forEach(function (k) {
+    mk(k, A.src(k === 'minion2' ? 'minion' : k), ZI[k]);
   });
   var tplImg = mk('tpl', TP.url('mockup'), 50);
   tplImg.className = 'tpl'; tplImg.style.opacity = 0;
@@ -450,6 +462,7 @@ admin_chrome('queenroom');
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
     o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
+    o.push('U_MHEAD facing-left head sits on the RIGHT minion');
     o.push('V_MHEAD_TOP: ' + LAYOUT.minionHeadL.t.toFixed(3)
          + ', V_MHEAD_H: ' + LAYOUT.minionHeadL.h.toFixed(3)
          + ', U_MHEAD_L: ' + LAYOUT.minionHeadL.u.toFixed(3)
