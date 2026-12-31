@@ -506,6 +506,23 @@ Pinball.prototype.stepSeraphim = function (dt) {
    * Vault, two decks below, with the boss fight still notionally
    * running. It has to be taken at the moment it leaves the room.
    */
+  /*
+   * A BALL WITH NO POSITION IS A HUNG FIGHT, not a lost one.
+   *
+   * Planck can put a body into NaN -- a bad teleport, a degenerate
+   * contact -- and when it does, EVERY test in here quietly answers
+   * false: it is not inside the face, not near a ring, and not below
+   * the floor either, so the room never ends and the game cannot be
+   * finished. Found while driving the fight from the console. The
+   * drain is the honest reading: the ball is gone.
+   */
+  if (b && !(isFinite(b.getPosition().x) && isFinite(b.getPosition().y))) {
+    this.world.destroyBody(b);
+    this.balls.splice(0, 1);
+    if (b === this.ball) this.ball = null;
+    this.sxDrained();
+    return;
+  }
   if (b && b.getPosition().y < y0 - 0.30) {
     this.world.destroyBody(b);
     this.balls.splice(0, 1);
