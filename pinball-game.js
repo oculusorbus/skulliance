@@ -2592,16 +2592,35 @@ View.prototype.drawQueen = function () {
     fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
         { alpha: bodyA, drop: drop });
 
-    /* The open chest, once it is the target. */
+    /*
+     * THE WOUND LIGHTS. IT IS NOT RINGED.
+     *
+     * "What is with the random circle when the queen is battle
+     * damaged?" It was the open chest marked with a hoop of bone-white
+     * line -- a HUD element laid over a painting, which is the one
+     * thing this room is not allowed to look like. It read as random
+     * because it was: a circle in a picture that has no other circles
+     * drawn in that hand.
+     *
+     * What is actually happening is that she is open and something is
+     * burning in there, so that is what is drawn: light out of the
+     * hole, brightest at the middle, dying out before it reaches her
+     * edges, breathing slowly rather than blinking. It marks the shot
+     * every bit as well -- it is the only lit thing on the board -- and
+     * it belongs to the same picture as the rest of her.
+     */
     if (s.phase === 'core') {
-      var cr = QX.CORE_R * PPU * (1 + 0.07 * Math.sin(g.clock * 6));
+      var cx = this.px(QX.CORE_X), cy = this.py(y0 + QX.CORE_Y);
+      var breathe = 0.74 + 0.26 * Math.sin(g.clock * 3.1);
+      var rr = QX.CORE_R * PPU * (1.85 + 0.10 * Math.sin(g.clock * 3.1));
+      var gd = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gd.addColorStop(0,    'rgba(255,241,212,' + (0.52 * breathe).toFixed(3) + ')');
+      gd.addColorStop(0.42, 'rgba(216,154,96,'  + (0.24 * breathe).toFixed(3) + ')');
+      gd.addColorStop(1,    'rgba(150,54,32,0)');
       ctx.save();
-      ctx.lineWidth = Math.max(2, 3 * LW);
-      ctx.strokeStyle = '#d8c9a8';
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      ctx.arc(this.px(QX.CORE_X), this.py(y0 + QX.CORE_Y), cr, 0, 7);
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = gd;
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 7); ctx.fill();
       ctx.restore();
     }
   }
