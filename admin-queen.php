@@ -137,7 +137,7 @@ admin_chrome('queenroom');
       <p class="adm-note" style="margin:0 0 10px">
         <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
         handle to resize it. Arrow keys nudge, shift-arrow resizes, F flips it,
-        M matches the other side.
+        M matches the other side, R starts that piece over.
       </p>
 
       <div class="aq-list" id="aq-pieces"></div>
@@ -197,7 +197,17 @@ admin_chrome('queenroom');
       <p class="adm-note" style="margin:12px 0 6px"><b>Where everything is.</b>
         Live, as fractions of the board. Nothing to press -- this is the answer.</p>
       <textarea class="aq-out" id="aq-json" readonly></textarea>
-      <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset">Back to what is in the game</button>
+      <?php
+      /*
+       * TWO RESETS, because "start this piece over" and "start the
+       * whole board over" are not the same ask. Matching sides copies
+       * one head onto the other, so a head that was already dragged
+       * somewhere wrong takes its partner with it -- and the only way
+       * out of that was to throw away the entire arrangement.
+       */
+      ?>
+      <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset1">Start this piece over</button>
+      <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset">Start the whole board over</button>
     </div>
   </div>
 </div>
@@ -462,6 +472,7 @@ admin_chrome('queenroom');
     else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
     else if (e.key === 'f' || e.key === 'F') { L.f = L.f ? 0 : 1; }
     else if (e.key === 'm' || e.key === 'M') { setLink(!link); used = false; }
+    else if (e.key === 'r' || e.key === 'R') { resetOne(); used = false; }
     else if (e.key === 'g' || e.key === 'G') { setGuide(!guide); }
     else used = false;
     if (used) { e.preventDefault(); changed(); }
@@ -485,6 +496,9 @@ admin_chrome('queenroom');
     document.getElementById('o-f').textContent = L.f ? 'mirrored' : 'as drawn';
     var ol = document.getElementById('o-l');
     if (ol) ol.textContent = PAIR[cur] ? 'paired' : 'single';
+    var r1 = document.getElementById('aq-reset1');
+    if (r1) r1.textContent = (link && PAIR[cur])
+      ? 'Start both heads over' : 'Start ' + LABEL[cur].toLowerCase() + ' over';
     document.getElementById('o-u').textContent = (+L.u).toFixed(3);
     document.getElementById('o-t').textContent = (+L.t).toFixed(3);
     document.getElementById('o-h').textContent = (+L.h).toFixed(3);
@@ -555,6 +569,18 @@ admin_chrome('queenroom');
     document.getElementById('aq-json').value = o.join('\n');
   }
   function save() { try { localStorage.setItem('aq-layout-v2', JSON.stringify(LAYOUT)); } catch (e) {} }
+  /*
+   * Put the selected piece back where the game has it. With sides
+   * matched, that is both halves of the pair -- resetting one and
+   * leaving the other sitting wrong is how you end up resetting it
+   * again two drags later.
+   */
+  function resetOne() {
+    var ks = [cur]; if (link && PAIR[cur]) ks.push(PAIR[cur]);
+    ks.forEach(function (k) { LAYOUT[k] = JSON.parse(JSON.stringify(START[k])); });
+    sync(); redraw(); save();
+  }
+  document.getElementById('aq-reset1').addEventListener('click', resetOne);
   document.getElementById('aq-reset').addEventListener('click', function () {
     LAYOUT = JSON.parse(JSON.stringify(START)); sync(); redraw(); save();
   });
