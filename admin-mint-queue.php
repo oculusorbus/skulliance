@@ -35,7 +35,29 @@ require_once __DIR__ . '/admin-lib.php';
 require_once __DIR__ . '/dhcfighters-lib.php';
 require_once __DIR__ . '/lib/ipfs-lib.php';
 require_once __DIR__ . '/lib/dhcmint-lib.php';
+require_once __DIR__ . '/avatar-lib.php';
 admin_require();
+
+/*
+ * WHO ASKED, AS A FACE.
+ *
+ * Three requests landed within a minute of each other and were read as one
+ * player's: the name was there, in the middle of a sentence, in a queue of
+ * identical-looking rows. Two other people's Fighters got approved under a
+ * reply telling the wrong player they were all his, and he had to correct it.
+ *
+ * A row of cards is scanned, not read. The avatar is the only part of a row
+ * that identifies somebody without being read, and it is the same picture
+ * Discord shows beside everything they say, so the recognition is free.
+ */
+function mq_who($row) {
+	$name = trim((string) ($row['username'] ?? '')) ?: 'unknown';
+	printf('<span class="mq-who"><img src="%s" alt="" width="22" height="22" '
+	     . 'onerror="this.src=\'%s\'"><b>%s</b></span>',
+		htmlspecialchars(avatar_url((string) ($row['discord_id'] ?? ''),
+		                            (string) ($row['avatar'] ?? ''), 64)),
+		htmlspecialchars(AVATAR_PLACEHOLDER), htmlspecialchars($name));
+}
 
 $mq_net = isset($_GET['net']) && $_GET['net'] === 'mainnet' ? 'mainnet' : 'preprod';
 $mq_me  = (int) ($_SESSION['userData']['user_id'] ?? 0);
@@ -88,6 +110,14 @@ admin_chrome('mintqueue');
 .adm .adm-btn-quiet{background:transparent;border:1px solid rgba(255,255,255,.18);
   color:#9fb6c8;box-shadow:none}
 .adm .adm-btn-quiet:hover{border-color:#ff8c8c;color:#ff8c8c}
+
+/* The face of whoever asked, inline in the row's one line of text. A queue
+   of near-identical cards is scanned rather than read, and this is the only
+   part of a row that says who it belongs to without being read. */
+.mq-who{display:inline-flex;align-items:center;gap:6px;vertical-align:-6px}
+.mq-who img{width:22px;height:22px;border-radius:50%;object-fit:cover;
+  background:#07111d;border:1px solid rgba(0,200,160,.35)}
+.mq-who b{color:#dce9f5}
 
 /* --- the art, and the viewer ------------------------------------- */
 /* .adm button paints every admin button solid #00c8a0 with 11px of padding,
@@ -177,7 +207,7 @@ admin_chrome('mintqueue');
         <p class="adm-note" style="margin:0 0 8px">
           <b><?php echo htmlspecialchars($q['asset_name'] ?: dhcf_default_name((int) $q['serial'])); ?></b>
           &mdash; <?php echo htmlspecialchars((string) $q['fighter_name']); ?>
-          &middot; built by <?php echo htmlspecialchars((string) $q['username']); ?>
+          &middot; built by <?php mq_who($q); ?>
           &middot; asked <?php echo htmlspecialchars((string) $q['requested_at']); ?>
         </p>
         <?php
@@ -280,7 +310,7 @@ admin_chrome('mintqueue');
         <p class="adm-note" style="margin:0 0 8px">
           <b><?php echo htmlspecialchars((string) $q['asset_name']); ?></b>
           &mdash; <?php echo htmlspecialchars((string) $q['fighter_name']); ?>
-          &middot; held by <?php echo htmlspecialchars((string) $q['username']); ?>
+          &middot; held by <?php mq_who($q); ?>
           &middot; minted <?php echo htmlspecialchars((string) $q['confirmed_at']); ?>
         </p>
         <?php /* The composite as it is NOW -- which is the thing being judged,

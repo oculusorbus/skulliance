@@ -1936,7 +1936,8 @@ function dhcmint_request($conn, $fighter, $network, $userId) {
 		. 'a look before it mints on ' . $network . '.' . "\n"
 		. 'Check the full-resolution composite - that is the picture that gets minted, and '
 		. 'the only chance to catch layers that collide.', '', $network,
-		dhcmint_reviewer_id(), dhcmint_card_url((int) $fighter['serial']));
+		dhcmint_reviewer_id(), dhcmint_card_url((int) $fighter['serial']),
+		dhcmint_author($conn, $userId));
 
 	return array('ok' => true, 'state' => 'requested', 'row' => dhcmint_row($conn, $fighter['id'], $network), 'error' => '');
 }
@@ -2026,7 +2027,8 @@ function dhcmint_approve($conn, $rowId, $adminId) {
 				: 'Go and mint it whenever you like: ')
 			. 'https://skulliance.io/staking/dhcmint.php', '', (string) $x['network'],
 			preg_replace('/[^0-9]/', '', (string) $x['discord_id']),
-			dhcmint_card_url((int) $x['serial']));
+			dhcmint_card_url((int) $x['serial']),
+			dhcmint_author($conn, (int) $x['user_id']));
 	}
 	return true;
 }
@@ -2105,7 +2107,8 @@ function dhcmint_queue($conn, $network, $states = null) {
 	foreach ($states as $st) $in[] = "'" . $conn->real_escape_string($st) . "'";
 	$out = array();
 	$r = @$conn->query(sprintf(
-		"SELECT m.*, f.name AS fighter_name, f.traits AS live_traits, f.traits_hash, u.username
+		"SELECT m.*, f.name AS fighter_name, f.traits AS live_traits, f.traits_hash,
+		        u.username, u.discord_id, u.avatar
 		 FROM dhc_mints m
 		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
 		 LEFT  JOIN users u ON u.id = m.user_id
@@ -2473,7 +2476,8 @@ function dhcmint_mark_stale($conn, $fighterId) {
 function dhcmint_stale_list($conn, $network) {
 	$out = array();
 	$r = @$conn->query(sprintf(
-		"SELECT m.*, f.name AS fighter_name, f.serial, f.traits_hash, f.id AS fid, u.username
+		"SELECT m.*, f.name AS fighter_name, f.serial, f.traits_hash, f.id AS fid,
+		        u.username, u.discord_id, u.avatar
 		 FROM dhc_mints m
 		 INNER JOIN dhc_fighters f ON f.id = m.fighter_id
 		 LEFT  JOIN users u ON u.id = m.user_id
@@ -2918,7 +2922,8 @@ function dhcmint_card_url($serial) {
 	return $serial > 0 ? 'https://skulliance.io/staking/dhc-card.php?serial=' . $serial : '';
 }
 
-function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '', $imageUrl = '') {
+function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $mention = '',
+                          $imageUrl = '', $author = null) {
 	if (!function_exists('skl_discordmsg')) {
 		error_log('dhcmint_announce: webhooks.php is not loaded, so nothing was posted');
 		return false;
@@ -2929,8 +2934,44 @@ function dhcmint_announce($title, $body, $imageCid = '', $network = 'preprod', $
 	$img = $imageCid !== '' ? dhcmint_public_image($imageCid) : (string) $imageUrl;
 	skl_discordmsg($title, $body, $img,
 		'https://skulliance.io/staking/dhcmint.php', 'mints', '', '00c8a0',
-		null, null, $content);
+		$author, null, $content);
 	return true;
+}
+
+/**
+ * WHOSE POST THIS IS, as an embed author line with their avatar.
+ *
+ * THREE REQUESTS ARRIVED TOGETHER AND WERE READ AS ONE PERSON'S. The name was
+ * in the post, in the middle of a sentence, and a channel of near-identical
+ * embeds is skimmed rather than read -- so two other players' Fighters were
+ * approved in a reply that told one of them they were all his. He had to
+ * correct it himself.
+ *
+ * A face at the top-left of the embed is the thing that cannot be skimmed
+ * past, and it is the same face Discord puts beside everything else they say
+ * in the channel, so the identification costs no reading at all.
+ *
+ * Falls back to the name alone when there is no usable avatar hash, and to
+ * null when there is not even a name -- an author block with an empty name is
+ * a blank bar across the top of the embed.
+ */
+function dhcmint_author($conn, $userId) {
+	if ((int) $userId <= 0) return null;
+	$r = @$conn->query('SELECT username, discord_id, avatar FROM users WHERE id = '
+	                   . (int) $userId . ' LIMIT 1');
+	if (!$r || !$r->num_rows) return null;
+	$u    = $r->fetch_assoc();
+	$name = trim((string) $u['username']);
+	if ($name === '') return null;
+
+	$out = array('name' => $name);
+	require_once dirname(__DIR__) . '/avatar-lib.php';
+	$icon = avatar_url((string) $u['discord_id'], (string) $u['avatar'], 128);
+	/* avatar_url() returns a RELATIVE placeholder path when there is nothing
+	   to show, and Discord needs an absolute URL or it drops the whole author
+	   block -- name included. So only a CDN URL is passed on. */
+	if (strpos($icon, 'https://') === 0) $out['icon_url'] = $icon;
+	return $out;
 }
 
 /** The Discord id of whoever owns this platform account, or ''. */
