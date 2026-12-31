@@ -1264,6 +1264,31 @@ function dhcf_layer_order($traits) {
 	    && !in_array($traits['arms'], DHCF_ARMS_BEHIND_TORSO, true)
 	    && !dhcf_arms_under_companion($traits['companion'], $traits['arms'])) {
 		$order = dhcf_move_last($order, 'arms');
+		/*
+		 * AND THE HEADGEAR BACK ON TOP OF THE ARMS.
+		 *
+		 * The note on DHCF_ARMS_OVER_COMPANION calls the three wants
+		 * contradictory -- companion above headgear, arms above companion,
+		 * arms below headgear -- and pays for the hoist with headgear
+		 * covered by an arm. Reported again on DHC2F883, a Robo Crusher arm
+		 * drawn across a Malware Detecting Mask.
+		 *
+		 * They are only contradictory if the companion has to stay above the
+		 * headgear, and for a SHOULDER MOUNT it does not. The cam is bolted
+		 * to the shoulder; what it needs is to be above the body and the
+		 * comic frame and below the arm that passes in front of it. Nothing
+		 * about it wants to be in front of a helmet.
+		 *
+		 * So the stack becomes head < companion < arms < headgear, which
+		 * satisfies all three real wants at once and is strictly better than
+		 * either previous answer: DHCF_COMPANION_UNDER buried the cam under
+		 * the head and the comic cover as well, and the bare hoist put the
+		 * arms over the helmet. Both of those were tried; this is neither.
+		 *
+		 * Only for a companion on the hoist list, so every floating pet still
+		 * draws last, over the headgear, the way they have to.
+		 */
+		$order = dhcf_move_last($order, 'headgear');
 	}
 	/*
 	 * THE SAMURAI PAIR -- see DHCF_ARMS_OVER_HEADGEAR.
@@ -1311,7 +1336,16 @@ function dhcf_layer_order($traits) {
 	 */
 	if (!empty($traits['headgear']) && !empty($traits['companion'])
 	    && dhcf_headgear_over_companion($traits['headgear'], $traits['companion'])) {
-		$order = dhcf_move_after($order, 'headgear', 'companion');
+		/* ONLY FORWARD, NEVER BACK, for the same reason the samurai rule
+		   above says it: the hoist may already have put the headgear at the
+		   very end, and "just after the companion" from there is BEHIND the
+		   arms -- which would re-open the bug the hoist was fixed for.
+		   Anything already in front of the companion satisfies this rule. */
+		$hi = array_search('headgear',  $order, true);
+		$ci = array_search('companion', $order, true);
+		if ($hi !== false && $ci !== false && $hi < $ci) {
+			$order = dhcf_move_after($order, 'headgear', 'companion');
+		}
 	}
 	/* A comic cover goes under a companion that was demoted below Arms --
 	   see DHCF_COMPANION_OVER_COVER. Runs AFTER the companion move, because

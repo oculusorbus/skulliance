@@ -1222,6 +1222,12 @@ a{color:var(--ochre)}
       var ka = order.map(function (s) { return s.key; });
       var ai2 = ka.indexOf('arms');
       if (ai2 > -1) order.push(order.splice(ai2, 1)[0]);
+      // And the headgear back on top of the arms: a shoulder mount has no
+      // reason to be in front of a helmet, and head < companion < arms <
+      // headgear satisfies all three wants at once. See the PHP.
+      var kh = order.map(function (s) { return s.key; });
+      var hi2 = kh.indexOf('headgear');
+      if (hi2 > -1) order.push(order.splice(hi2, 1)[0]);
     }
     /* The saber pipe over the shoulder cam. After the arms-over-companion
        rule above, so the arms stay in front of both -- see
@@ -1229,7 +1235,12 @@ a{color:var(--ochre)}
     if (sel.headgear && sel.companion
         && HEADGEAR_OVER_COMPANION[sel.headgear]
         && HEADGEAR_OVER_COMPANION[sel.headgear].indexOf(sel.companion) !== -1) {
-      mv('headgear', 'companion', true);
+      // Only forward, never back -- the hoist above may already have put the
+      // headgear last, and moving it to just-after-companion from there puts
+      // it behind the arms again. Same guard as PHP.
+      var kc = order.map(function (s) { return s.key; });
+      var hc = kc.indexOf('headgear'), cc = kc.indexOf('companion');
+      if (hc > -1 && cc > -1 && hc < cc) mv('headgear', 'companion', true);
     }
     /* THE SAMURAI PAIR. Last of the arm moves, so it beats the demon's
        hands-under-arms move when both apply -- headgear < claws < arms is the

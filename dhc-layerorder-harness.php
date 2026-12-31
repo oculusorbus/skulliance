@@ -481,12 +481,21 @@ if (DHCF_COMPANION_TWO_PART) {
 	   'with the samurai pair the claws landed ON TOP of the arm meant to cover them');
 
 	/* ---------------------------------------------------------------------
-	 * CODE SEA PREDATOR: over the headgear, under the arms, over the turret.
+	 * CODE SEA PREDATOR: over the headgear, over the arms, over the turret.
 	 *
 	 * It was DEMOTED below Arms, which is also below the head and headgear,
 	 * so a big piece buried it -- five Fighters in the Collection showed the
-	 * creature's head gone under an Alien Predator or Alien Skull. It takes
-	 * the shoulder cam's solution instead: stay last and move the ARMS.
+	 * creature's head gone under an Alien Predator or Alien Skull. It stays
+	 * LAST now, like every ordinary companion.
+	 *
+	 * IT CAME OFF THE ARMS HOIST TOO, 2026-12-29, and this block said
+	 * otherwise for a day: it asserted an arm in front of the creature and
+	 * was failing on every run. The hoist buys about 13% of the creature
+	 * drawing behind an arm and costs up to ~1,800 sample cells of headgear
+	 * covered by the worst arm, and those are not equally bad -- a creature
+	 * in front of a limb reads as a creature perched in front of a limb,
+	 * while an arm over a helmet reads as broken. The trade is written down
+	 * here as an assertion so reversing it has to be deliberate.
 	 * ------------------------------------------------------------------- */
 	$sp = 'code-sea-predator';
 	/* A REAL ARM, and picked rather than typed. 'robo-arms' was used here
@@ -516,14 +525,18 @@ if (DHCF_COMPANION_TWO_PART) {
 	ok($f2('companion') > $f2('head'), "$sp still draws under the head");
 
 	$f2 = $ix2($base2 + array('companion' => $sp, 'arms' => $ordinaryArm));
-	ok($f2('arms') > $f2('companion'),
-	   "an ordinary arm no longer passes in FRONT of $sp");
+	ok($f2('companion') > $f2('arms'),
+	   "$sp is back on the arms hoist -- which costs headgear, see above");
 	ok($f2('companion') > $f2('headgear'),
 	   "$sp lost the headgear fix as soon as an arm was added");
 
 	$f2 = $ix2($base2 + array('companion' => $sp, 'arms' => 'turret-blue-cyborg-limbs'));
 	ok($f2('companion') > $f2('arms'),
 	   'the turret limbs draw over ' . $sp . ', which is what they swallow it with');
+	/* The headgear fix is the whole reason it is last, and an arm of any
+	   size must not cost it. */
+	ok($f2('companion') > $f2('headgear'),
+	   "$sp lost the headgear fix once the turret limbs were added");
 
 	/* The exception is keyed to the COMPANION. The cam must be unaffected by
 	   it, or one companion's fix has silently become the other's. */
@@ -572,8 +585,9 @@ if (DHCF_COMPANION_TWO_PART) {
 	                          'arms' => 'connected-protector-limbs'));
 	ok($f3('arms') > $f3('companion'),
 	   'the saber rule cost the shoulder cam its arms-in-front rule');
-	ok($f3('arms') > $f3('headgear'),
-	   'the headgear ended up over the arms, which the cam pairing does not want');
+	ok($f3('headgear') > $f3('arms'),
+	   'an arm is drawing over the headgear again -- the cost the cam hoist '
+	 . 'used to pay, reported on DHC2F883');
 	ok($f3('headgear') > $f3('companion'),
 	   'the saber rule stopped applying once arms were added');
 
