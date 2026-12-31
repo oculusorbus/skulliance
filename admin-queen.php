@@ -50,10 +50,33 @@ admin_chrome('queenroom');
 <script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-queen-template.js?v=<?php echo skl_asset_v(); ?>"></script>
 <style>
-.aq-wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
-.aq-stage{position:relative;flex:0 0 auto;background:#05070b;
+.aq-wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:center}
+/*
+ * CLIPPED TO THE BOARD. A piece dragged past the edge used to hang
+ * outside the frame and the whole thing read as the board sitting off
+ * centre -- "the board isn't centered on the admin panel". It was not;
+ * the sprites around it were. The room clips the same way, so this is
+ * also the truthful preview: anything outside the board is not on the
+ * board.
+ */
+/*
+ * THE STAGE FITS THE SCREEN IT IS ON.
+ *
+ * It was a fixed 460 by 690, which is fine on a desktop and overflows a
+ * phone -- and the owner arranges this on a phone. What he got was the
+ * board running off the side with the pieces scattered past it: "the
+ * board isn't centered on the admin panel."
+ *
+ * Width from whatever is available, height from the board's own 2:3,
+ * and the script reads the RENDERED size rather than trusting a
+ * constant -- so the fractions it writes down are the same at every
+ * width, which is the entire reason they are fractions.
+ */
+.aq-board{flex:1 1 320px;display:flex;justify-content:center;min-width:0}
+.aq-stage{position:relative;background:#05070b;overflow:hidden;
+  width:100%;max-width:460px;aspect-ratio:832/1248;
   border:1px solid rgba(0,200,160,.25);line-height:0;touch-action:none;
-  background-image:url('<?php echo $aq_dir; ?>board.png');background-size:100% 100%}
+  background-size:100% 100%;background-repeat:no-repeat;background-position:center}
 .aq-stage img{position:absolute;pointer-events:none;transform-origin:50% 50%}
 .aq-stage img.tpl{left:0;top:0;width:100%;height:100%;z-index:50}
 .aq-stage .pick{position:absolute;border:1px dashed rgba(0,200,160,.0);z-index:60;
@@ -69,6 +92,11 @@ admin_chrome('queenroom');
 .aq-list button{font:inherit;font-size:.68rem;padding:7px 10px;cursor:pointer;
   border:1px solid rgba(0,200,160,.3);background:transparent;color:#9fb6c8}
 .aq-list button.on{background:#00c8a0;border-color:#00c8a0;color:#07111d}
+.aq-sel{position:absolute;z-index:70;pointer-events:none;display:none;
+  border:1px solid rgba(0,200,160,.95);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.aq-grip{position:absolute;z-index:71;width:26px;height:26px;display:none;
+  background:rgba(0,200,160,.92);border:2px solid #07111d;border-radius:4px;
+  pointer-events:none}
 .aq-out{width:100%;min-height:15rem;font:12px/1.5 ui-monospace,Menlo,monospace;
   background:#050c14;color:#8fa6b8;border:1px solid rgba(0,200,160,.18);padding:10px}
 .aq-miss{color:#ff5c5c}
@@ -85,61 +113,73 @@ admin_chrome('queenroom');
 
 <div class="adm-card">
   <div class="aq-wrap">
-    <div class="aq-stage" id="aq-stage" style="width:460px;height:690px"></div>
+    <div class="aq-board">
+      <div class="aq-stage" id="aq-stage"></div>
+    </div>
 
     <div class="aq-side">
-      <p class="adm-note" id="aq-missing" style="margin:0 0 8px"></p>
+      <p class="adm-note" id="aq-missing" style="margin:0 0 10px"></p>
+
+      <p class="adm-note" style="margin:0 0 10px">
+        <b>Touch a figure to pick it up.</b> Drag to move it, drag the corner
+        handle to resize it. Arrow keys nudge, shift-arrow resizes.
+      </p>
+
       <div class="aq-list" id="aq-pieces"></div>
 
-      <div class="aq-row"><b>Centre across</b>
-        <input type="range" id="aq-u" min="0" max="1" step="0.001"><output id="o-u"></output></div>
-      <div class="aq-row"><b>Top</b>
-        <input type="range" id="aq-t" min="-0.2" max="1" step="0.001"><output id="o-t"></output></div>
-      <div class="aq-row"><b>Height</b>
-        <input type="range" id="aq-h" min="0.02" max="1.2" step="0.001"><output id="o-h"></output></div>
-      <div class="aq-row"><b>Template</b>
-        <input type="range" id="aq-tpl-o" min="0" max="1" step="0.01" value="0"><output id="o-tpl"></output></div>
+      <?php
+      /*
+       * SLIDERS FIRST, DRAG SECOND -- the Seraphim room's shape, because
+       * that is the one that worked: "up down left right scale worked
+       * pretty well if I have the sliders and they respond instantly."
+       *
+       * They move the piece on `input`, not on release, so the figure
+       * tracks the thumb. Dragging the figure writes back into them, so
+       * neither control is ever telling a different story from the other.
+       */
+      ?>
+      <div class="aq-row"><b>Left / right</b>
+        <input type="range" id="aq-u" min="-0.1" max="1.1" step="0.001">
+        <output id="o-u"></output></div>
+      <div class="aq-row"><b>Up / down</b>
+        <input type="range" id="aq-t" min="-0.3" max="1.1" step="0.001">
+        <output id="o-t"></output></div>
+      <div class="aq-row"><b>Scale</b>
+        <input type="range" id="aq-h" min="0.02" max="1.3" step="0.001">
+        <output id="o-h"></output></div>
 
-      <p class="adm-note" style="margin:10px 0 6px">
-        <b>Height drives width.</b> Every one of these has an alpha box far wider than
-        the body inside it, so fitting a box squashes the figure; the width follows
-        the height and the picture stays itself.
-      </p>
-      <button class="adm-btn" type="button" id="aq-dump">Print the numbers</button>
-      <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset">Back to what is in the game</button>
+      <div class="aq-row">
+        <button class="adm-btn" type="button" id="aq-tplbtn">Hold to see the template</button>
+      </div>
+      <div class="aq-row"><b>Template</b>
+        <input type="range" id="aq-tpl-o" min="0" max="1" step="0.01" value="0">
+        <output id="o-tpl">0.00</output></div>
+
+      <p class="adm-note" style="margin:12px 0 6px"><b>Where everything is.</b>
+        Live, as fractions of the board. Nothing to press -- this is the answer.</p>
       <textarea class="aq-out" id="aq-json" readonly></textarea>
+      <button class="adm-btn adm-btn-quiet" type="button" id="aq-reset">Back to what is in the game</button>
     </div>
   </div>
 </div>
 
+<script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-queen-template.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
-(function () {
+(function (global) {
   'use strict';
   var stage = document.getElementById('aq-stage');
-  var SW = 460, SH = 690;                       /* the stage, in screen px */
-  var A = global_art(), TP = window.PBQueenTemplate;
-  function global_art() { return window.PBQueenArt; }
-  if (!A || !TP) {
-    stage.innerHTML = '<p style="color:#ff5c5c;padding:12px;line-height:1.5">'
-      + 'The art modules did not load.</p>';
-    return;
-  }
+  var A = global.PBQueenArt, TP = global.PBQueenTemplate;
+  if (!A || !TP) { stage.innerHTML = '<p style="color:#ff5c5c;padding:12px">Art did not load.</p>'; return; }
   stage.style.backgroundImage = 'url(' + TP.url('board') + ')';
 
-  /* One <img> per piece, built from the module rather than written into
-     the markup, so adding a sprite to the game adds it here too. */
-  function mk(id, src, z) {
-    var im = new Image();
-    im.id = 'aq-' + id; im.src = src; im.alt = '';
-    im.style.zIndex = z;
-    stage.appendChild(im);
-    return im;
-  }
-
   /*
-   * WHAT THE GAME CURRENTLY BELIEVES. Seeded from pinball-queen.js so the
-   * page opens on the live layout and the first thing he sees is the thing
-   * he is complaining about, rather than a blank arrangement.
+   * ONE PIECE, ONE RECORD. u is its centre across the board, t the top
+   * of its art, h its height -- every one a fraction of the board,
+   * because that is the only form that survives into the game at any
+   * size. The game's renderer does this same arithmetic; if the two
+   * ever disagreed the tool would be measuring something the table does
+   * not draw.
    */
   var LAYOUT = {
     body:     { u: 0.499, t: 0.192, h: 0.709 },
@@ -150,61 +190,48 @@ admin_chrome('queenroom');
     minion:   { u: 0.192, t: 0.124, h: 0.761 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
-  var ORDER = ['body','bodyHurt','plate','headCalm','headRage','minion'];
-  var LABEL = {
-    body: 'Body', bodyHurt: 'Damaged', plate: 'Breastplate',
-    headCalm: 'Head calm', headRage: 'Head rage', minion: 'Minion'
-  };
+  var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
+                headCalm:'Head calm', headRage:'Head rage', minion:'Minion' };
+  /* Top of the stack first, so a tap on an overlap picks the thing the
+     eye thinks it picked. */
+  var Z = ['plate','headRage','headCalm','minion','bodyHurt','body'];
   var cur = 'body';
 
-  try {
-    var saved = localStorage.getItem('aq-layout-v1');
-    if (saved) {
-      var j = JSON.parse(saved);
-      for (var k in LAYOUT) if (j[k]) LAYOUT[k] = j[k];
-    }
-  } catch (e) {}
+  try { var sv = localStorage.getItem('aq-layout-v2');
+        if (sv) { var j = JSON.parse(sv); for (var k in LAYOUT) if (j[k]) LAYOUT[k] = j[k]; } } catch (e) {}
 
-  ['body','bodyHurt','minion','minion2','headCalm','headRage','plate'].forEach(function (k) {
-    var key = (k === 'minion2') ? 'minion' : k;
-    mk(k, A.src(key), k === 'plate' ? 30 : (k.indexOf('head') === 0 ? 20 : 10));
-  });
-  var tplImg = mk('tpl', TP.url('mockup'), 50);
-  tplImg.className = 'tpl';
-  tplImg.style.opacity = 0;
-
-  function el(k) { return document.getElementById('aq-' + k); }
-
-  /*
-   * ONE PLACE DECIDES WHERE A PIECE SITS, and the game's renderer does the
-   * same arithmetic -- centre across, top down, height as fractions of the
-   * board, width following the sprite's own aspect. If these two ever
-   * disagree the whole tool is worthless, so they are written the same way
-   * on purpose.
-   */
-  function layout(k) {
-    var im = el(k), L = LAYOUT[k];
-    if (!im || !L || !im.naturalWidth) return;
-    var nat = im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 1;
-    var h = L.h * SH, w = h * nat;
-    im.style.height = h + 'px';
-    im.style.width  = w + 'px';
-    im.style.left   = (L.u * SW - w / 2) + 'px';
-    im.style.top    = (L.t * SH) + 'px';
-    im.style.zIndex = (k === 'plate' ? 30 : (k.indexOf('head') === 0 ? 20 : 10));
-    im.style.display = (visible(k) ? 'block' : 'none');
-    if (k === 'minion') {
-      var m2 = document.getElementById('aq-minion2');
-      m2.style.height = h + 'px'; m2.style.width = w + 'px';
-      m2.style.left = ((1 - L.u) * SW - w / 2) + 'px';
-      m2.style.top  = (L.t * SH) + 'px';
-      m2.style.transform = 'scaleX(-1)';
-      m2.style.zIndex = 10;
-      m2.style.display = 'block';
-    }
+  var SW = 460, SH = 690;
+  function measure() {
+    var r = stage.getBoundingClientRect();
+    if (r.width > 20) { SW = r.width; SH = r.height; }
   }
 
-  /* Only one body and one head at a time, or the stage is a pile. */
+  /*
+   * ALPHA HIT-TESTING, because these figures overlap almost everywhere
+   * and a box test would hand back the Queen every time the owner
+   * reaches for a minion's arm. Each sprite is rasterised once into a
+   * small offscreen canvas and the mask is read from that.
+   */
+  var MASK = {}, MW = 64;
+  function maskOf(name, im) {
+    if (MASK[name]) return MASK[name];
+    var mh = Math.max(1, Math.round(MW * im.naturalHeight / im.naturalWidth));
+    var c = document.createElement('canvas');
+    c.width = MW; c.height = mh;
+    var x = c.getContext('2d');
+    x.drawImage(im, 0, 0, MW, mh);
+    MASK[name] = { w: MW, h: mh, d: x.getImageData(0, 0, MW, mh).data };
+    return MASK[name];
+  }
+  function solid(name, fx, fy) {        /* fx, fy are 0..1 inside the sprite */
+    var im = el(name); if (!im || !im.naturalWidth) return false;
+    var m = maskOf(name, im);
+    var px = Math.min(m.w - 1, Math.max(0, Math.floor(fx * m.w)));
+    var py = Math.min(m.h - 1, Math.max(0, Math.floor(fy * m.h)));
+    return m.d[(py * m.w + px) * 4 + 3] > 40;
+  }
+
+  function el(k) { return document.getElementById('aq-' + k); }
   function visible(k) {
     if (k === 'bodyHurt') return cur === 'bodyHurt';
     if (k === 'body')     return cur !== 'bodyHurt';
@@ -212,119 +239,206 @@ admin_chrome('queenroom');
     if (k === 'headCalm') return cur !== 'headRage';
     return true;
   }
+  function rect(k, mirror) {
+    var im = el(k), L = LAYOUT[k];
+    if (!im || !im.naturalWidth) return null;
+    var h = L.h * SH, w = h * (im.naturalWidth / im.naturalHeight);
+    var u = mirror ? (1 - L.u) : L.u;
+    return { x: u * SW - w / 2, y: L.t * SH, w: w, h: h };
+  }
 
-  function redraw() { ORDER.forEach(layout); }
-
-  /* --- the piece list ------------------------------------------------ */
-  var list = document.getElementById('aq-pieces');
-  ORDER.forEach(function (k) {
-    var b = document.createElement('button');
-    b.type = 'button'; b.textContent = LABEL[k];
-    b.onclick = function () { cur = k; sync(); redraw(); };
-    b.dataset.k = k;
-    list.appendChild(b);
+  function mk(id, src, z) {
+    var im = new Image();
+    im.id = 'aq-' + id; im.src = src; im.alt = ''; im.style.zIndex = z;
+    stage.appendChild(im);
+    return im;
+  }
+  ['body','bodyHurt','minion','minion2','headCalm','headRage','plate'].forEach(function (k) {
+    mk(k, A.src(k === 'minion2' ? 'minion' : k),
+       k === 'plate' ? 30 : (k.indexOf('head') === 0 ? 20 : 10));
   });
+  var tplImg = mk('tpl', TP.url('mockup'), 50);
+  tplImg.className = 'tpl'; tplImg.style.opacity = 0;
 
-  /* --- sliders -------------------------------------------------------- */
-  var U = el('u'), Tp = el('t'), Hh = el('h');
-  function sync() {
-    var L = LAYOUT[cur];
-    U.value = L.u; Tp.value = L.t; Hh.value = L.h;
-    document.getElementById('o-u').textContent = (+L.u).toFixed(3);
-    document.getElementById('o-t').textContent = (+L.t).toFixed(3);
-    document.getElementById('o-h').textContent = (+L.h).toFixed(3);
-    [].forEach.call(list.children, function (b) {
-      b.className = (b.dataset.k === cur) ? 'on' : '';
+  /* The selection frame and its one handle. */
+  var sel = document.createElement('div');
+  sel.className = 'aq-sel'; stage.appendChild(sel);
+  var grip = document.createElement('div');
+  grip.className = 'aq-grip'; stage.appendChild(grip);
+
+  function redraw() {
+    Object.keys(LAYOUT).forEach(function (k) {
+      var im = el(k), r = rect(k, false);
+      if (!im || !r) return;
+      im.style.left = r.x + 'px'; im.style.top = r.y + 'px';
+      im.style.width = r.w + 'px'; im.style.height = r.h + 'px';
+      im.style.display = visible(k) ? 'block' : 'none';
     });
+    var m2 = el('minion2'), r2 = rect('minion', true);
+    if (m2 && r2) {
+      m2.style.left = r2.x + 'px'; m2.style.top = r2.y + 'px';
+      m2.style.width = r2.w + 'px'; m2.style.height = r2.h + 'px';
+      m2.style.transform = 'scaleX(-1)'; m2.style.display = 'block';
+    }
+    var rc = rect(cur, false);
+    if (rc) {
+      sel.style.left = rc.x + 'px'; sel.style.top = rc.y + 'px';
+      sel.style.width = rc.w + 'px'; sel.style.height = rc.h + 'px';
+      sel.style.display = 'block';
+      grip.style.left = (rc.x + rc.w - 13) + 'px';
+      grip.style.top  = (rc.y + rc.h - 13) + 'px';
+      grip.style.display = 'block';
+    }
+    report();
   }
-  function onSlide() {
-    var L = LAYOUT[cur];
-    L.u = +U.value; L.t = +Tp.value; L.h = +Hh.value;
-    sync(); redraw(); save();
-  }
-  [U, Tp, Hh].forEach(function (s) { s.addEventListener('input', onSlide); });
 
-  var tplO = document.getElementById('aq-tpl-o');
-  tplO.addEventListener('input', function () {
-    document.getElementById('aq-tpl').style.opacity = tplO.value;
-    document.getElementById('o-tpl').textContent = (+tplO.value).toFixed(2);
-  });
-
-  /* --- dragging ------------------------------------------------------- */
+  /* --- direct manipulation ------------------------------------------ */
   var drag = null;
-  stage.addEventListener('pointerdown', function (e) {
+  function at(e) {
     var r = stage.getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, u: LAYOUT[cur].u, t: LAYOUT[cur].t };
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function pick(p) {
+    for (var i = 0; i < Z.length; i++) {
+      var k = Z[i];
+      if (!visible(k)) continue;
+      var r = rect(k, false);
+      if (!r) continue;
+      if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) continue;
+      if (solid(k, (p.x - r.x) / r.w, (p.y - r.y) / r.h)) return k;
+    }
+    /* The mirrored minion answers for the real one. */
+    var rm = rect('minion', true);
+    if (rm && p.x >= rm.x && p.x <= rm.x + rm.w && p.y >= rm.y && p.y <= rm.y + rm.h
+        && solid('minion', 1 - (p.x - rm.x) / rm.w, (p.y - rm.y) / rm.h)) return 'minion';
+    return null;
+  }
+  stage.addEventListener('pointerdown', function (e) {
+    measure();
+    var p = at(e);
+    var rc = rect(cur, false);
+    var onGrip = rc && Math.abs(p.x - (rc.x + rc.w)) < 26 && Math.abs(p.y - (rc.y + rc.h)) < 26;
+    if (!onGrip) {
+      var hit = pick(p);
+      if (hit) { cur = hit; sync(); }
+    }
+    drag = { mode: onGrip ? 'size' : 'move', p: p, L: JSON.parse(JSON.stringify(LAYOUT[cur])) };
     stage.setPointerCapture(e.pointerId);
+    redraw();
     e.preventDefault();
   });
   stage.addEventListener('pointermove', function (e) {
     if (!drag) return;
-    LAYOUT[cur].u = drag.u + (e.clientX - drag.x) / SW;
-    LAYOUT[cur].t = drag.t + (e.clientY - drag.y) / SH;
-    sync(); redraw();
+    var p = at(e), L = LAYOUT[cur];
+    if (drag.mode === 'move') {
+      L.u = drag.L.u + (p.x - drag.p.x) / SW;
+      L.t = drag.L.t + (p.y - drag.p.y) / SH;
+    } else {
+      /* The handle drags the bottom-right corner: height follows the
+         pointer and the width goes with it, because a figure stretched
+         on one axis is not the figure any more. */
+      L.h = Math.max(0.02, drag.L.h + (p.y - drag.p.y) / SH);
+    }
+    sync(); redraw(); save();
+    e.preventDefault();
   });
-  stage.addEventListener('pointerup', function () { drag = null; save(); });
-  stage.addEventListener('pointercancel', function () { drag = null; save(); });
+  function stop() { drag = null; save(); }
+  stage.addEventListener('pointerup', stop);
+  stage.addEventListener('pointercancel', stop);
 
-  function save() {
-    try { localStorage.setItem('aq-layout-v1', JSON.stringify(LAYOUT)); } catch (e) {}
-  }
+  global.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 0.01 : 0.002, L = LAYOUT[cur], used = true;
+    if (e.key === 'ArrowLeft')       L.u -= step;
+    else if (e.key === 'ArrowRight') L.u += step;
+    else if (e.key === 'ArrowUp')    { if (e.shiftKey) L.h -= step; else L.t -= step; }
+    else if (e.key === 'ArrowDown')  { if (e.shiftKey) L.h += step; else L.t += step; }
+    else used = false;
+    if (used) { e.preventDefault(); sync(); redraw(); save(); }
+  });
 
-  /* --- what is missing ------------------------------------------------ */
-  function reportMissing() {
-    var miss = [];
-    ORDER.forEach(function (k) {
-      var im = el(k);
-      if (!im || !im.naturalWidth) miss.push(LABEL[k] || k);
+  /* --- the piece list, for reaching something buried ----------------- */
+  var list = document.getElementById('aq-pieces');
+  Object.keys(LABEL).forEach(function (k) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = LABEL[k]; b.dataset.k = k;
+    b.onclick = function () { cur = k; sync(); redraw(); };
+    list.appendChild(b);
+  });
+  var SU = el('u'), ST = el('t'), SH_ = el('h');
+  function sync() {
+    [].forEach.call(list.children, function (b) {
+      b.className = (b.dataset.k === cur) ? 'on' : '';
     });
-    document.getElementById('aq-missing').innerHTML = miss.length
-      ? '<b class="aq-miss">Still decoding:</b> ' + miss.join(', ')
+    var L = LAYOUT[cur];
+    SU.value = L.u; ST.value = L.t; SH_.value = L.h;
+    document.getElementById('o-u').textContent = (+L.u).toFixed(3);
+    document.getElementById('o-t').textContent = (+L.t).toFixed(3);
+    document.getElementById('o-h').textContent = (+L.h).toFixed(3);
+  }
+  /* On input, not on change: the figure has to track the thumb. */
+  [SU, ST, SH_].forEach(function (sl) {
+    sl.addEventListener('input', function () {
+      var L = LAYOUT[cur];
+      L.u = +SU.value; L.t = +ST.value; L.h = +SH_.value;
+      document.getElementById('o-u').textContent = L.u.toFixed(3);
+      document.getElementById('o-t').textContent = L.t.toFixed(3);
+      document.getElementById('o-h').textContent = L.h.toFixed(3);
+      redraw(); save();
+    });
+  });
+
+  /* --- the template, held rather than toggled ------------------------ */
+  var tplO = document.getElementById('aq-tpl-o');
+  function setTpl(v) {
+    tplImg.style.opacity = v;
+    document.getElementById('o-tpl').textContent = (+v).toFixed(2);
+  }
+  tplO.addEventListener('input', function () { setTpl(tplO.value); });
+  var btn = document.getElementById('aq-tplbtn');
+  ['pointerdown'].forEach(function (ev) {
+    btn.addEventListener(ev, function (e) { e.preventDefault(); setTpl(0.75); });
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(function (ev) {
+    btn.addEventListener(ev, function () { setTpl(tplO.value); });
+  });
+
+  /* --- the answer, always on screen ---------------------------------- */
+  function report() {
+    var o = [];
+    o.push('U_QUEEN: ' + LAYOUT.body.u.toFixed(3));
+    o.push('U_MINION_L: ' + LAYOUT.minion.u.toFixed(3)
+         + ', U_MINION_R: ' + (1 - LAYOUT.minion.u).toFixed(3));
+    o.push('V_BODY_TOP: ' + LAYOUT.body.t.toFixed(3) + ', V_BODY_H: ' + LAYOUT.body.h.toFixed(3));
+    o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
+    o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
+    o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
+    o.push(''); o.push(JSON.stringify(LAYOUT));
+    document.getElementById('aq-json').value = o.join('\n');
+  }
+  function save() { try { localStorage.setItem('aq-layout-v2', JSON.stringify(LAYOUT)); } catch (e) {} }
+  document.getElementById('aq-reset').addEventListener('click', function () {
+    LAYOUT = JSON.parse(JSON.stringify(START)); sync(); redraw(); save();
+  });
+  function missing() {
+    var m = [];
+    Object.keys(LABEL).forEach(function (k) {
+      var im = el(k); if (!im || !im.naturalWidth) m.push(LABEL[k]);
+    });
+    document.getElementById('aq-missing').innerHTML = m.length
+      ? '<b style="color:#ff5c5c">Still decoding:</b> ' + m.join(', ')
       : '<b class="ok-dot">All pieces loaded.</b>';
   }
 
-  /* --- the answer ----------------------------------------------------- */
-  document.getElementById('aq-dump').addEventListener('click', function () {
-    var out = ['/* Measured in admin-queen.php against the template. */'];
-    out.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3)
-           + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
-    out.push('V_BODY_TOP: ' + LAYOUT.body.t.toFixed(3)
-           + ', V_BODY_H: ' + LAYOUT.body.h.toFixed(3));
-    out.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3)
-           + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
-    out.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3)
-           + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
-    out.push('U_QUEEN: ' + LAYOUT.body.u.toFixed(3)
-           + ', U_MINION_L: ' + LAYOUT.minion.u.toFixed(3)
-           + ', U_MINION_R: ' + (1 - LAYOUT.minion.u).toFixed(3));
-    out.push('');
-    out.push(JSON.stringify(LAYOUT, null, 1));
-    document.getElementById('aq-json').value = out.join('\n');
-  });
-  document.getElementById('aq-reset').addEventListener('click', function () {
-    LAYOUT = JSON.parse(JSON.stringify(START));
-    sync(); redraw(); save();
-  });
-
-  /* Images decode late; lay out again when each one lands. */
-  ORDER.concat(['minion2','tpl']).forEach(function (k) {
-    var im = el(k); if (!im) return;
-    im.addEventListener('load', function () { redraw(); reportMissing(); });
-    im.addEventListener('error', function () { reportMissing(); });
-  });
-  /* The module decodes lazily, so ask again until every piece has a
-     natural size to lay out against. */
-  /* Every src is set from the module's data URL at build time, so this
-     only has to wait for them to decode. */
+  measure(); sync();
   var tries = 0;
   (function warm() {
-    var ready = ORDER.every(function (k) {
+    measure(); redraw(); missing();
+    var ready = Object.keys(LABEL).every(function (k) {
       var im = el(k); return im && im.naturalWidth;
     });
-    redraw(); reportMissing();
     if (!ready && tries++ < 80) setTimeout(warm, 120);
   }());
-  sync();
-}());
+  global.addEventListener('resize', function () { measure(); redraw(); });
+}(window));
 </script>
 </html>

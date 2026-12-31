@@ -10,37 +10,47 @@
  *
  * SO THIS ONE MOVES AND SHOOTS BACK.
  *
- *   THE COURT STANDS BETWEEN YOU AND HER. Two minions flank the
- *   Queen, shuttling along their own side of the board. She cannot be
- *   touched while either of them is up -- a shot at her rings off.
+ *   THE COURT IS THE ROOM, NOT THE FIGHT. "I think the minions need to
+ *   serve primarily as the lower rails. Their thighs align with the
+ *   bats. They can't be destroyed or the game has no rails. They're
+ *   more props to flank the queen. The queen is the target."
  *
- *   HITTING A MINION MAKES IT THROW. It snaps to its action pose and
- *   puts a weapon in the air, aimed at the ball. Three hits each.
- *   This is the first thing on the table that attacks the ball rather
- *   than merely being in its way, and it is why the room needs no
- *   rings: the danger is incoming instead of orbiting.
+ *   Which is a better idea than the one it replaces and it fixes the
+ *   art at the same time. The minion plates are wide and spread-limbed
+ *   -- useless as a figure standing in a template that draws slender
+ *   ones, and exactly right as the thing that shapes the lower
+ *   playfield. Their inner edge IS the inlane guide: it bulges at the
+ *   thigh where a slingshot shoulder belongs, pulls in at the knee and
+ *   tapers to the ankle beside the bats. That curve is traced off
+ *   their own alpha rather than drawn by hand, so the rail is the
+ *   figure and cannot drift from it.
  *
- *   THE BREASTPLATE IS NOT CHIPPED, IT IS BROKEN. With the court down
- *   her plate is exposed, and a soft shot rings off it however many
- *   times you land one. It only gives to a HARD hit. That is a verb
- *   this game has never asked for -- not "hit it again" but "set up a
- *   real shot" -- and it is the one moment where a dribbled ball is
- *   worth nothing at all.
+ *   They are indestructible and they are never a target. Nothing
+ *   about them changes except that the ball comes off them.
  *
- *   THEN SHE WAKES, and the fight inverts. The plate goes, her face
- *   changes, the court comes back in their throwing poses and ORBIT
- *   her rather than shuttling, and she fires volleys herself. Her open
- *   chest is the target now.
+ *   SO THE FIGHT IS HERS ALONE, and it is two verbs.
+ *
+ *   THE BREASTPLATE IS NOT CHIPPED, IT IS BROKEN. A soft shot rings
+ *   off it however many you land -- it only gives above 13 u/s, which
+ *   is where a flipper shot separates from a dribble off the rails.
+ *   That is a verb this game has never asked for: not "hit it again"
+ *   but "set up a real shot", and with the court as rails every shot
+ *   at her comes up the middle, which is the hardest lane to hit hard.
+ *
+ *   THEN SHE WAKES. The plate goes, her face changes, her chest opens
+ *   and she throws -- the first thing on this table that attacks the
+ *   BALL rather than being in its way. Her open chest is the target
+ *   and the weapons are the pressure.
  *
  *   AND THE WAY OUT IS ABOVE HER, the hole in the halo -- the same
  *   device the Seraphim's room ends on, because that one shot is
  *   already learned and making the player learn a second exit would be
  *   novelty for its own sake.
  *
- * FOURTEEN SHOTS AGAINST THE SERAPHIM'S TWENTY-TWO, and harder per
- * shot: six of them are at moving targets, two have to be hard, and
- * five are taken with weapons in the air. Shorter and meaner was the
- * lesson from the last one.
+ * TWELVE SHOTS AGAINST THE SERAPHIM'S TWENTY-TWO, and harder per shot:
+ * three of them have to be HARD, eight are taken with weapons in the
+ * air, and every one of them is up a middle lane the rails make
+ * narrow. Shorter and meaner was the lesson from the last one.
  *
  * FOUR LIVES rather than three. The room can take a ball off you
  * through no fault of your aim -- that is what a bullet is for -- so
@@ -114,15 +124,27 @@ var QX = {
    */
   PLATE_X: 3.00, PLATE_Y: 5.75, PLATE_HALF_X: 0.62, PLATE_HALF_Y: 0.52,
   CORE_X: 3.00,  CORE_Y: 5.62,  CORE_R: 0.50,
-  M_HALF_X: 0.62, M_HALF_Y: 1.45,
-  /* Where a minion is hit: its torso, not its whole column of art. */
-  M_HIT_Y: 5.35,
+  /*
+   * THE RAIL, traced off the minion's own inner edge: the right-hand
+   * side of its silhouette from hip to ankle, as fractions of the
+   * sprite's content box. 851 x 1150 of it, so 0.740 wide-to-tall --
+   * baked here because the table is built before any art decodes and a
+   * rail that waits for an image is a room with no walls in it.
+   *
+   * Twelve points out of thirty-eight samples, Douglas-Peucker at
+   * 0.004, so it is a shape rather than a sampling.
+   */
+  RAIL_ASPECT: 0.740,
+  RAIL: [
+    [0.5358,0.4000], [0.5347,0.4150], [0.5828,0.4750], [0.6146,0.5350],
+    [0.6463,0.6400], [0.6404,0.6550], [0.5253,0.7900], [0.4924,0.8500],
+    [0.4853,0.8800], [0.4900,0.8950], [0.5088,0.9250], [0.5441,0.9550]
+  ],
 
   BAT_Y: 2.70,
 
-  MINION_HP: 3,
-  PLATE_HP: 2,
-  CORE_HP: 5,
+  PLATE_HP: 3,
+  CORE_HP: 8,
   LIVES: 4,
 
   HARD: 13.0,
@@ -137,6 +159,7 @@ Pinball.QX = QX;
 var Table = global.PinballTable;
 
 Table.prototype.buildQueen = function () {
+  var self = this;
   /*
    * THE SERAPHIM'S RAILS, FOR NOW, AND SAID OUT LOUD.
    *
@@ -159,6 +182,26 @@ Table.prototype.buildQueen = function () {
     for (var j = 0; j < pts.length; j++) v.push(Vec2(pts[j][0], pts[j][1]));
     this.chain(v, MAT.wall, 'qrail');
   }
+  /*
+   * AND THE COURT, AS THE LOWER RAILS.
+   *
+   * Each minion's traced inner edge, placed exactly where that minion
+   * is drawn -- same fractions, same height, same aspect -- so the
+   * chain lies along the leg in the painting. Mirrored for the far
+   * one, because the sprite is one profile used twice.
+   */
+  var hM = (QX.V_MIN_BOT - QX.V_MIN_TOP) * 9.00;
+  var wM = hM * QX.RAIL_ASPECT;
+  var topM = (1 - QX.V_MIN_TOP) * 9.00;
+  [[QX.U_MINION_L * T.W, 1], [QX.U_MINION_R * T.W, -1]].forEach(function (side) {
+    var cx = side[0], dir = side[1], pts = [];
+    for (var i = 0; i < QX.RAIL.length; i++) {
+      var q = QX.RAIL[i];
+      pts.push(Vec2(cx + dir * (q[0] - 0.5) * wM, topM - q[1] * hM));
+    }
+    self.chain(pts, MAT.wall, 'qleg');
+  });
+
   /* The box the rails do not close. */
   this.chain([Vec2(0, 8.96), Vec2(T.W, 8.96)], MAT.wall, 'qroof');
   this.chain([Vec2(0.07, 0), Vec2(0.07, 8.96)], MAT.wall, 'qside');
