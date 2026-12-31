@@ -301,7 +301,21 @@ Pinball.prototype.sxServe = function () {
   }
   var nb = this.addBall(x, y);
   if (nb) {
-    nb.setLinearVelocity(Vec2(2.2, -1.0));
+    /*
+     * IT DROPS. NOTHING PUSHES IT.
+     *
+     * The serve used to leave the hole at (2.2, -1.0), which is a shove
+     * to the right -- and from that hole the arc lands on the middle of
+     * the bats every time: "the ball is coming out of the hole and
+     * angling directly towards the center of the bats. It needs to fall
+     * straight down."
+     *
+     * He is right about more than the angle. A serve that always ends
+     * in the same place is not a serve, it is a cutscene, and the whole
+     * point of the ball ARRIVING rather than being placed is that what
+     * it hits on the way down is the player's problem to read.
+     */
+    nb.setLinearVelocity(Vec2(0, 0));
     nb._played = T.DECKS;
     nb._deck = T.DECKS;
   }
