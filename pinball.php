@@ -843,23 +843,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			game.wardenLock = false;
 			if (!game.arena) game.startArena();
 			/*
-			 * AND STRAIGHT IN, rather than one hit short of it.
+			 * ONE HIT SHORT, NOT STRAIGHT IN.
 			 *
-			 * It used to leave the Warden at seven of eight so the ball
-			 * would land the last hit itself, which was the honest
-			 * version while there was nothing on the far side. Now there
-			 * is: "I want to see the transition and the whole experience
-			 * to test and provide feedback but I can't do that on demand
-			 * if I'm locked out."
+			 * It briefly opened the chamber itself, which skipped the
+			 * thing most worth watching: "pressing 4 is transitioning
+			 * directly to the boss instead of waiting for the warden
+			 * kill." The kill IS the transition -- the freeze, the
+			 * shake, the fade out of the crypt -- and a key that jumps
+			 * past it tests everything except the part being tested.
 			 *
-			 * So the raid is sealed, the kill is credited exactly as a
-			 * real one would be, and the chamber opens.
+			 * So the raid is sealed, the Warden is left at seven of
+			 * eight, and the ball lands the last one down the real path.
 			 */
-			game.wardenHits = 0;
-			game.wardenRage = (game.wardenRage || 0) + 1;
+			game.wardenHits = game.SKULL_HP - 1;
+			game.talk('ADMIN - ONE HIT FROM THE BOSS', 2.4);
 			game.markCheat('boss');
-			if (game.startSeraphim) game.startSeraphim();
-			else game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4);
 		});
 
 		document.addEventListener('keydown', function (e) {

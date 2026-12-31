@@ -207,6 +207,29 @@ Table.prototype.buildSeraphim = function () {
   this.chain([Vec2(T.W - 0.07, 0), Vec2(T.W - 0.07, 8.96)], MAT.wall, 'sxside');
 
   /*
+   * A SHIELD OVER EACH BAT PIVOT.
+   *
+   * "Bats are blocking the rail to the point of it stopping." A ball
+   * that lands on a flipper's shoulder -- the flat 0.112 of bat either
+   * side of the hinge -- sits there, and flipping does not help:
+   * rotating a bat about a point barely moves whatever is balanced ON
+   * that point. Every real table covers that spot with the slingshot's
+   * lower corner; this room was an empty box with two bats in it.
+   *
+   * So each pivot gets a short guide sloping inboard-down, close
+   * enough that a ball cannot fit between it and the bat (0.12 against
+   * a 0.27 ball, so SHUT, not wedged) and far enough that the bat's
+   * own sweep never touches it. A ball coming down the side now lands
+   * on the guide and is delivered onto the bat FACE, which is where it
+   * is supposed to arrive.
+   */
+  var pivL = (T.W - 1.920) / 2, pivR = T.W - pivL;
+  this.chain([Vec2(pivL - 0.24, SX.BAT_Y + 0.42), Vec2(pivL + 0.14, SX.BAT_Y + 0.18)],
+             MAT.wall, 'sxguide');
+  this.chain([Vec2(pivR + 0.24, SX.BAT_Y + 0.42), Vec2(pivR - 0.14, SX.BAT_Y + 0.18)],
+             MAT.wall, 'sxguide');
+
+  /*
    * THE CORE. A sensor rather than a hole in the floor: it only
    * swallows the ball once the face is gone, and a scoop that is live
    * from the first second would end the fight on a lucky first shot.
@@ -299,6 +322,7 @@ Pinball.prototype.sxServe = function () {
     this.world.destroyBody(b);
     if (b === this.ball) this.ball = null;
   }
+  if (this.sx) { this.sx.still = 0; this.sx.nudged = false; }
   var nb = this.addBall(x, y);
   if (nb) {
     /*
@@ -480,44 +504,15 @@ Pinball.prototype.stepSeraphim = function (dt) {
 
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
 
-  /* --- the beats that are not played ----------------------------- */
-  if (s.phase === 'fade') {
-    s.t -= dt;
-    if (s.t <= 0) {
-      this.thawTable();
-      this.sxServe();
-      s.phase = 'face';
-      this.talk('BREAK THE FACE', 2.6);
-      this.events.push({ type: 'sxBegin' });
-    }
-    return;
-  }
-  if (s.phase === 'opening') {
-    s.t -= dt;
-    s.crack = 1 - Math.max(0, s.t) / this.SX_OPEN;
-    if (s.t <= 0) { s.phase = 'open'; this.talk('THE CORE IS SHOWING', 2.2); }
-    return;
-  }
-  if (s.phase === 'breaking') {
-    s.t -= dt;
-    if (s.t <= 0) {
-      s.phase = 'core';
-      this.talk('SHOOT THE CORE', 3.0);
-      this.events.push({ type: 'sxCoreLit' });
-    }
-    return;
-  }
-
-  /* --- the rings turn, and slow as they are stripped -------------- */
-  if (s.phase === 'rings') {
-    /* "If you run the fight you can see how they slow down, the code
-       is already working" -- the same curve the room uses: strength
-       drives speed, so a ring on its last blade is barely turning. */
-    s.angO += dt * SX.SPIN * (0.35 + 0.65 * s.rO);
-    s.angI -= dt * SX.SPIN * (0.35 + 0.65 * s.rI);
-  }
-
-  /* --- the ball, against whatever is live ------------------------- */
+  /*
+   * --- THE BALL IS CHECKED BEFORE THE BEATS, NOT AFTER ---------------
+   *
+   * The opening and the breaking each hold the fight for about a
+   * second and used to return before any of this ran, so a ball that
+   * drained or stalled during one of them was not noticed until the
+   * beat finished -- and a drain during a beat fell two decks into the
+   * Vault with the boss fight still notionally running.
+   */
   var y0 = T.DECKS * T.PITCH;
   var b = this.balls[0];
 
@@ -556,6 +551,82 @@ Pinball.prototype.stepSeraphim = function (dt) {
      the same loss and must not leave the room empty and unwinnable. */
   if (!b) { this.sxDrained(); return; }
 
+  /*
+   * A BALL THAT HAS STOPPED IS A DEAD GAME, AND THIS ROOM HAS NO WAY
+   * OUT OF ONE.
+   *
+   * "Game locked up on spinning blades." On a deck a stalled ball is
+   * recoverable -- the ball search nudges it, and failing that it
+   * eventually drains and the next one is served. In here neither
+   * happens: nothing is below the ball to fall to, the fight cannot
+   * end until the core is shot, and the player is left watching two
+   * rings turn forever with nothing to press.
+   *
+   * So the chamber watches for it. Three seconds under a crawl and it
+   * is nudged; three more and it is read as the drain it has become,
+   * which costs a life and serves the next ball. A life is the right
+   * price: it is what a ball that stopped being in play costs
+   * everywhere else on this table.
+   */
+  var vv = b.getLinearVelocity();
+  var speed = Math.sqrt(vv.x * vv.x + vv.y * vv.y);
+  if (speed < 0.45) {
+    s.still = (s.still || 0) + dt;
+    if (s.still > 3 && !s.nudged) {
+      s.nudged = true;
+      b.setLinearVelocity(Vec2((Math.random() - 0.5) * 7, -4.5));
+      this.jolt(4);
+      this.talk('SHAKE IT LOOSE', 1.6);
+    } else if (s.still > 6) {
+      this.world.destroyBody(b);
+      this.balls.splice(0, 1);
+      if (b === this.ball) this.ball = null;
+      this.sxDrained();
+      return;
+    }
+  } else {
+    s.still = 0;
+    s.nudged = false;
+  }
+
+
+  /* --- the beats that are not played ----------------------------- */
+  if (s.phase === 'fade') {
+    s.t -= dt;
+    if (s.t <= 0) {
+      this.thawTable();
+      this.sxServe();
+      s.phase = 'face';
+      this.talk('BREAK THE FACE', 2.6);
+      this.events.push({ type: 'sxBegin' });
+    }
+    return;
+  }
+  if (s.phase === 'opening') {
+    s.t -= dt;
+    s.crack = 1 - Math.max(0, s.t) / this.SX_OPEN;
+    if (s.t <= 0) { s.phase = 'open'; this.talk('THE CORE IS SHOWING', 2.2); }
+    return;
+  }
+  if (s.phase === 'breaking') {
+    s.t -= dt;
+    if (s.t <= 0) {
+      s.phase = 'core';
+      this.talk('SHOOT THE CORE', 3.0);
+      this.events.push({ type: 'sxCoreLit' });
+    }
+    return;
+  }
+
+  /* --- the rings turn, and slow as they are stripped -------------- */
+  if (s.phase === 'rings') {
+    /* "If you run the fight you can see how they slow down, the code
+       is already working" -- the same curve the room uses: strength
+       drives speed, so a ring on its last blade is barely turning. */
+    s.angO += dt * SX.SPIN * (0.35 + 0.65 * s.rO);
+    s.angI -= dt * SX.SPIN * (0.35 + 0.65 * s.rI);
+  }
+
   var p = b.getPosition();
   var cx = T.W / 2, cy = T.DECKS * T.PITCH + SX.HEAD_Y;
   var dx = p.x - cx, dy = p.y - cy;
@@ -573,6 +644,27 @@ Pinball.prototype.stepSeraphim = function (dt) {
 
   if (s.phase === 'rings') {
     var pad = SX.BLADE + T.BALL_R + 0.02;
+    /*
+     * THE CORE SPITS OUT ANYTHING THAT REACHES IT WHILE THE RINGS ARE
+     * UP. "Another lockup" -- the ball came to rest dead centre, which
+     * is inside both rings and therefore touching nothing: no blade to
+     * hit, no floor to fall through, two rings turning around it
+     * forever.
+     *
+     * Throwing it back out is also the only reading that makes sense
+     * of the fiction. The rings are the thing PROTECTING the core; a
+     * ball that gets to the middle while they are still turning has
+     * not earned it, and the core is what says so.
+     */
+    if (dist < SX.R_IN * s.rI - pad) {
+      var ex = (p.x - cx), ey = (p.y - cy);
+      var eL = Math.sqrt(ex * ex + ey * ey);
+      if (eL < 0.05) { ex = 0; ey = -1; eL = 1; }   /* dead centre: downward */
+      b.setLinearVelocity(Vec2(ex / eL * 13, ey / eL * 13));
+      this.jolt(5);
+      this.talk('THE CORE THROWS IT BACK', 1.6);
+      return;
+    }
     if (this.clock - s.lastBlade >= SX.GAP) {
       /* Outer first: a ball at the inner ring has already crossed the
          outer one, so testing outer first cannot misread a graze. */
