@@ -90,8 +90,14 @@ admin_chrome('mintqueue');
 .adm .adm-btn-quiet:hover{border-color:#ff8c8c;color:#ff8c8c}
 
 /* --- the art, and the viewer ------------------------------------- */
-.mq-zoom{display:block;padding:0;border:1px solid rgba(0,200,160,.18);background:#07111d;
-  cursor:zoom-in;position:relative;width:100%;max-width:460px;line-height:0}
+/* .adm button paints every admin button solid #00c8a0 with 11px of padding,
+   and it outranks a bare .mq-zoom -- which framed the art in a fat bright
+   green border. The art IS the control here, so this one button has to opt
+   out of the admin button look entirely, at matching specificity. */
+.adm button.mq-zoom{display:block;padding:0;border:1px solid rgba(0,200,160,.18);
+  background:#07111d;color:inherit;font-weight:normal;font-size:inherit;
+  cursor:zoom-in;position:relative;width:100%;max-width:460px;line-height:0;
+  align-self:auto}
 .mq-zoom img{display:block;width:100%}
 .mq-zoom-hint{position:absolute;left:0;right:0;bottom:0;padding:7px 10px;line-height:1.3;
   font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#cfe3f2;
