@@ -148,8 +148,17 @@ var SX = {
   INNER_HITS: 6,
   /* Rings: radius, blade size and how fast they turn at full strength. */
   R_OUT: 0.97, R_IN: 0.63, BLADE: 0.15, SPIN: 3.05,
-  /* Lives: the raid's own ball count, plus one for a Super Jackpot. */
-  LIVES: 3,
+  /*
+   * FOUR, plus one for a Super Jackpot lit during the raid.
+   *
+   * "I think the serif is actually a bit harder, so maybe we should
+   * make it 4 lives for the serif as well. 3's a little bit tight." It
+   * is harder: twenty-two shots to his room's thirteen, half of them
+   * through rings that are turning, against her four-plus-six and a
+   * pair of bumpers you can hardly miss. Three was set before any of
+   * that existed to compare it with.
+   */
+  LIVES: 4,
   /* The hole the ball is served from, and the one it leaves through. */
   SPAWN: [1.526, 6.593],
   /* No two hits on the same thing inside this many seconds. The ball

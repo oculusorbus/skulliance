@@ -38,7 +38,7 @@ The lock shot still pays while he is sealed. It just cannot open a door that is 
 
 Killing the Warden the third time does not end anything. It opens the lid.
 
-**The Sarcophagus** is a fourth room above the Vault, and the first boss on this table that is a fight rather than a target. The face has to be broken, then opened, then the rings that guard the core have to be stripped off it - eight on the outer ring, six on the inner - before the core can be shot at all. You get three balls for that room alone. They are not your game balls: the room borrows the balls you arrived with and gives them back on the way out, so reaching the boss costs you nothing and losing in there costs you the award, not your game.
+**The Sarcophagus** is a fourth room above the Vault, and the first boss on this table that is a fight rather than a target. The face has to be broken, then opened, then the rings that guard the core have to be stripped off it - eight on the outer ring, six on the inner - before the core can be shot at all. You get four balls for that room alone, and a fifth if a Super Jackpot is lit when you arrive. They are not your game balls: the room borrows the balls you arrived with and gives them back on the way out, so reaching the boss costs you nothing and losing in there costs you the award, not your game.
 
 A run that used the admin level keys is marked and cannot post a score. Everything else counts.
 
