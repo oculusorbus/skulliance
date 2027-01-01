@@ -2802,7 +2802,11 @@ View.prototype.drawQueen = function () {
     var sh = s.shards[di];
     var sim = A.shard(sh.k);
     if (!sim) continue;
-    stamp(sim, sh.x, sh.y, 0.34, Math.max(0, 1 - sh.t / sh.life), sh.rot);
+    /* Its own size, and dimmer than the ball: the fade is squared so
+       most of a shard's life is spent on the way out rather than at
+       full strength. See qnShards for the measurement. */
+    var sa = Math.max(0, 1 - sh.t / sh.life);
+    stamp(sim, sh.x, sh.y, sh.sz || 0.16, 0.8 * sa * sa, sh.rot);
   }
 
   /* The collapse's wash, over everything that is still standing. */

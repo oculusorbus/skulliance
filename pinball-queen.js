@@ -773,7 +773,7 @@ Pinball.prototype.qnHitHead = function (ball, open) {
   this.add(QN_PTS.behead);
   this.shake = Math.max(this.shake, 30);
   this.jolt(11);
-  this.qnShards(at[0], at[1], 14);
+  this.qnShards(at[0], at[1], 9);
   this.events.push({ type: 'qnBehead' });
   this.talk('HER CROWN COMES OFF', 2.4);
   this.qnCheckOpen();
@@ -810,7 +810,7 @@ Pinball.prototype.qnHitMinionHead = function (ball, i) {
                 t: 0, life: 1.7, mirror: i > 0 };
   this.add(QN_PTS.mbehead);
   this.shake = Math.max(this.shake, 20);
-  this.qnShards(at[0], at[1], 10);
+  this.qnShards(at[0], at[1], 6);
   this.events.push({ type: 'qnMBehead' });
   this.talk('THAT ONE THROWS NOTHING NOW', 2.2);
 };
@@ -832,7 +832,7 @@ Pinball.prototype.qnCheckOpen = function () {
   s.t = this.QN_SHATTER;
   this.freezeTable();
   this.shake = 40;
-  this.qnShards((QX.U_QUEEN * T.W), T.ROOM_QUEEN * T.PITCH + QX.CORE_Y, 18);
+  this.qnShards((QX.U_QUEEN * T.W), T.ROOM_QUEEN * T.PITCH + QX.CORE_Y, 12);
   this.events.push({ type: 'qnShatter' });
   this.talk('SHE COMES APART', 3.0);
   return true;
@@ -898,7 +898,7 @@ Pinball.prototype.qnHitPlate = function (ball, speed, which) {
   this.add(QN_PTS.plate);
   this.shake = Math.max(this.shake, 22);
   this.jolt(9);
-  this.qnShards(cx, cy, 5);
+  this.qnShards(cx, cy, 3);
   this.events.push({ type: 'qnPlateHit', n: s.plate, of: QX.PLATE_HP });
   if (s.plate < QX.PLATE_HP) { this.talk('IT CRACKS', 1.8); return; }
 
@@ -907,7 +907,7 @@ Pinball.prototype.qnHitPlate = function (ball, speed, which) {
   s.t = this.QN_WAKE;
   this.freezeTable();
   this.shake = 34;
-  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 12);   /* the whole plate goes */
+  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 8);   /* the whole plate goes */
   this.events.push({ type: 'qnWake' });
   this.talk('SHE WAKES', 3.0);
 };
@@ -952,6 +952,25 @@ Pinball.prototype.qnHitCore = function (ball) {
 };
 
 /** Debris, which the renderer draws and the engine owns. */
+/*
+ * DEBRIS THAT CANNOT BE MISTAKEN FOR THE BALL.
+ *
+ * "The hardest part about the game now is all the falling schrapnel. It
+ * makes it hard to distinguish between the ball and all the scraps that
+ * are falling everywhere."
+ *
+ * Measured, and he is being generous: a shard was drawn 0.34 across
+ * against a BALL OF 0.27. The debris was bigger than the thing the
+ * player is tracking, as bright, and up to ninety of them could be on
+ * screen at once. Of course it read as a hazard -- it looked more like
+ * a ball than the ball did.
+ *
+ * So a shard is now a fragment: a third to two thirds of the ball's
+ * width, never more, dimmer than it, gone inside a second, and thirty
+ * at the very most. The ball stays the biggest, brightest, longest-
+ * lived round thing in the room, which is the only rule that matters
+ * here.
+ */
 Pinball.prototype.qnShards = function (x, y, n) {
   var s = this.qn;
   if (!s) return;
@@ -960,11 +979,13 @@ Pinball.prototype.qnShards = function (x, y, n) {
     var sp = 1.6 + Math.random() * 4.2;
     s.shards.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
                     rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 9,
-                    t: 0, life: 0.8 + Math.random() * 0.7, k: (Math.random() * 6) | 0 });
+                    t: 0, life: 0.55 + Math.random() * 0.45,
+                    sz: 0.09 + Math.random() * 0.09,
+                    k: (Math.random() * 6) | 0 });
   }
   /* A hard ceiling, because a room that throws debris on every hit can
      otherwise accumulate it faster than it sheds it. */
-  if (s.shards.length > 90) s.shards.splice(0, s.shards.length - 90);
+  if (s.shards.length > 30) s.shards.splice(0, s.shards.length - 30);
 };
 
 /* ------------------------------------------------------------------ *
