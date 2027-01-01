@@ -254,12 +254,12 @@ var QX = {
     [0.5244,0.0609]
   ],
   MHEAD_ASPECT: 0.9840,         /* 923 x 938 */
-  /* SIX, not three. "I think the minions heads come off too quick...
-     I'd like them to last longer and be an additional thing to bump off
-     of during the battle." They kick the ball like the domes do, so a
-     head that survives is a bumper; one that comes off in two shots is
-     a bumper you lose. */
-  MHEAD_HP: 6,
+  /* THREE. It went to six when they were coming off too quickly --
+     "I'd like them to last longer and be an additional thing to bump
+     off of during the battle" -- and then back, played: six is a lot
+     of shots for a side target when the fight is her. They still kick
+     the ball like the domes do, so one that is still on is a bumper. */
+  MHEAD_HP: 3,
   MHEAD_POLY: [
     [0.4919,0.0160], [0.4139,0.0384], [0.3684,0.0608], [0.3055,0.1055],
     [0.2514,0.1610], [0.2080,0.2271], [0.1863,0.2825], [0.1625,0.4051],

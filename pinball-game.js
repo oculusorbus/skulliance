@@ -2602,6 +2602,31 @@ View.prototype.drawQueen = function () {
      */
 
     /*
+     * THE DOME THAT TOOK IT FLARES, and how brightly says whether it
+     * counted. With the plate layer gone this flare and the sound are
+     * the whole of "right place, wrong weight" -- a soft hit flares at
+     * half and nothing else happens. It went out with the plate in the
+     * same edit that retired it, which is how a piece of feedback
+     * disappears without anyone deciding to remove it.
+     */
+    if (s.phase === 'plate' && bk > 0) {
+      var soft = (s.ring > 0) ? 0.45 : 1;
+      var dm = QX.DOMES[s.ringAt || 0];
+      var dx2 = this.px(dm[0]) + bjx * PPU;
+      var dy2 = this.py(y0 + dm[1]) - bjy * PPU;
+      var dr = QX.DOME_R * PPU * (1.25 + 0.5 * (1 - bk / 0.34));
+      var dg = ctx.createRadialGradient(dx2, dy2, 0, dx2, dy2, dr);
+      dg.addColorStop(0,   'rgba(255,226,190,' + (0.60 * soft * bk / 0.34).toFixed(3) + ')');
+      dg.addColorStop(0.5, 'rgba(226,120,70,'  + (0.26 * soft * bk / 0.34).toFixed(3) + ')');
+      dg.addColorStop(1,   'rgba(160,40,30,0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(dx2, dy2, dr, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+
+    /*
      * HER FACE LAST, OVER THE BODY.
      *
      * The cutout carries the throat and the top of the collar, which
