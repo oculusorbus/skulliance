@@ -2562,16 +2562,46 @@ View.prototype.drawQueen = function () {
     /* The breastplate, over the chest the body already paints, while
        she is still wearing it. */
     if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
+      /*
+       * THE WHOLE PLATE SHAKES WHEN A DOME IS STRUCK.
+       *
+       * The bumpers are two small targets on a big piece of armour, and
+       * a hit that only moves the ball reads as the ball having missed.
+       * Shaking the plate -- all of it, hard and briefly, decaying --
+       * is what says the thing you hit is attached to her.
+       */
+      var pk = s.plateShake || 0;
+      var jx = pk ? Math.sin(g.clock * 61) * pk * 0.10 : 0;
+      var jy = pk ? Math.cos(g.clock * 47) * pk * 0.06 : 0;
       if (s.ring > 0) {
         /* A SOFT HIT RINGS. The plate flashes and nothing else happens,
            which is the only feedback that says right place, not hard
            enough, without a sentence. */
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        fig('plate', A.get('plate'), { alpha: Math.min(0.9, s.ring * 2.2) });
+        fig('plate', A.get('plate'), { alpha: Math.min(0.9, s.ring * 2.2),
+                                       knock: [jx, jy] });
         ctx.restore();
       }
-      fig('plate', A.get('plate'), { alpha: 1 });
+      fig('plate', A.get('plate'), { alpha: 1, knock: [jx, jy] });
+
+      /* And the dome that took it flares, so which bumper fired is
+         readable from across the table. */
+      if (pk > 0) {
+        var dm = QX.DOMES[s.ringAt || 0];
+        var dx2 = this.px(dm[0]) + jx * PPU;
+        var dy2 = this.py(y0 + dm[1]) - jy * PPU;
+        var dr = QX.DOME_R * PPU * (1.25 + 0.5 * (1 - pk / 0.34));
+        var dg = ctx.createRadialGradient(dx2, dy2, 0, dx2, dy2, dr);
+        dg.addColorStop(0,   'rgba(255,226,190,' + (0.60 * pk / 0.34).toFixed(3) + ')');
+        dg.addColorStop(0.5, 'rgba(226,120,70,'  + (0.26 * pk / 0.34).toFixed(3) + ')');
+        dg.addColorStop(1,   'rgba(160,40,30,0)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.arc(dx2, dy2, dr, 0, 7); ctx.fill();
+        ctx.restore();
+      }
     }
 
     /*

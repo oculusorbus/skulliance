@@ -168,6 +168,26 @@ var QX = {
    * quite centred on it, and the shot should be where the hole is.
    */
   PLATE_X: 2.98, PLATE_Y: 6.46, PLATE_HALF_X: 0.80, PLATE_HALF_Y: 0.70,
+  /*
+   * AND THE PLATE IS TWO BUMPERS, NOT A WALL.
+   *
+   * "Hitting the breastplate at the beginning of the queen stage
+   * typically sends the ball ricocheting straight down the middle with
+   * no chance of hitting with bats, wasting most of your lives with
+   * each hit." It did: the plate was one box across her chest and it
+   * answered every hit with (v.x halved, straight down). A shot up the
+   * middle came back down the middle, which is the one line on a
+   * pinball table a flipper cannot answer.
+   *
+   * So the targets are the two domes he circled, measured off his own
+   * mark-up of the board, and they behave like pop bumpers: a ball is
+   * thrown back OUT, never down the middle, which is the whole point
+   * of putting a bumper there rather than a wall.
+   */
+  DOMES: [[2.57, 6.55], [3.33, 6.55]],
+  DOME_R: 0.30,
+  DOME_KICK: 11.5,     /* a pop bumper is a kick, not a bounce */
+  DOME_OUT: 0.58,      /* the least sideways it may leave, as a fraction */
   CORE_X: 2.79,  CORE_Y: 6.37,  CORE_R: 0.50,
   /*
    * THE RAIL, traced off the minion's own inner edge: the right-hand
@@ -373,7 +393,7 @@ Pinball.prototype.startQueen = function () {
   this.qn = {
     live: true, phase: 'fade', t: this.QN_FADE, clock: 0,
     lives: lives, livesMax: lives,
-    plate: 0, core: 0,
+    plate: 0, core: 0, plateShake: 0, ringAt: 0,
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
@@ -532,14 +552,41 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   this.talk('THE COURT ANSWERS', 1.3);
 };
 
-Pinball.prototype.qnHitPlate = function (ball, speed) {
+Pinball.prototype.qnHitPlate = function (ball, speed, which) {
   var s = this.qn;
   var y0 = T.ROOM_QUEEN * T.PITCH;
   var p = ball.getPosition();
-  var v = ball.getLinearVelocity();
-  /* Straight back off it, always: the plate is armour and armour does
-     not absorb. */
-  ball.setLinearVelocity(Vec2(v.x * 0.5, -Math.abs(v.y) * 0.9 - 3.0));
+  var d = QX.DOMES[which || 0];
+  var cx = d[0], cy = y0 + d[1];
+
+  /*
+   * THROWN BACK OUT, NEVER DOWN THE MIDDLE.
+   *
+   * Radially off the dome like any bumper -- but with the sideways
+   * half of that direction forced out past DOME_OUT and away from the
+   * centre line. Without the floor, a ball that arrives dead centre
+   * leaves dead centre, and the straight-down-the-middle return is
+   * exactly the drain nobody can save.
+   *
+   * It is a KICK, not a bounce: the speed leaving is the bumper's, not
+   * whatever the ball brought. That is what makes the pair of them a
+   * place a ball rattles around in rather than a surface it dies on.
+   */
+  var ux = p.x - cx, uy = p.y - cy;
+  var L = Math.sqrt(ux * ux + uy * uy) || 1;
+  ux /= L; uy /= L;
+  var side = (d[0] < T.W / 2) ? -1 : 1;          /* out is away from her */
+  if (ux * side < QX.DOME_OUT) {
+    ux = side * QX.DOME_OUT;
+    var rest = Math.sqrt(Math.max(0, 1 - QX.DOME_OUT * QX.DOME_OUT));
+    uy = (uy < 0 ? -rest : rest);
+  }
+  var kl = Math.sqrt(ux * ux + uy * uy) || 1;
+  ball.setLinearVelocity(Vec2(ux / kl * QX.DOME_KICK, uy / kl * QX.DOME_KICK));
+
+  /* And the whole plate rings with it, struck or not. */
+  s.plateShake = 0.34;
+  s.ringAt = which;
 
   if (speed < QX.HARD) {
     /*
@@ -557,7 +604,7 @@ Pinball.prototype.qnHitPlate = function (ball, speed) {
   this.add(QN_PTS.plate);
   this.shake = Math.max(this.shake, 22);
   this.jolt(9);
-  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 5);
+  this.qnShards(cx, cy, 5);
   this.events.push({ type: 'qnPlateHit', n: s.plate, of: QX.PLATE_HP });
   if (s.plate < QX.PLATE_HP) { this.talk('IT CRACKS', 1.8); return; }
 
@@ -566,7 +613,7 @@ Pinball.prototype.qnHitPlate = function (ball, speed) {
   s.t = this.QN_WAKE;
   this.freezeTable();
   this.shake = 34;
-  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 12);
+  this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 12);   /* the whole plate goes */
   this.events.push({ type: 'qnWake' });
   this.talk('SHE WAKES', 3.0);
 };
@@ -625,6 +672,7 @@ Pinball.prototype.stepQueen = function (dt) {
   s.clock += dt;
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
   if (s.ring > 0)  s.ring  = Math.max(0, s.ring - dt * 3);
+  if (s.plateShake > 0) s.plateShake = Math.max(0, s.plateShake - dt * 2.6);
 
   /* Debris, wherever we are in the fight. */
   for (var d = s.shards.length - 1; d >= 0; d--) {
@@ -750,11 +798,15 @@ Pinball.prototype.stepQueen = function (dt) {
 
   /* --- her ------------------------------------------------------- */
   if (s.phase === 'plate') {
-    if (Math.abs(p.x - QX.PLATE_X) < QX.PLATE_HALF_X
-        && Math.abs(p.y - (y0 + QX.PLATE_Y)) < QX.PLATE_HALF_Y
-        && this.clock - s.lastPlate >= QX.GAP) {
-      s.lastPlate = this.clock;
-      this.qnHitPlate(b, speed);
+    for (var di = 0; di < QX.DOMES.length; di++) {
+      var dd = QX.DOMES[di];
+      var ddx = p.x - dd[0], ddy = p.y - (y0 + dd[1]);
+      if (ddx * ddx + ddy * ddy < QX.DOME_R * QX.DOME_R
+          && this.clock - s.lastPlate >= QX.GAP) {
+        s.lastPlate = this.clock;
+        this.qnHitPlate(b, speed, di);
+        break;
+      }
     }
     return;
   }
