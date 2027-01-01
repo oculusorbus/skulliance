@@ -2628,10 +2628,24 @@ View.prototype.drawQueen = function () {
      * the skull still while the jaw drops, instead of her appearing to
      * flinch backwards at the moment she comes at you.
      */
-    var rage = (s.phase === 'core' || s.phase === 'shatter'
-                || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
-    fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
-        { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
+    /*
+     * AND THE FACE IS THE ANSWER TO BEING HIT.
+     *
+     * Struck on the head she shows the rage face for a beat and settles
+     * -- before the chest is open that is ALL a head hit does, and the
+     * face is the whole of the feedback. She stays angry for good once
+     * the plate is off, as she always did.
+     *
+     * Once it is off, there is no head to draw. She fights on without
+     * it, which is a better picture of what just happened than any
+     * counter.
+     */
+    if (!s.headOff) {
+      var rage = (s.rage > 0 || s.phase === 'core' || s.phase === 'shatter'
+                  || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
+      fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
+          { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
+    }
 
     /*
      * THE WOUND LIGHTS. IT IS NOT RINGED.
@@ -2703,7 +2717,7 @@ View.prototype.drawQueen = function () {
      * recoil as the body it sits on, or it comes off the neck every
      * time the minion is struck.
      */
-    fig('minionHead', A.get('minionHeadL'), { mirror: far, knock: kn });
+    if (!m.headOff) fig('minionHead', A.get('minionHeadL'), { mirror: far, knock: kn });
   }
 
   /* --- WEAPONS IN THE AIR ---------------------------------------- */

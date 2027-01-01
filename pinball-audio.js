@@ -1909,6 +1909,67 @@ function qnPlateHit() {
          pd: 0.6, g: 0.42, bus: mechBus, prio: 10 });
 }
 
+/*
+ * A HEAD STRUCK, AND A HEAD TAKEN OFF.
+ *
+ * Bone over metal: the skull answers higher and drier than the chest
+ * does, so a head hit is told from a body hit with the screen ignored.
+ * The pitch climbs with the count, which is the Seraphim's rule -- how
+ * close you are should be audible before it is readable.
+ */
+function qnHead(n, of) {
+  if (!ctx) return;
+  var k = Math.max(0, Math.min(1, (n - 1) / Math.max(1, of - 1)));
+  noise({ type: 'bandpass', f: 1800 + 1400 * k, q: 9.0, d: 0.13, g: 0.38,
+          a: 0.0005, bus: mechBus, prio: 9 });
+  tone({ w: 'square', f: QN_ROOT * (4 + 2 * k), f2: QN_ROOT * 1.5, a: 0.001,
+         d: 0.16, pd: 0.13, g: 0.20, bus: mechBus, prio: 9 });
+}
+
+/* Armoured, and saying so: the head turns and nothing gives. */
+function qnHeadRing() {
+  if (!ctx) return;
+  noise({ type: 'bandpass', f: 2400, q: 14.0, d: 0.22, g: 0.26, a: 0.0006,
+          bus: mechBus, prio: 8 });
+  tone({ w: 'sine', f: QN_ROOT * 6, f2: QN_ROOT * 5, a: 0.001, d: 0.22,
+         pd: 0.2, g: 0.14, bus: mechBus, prio: 8 });
+}
+
+/* And off. A wet crack, then the thing falling away from it. */
+function qnBehead() {
+  if (!ctx) return;
+  duck(0.45, 0.8, 0.6);
+  noise({ type: 'highpass', f: 3200, q: 0.7, d: 0.04, g: 0.56, a: 0.0003,
+          bus: mechBus, prio: 10 });
+  noise({ type: 'bandpass', f: 900, f2: 90, fd: 0.9, q: 1.2, d: 1.0,
+          g: 0.48, a: 0.0006, bus: mechBus, prio: 10 });
+  tone({ w: 'sawtooth', f: QN_ROOT * 3, f2: QN_ROOT * 0.5, a: 0.003, d: 1.1,
+         pd: 0.9, g: 0.34, lp: 2600, lp2: 300, bus: mechBus, prio: 10 });
+}
+
+/* A minion's, smaller and drier -- and then the room is quieter on
+   that side for the rest of the fight, which the mix says by itself. */
+function qnMBehead() {
+  if (!ctx) return;
+  duck(0.5, 0.5, 0.45);
+  noise({ type: 'bandpass', f: 1500, f2: 140, fd: 0.6, q: 1.4, d: 0.7,
+          g: 0.42, a: 0.0006, bus: mechBus, prio: 10 });
+  tone({ w: 'triangle', f: QN_ROOT * 2.5, f2: QN_ROOT * 0.7, a: 0.002,
+         d: 0.7, pd: 0.55, g: 0.30, bus: mechBus, prio: 10 });
+}
+
+/* The heart is out and the head is still on: a held, unresolved note,
+   because the fight is not over and the room should not sound like it
+   thinks it is. */
+function qnHeartDone() {
+  if (!ctx) return;
+  duck(0.35, 1.0, 0.7);
+  tone({ w: 'sine', f: QN_ROOT * 1.5, f2: QN_ROOT * 1.5, a: 0.02, d: 1.2,
+         pd: 1.1, g: 0.30, bus: mechBus, prio: 10 });
+  tone({ w: 'sine', f: QN_ROOT * 2.26, f2: QN_ROOT * 2.26, a: 0.03, d: 1.2,
+         pd: 1.1, g: 0.18, bus: mechBus, prio: 9 });
+}
+
 /* She stands up. */
 function qnWake() {
   if (!ctx) return;
@@ -2055,6 +2116,12 @@ PBAudio.event = function (e, game) {
     case 'qnThrow':     qnThrow(e.kind); break;
     case 'qnRing':      qnRing(); break;
     case 'qnPlateHit':  qnPlateHit(); break;
+    case 'qnHead':      qnHead(e.n, e.of); break;
+    case 'qnMHead':     qnHead(e.n, e.of); break;
+    case 'qnHeadRing':  qnHeadRing(); break;
+    case 'qnBehead':    qnBehead(); break;
+    case 'qnMBehead':   qnMBehead(); break;
+    case 'qnHeartDone': qnHeartDone(); break;
     case 'qnWake':      qnWake(); break;
     case 'qnCore':      qnCore(e.n, e.of); break;
     case 'qnVolley':    qnVolley(); break;

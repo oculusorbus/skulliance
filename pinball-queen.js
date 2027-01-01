@@ -213,7 +213,59 @@ var QX = {
      middle, the phase got shorter as well as fairer -- three landed
      almost as fast as they were aimed. */
   PLATE_HP: 4,
-  CORE_HP: 8,
+  /* SIX, not eight. The heart is one of two locks now rather than the
+     only one, and a fight with two locks that each take as long as the
+     single lock did is a longer fight, not a deeper one. */
+  CORE_HP: 6,
+  /*
+   * HEADS ARE TARGETS, AND THE TARGET IS THE SHAPE OF THE HEAD.
+   *
+   * "You can stamp the shape of the head image to make them exact."
+   * So these are traced off the cutouts' own alpha -- 90 rows down each
+   * side, Douglas-Peucker at 0.004 -- as fractions of the sprite's
+   * content box, which is what the layout panel places. A box would
+   * have put the hit an inch off the horns, which on a head that is
+   * mostly horns is most of the head.
+   *
+   * Baked rather than traced at run time, for the reason the rail is:
+   * the table is built before any art has decoded, and a target that
+   * waits for an image is a target that is not there for the first
+   * shot at it.
+   */
+  HEAD_ASPECT: 0.7496,          /* 862 x 1150 */
+  HEAD_HP: 5,
+  HEAD_POLY: [
+    [0.4803,0.0609], [0.4014,0.0722], [0.3503,0.0939], [0.2900,0.1383],
+    [0.2413,0.2052], [0.2343,0.2383], [0.2390,0.3270], [0.2320,0.3609],
+    [0.2436,0.3826], [0.2506,0.4496], [0.2691,0.4826], [0.2668,0.5052],
+    [0.3225,0.5826], [0.3248,0.6383], [0.3457,0.6609], [0.3527,0.7052],
+    [0.3341,0.7496], [0.3109,0.7722], [0.2715,0.7939], [0.1740,0.8270],
+    [0.1810,0.8383], [0.2413,0.8826], [0.3805,0.9165], [0.4223,0.9383],
+    [0.5777,0.9383], [0.6218,0.9165], [0.7587,0.8826], [0.8190,0.8383],
+    [0.8260,0.8270], [0.7309,0.7939], [0.6914,0.7722], [0.6659,0.7496],
+    [0.6497,0.7052], [0.6543,0.6609], [0.6729,0.6383], [0.6729,0.5939],
+    [0.6891,0.5609], [0.7332,0.5052], [0.7309,0.4826], [0.7517,0.4496],
+    [0.7494,0.4270], [0.7726,0.3496], [0.7680,0.3165], [0.7749,0.2496],
+    [0.7610,0.1939], [0.7169,0.1383], [0.6752,0.1052], [0.6032,0.0722],
+    [0.5244,0.0609]
+  ],
+  MHEAD_ASPECT: 0.9840,         /* 923 x 938 */
+  MHEAD_HP: 3,
+  MHEAD_POLY: [
+    [0.4919,0.0160], [0.4139,0.0384], [0.3684,0.0608], [0.3055,0.1055],
+    [0.2514,0.1610], [0.2080,0.2271], [0.1863,0.2825], [0.1625,0.4051],
+    [0.1647,0.4499], [0.1798,0.4829], [0.1625,0.5277], [0.1885,0.5608],
+    [0.1972,0.5938], [0.1993,0.6386], [0.2340,0.7047], [0.2319,0.7388],
+    [0.2405,0.7495], [0.4442,0.7601], [0.4529,0.7719], [0.4702,0.8380],
+    [0.4355,0.9158], [0.4377,0.9275], [0.4724,0.9275], [0.5439,0.9051],
+    [0.6782,0.8166], [0.9036,0.8049], [0.8646,0.7601], [0.7974,0.7047],
+    [0.7562,0.6610], [0.7194,0.6055], [0.6977,0.5277], [0.7064,0.4712],
+    [0.7237,0.4382], [0.7476,0.4158], [0.7822,0.4051], [0.8191,0.3827],
+    [0.8602,0.3380], [0.8732,0.3049], [0.8819,0.2495], [0.8754,0.2047],
+    [0.8581,0.1610], [0.8169,0.1055], [0.7519,0.0608], [0.6912,0.0384],
+    [0.5699,0.0160]
+  ],
+  HEAD_KICK: 9.5,
   /* THREE, like the Seraphim's. "This is pretty cohesive but easier
      than the previous boss." Four was set when the plate returned every
      shot down the middle and half the lives went to the room rather
@@ -403,13 +455,20 @@ Pinball.prototype.startQueen = function () {
     live: true, phase: 'fade', t: this.QN_FADE, clock: 0,
     lives: lives, livesMax: lives,
     plate: 0, core: 0, plateShake: 0, bodyShake: 0, ringAt: 0,
+    /* Her head, and whether it is still on. It only takes damage once
+       the chest is open -- "the queen can't be decapitated until her
+       chest is open. Unlike the minions who can be decapitated at any
+       point." Struck before that she only gets angry. */
+    head: 0, headOff: false, rage: 0,
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
-      { side: -1, base: QX.U_MINION_L * T.W, hp: 1, knock: 0, dead: 0, roused: false },
-      { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0, roused: false }
+      { side: -1, base: QX.U_MINION_L * T.W, hp: 1, knock: 0, dead: 0,
+        roused: false, head: 0, headOff: false },
+      { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0,
+        roused: false, head: 0, headOff: false }
     ],
-    lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
+    lastHit: -9, lastPlate: -9, lastHead: -9, volleyAt: 0, lostAt: -9,
     courtAt: 2.2, courtWho: 0,        /* the court's own rhythm */
     shake: 0, shards: [],
     /* The raid's balls, carried through both chambers. The Seraphim
@@ -488,7 +547,76 @@ Pinball.prototype.endQueen = function (won) {
 /* Flat and small, for the reason the Seraphim's are: the boss pays in
    progress, not in points. Points per minute on this table already
    climbs 139x with game length. */
-var QN_PTS = { minion: 30000, plate: 60000, core: 80000 };
+/* ------------------------------------------------------------------ *
+ * HEADS AS TARGETS
+ *
+ * A head is hit when the BALL'S CENTRE is inside the traced outline of
+ * the head as it is actually drawn -- same numbers the renderer places
+ * it with, so the picture and the hit test cannot disagree. That is the
+ * rule the whole room is built on and the only reason any of this
+ * registers.
+ * ------------------------------------------------------------------ */
+
+function inPoly(poly, px, py) {
+  var inside = false;
+  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > py) !== (yj > py)
+        && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Is (wx, wy) inside the piece `key` as placed, in world units?
+ *
+ * `mirror` is the far copy of a two-sided piece, drawn at (1 - u) and
+ * flipped the other way round -- so the outline, which was traced off
+ * the cutout as drawn, has to be read flipped with it.
+ */
+function inHead(key, poly, aspect, mirror, wx, wy, y0) {
+  var L = QF[key];
+  if (!L) return false;
+  var h = L.h * 9.00, w = h * aspect;
+  var u = mirror ? (1 - L.u) : L.u;
+  var x0 = u * T.W - w / 2;
+  var top = (1 - L.t) * 9.00 + y0;
+  var fx = (wx - x0) / w, fy = (top - wy) / h;
+  if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return false;
+  var flip = mirror ? !L.f : !!L.f;
+  if (flip) fx = 1 - fx;
+  return inPoly(poly, fx, fy);
+}
+
+/** Where a piece's middle is in world units, for shards and shake. */
+function headAt(key, mirror, y0) {
+  var L = QF[key];
+  var u = mirror ? (1 - L.u) : L.u;
+  return [u * T.W, (1 - (L.t + L.h / 2)) * 9.00 + y0];
+}
+
+/**
+ * Off a head, and never straight back down the middle -- the rule the
+ * breastplate's domes taught. Softer than the domes: a head is a head,
+ * not a rubber, and a shot that rattles the skull should still lose
+ * some of what it arrived with.
+ */
+Pinball.prototype.qnKickOff = function (ball, cx, cy, speed) {
+  var p = ball.getPosition();
+  var ux = p.x - cx, uy = p.y - cy;
+  var L = Math.sqrt(ux * ux + uy * uy) || 1;
+  ux /= L; uy /= L;
+  var side = (p.x < T.W / 2) ? -1 : 1;
+  if (ux * side < 0.42) {
+    ux = side * 0.42;
+    uy = (uy < 0 ? -1 : 1) * Math.sqrt(1 - 0.42 * 0.42);
+  }
+  var k = Math.sqrt(ux * ux + uy * uy) || 1;
+  ball.setLinearVelocity(Vec2(ux / k * speed, uy / k * speed));
+};
+
+var QN_PTS = { minion: 30000, plate: 60000, core: 80000,
+               head: 45000, behead: 150000, mhead: 35000, mbehead: 120000 };
 
 /* ------------------------------------------------------------------ *
  * THROWING
@@ -556,10 +684,107 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   this.jolt(5);
   s.shake = 1;
   /* It throws BECAUSE it was hit, which is what makes hitting one a
-     decision rather than a free counter. */
-  this.qnThrow(at[0], at[1], (i * 2 + (s.plate || 0)) & 3);
+     decision rather than a free counter -- unless its head is off, and
+     then it has nothing to aim with. */
+  if (!m.headOff) this.qnThrow(at[0], at[1], (i * 2 + (s.plate || 0)) & 3);
   this.events.push({ type: 'qnMinion', hp: m.hp });
   this.talk('THE COURT ANSWERS', 1.3);
+};
+
+/**
+ * Her head, struck.
+ *
+ * ARMOURED UNTIL THE CHEST IS OPEN. Before that a hit on the head does
+ * nothing but make her look at you -- the rage face for a beat and
+ * back. It is feedback, not progress, and it keeps the order of the
+ * fight intact: the plate is still the first thing that has to go.
+ */
+Pinball.prototype.qnHitHead = function (ball, open) {
+  var s = this.qn, y0 = T.ROOM_QUEEN * T.PITCH;
+  var at = headAt('headCalm', false, y0);
+  this.qnKickOff(ball, at[0], at[1], QX.HEAD_KICK);
+  s.rage = 0.9;                       /* the brief angry face */
+  s.bodyShake = Math.max(s.bodyShake, 0.30);
+  this.jolt(5);
+
+  if (!open) {
+    this.events.push({ type: 'qnHeadRing' });
+    this.talk('SHE LOOKS AT YOU', 1.3);
+    return;
+  }
+
+  s.head++;
+  this.add(QN_PTS.head);
+  this.events.push({ type: 'qnHead', n: s.head, of: QX.HEAD_HP });
+  if (s.head < QX.HEAD_HP) {
+    this.talk('HER HEAD - ' + s.head + '/' + QX.HEAD_HP, 1.4);
+    return;
+  }
+
+  /* Off. She keeps fighting without it, which is the point of her. */
+  s.headOff = true;
+  s.bodyShake = 0.55;
+  this.add(QN_PTS.behead);
+  this.shake = Math.max(this.shake, 30);
+  this.jolt(11);
+  this.qnShards(at[0], at[1], 14);
+  this.events.push({ type: 'qnBehead' });
+  this.talk('HER CROWN COMES OFF', 2.4);
+  this.qnCheckOpen();
+};
+
+/**
+ * A minion's head, struck. No gate on this one: "unlike the minions who
+ * can be decapitated at any point."
+ *
+ * AND A HEADLESS ONE STOPS THROWING, which is what makes these worth
+ * shooting. The body stays -- it is the rail, and a rail that dies is a
+ * room with no walls in it -- so what the player buys with a difficult
+ * shot is quiet on that side for the rest of the fight.
+ */
+Pinball.prototype.qnHitMinionHead = function (ball, i) {
+  var s = this.qn, y0 = T.ROOM_QUEEN * T.PITCH;
+  var m = s.court[i];
+  var at = headAt('minionHead', i > 0, y0);
+  this.qnKickOff(ball, at[0], at[1], QX.HEAD_KICK);
+  m.knock = 0.26;
+  m.knockAt = Math.random() * Math.PI * 2;
+  this.jolt(4);
+
+  m.head++;
+  this.add(QN_PTS.mhead);
+  this.events.push({ type: 'qnMHead', n: m.head, of: QX.MHEAD_HP });
+  if (m.head < QX.MHEAD_HP) { this.talk('IT REELS', 1.2); return; }
+
+  m.headOff = true;
+  this.add(QN_PTS.mbehead);
+  this.shake = Math.max(this.shake, 20);
+  this.qnShards(at[0], at[1], 10);
+  this.events.push({ type: 'qnMBehead' });
+  this.talk('THAT ONE THROWS NOTHING NOW', 2.2);
+};
+
+/**
+ * Two locks, and the way out opens when both are off.
+ *
+ * "Decapitating and destroying the heart activates the core hole to
+ * exit." So neither one finishes her on its own, and the order is the
+ * player's: heart first and she fights on headless-no, crownless and
+ * hollow either way, which is a better picture than a counter running
+ * down.
+ */
+Pinball.prototype.qnCheckOpen = function () {
+  var s = this.qn;
+  if (!s || s.phase !== 'core') return false;
+  if (!s.headOff || s.core < QX.CORE_HP) return false;
+  s.phase = 'shatter';
+  s.t = this.QN_SHATTER;
+  this.freezeTable();
+  this.shake = 40;
+  this.qnShards((QX.U_QUEEN * T.W), T.ROOM_QUEEN * T.PITCH + QX.CORE_Y, 18);
+  this.events.push({ type: 'qnShatter' });
+  this.talk('SHE COMES APART', 3.0);
+  return true;
 };
 
 Pinball.prototype.qnHitPlate = function (ball, speed, which) {
@@ -660,13 +885,11 @@ Pinball.prototype.qnHitCore = function (ball) {
     this.talk('SHE FEELS IT - ' + s.core + '/' + QX.CORE_HP, 1.4);
     return;
   }
-  s.phase = 'shatter';
-  s.t = this.QN_SHATTER;
-  this.freezeTable();
-  this.shake = 40;
-  this.qnShards((QX.U_QUEEN * T.W), y0 + QX.CORE_Y, 18);
-  this.events.push({ type: 'qnShatter' });
-  this.talk('SHE COMES APART', 3.0);
+  /* The heart is done. She only comes apart when the head is off too. */
+  if (!this.qnCheckOpen()) {
+    this.talk('THE HEART IS OUT - TAKE HER HEAD', 2.6);
+    this.events.push({ type: 'qnHeartDone' });
+  }
 };
 
 /** Debris, which the renderer draws and the engine owns. */
@@ -697,6 +920,7 @@ Pinball.prototype.stepQueen = function (dt) {
   if (s.ring > 0)  s.ring  = Math.max(0, s.ring - dt * 3);
   if (s.plateShake > 0) s.plateShake = Math.max(0, s.plateShake - dt * 2.6);
   if (s.bodyShake > 0)  s.bodyShake  = Math.max(0, s.bodyShake - dt * 2.1);
+  if (s.rage > 0)       s.rage       = Math.max(0, s.rage - dt);
 
   /* Debris, wherever we are in the fight. */
   for (var d = s.shards.length - 1; d >= 0; d--) {
@@ -799,6 +1023,35 @@ Pinball.prototype.stepQueen = function (dt) {
 
   var p = b.getPosition();
 
+  /*
+   * --- HEADS, BEFORE BODIES -----------------------------------------
+   *
+   * Tested first because they sit on top of everything else and a head
+   * inside a body's box would otherwise never be reached. Traced
+   * outlines rather than boxes: these are mostly horns and jaw, and a
+   * box round a horn is a hit on empty air.
+   */
+  if (s.phase === 'plate' || s.phase === 'core') {
+    if (this.clock - s.lastHead >= QX.GAP) {
+      for (var hi = 0; hi < s.court.length; hi++) {
+        if (s.court[hi].headOff) continue;
+        if (inHead('minionHead', QX.MHEAD_POLY, QX.MHEAD_ASPECT,
+                   hi > 0, p.x, p.y, y0)) {
+          s.lastHead = this.clock;
+          this.qnHitMinionHead(b, hi);
+          return;
+        }
+      }
+      if (!s.headOff
+          && inHead('headCalm', QX.HEAD_POLY, QX.HEAD_ASPECT,
+                    false, p.x, p.y, y0)) {
+        s.lastHead = this.clock;
+        this.qnHitHead(b, s.phase === 'core');
+        return;
+      }
+    }
+  }
+
   /* --- the court ------------------------------------------------- */
   if (s.phase === 'plate' || s.phase === 'core') {
     for (var i = 0; i < s.court.length; i++) {
@@ -843,7 +1096,7 @@ Pinball.prototype.stepQueen = function (dt) {
       s.courtAt = s.clock + gap;
       s.courtWho = (s.courtWho + 1) & 1;
       var mm = s.court[s.courtWho];
-      if (mm) {
+      if (mm && !mm.headOff) {        /* a headless one throws nothing */
         var mAt = this.qnMinionAt(mm);
         this.qnThrow(mAt[0], mAt[1], (s.courtWho * 2 + s.plate) & 3);
       }
@@ -863,7 +1116,8 @@ Pinball.prototype.stepQueen = function (dt) {
 
   if (s.phase === 'core') {
     var cdx = p.x - QX.CORE_X, cdy = p.y - (y0 + QX.CORE_Y);
-    if (Math.sqrt(cdx * cdx + cdy * cdy) < QX.CORE_R
+    if (s.core < QX.CORE_HP
+        && Math.sqrt(cdx * cdx + cdy * cdy) < QX.CORE_R
         && this.clock - s.lastPlate >= QX.GAP) {
       s.lastPlate = this.clock;
       this.qnHitCore(b);
@@ -933,7 +1187,13 @@ Pinball.prototype.qnGoal = function () {
   if (s.phase === 'plate')   return 'BREAK THE PLATE - HIT IT HARD  '
                                   + s.plate + '/' + QX.PLATE_HP;
   if (s.phase === 'wake')    return 'SHE WAKES';
-  if (s.phase === 'core')    return 'HER CHEST  ' + s.core + '/' + QX.CORE_HP;
+  if (s.phase === 'core') {
+    /* BOTH LOCKS, ALWAYS BOTH SHOWN. A player who has finished one and
+       is still shooting it is a player the readout failed. */
+    var heart = s.core + '/' + QX.CORE_HP;
+    var head  = s.headOff ? 'OFF' : (s.head + '/' + QX.HEAD_HP);
+    return 'HEART ' + heart + '   HEAD ' + head;
+  }
   if (s.phase === 'shatter') return 'SHE COMES APART';
   if (s.phase === 'exit')    return 'SHOOT THE HALO';
   if (s.phase === 'won')     return 'THE QUEEN IS DEAD';
