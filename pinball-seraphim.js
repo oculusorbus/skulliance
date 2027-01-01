@@ -144,8 +144,28 @@ var SX = {
   /* The counters, in the owner's words. */
   FACE_HITS: 4,
   OPEN_HITS: 4,
-  OUTER_HITS: 8,
-  INNER_HITS: 6,
+  /*
+   * FIVE AND FOUR, down from eight and six.
+   *
+   * "There's a lot of saw blades on the serif. It seems like it keeps
+   * getting smaller and smaller and smaller till you can't hardly see
+   * it... it's more exhausting to defeat the serif because you're
+   * trying to hit the same exact spot in the middle multiple times."
+   *
+   * Fourteen shots into the same small circle was the longest stretch
+   * of one idea on this table, and the ring shrinking by an eighth
+   * each time meant the last four were aimed at something barely
+   * there. Nine shots, and each one takes a fifth or a quarter of the
+   * ring with it -- the same fight, with progress you can see from one
+   * hit to the next.
+   *
+   * It is also what balances the two bosses. The Sarcophagus is
+   * eighteen shots now against her fifteen, which is the gap it should
+   * have: his is the harder room and hers is the one with three
+   * different things to shoot at.
+   */
+  OUTER_HITS: 5,
+  INNER_HITS: 4,
   /* Rings: radius, blade size and how fast they turn at full strength. */
   R_OUT: 0.97, R_IN: 0.63, BLADE: 0.15, SPIN: 3.05,
   /*
