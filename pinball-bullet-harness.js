@@ -180,6 +180,47 @@ for (i = 0; i < 400; i++) {
 ok(worst <= 1.21, 'single-hit velocity change stays under the 1.2 u/s clamp',
    'worst=' + worst.toFixed(3));
 
+/*
+ * --- AND A FAST BALL CANNOT PASS THROUGH ONE ---
+ *
+ * The check that was missing while bullets were "visual noise": this
+ * ran once a display frame against a contact radius of 0.275, so a
+ * ball at 20 u/s covered 0.33 between tests and went straight through
+ * whatever was in the way. Swept now, and this is the proof: a ball
+ * driven across a bullet's path at speed must register every time.
+ */
+var PASS = { hit: 0, of: 0, miss: [] };
+/*
+ * HEAD ON, AT THE SPEEDS THE ROOM ACTUALLY PRODUCES, AND AT TWO FRAME
+ * RATES. A flipped ball does 15 to 30 and her weapons come back at 4.4
+ * to 8.6, so the closing speed runs past 33 -- and at 33 the pair
+ * crosses more than two contact radii between one sample and the next.
+ * On a 30fps phone that happens from 17 upward, which is every shot.
+ */
+[1 / 60, 1 / 30].forEach(function (fdt) {
+  for (var bv = 15; bv <= 30; bv += 3) {
+    for (var wv = 4.4; wv <= 8.6; wv += 2.1) {
+      var GS = new Pinball(); GS.newGame(); GS.ready = false; GS.initBullets(40);
+      var sb = GS.balls[0];
+      sb.setPosition(Vec2(3.0, 5.0));
+      sb.setLinearVelocity(Vec2(0, bv));
+      GS.stepBullets(fdt);                 /* sample where it is */
+      /* Fired from far enough up that they meet in the middle of the
+         frame about to run -- the gap a sampled test steps over. */
+      GS.fireBullet(3.0, 5.0 + (bv + wv) * fdt * 0.5, 0, -wv, 0.14, 0, 1);
+      var had = GS.bulletsLive;
+      GS.step(fdt);
+      GS.stepBullets(fdt);
+      PASS.of++;
+      if (GS.bulletsLive < had) PASS.hit++;
+      else PASS.miss.push((1 / fdt).toFixed(0) + 'fps ' + bv + 'v' + wv.toFixed(1));
+    }
+  }
+});
+ok(PASS.hit === PASS.of, 'a fast ball cannot pass through a bullet',
+   PASS.hit + '/' + PASS.of + ' head-on crossings registered'
+ + (PASS.miss.length ? '  missed: ' + PASS.miss.slice(0, 5).join(', ') : ''));
+
 /* --- bullets do not cross decks --- */
 var G4 = new Pinball(); G4.newGame(); G4.initBullets(40);
 G4.fireBullet(2.3, T.DECK_H * 0.5, 0, -60, 0.06);   /* aimed at the floor */

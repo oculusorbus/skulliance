@@ -180,6 +180,15 @@ Pinball.prototype.stepBullets = function (dt) {
     var bl = this.balls[k];
     if (bl._nudge) bl._nudge = Math.max(0, bl._nudge - NUDGE_DECAY * dt);
   }
+  /* Where every ball was when this last looked, which is what the
+     sweep above measures from. Kept even when nothing is in the air,
+     or the first bullet of a volley sweeps from a stale position. */
+  for (k = 0; k < this.balls.length; k++) {
+    var bk = this.balls[k], bp = bk.getPosition();
+    bk._bx0 = (bk._bx === undefined) ? bp.x : bk._bx;
+    bk._by0 = (bk._by === undefined) ? bp.y : bk._by;
+    bk._bx = bp.x; bk._by = bp.y;
+  }
   if (!this.bullets || !this.bulletsLive) return;
   for (var i = 0; i < this.bulletCap; i++) {
     var b = this.bullets[i];
@@ -203,9 +212,44 @@ Pinball.prototype.stepBullets = function (dt) {
     for (var j = 0; j < this.balls.length; j++) {
       var ball = this.balls[j];
       var p = ball.getPosition();
-      var dx = p.x - b.x, dy = p.y - b.y;
       var rr = R + b.r;
-      if (dx * dx + dy * dy > rr * rr) continue;
+      /*
+       * SWEPT, BECAUSE A SAMPLED TEST MISSES THE FAST ONES.
+       *
+       * "I'm still not sure that the flying 3 shots actually effect the
+       * ball if hit. It seems to just passthrough as visual noise."
+       * They did pass through, and the arithmetic says how often: this
+       * ran once a DISPLAY frame while the physics runs at 240Hz, so a
+       * ball at 20 u/s moves 0.33 between two tests against a contact
+       * radius of 0.275. Anything quick enough to be worth dodging was
+       * quick enough to be missed, and a slow frame made it worse.
+       *
+       * So both paths across the frame are swept against each other --
+       * the ball from where it was last sampled to where it is, the
+       * bullet from where it was before it moved. The ball's own
+       * sampled position is kept rather than reconstructed from its
+       * velocity, because a ball that bounced mid-frame did not travel
+       * in the straight line its velocity claims.
+       */
+      var ax0 = (ball._bx0 === undefined) ? p.x : ball._bx0;
+      var ay0 = (ball._by0 === undefined) ? p.y : ball._by0;
+      var bx0 = b.x - b.vx * dt, by0 = b.y - b.vy * dt;
+      var dx = ax0 - bx0, dy = ay0 - by0;
+      var rx = (p.x - ax0) - (b.x - bx0), ry = (p.y - ay0) - (b.y - by0);
+      var qa = rx * rx + ry * ry;
+      var qb = 2 * (dx * rx + dy * ry);
+      var qc = dx * dx + dy * dy - rr * rr;
+      var touched = (qc <= 0);
+      if (!touched && qa > 1e-12) {
+        var disc = qb * qb - 4 * qa * qc;
+        if (disc >= 0) {
+          var sq = Math.sqrt(disc);
+          var t1 = (-qb - sq) / (2 * qa), t2 = (-qb + sq) / (2 * qa);
+          touched = (t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1)
+                 || (t1 < 0 && t2 > 1);
+        }
+      }
+      if (!touched) continue;
 
       /*
        * THE NUDGE. A fraction of the ball's own speed, so a slow ball
