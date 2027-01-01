@@ -2508,7 +2508,14 @@ View.prototype.drawQueen = function () {
     ctx.restore();
   }
 
-  /* --- the collapse, over everything, and nothing else drawn ------ */
+  /*
+   * --- the collapse, over everything, WITH HER STILL IN IT ----------
+   *
+   * This used to return before anything was drawn, so the last thing
+   * the player saw was an empty board with a light show on it. The
+   * court and the husk stay; the rings and the wash go over them. You
+   * beat something, and it is still there when you have.
+   */
   if (s.phase === 'won') {
     var ex = g.qnExit();
     var exx = this.px(ex[0]), exy = this.py(ex[1]);
@@ -2523,31 +2530,52 @@ View.prototype.drawQueen = function () {
       ctx.strokeStyle = 'rgba(255,246,222,' + (0.55 * (1 - Math.min(1, wp))).toFixed(3) + ')';
       ctx.beginPath(); ctx.arc(exx, exy, wr, 0, 7); ctx.stroke();
     }
-    var wash = Math.max(0, (wk - 0.45) / 0.55);
-    if (wash > 0) {
-      ctx.fillStyle = 'rgba(255,248,230,' + (wash * wash * 0.92).toFixed(3) + ')';
-      ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
-    }
     ctx.restore();
-    return;
-  }
+    /* The wash is painted last, after the figures below, so it covers
+       them rather than being covered by them. */
+    s._wash = Math.max(0, (wk - 0.45) / 0.55);
+  } else { s._wash = 0; }
 
   var jig = s.shake > 0 ? s.shake * 2.4 : 0;
   var ox = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
   var oy = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
 
   /* --- HER ------------------------------------------------------- */
-  var gone = (s.phase === 'exit');
-  if (!gone) {
-    var hurt = (s.phase === 'core' || s.phase === 'wake' || s.phase === 'shatter');
+  /*
+   * SHE IS DRAWN IN EVERY BEAT OF THIS ROOM, INCLUDING THE ONES AFTER
+   * SHE DIES.
+   *
+   * The exit and the collapse used to skip her, so the shot for the way
+   * out was taken at a bare backdrop. What is left standing is a husk
+   * with a hole where its head was, which is a better thing to aim at
+   * and a better last look at the fight than an empty board.
+   */
+  if (true) {
+    var hurt = (s.phase === 'core' || s.phase === 'wake'
+                || s.phase === 'shatter' || s.phase === 'exit'
+                || s.phase === 'won');
     var bodyA = 1, drop = 0;
+    /* Her shake, which everything bolted to her shares. */
+    var bk = s.bodyShake || 0;
+    var bjx = bk ? Math.sin(g.clock * 44) * bk * 0.11 : 0;
+    var bjy = bk ? Math.cos(g.clock * 33) * bk * 0.07 : 0;
     if (s.phase === 'shatter') {
-      /* She does not fade out. She comes apart, and the debris the
-         engine is already throwing does that -- the body only has to
-         get out of the way. */
+      /*
+       * SHE DIES WHERE SHE STANDS, AND STAYS THERE.
+       *
+       * This used to fade her out, which left the player looking at an
+       * empty backdrop at the moment of the kill -- "instead of the
+       * queen body fading away, can it be a dramatic death animation
+       * but leave the body on the screen." So the body keeps its full
+       * weight and what happens instead is violence: she convulses,
+       * sags a little on her frame, and the light comes out of her.
+       * The room she was guarding is still a room with her in it.
+       */
       var tt = 1 - Math.max(0, s.t) / g.QN_SHATTER;
-      bodyA = Math.max(0, 1 - tt * 1.4);
-      drop = tt * 0.02;
+      drop = tt * tt * 0.035;
+      var conv = Math.max(0, 1 - tt * 1.3);
+      bjx += Math.sin(g.clock * 53) * conv * 0.16;
+      bjy += Math.cos(g.clock * 41) * conv * 0.10;
     }
     /*
      * THE TWO BODIES SHARE ONE FOOTPRINT. Intact and ruined are the
@@ -2556,17 +2584,6 @@ View.prototype.drawQueen = function () {
      * is or how big. An overlay that moves on a state change is the
      * thing the whole template pass was about.
      */
-    /*
-     * SHE SHAKES WHEN THE HEART IS STRUCK, body and head as one piece.
-     * The plate had its own shake and she had none, so the better shot
-     * -- the one on the thing keeping her alive -- read as the weaker
-     * of the two. Slower than the plate's: armour rings and stops, a
-     * body keeps moving.
-     */
-    var bk = s.bodyShake || 0;
-    var bjx = bk ? Math.sin(g.clock * 44) * bk * 0.11 : 0;
-    var bjy = bk ? Math.cos(g.clock * 33) * bk * 0.07 : 0;
-
     fig(hurt ? 'bodyHurt' : 'body', A.get(hurt ? 'bodyHurt' : 'body'),
         { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
 
@@ -2574,16 +2591,17 @@ View.prototype.drawQueen = function () {
        she is still wearing it. */
     if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
       /*
-       * THE WHOLE PLATE SHAKES WHEN A DOME IS STRUCK.
+       * AND IT SHAKES WITH HER, NOT ON ITS OWN.
        *
-       * The bumpers are two small targets on a big piece of armour, and
-       * a hit that only moves the ball reads as the ball having missed.
-       * Shaking the plate -- all of it, hard and briefly, decaying --
-       * is what says the thing you hit is attached to her.
+       * The plate had a shake of its own and it tore the drawing: "it
+       * reveals the shift in the line art from the body underneath."
+       * The plate is painted over the same chest the body paints, so
+       * they have to move as one thing. Body, plate and head now take
+       * the same jitter, which is also what a hit on armour does to
+       * the person wearing it.
        */
-      var pk = s.plateShake || 0;
-      var jx = pk ? Math.sin(g.clock * 61) * pk * 0.10 : 0;
-      var jy = pk ? Math.cos(g.clock * 47) * pk * 0.06 : 0;
+      var pk = bk;                 /* her shake, not the plate's own */
+      var jx = bjx, jy = bjy;
       if (s.ring > 0) {
         /* A SOFT HIT RINGS. The plate flashes and nothing else happens,
            which is the only feedback that says right place, not hard
@@ -2598,7 +2616,7 @@ View.prototype.drawQueen = function () {
 
       /* And the dome that took it flares, so which bumper fired is
          readable from across the table. */
-      if (pk > 0) {
+      if (pk > 0 && s.ring >= 0) {
         var dm = QX.DOMES[s.ringAt || 0];
         var dx2 = this.px(dm[0]) + jx * PPU;
         var dy2 = this.py(y0 + dm[1]) - jy * PPU;
@@ -2720,6 +2738,60 @@ View.prototype.drawQueen = function () {
     if (!m.headOff) fig('minionHead', A.get('minionHeadL'), { mirror: far, knock: kn });
   }
 
+  /*
+   * --- HEADS IN THE AIR, AND THE NECKS THEY LEFT --------------------
+   *
+   * A decapitation is a thing that happens, not a sprite that stops
+   * being drawn. The head is thrown clear, tumbling and falling under
+   * the same gravity the debris uses, fading out at the end of its
+   * life; the neck flashes white for a beat behind it.
+   */
+  function flyHead(fl, im, hFrac, mirror) {
+    if (!fl || !im) return;
+    var h = hFrac * 9.00 * PPU, w = h * (im.width / im.height);
+    var a = Math.max(0, Math.min(1, (fl.life - fl.t) / 0.5));
+    var x = self.px(fl.x), y = self.py(fl.y);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(x, y);
+    ctx.rotate(fl.rot);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(im, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  function neckFlash(k, wx, wy) {
+    if (!(k > 0)) return;
+    var x = self.px(wx), y = self.py(wy);
+    var r = (0.40 + 0.9 * (1 - k / 0.30)) * PPU;
+    var gd = ctx.createRadialGradient(x, y, 0, x, y, r);
+    gd.addColorStop(0,   'rgba(255,248,236,' + (0.85 * k / 0.30).toFixed(3) + ')');
+    gd.addColorStop(0.5, 'rgba(240,170,120,' + (0.35 * k / 0.30).toFixed(3) + ')');
+    gd.addColorStop(1,   'rgba(180,60,40,0)');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = gd;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  flyHead(s.headFly, A.get('headRage'), QX.FIG.headRage.h, false);
+  for (var fi = 0; fi < s.court.length; fi++) {
+    flyHead(s.court[fi].headFly, A.get('minionHeadL'),
+            QX.FIG.minionHead.h, fi === 0);
+  }
+  if (s.neck > 0) {
+    var nk = QX.FIG.headCalm;
+    neckFlash(s.neck, nk.u * T2.W,
+              (1 - (nk.t + nk.h * 0.86)) * 9.00 + y0);
+  }
+  for (var ni = 0; ni < s.court.length; ni++) {
+    if (s.court[ni].neck > 0) {
+      var mk = QX.FIG.minionHead;
+      var mu = ni > 0 ? (1 - mk.u) : mk.u;
+      neckFlash(s.court[ni].neck, mu * T2.W,
+                (1 - (mk.t + mk.h * 0.86)) * 9.00 + y0);
+    }
+  }
+
   /* --- WEAPONS IN THE AIR ---------------------------------------- */
   if (g.bullets) {
     for (var bi = 0; bi < g.bulletCap; bi++) {
@@ -2739,6 +2811,14 @@ View.prototype.drawQueen = function () {
     var sim = A.shard(sh.k);
     if (!sim) continue;
     stamp(sim, sh.x, sh.y, 0.34, Math.max(0, 1 - sh.t / sh.life), sh.rot);
+  }
+
+  /* The collapse's wash, over everything that is still standing. */
+  if (s._wash > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,248,230,' + (s._wash * s._wash * 0.92).toFixed(3) + ')';
+    ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
+    ctx.restore();
   }
 
   /* --- THE WAY OUT ------------------------------------------------ */

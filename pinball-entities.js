@@ -87,6 +87,7 @@ var NUDGE_MAX  = 0.95;       /* u/s, hard ceiling per hit */
  * consequence -- and it comes from the per-hit clamp, not from here.
  */
 var NUDGE_BUDGET = 1.5;      /* u/s of accumulated delta-v */
+var NUDGE_FLOOR  = 0.55;     /* u/s, per unit of push, for weighted ones */
 var NUDGE_DECAY  = 2.6;      /* budget recovered per second */
 
 function isMobile() {
@@ -99,7 +100,8 @@ Pinball.prototype.initBullets = function (cap) {
   for (var i = 0; i < this.bulletCap; i++) {
     /* Allocated once, reused forever. `live` is the only thing that
        changes about a dead bullet. */
-    this.bullets[i] = { live: false, x: 0, y: 0, vx: 0, vy: 0, r: 0.06, deck: 0, t: 0, kind: 0 };
+    this.bullets[i] = { live: false, x: 0, y: 0, vx: 0, vy: 0, r: 0.06, deck: 0,
+                        t: 0, kind: 0, push: 1 };
   }
   this.bulletsLive = 0;
 };
@@ -110,13 +112,19 @@ Pinball.prototype.initBullets = function (cap) {
  * bullet looks identical to one that fired it, and is the only
  * behaviour that keeps the cap meaningful under a boss spray.
  */
-Pinball.prototype.fireBullet = function (x, y, vx, vy, r, kind) {
+/*
+ * `push` is how much of a shove this one is worth, 1 being the table's
+ * ordinary bullet. A boss's weapon is heavier than a deck hazard and
+ * should move a ball like it; see the note on THE NUDGE below.
+ */
+Pinball.prototype.fireBullet = function (x, y, vx, vy, r, kind, push) {
   if (!this.bullets) this.initBullets();
   for (var i = 0; i < this.bulletCap; i++) {
     var b = this.bullets[i];
     if (b.live) continue;
     b.live = true; b.x = x; b.y = y; b.vx = vx; b.vy = vy;
     b.r = r || 0.06; b.t = 0; b.kind = kind || 0;
+    b.push = push || 1;
     b.deck = Math.floor(y / T.DECK_H);
     this.bulletsLive++;
     return true;
@@ -133,10 +141,10 @@ Pinball.prototype.fireRadial = function (x, y, n, speed, r, phase) {
   }
 };
 
-Pinball.prototype.fireArc = function (x, y, n, speed, r, aim, spread) {
+Pinball.prototype.fireArc = function (x, y, n, speed, r, aim, spread, kind, push) {
   for (var i = 0; i < n; i++) {
     var a = aim + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread);
-    this.fireBullet(x, y, Math.cos(a) * speed, Math.sin(a) * speed, r);
+    this.fireBullet(x, y, Math.cos(a) * speed, Math.sin(a) * speed, r, kind, push);
   }
 };
 
@@ -199,14 +207,34 @@ Pinball.prototype.stepBullets = function (dt) {
       var rr = R + b.r;
       if (dx * dx + dy * dy > rr * rr) continue;
 
-      /* THE NUDGE. A fraction of the ball's own speed, so a slow ball
-         is barely moved and a fast one is deflected -- and clamped, so
-         no accumulation of bullets can ever add up to a drain. */
+      /*
+       * THE NUDGE. A fraction of the ball's own speed, so a slow ball
+       * is barely moved and a fast one is deflected -- and clamped, so
+       * no accumulation of ordinary bullets can ever add up to a drain.
+       *
+       * AND A WEIGHT, because at push 1 they are not a threat and were
+       * never meant to be: "do the projectiles actually effect the
+       * ball? Seems like they just pass through it." They do connect --
+       * the bullet dies on contact -- but 8% of the ball's speed capped
+       * at 0.95 is about four degrees, which is not something anyone
+       * can see happen.
+       *
+       * A weapon thrown by a boss carries a push above 1, and that buys
+       * it three things: a bigger share of the ball's speed, a bigger
+       * ceiling, and a FLOOR -- so a slow ball, which the fraction rule
+       * barely touches, is shoved like something actually hit it. That
+       * rule was always backwards: a projectile moves a slow target
+       * more easily, not less.
+       */
       var v = ball.getLinearVelocity();
       var spent = ball._nudge || 0;
-      if (spent < NUDGE_BUDGET) {
+      var budget = this.nudgeBudget || NUDGE_BUDGET;
+      if (spent < budget) {
         var sp = Math.hypot(v.x, v.y);
-        var mag = Math.min(sp * NUDGE_FRAC, NUDGE_MAX, NUDGE_BUDGET - spent);
+        var w = b.push || 1;
+        var want = sp * NUDGE_FRAC * w;
+        if (w > 1) want = Math.max(want, NUDGE_FLOOR * w);
+        var mag = Math.min(want, NUDGE_MAX * w, budget - spent);
         var d = Math.hypot(b.vx, b.vy) || 1;
         ball.setLinearVelocity(Vec2(v.x + b.vx / d * mag, v.y + b.vy / d * mag));
         ball._nudge = spent + mag;

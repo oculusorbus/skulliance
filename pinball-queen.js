@@ -144,8 +144,14 @@ var QX = {
   V_MIN_TOP:  QF.minion.t,  V_MIN_BOT:  QF.minion.t + QF.minion.h,
   V_PLATE_TOP: QF.plate.t, V_PLATE_BOT: QF.plate.t + QF.plate.h,
 
-  /* The hole in the halo, above her crown: the way out. */
-  EXIT_X: 3.00, EXIT_Y: 7.78, EXIT_R: 0.30,
+  /*
+   * THE WAY OUT IS WHERE HER HEAD WAS.
+   *
+   * "The core hole will appear in place of the decapitated head." It
+   * is her head's own centre, read off the arrangement rather than
+   * picked: u 0.4942, and half her head's height below its top.
+   */
+  EXIT_X: 2.97, EXIT_Y: 7.85, EXIT_R: 0.30,
 
   /*
    * WHAT YOU CAN ACTUALLY REACH.
@@ -250,7 +256,12 @@ var QX = {
     [0.5244,0.0609]
   ],
   MHEAD_ASPECT: 0.9840,         /* 923 x 938 */
-  MHEAD_HP: 3,
+  /* SIX, not three. "I think the minions heads come off too quick...
+     I'd like them to last longer and be an additional thing to bump off
+     of during the battle." They kick the ball like the domes do, so a
+     head that survives is a bumper; one that comes off in two shots is
+     a bumper you lose. */
+  MHEAD_HP: 6,
   MHEAD_POLY: [
     [0.4919,0.0160], [0.4139,0.0384], [0.3684,0.0608], [0.3055,0.1055],
     [0.2514,0.1610], [0.2080,0.2271], [0.1863,0.2825], [0.1625,0.4051],
@@ -266,6 +277,7 @@ var QX = {
     [0.5699,0.0160]
   ],
   HEAD_KICK: 9.5,
+  NUDGE_BUDGET: 4.2,   /* u/s of shove a ball can take in here, see startQueen */
   /* THREE, like the Seraphim's. "This is pretty cohesive but easier
      than the previous boss." Four was set when the plate returned every
      shot down the middle and half the lives went to the room rather
@@ -454,19 +466,19 @@ Pinball.prototype.startQueen = function () {
   this.qn = {
     live: true, phase: 'fade', t: this.QN_FADE, clock: 0,
     lives: lives, livesMax: lives,
-    plate: 0, core: 0, plateShake: 0, bodyShake: 0, ringAt: 0,
+    plate: 0, core: 0, bodyShake: 0, ringAt: 0,
     /* Her head, and whether it is still on. It only takes damage once
        the chest is open -- "the queen can't be decapitated until her
        chest is open. Unlike the minions who can be decapitated at any
        point." Struck before that she only gets angry. */
-    head: 0, headOff: false, rage: 0,
+    head: 0, headOff: false, rage: 0, neck: 0, headFly: null,
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
       { side: -1, base: QX.U_MINION_L * T.W, hp: 1, knock: 0, dead: 0,
-        roused: false, head: 0, headOff: false },
+        roused: false, head: 0, headOff: false, neck: 0, headFly: null },
       { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0,
-        roused: false, head: 0, headOff: false }
+        roused: false, head: 0, headOff: false, neck: 0, headFly: null }
     ],
     lastHit: -9, lastPlate: -9, lastHead: -9, volleyAt: 0, lostAt: -9,
     courtAt: 2.2, courtWho: 0,        /* the court's own rhythm */
@@ -478,6 +490,14 @@ Pinball.prototype.startQueen = function () {
   };
   this.qnHeld = 0;
   this.pendingBalls = 0;
+  /*
+   * A BOSS ROOM SPENDS MORE. The per-ball nudge budget is a backstop
+   * against a dense pattern adding up to a drain; at the table's 1.5 a
+   * single volley of her weighted weapons would exhaust it and the
+   * rest of the fight would go back to being a light show. Raised for
+   * her room only, and put back when it ends.
+   */
+  this.nudgeBudget = QX.NUDGE_BUDGET;
   this.freezeTable();
   this.shake = 24;
   this.events.push({ type: 'qnEnter' });
@@ -506,6 +526,7 @@ Pinball.prototype.qnServe = function () {
 
 Pinball.prototype.endQueen = function (won) {
   if (!this.qn) return;
+  this.nudgeBudget = 0;               /* back to the table's own */
   var give = Math.max(1, this.qn.held || 1);
   this.qn = null;
   this.clearBullets && this.clearBullets(T.ROOM_QUEEN);
@@ -629,11 +650,26 @@ var QN_PTS = { minion: 30000, plate: 60000, core: 80000,
  * The four weapons differ in SPEED AND SIZE rather than in behaviour,
  * so a glance at what is coming tells you how long you have.
  */
+/*
+ * AND THEY CARRY WEIGHT NOW. "Do the projectiles actually effect the
+ * ball? Seems like they just pass through it, making them less of a
+ * threat and more of just a visual distraction."
+ *
+ * They always connected -- a bullet dies on contact -- but an ordinary
+ * bullet moves the ball by 8% of its own speed, capped at 0.95 u/s,
+ * which is about four degrees. Nobody can see four degrees happen.
+ *
+ * Hers are a boss's weapons and are weighted to match, heaviest where
+ * the art is heaviest: the orb is the slowest thing in the room and
+ * hits like a thrown anvil, the shuriken is fast and stings. That
+ * makes the four of them mean something beyond how they look, which is
+ * what a glance at the incoming shot is supposed to tell you.
+ */
 var WEAPON = [
-  { speed: 5.2, r: 0.17 },   /* the saw disc: big and slow */
-  { speed: 8.6, r: 0.10 },   /* the shuriken: fast and small */
-  { speed: 6.4, r: 0.14 },   /* the spiked ring */
-  { speed: 4.4, r: 0.19 }    /* the orb: the slowest thing in the room */
+  { speed: 5.2, r: 0.17, push: 2.2 },   /* the saw disc: big and slow */
+  { speed: 8.6, r: 0.10, push: 1.5 },   /* the shuriken: fast and small */
+  { speed: 6.4, r: 0.14, push: 1.9 },   /* the spiked ring */
+  { speed: 4.4, r: 0.19, push: 2.8 }    /* the orb: an anvil with a grudge */
 ];
 
 Pinball.prototype.qnThrow = function (x, y, kind) {
@@ -642,7 +678,7 @@ Pinball.prototype.qnThrow = function (x, y, kind) {
   if (!b) return;
   var p = b.getPosition();
   var dx = p.x - x, dy = p.y - y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-  this.fireBullet(x, y, dx / d * w.speed, dy / d * w.speed, w.r, kind & 3);
+  this.fireBullet(x, y, dx / d * w.speed, dy / d * w.speed, w.r, kind & 3, w.push);
   this.events.push({ type: 'qnThrow', kind: kind & 3 });
 };
 
@@ -721,8 +757,20 @@ Pinball.prototype.qnHitHead = function (ball, open) {
     return;
   }
 
-  /* Off. She keeps fighting without it, which is the point of her. */
+  /*
+   * OFF, AND IT GOES SOMEWHERE.
+   *
+   * A counter reaching zero is not a decapitation. The head is thrown
+   * clear -- tumbling, falling, fading as it goes -- the neck flashes
+   * white for a beat, and the shards come with it. The sprite already
+   * exists; letting it leave is most of the drama for none of the art.
+   */
   s.headOff = true;
+  s.neck = 0.30;
+  s.headFly = { x: at[0], y: at[1], vx: (Math.random() - 0.5) * 3.4,
+                vy: 5.6 + Math.random() * 1.8, rot: 0,
+                spin: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 3),
+                t: 0, life: 1.9 };
   s.bodyShake = 0.55;
   this.add(QN_PTS.behead);
   this.shake = Math.max(this.shake, 30);
@@ -757,6 +805,11 @@ Pinball.prototype.qnHitMinionHead = function (ball, i) {
   if (m.head < QX.MHEAD_HP) { this.talk('IT REELS', 1.2); return; }
 
   m.headOff = true;
+  m.neck = 0.26;
+  m.headFly = { x: at[0], y: at[1], vx: (i > 0 ? -1 : 1) * (1.6 + Math.random() * 2.2),
+                vy: 4.4 + Math.random() * 1.6, rot: 0,
+                spin: (i > 0 ? -1 : 1) * (5 + Math.random() * 3),
+                t: 0, life: 1.7, mirror: i > 0 };
   this.add(QN_PTS.mbehead);
   this.shake = Math.max(this.shake, 20);
   this.qnShards(at[0], at[1], 10);
@@ -819,8 +872,16 @@ Pinball.prototype.qnHitPlate = function (ball, speed, which) {
   var kl = Math.sqrt(ux * ux + uy * uy) || 1;
   ball.setLinearVelocity(Vec2(ux / kl * QX.DOME_KICK, uy / kl * QX.DOME_KICK));
 
-  /* And the whole plate rings with it, struck or not. */
-  s.plateShake = 0.34;
+  /*
+   * AND SHE RINGS WITH IT -- body, plate and head together.
+   *
+   * The plate had its own shake and it looked wrong for a reason worth
+   * recording: "it reveals the shift in the line art from the body
+   * underneath." The plate is painted over the same chest the body
+   * paints, so moving one and not the other tears the drawing apart.
+   * Anything bolted to her moves when she is hit.
+   */
+  s.bodyShake = Math.max(s.bodyShake, 0.34);
   s.ringAt = which;
 
   if (speed < QX.HARD) {
@@ -918,9 +979,28 @@ Pinball.prototype.stepQueen = function (dt) {
   s.clock += dt;
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
   if (s.ring > 0)  s.ring  = Math.max(0, s.ring - dt * 3);
-  if (s.plateShake > 0) s.plateShake = Math.max(0, s.plateShake - dt * 2.6);
   if (s.bodyShake > 0)  s.bodyShake  = Math.max(0, s.bodyShake - dt * 2.1);
   if (s.rage > 0)       s.rage       = Math.max(0, s.rage - dt);
+  if (s.neck > 0)       s.neck       = Math.max(0, s.neck - dt * 3);
+  /* The heads that have left: thrown clear, falling, spinning. Same
+     gravity the shards use, because they are the same event. */
+  var flies = [s.headFly, s.court[0].headFly, s.court[1].headFly];
+  for (var fi = 0; fi < flies.length; fi++) {
+    var fl = flies[fi];
+    if (!fl) continue;
+    fl.t += dt;
+    fl.x += fl.vx * dt; fl.y += fl.vy * dt;
+    fl.vy -= 7.0 * dt;
+    fl.rot += fl.spin * dt;
+    if (fl.t > fl.life) {
+      if (fi === 0) s.headFly = null; else s.court[fi - 1].headFly = null;
+    }
+  }
+  for (var ni = 0; ni < s.court.length; ni++) {
+    if (s.court[ni].neck > 0) {
+      s.court[ni].neck = Math.max(0, s.court[ni].neck - dt * 3);
+    }
+  }
 
   /* Debris, wherever we are in the fight. */
   for (var d = s.shards.length - 1; d >= 0; d--) {
@@ -1135,7 +1215,8 @@ Pinball.prototype.stepQueen = function (dt) {
       if (bb) {
         var bp = bb.getPosition();
         var aim = Math.atan2(bp.y - (y0 + QX.CORE_Y), bp.x - QX.CORE_X);
-        this.fireArc(QX.CORE_X, y0 + QX.CORE_Y, 3, 5.6, 0.14, aim, 0.75);
+        this.fireArc(QX.CORE_X, y0 + QX.CORE_Y, 3, 5.6, 0.14, aim, 0.75, 2,
+                     WEAPON[2].push);
         this.events.push({ type: 'qnVolley' });
       }
     }

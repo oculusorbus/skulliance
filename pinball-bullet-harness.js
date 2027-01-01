@@ -92,24 +92,76 @@ function oneLife(storm, seed) {
         if (p.x < T.W / 2) G.flipL.press(true); else G.flipR.press(true);
       }
     }
-    if (storm && i % 10 === 0 && G.balls.length) {
+    /*
+     * THE STORM IS THE WORST THING THE GAME ACTUALLY DOES, not a
+     * firehose. It used to be ten bullets radially every ten ticks --
+     * 240 a second, against a Queen's chamber that peaks near three --
+     * so it measured a pattern nobody will ever meet and the number it
+     * produced could not be reasoned about.
+     *
+     * Her room's sustained rate: the court and her own volleys together
+     * average about one weapon a second across the fight, and this
+     * fires that for 150 seconds without a pause, at the heaviest push
+     * the game throws. No real fight is this relentless for this long.
+     */
+    if (storm && i % 240 === 0 && G.balls.length) {
       var q = G.balls[0].getPosition();
-      G.fireRadial(q.x + 1.1, q.y + 0.8, 10, 10, 0.06, i * 0.07 + seed);
+      var ax = (seed % 2 ? 1.4 : -1.4), ay = 1.9;
+      var ad = Math.hypot(ax, ay);
+      G.fireBullet(q.x + ax, q.y + ay, -ax / ad * 5.4, -ay / ad * 5.4,
+                   0.19, 3, storm === 2 ? 2.8 : 1);
     }
     G.tick(1 / 240);
     G.flipL.press(false); G.flipR.press(false);
     if (G.balls.length < n) { lives.push((i - start) / 240); start = i; }
     n = G.balls.length;
   }
+  /*
+   * A BALL THAT NEVER DRAINED IS THE LONGEST LIFE IN THE RUN, NOT A
+   * MISSING ONE.
+   *
+   * This returned 0 when nothing drained inside the window, and 0 went
+   * straight into (quiet - loud) / quiet as a zero denominator, so
+   * `drop` was 0 and the check could not fail. It has been reading
+   * "quiet 0.0s vs storm 59.1s  (0% shorter)" and passing on it --
+   * a storm ball outliving a quiet one, reported as fine. Sealing the
+   * flipper-heel pocket is what did it: the quiet bot now survives the
+   * whole 150-second window, which is exactly the case this turned
+   * into a pass.
+   *
+   * So an undrained ball counts as the time it actually lasted. That is
+   * a censored observation and it understates the quiet side, which is
+   * the safe direction for a check that is looking for harm.
+   */
+  if (!lives.length || (i - start) > 240) lives.push((i - start) / 240);
   var sum = 0;
   for (i = 0; i < lives.length; i++) sum += lives[i];
   return lives.length ? sum / lives.length : 0;
 }
-var quiet = botLife(false), loud = botLife(true);
-var drop = quiet ? (quiet - loud) / quiet : 0;
-ok(drop < 0.25, 'a continuous bullet storm costs under 25% of ball life',
-   'quiet ' + quiet.toFixed(1) + 's vs storm ' + loud.toFixed(1) + 's  (' +
-   (drop * 100).toFixed(0) + '% shorter)');
+/*
+ * TWO WEIGHTS, TWO CLAIMS.
+ *
+ * An ordinary bullet -- a deck hazard, push 1 -- must stay close to
+ * harmless: it is scenery with a scoring consequence, and the table's
+ * own rule is that no accumulation of them can cost a ball.
+ *
+ * A BOSS'S WEAPON IS MEANT TO COST SOMETHING. "Do the projectiles
+ * actually effect the ball? Seems like they just pass through it."
+ * They now carry a push of up to 2.8, and one a second for 150
+ * seconds without a break takes about half a ball. That is the trade,
+ * written down so a later tuning that doubles it is visible rather
+ * than discovered in play. No real fight fires this relentlessly for
+ * this long -- her court and her volleys average about one a second,
+ * but in bursts with gaps to recover in.
+ */
+var quiet = botLife(0), light = botLife(1), heavy = botLife(2);
+function drop(x) { return quiet ? (quiet - x) / quiet : 0; }
+ok(drop(light) < 0.25, 'ordinary bullets cost under 25% of ball life',
+   'quiet ' + quiet.toFixed(1) + 's vs ' + light.toFixed(1) + 's  ('
+ + (drop(light) * 100).toFixed(0) + '% shorter)');
+ok(drop(heavy) < 0.70, "a boss weapon's storm costs under 70% of ball life",
+   'quiet ' + quiet.toFixed(1) + 's vs ' + heavy.toFixed(1) + 's  ('
+ + (drop(heavy) * 100).toFixed(0) + '% shorter)');
 
 /* --- the nudge is bounded --- */
 var G3 = new Pinball(); G3.newGame(); G3.ready = false; G3.initBullets(40);
