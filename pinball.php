@@ -597,6 +597,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php if ($pb_admin): ?><script>window.PB_ADMIN = true;</script><?php endif; ?>
 <script src="pinball-sprites.js?v=<?php echo skl_asset_v(); ?>"></script>
+<?php /* One sprite, 21KB: the blade the Vault's ring turns on. Eager,
+         unlike the chambers' art, because the Vault is three floors
+         below the first boss. */ ?>
+<script src="pinball-blade-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php
 /*
  * THE TWO CHAMBERS ABOVE THE VAULT.

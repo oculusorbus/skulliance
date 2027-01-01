@@ -3076,12 +3076,60 @@ View.prototype.drawBumpers = function (t, P) {
          * tumbling object does not change colour -- it changes SIZE
          * and it dims as it goes. The drama is the motion.
          */
+        var fb = (bm.orbit && global.PBBlade) ? global.PBBlade.get() : null;
         bc.save();
         bc.globalAlpha = fa;
-        this.disc(bm.x + fx, bm.y + fy, bm.r * fr, 'SHELL', false);
+        if (fb) {
+          var fw = bm.r * 2 * 1.62 * fr * PPU;
+          var fh = fw * (fb.height / fb.width);
+          bc.translate(this.px(bm.x + fx), this.py(bm.y + fy));
+          /* Thrown, it keeps turning -- faster, because it is not being
+             carried any more and nothing is holding it. */
+          bc.rotate(-this.g.clock * 4.1);
+          bc.drawImage(fb, -fw / 2, -fh / 2, fw, fh);
+        } else {
+          this.disc(bm.x + fx, bm.y + fy, bm.r * fr, 'SHELL', false);
+        }
         bc.restore();
         continue;
       }
+      /*
+       * THE RING TURNS ON BLADES, NOT ON DRAWN DISCS.
+       *
+       * "The bumpers spinning around the warden's skull are just
+       * generated pixels, so they look kind of out of place in the game
+       * because everything else is textured images." They were: eight
+       * drawn discs on a board where every other object is a rendered
+       * photograph of a machined thing.
+       *
+       * So the orbiting ones are the skull star that was made for the
+       * Queen's court to throw, tinted toward the Vault's brass -- see
+       * pinball-blade-art.js. The pops that do not orbit keep the drawn
+       * disc: those sit in a nest the board art paints around, and a
+       * photograph dropped into a painting is the same mismatch the
+       * other way round.
+       *
+       * AND EACH ONE TURNS AGAINST THE RING. The ring carries them
+       * clockwise; each blade spins counter-clockwise on its own centre,
+       * which is both what the blades' sweep asks for and the reason the
+       * ring reads as machinery rather than as eight objects being
+       * carried past.
+       */
+      var blade = (bm.orbit && global.PBBlade) ? global.PBBlade.get() : null;
+      if (blade) {
+        var bw = bm.r * 2 * 1.62 * PPU;            /* the blades reach past the collider */
+        var bh = bw * (blade.height / blade.width);
+        bc.save();
+        bc.translate(this.px(bm.x), this.py(bm.y));
+        bc.rotate(-this.g.clock * 2.35);
+        bc.drawImage(blade, -bw / 2, -bh / 2, bw, bh);
+        bc.restore();
+        /* Lit, it is the same object with the light on it rather than
+           a different colour of it. */
+        if (hot) this.hitGlow(bm.x, bm.y, bm.r * 1.7, 'EMBER', 1);
+        continue;
+      }
+
       /* SHELL at rest, not the deck's accent ramp -- the Reliquary's
          accent is ICHOR, so every bumper on that floor sat there teal.
          The accent ramp is for the moment it FIRES. */
