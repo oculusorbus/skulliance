@@ -214,7 +214,12 @@ var QX = {
      almost as fast as they were aimed. */
   PLATE_HP: 4,
   CORE_HP: 8,
-  LIVES: 4,
+  /* THREE, like the Seraphim's. "This is pretty cohesive but easier
+     than the previous boss." Four was set when the plate returned every
+     shot down the middle and half the lives went to the room rather
+     than to the fight. That is fixed, so the spare life is not owed any
+     more. */
+  LIVES: 3,
 
   HARD: 13.0,
   GAP: 0.22,
@@ -405,6 +410,7 @@ Pinball.prototype.startQueen = function () {
       { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0, roused: false }
     ],
     lastHit: -9, lastPlate: -9, volleyAt: 0, lostAt: -9,
+    courtAt: 2.2, courtWho: 0,        /* the court's own rhythm */
     shake: 0, shards: [],
     /* The raid's balls, carried through both chambers. The Seraphim
        hands its own count over when it opens her door rather than
@@ -816,6 +822,32 @@ Pinball.prototype.stepQueen = function (dt) {
 
   /* --- her ------------------------------------------------------- */
   if (s.phase === 'plate') {
+    /*
+     * THE COURT IS WORKING, NOT WATCHING.
+     *
+     * The Seraphim's difficulty was a hazard you had to shoot PAST --
+     * blades turning in front of the thing you wanted. Hers had none
+     * until the plate was already off: the minions threw only when
+     * struck, so a player who simply never hit one was never shot at,
+     * and the first half of the fight was a free run at two bumpers.
+     *
+     * Now they throw on a rhythm from the moment the room opens, one
+     * after the other, and the rhythm tightens with every crack in the
+     * plate: 3.4 seconds at the start and 1.9 by the last one. The
+     * shot is aimed at the ball, so standing still is the wrong
+     * answer, and a single weapon is always dodgeable -- the pressure
+     * is the rate, not the shot.
+     */
+    if (s.clock >= s.courtAt) {
+      var gap = 3.4 - 0.5 * Math.min(s.plate, QX.PLATE_HP);
+      s.courtAt = s.clock + gap;
+      s.courtWho = (s.courtWho + 1) & 1;
+      var mm = s.court[s.courtWho];
+      if (mm) {
+        var mAt = this.qnMinionAt(mm);
+        this.qnThrow(mAt[0], mAt[1], (s.courtWho * 2 + s.plate) & 3);
+      }
+    }
     for (var di = 0; di < QX.DOMES.length; di++) {
       var dd = QX.DOMES[di];
       var ddx = p.x - dd[0], ddy = p.y - (y0 + dd[1]);
@@ -840,8 +872,11 @@ Pinball.prototype.stepQueen = function (dt) {
     /* AND SHE THROWS. A spread rather than an aimed shot, because by
        now there are two of them aiming and a third aimed shot would
        simply be unavoidable. */
+    /* AND SHE SPEEDS UP AS SHE GOES. 2.4 seconds between volleys at the
+       first heart hit, 1.3 at the last: a boss that fights hardest when
+       it is nearly dead is the one people remember clearing. */
     if (s.clock >= s.volleyAt) {
-      s.volleyAt = s.clock + 2.4;
+      s.volleyAt = s.clock + (2.4 - 1.1 * (s.core / QX.CORE_HP));
       var bb = this.nearestBall(QX.CORE_X, y0 + QX.CORE_Y);
       if (bb) {
         var bp = bb.getPosition();
