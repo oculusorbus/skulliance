@@ -127,7 +127,6 @@ var QF = {
      is. The numbers it used to carry were compensating for the old
      damaged plate's framing, which is gone. */
   bodyHurt:   { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
-  plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
   headCalm:   { u: 0.4942, t: 0.0058, h: 0.245, f: 0 },
   headRage:   { u: 0.4763, t: 0.0174, h: 0.219, f: 0 },
   minion:     { u: 0.1897, t: 0.1812, h: 0.734, f: 0 },
@@ -142,7 +141,6 @@ var QX = {
   V_BODY_TOP: QF.body.t, V_BODY_BOT: QF.body.t + QF.body.h,
   V_HEAD_TOP: QF.headCalm.t, V_HEAD_BOT: QF.headCalm.t + QF.headCalm.h,
   V_MIN_TOP:  QF.minion.t,  V_MIN_BOT:  QF.minion.t + QF.minion.h,
-  V_PLATE_TOP: QF.plate.t, V_PLATE_BOT: QF.plate.t + QF.plate.h,
 
   /*
    * THE WAY OUT IS WHERE HER HEAD WAS.

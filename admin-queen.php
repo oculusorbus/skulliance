@@ -238,19 +238,18 @@ admin_chrome('queenroom');
      */
     body:       { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
     bodyHurt:   { u: 0.5000, t: 0.1320, h: 0.867, f: 0 },
-    plate:      { u: 0.4970, t: 0.1490, h: 0.266, f: 0 },
     headCalm:   { u: 0.4942, t: 0.0058, h: 0.245, f: 0 },
     headRage:   { u: 0.4763, t: 0.0174, h: 0.219, f: 0 },
     minion:     { u: 0.1897, t: 0.1812, h: 0.734, f: 0 },
     minionHead: { u: 0.2400, t: 0.0915, h: 0.198, f: 1 }
   };
   var START = JSON.parse(JSON.stringify(LAYOUT));
-  var LABEL = { body:'Body', bodyHurt:'Damaged', plate:'Breastplate',
+  var LABEL = { body:'Body', bodyHurt:'Damaged',
                 headCalm:'Head calm', headRage:'Head rage', minion:'Minion',
                 minionHead:'Minion head' };
   /* Top of the stack first, so a tap on an overlap picks the thing the
      eye thinks it picked. */
-  var Z = ['headRage','headCalm','minionHead','plate',
+  var Z = ['headRage','headCalm','minionHead',
            'minion','bodyHurt','body'];
   var cur = 'body';
 
@@ -354,7 +353,6 @@ admin_chrome('queenroom');
    * comes down over the top of it the way a head does.
    */
   var ZI = { body: 10, bodyHurt: 10, minion: 10, minion2: 10,
-             plate: 20,
              minionHead: 30, minionHead2: 30, headCalm: 30, headRage: 30 };
   var SPRITE = { minion2: 'minion',                 /* same cutout, flipped */
                  minionHead: 'minionHeadL', minionHead2: 'minionHeadL' };
@@ -543,7 +541,6 @@ admin_chrome('queenroom');
          + ', U_MINION_R: ' + (1 - LAYOUT.minion.u).toFixed(3));
     o.push('V_BODY_TOP: ' + LAYOUT.body.t.toFixed(3) + ', V_BODY_H: ' + LAYOUT.body.h.toFixed(3));
     o.push('V_HEAD_TOP: ' + LAYOUT.headCalm.t.toFixed(3) + ', V_HEAD_H: ' + LAYOUT.headCalm.h.toFixed(3));
-    o.push('V_PLATE_TOP: ' + LAYOUT.plate.t.toFixed(3) + ', V_PLATE_H: ' + LAYOUT.plate.h.toFixed(3));
     o.push('V_MIN_TOP: ' + LAYOUT.minion.t.toFixed(3) + ', V_MIN_H: ' + LAYOUT.minion.h.toFixed(3));
     o.push('V_MHEAD_TOP: ' + LAYOUT.minionHead.t.toFixed(3)
          + ', V_MHEAD_H: ' + LAYOUT.minionHead.h.toFixed(3)

@@ -2587,58 +2587,25 @@ View.prototype.drawQueen = function () {
     fig(hurt ? 'bodyHurt' : 'body', A.get(hurt ? 'bodyHurt' : 'body'),
         { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
 
-    /* The breastplate, over the chest the body already paints, while
-       she is still wearing it. */
-    if (s.phase === 'fade' || s.phase === 'court' || s.phase === 'plate') {
-      /*
-       * AND IT SHAKES WITH HER, NOT ON ITS OWN.
-       *
-       * The plate had a shake of its own and it tore the drawing: "it
-       * reveals the shift in the line art from the body underneath."
-       * The plate is painted over the same chest the body paints, so
-       * they have to move as one thing. Body, plate and head now take
-       * the same jitter, which is also what a hit on armour does to
-       * the person wearing it.
-       */
-      var pk = bk;                 /* her shake, not the plate's own */
-      var jx = bjx, jy = bjy;
-      if (s.ring > 0) {
-        /* A SOFT HIT RINGS. The plate flashes and nothing else happens,
-           which is the only feedback that says right place, not hard
-           enough, without a sentence. */
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        fig('plate', A.get('plate'), { alpha: Math.min(0.9, s.ring * 2.2),
-                                       knock: [jx, jy] });
-        ctx.restore();
-      }
-      fig('plate', A.get('plate'), { alpha: 1, knock: [jx, jy] });
-
-      /* And the dome that took it flares, so which bumper fired is
-         readable from across the table. */
-      if (pk > 0 && s.ring >= 0) {
-        var dm = QX.DOMES[s.ringAt || 0];
-        var dx2 = this.px(dm[0]) + jx * PPU;
-        var dy2 = this.py(y0 + dm[1]) - jy * PPU;
-        var dr = QX.DOME_R * PPU * (1.25 + 0.5 * (1 - pk / 0.34));
-        var dg = ctx.createRadialGradient(dx2, dy2, 0, dx2, dy2, dr);
-        dg.addColorStop(0,   'rgba(255,226,190,' + (0.60 * pk / 0.34).toFixed(3) + ')');
-        dg.addColorStop(0.5, 'rgba(226,120,70,'  + (0.26 * pk / 0.34).toFixed(3) + ')');
-        dg.addColorStop(1,   'rgba(160,40,30,0)');
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = dg;
-        ctx.beginPath(); ctx.arc(dx2, dy2, dr, 0, 7); ctx.fill();
-        ctx.restore();
-      }
-    }
+    /*
+     * THERE IS NO BREASTPLATE LAYER ANY MORE.
+     *
+     * It was a separate sprite painted over the chest the body already
+     * paints, and once it stopped moving on its own there was nothing
+     * left for it to do: composited at game size, body and body+plate
+     * are the same picture. What tells the phases apart is the BODY --
+     * closed chest, then the open one with the iris burning in it --
+     * which is a stronger read than an overlay quietly vanishing.
+     *
+     * The art stays in the module. Retiring a layer is not the same as
+     * throwing the piece away.
+     */
 
     /*
-     * HER FACE LAST, OVER THE PLATE AND THE BODY BOTH.
+     * HER FACE LAST, OVER THE BODY.
      *
      * The cutout carries the throat and the top of the collar, which
-     * is what joins it to her -- under the breastplate, the plate's
-     * own collar cuts the throat off and the join stops reading.
+     * is what joins it to her.
      *
      * The two heads are different shapes, the screaming one taller for
      * its width because the jaw is open, so each is placed on its own
