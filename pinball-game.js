@@ -2571,11 +2571,16 @@ View.prototype.drawQueen = function () {
        * The room she was guarding is still a room with her in it.
        */
       var tt = 1 - Math.max(0, s.t) / g.QN_SHATTER;
-      drop = tt * tt * 0.035;
-      var conv = Math.max(0, 1 - tt * 1.3);
-      bjx += Math.sin(g.clock * 53) * conv * 0.16;
-      bjy += Math.cos(g.clock * 41) * conv * 0.10;
+      /* The convulsion is violent at the instant it starts and is
+         over well before the phase is: she thrashes, then stops. What
+         is left after that is the sag, which does not come back. */
+      var conv = Math.max(0, 1 - tt * 1.8);
+      bjx += Math.sin(g.clock * 53) * conv * conv * 0.18;
+      bjy += Math.cos(g.clock * 41) * conv * conv * 0.11;
     }
+    /* Carried by state, so every beat after the kill draws her where
+       she fell rather than standing her back up -- see s.sag. */
+    drop += (s.sag || 0);
     /*
      * THE TWO BODIES SHARE ONE FOOTPRINT. Intact and ruined are the
      * same figure in the same pose, so both are hung between the same

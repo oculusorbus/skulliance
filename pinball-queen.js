@@ -275,6 +275,7 @@ var QX = {
     [0.5699,0.0160]
   ],
   HEAD_KICK: 9.5,
+  SAG: 0.055,          /* how far a dead queen settles, as a fraction of the board */
   NUDGE_BUDGET: 4.2,   /* u/s of shove a ball can take in here, see startQueen */
   /* THREE, like the Seraphim's. "This is pretty cohesive but easier
      than the previous boss." Four was set when the plate returned every
@@ -411,7 +412,14 @@ Table.prototype.buildQueen = function () {
  * ------------------------------------------------------------------ */
 Pinball.prototype.QN_FADE    = 1.5;
 Pinball.prototype.QN_WAKE    = 1.7;   /* the plate goes and she stands up */
-Pinball.prototype.QN_SHATTER = 1.8;   /* her body comes apart */
+/*
+ * LONGER, AND IT ENDS SOMEWHERE. "The kill animation should imply
+ * something more drawn out. It just needs to relay the kill and then
+ * the player can focus on the hole shot." Two and a half seconds of
+ * dying, and then a body that stays dead in the position it died in --
+ * see s.sag.
+ */
+Pinball.prototype.QN_SHATTER = 2.5;   /* her body gives out */
 Pinball.prototype.QN_WIN     = 2.1;   /* the room comes down */
 
 Pinball.prototype.inQueen = function () { return !!(this.qn && this.qn.live); };
@@ -470,6 +478,7 @@ Pinball.prototype.startQueen = function () {
        chest is open. Unlike the minions who can be decapitated at any
        point." Struck before that she only gets angry. */
     head: 0, headOff: false, rage: 0, neck: 0, headFly: null, lit: 0, litSoft: 0,
+    sag: 0,                           /* how far she has gone down, for good */
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
@@ -1128,7 +1137,24 @@ Pinball.prototype.stepQueen = function (dt) {
   }
   if (s.phase === 'shatter') {
     s.t -= dt;
-    this.shake = Math.max(this.shake, 34 * Math.max(0, 1 - (1 - s.t / this.QN_SHATTER) * 1.1) + 4);
+    /*
+     * SHE GOES DOWN AND STAYS DOWN.
+     *
+     * "She initially starts to fall slowly but then pops back for the
+     * hole to reveal... the player was expecting something else and
+     * then it was abandoned mid animation." The fall was computed from
+     * the phase timer, so when the timer ran out the number went back
+     * to zero and she stood up again at the exact moment she was
+     * supposed to be dead.
+     *
+     * So the sag is STATE, not a function of a countdown: it eases
+     * toward its resting depth, never comes back, and every beat after
+     * this one draws her at it. A death that un-happens is worse than
+     * no death animation at all.
+     */
+    var gone = 1 - Math.max(0, s.t) / this.QN_SHATTER;
+    s.sag += (QX.SAG - s.sag) * Math.min(1, dt * 2.4);
+    this.shake = Math.max(this.shake, 34 * Math.max(0, 1 - gone * 1.1) + 4);
     if (s.t <= 0) {
       s.phase = 'exit';
       this.thawTable();
