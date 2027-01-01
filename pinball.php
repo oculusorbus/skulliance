@@ -275,7 +275,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="1">1</button>
 						<button type="button" data-key="2">2</button>
 						<button type="button" data-key="3">3</button>
-						<button type="button" data-key="4" class="boss">SERAPH</button>
+						<button type="button" data-key="4" class="boss">OPHAN</button>
 						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
 						<span class="warn">these void the run</span>
@@ -1368,7 +1368,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			   "BOSS" over two different rooms is the readout telling you
 			   less the further you get. */
 			$deck.textContent = (fl >= 4) ? 'QUEEN'
-			                  : (fl === 3) ? 'SERAPH'
+			                  : (fl === 3) ? 'OPHAN'
 			                  : (fl + 1) + '  x' + [1, 2, 3][fl];
 		}
 		$pl.style.width = (game.ready ? game.plunger * 100 : 0) + '%';

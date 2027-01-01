@@ -186,6 +186,25 @@ var SX = {
      one touch reads as four. */
   GAP: 0.20
 };
+/*
+ * THE NAMES THE PLAYER SEES, AND WHY THEY ARE NOT THE FILE'S.
+ *
+ * This boss was called the Seraphim before the art existed. What got
+ * drawn is a skull that opens into a single mechanical EYE, guarded by
+ * two wheels of blades -- which is not a seraph at all. Wheels covered
+ * in eyes are OPHANIM, so the angelic instinct was right and the rank
+ * was wrong. He is THE OPHAN.
+ *
+ * And his room was announced as "the sarcophagus", which is the name of
+ * the whole game: "calling the level itself sarcophagus when the game
+ * is named that is a little bit ambiguous. Originally I thought that
+ * was going to be the only boss, but now we have two sets of bosses."
+ * The room is THE OSSUARY.
+ *
+ * The file names, the `sx` prefix and Pinball.SX keep the old word on
+ * purpose. Renaming a hundred identifiers to match a callout is how a
+ * rename turns into a bug; the player never reads an identifier.
+ */
 Pinball.SX = SX;
 
 /**
@@ -460,7 +479,7 @@ Pinball.prototype.startSeraphim = function () {
   this.freezeTable();
   this.shake = 22;
   this.events.push({ type: 'sxEnter' });
-  this.talk('THE SARCOPHAGUS OPENS', 3.2);
+  this.talk('THE OSSUARY OPENS', 3.2);
   /* If nothing asked for it on the way here -- a jump from the admin
      key, a reload mid-fight -- ask now. It arrives a beat late and the
      figures fade in; the room opens either way. */
@@ -563,7 +582,7 @@ Pinball.prototype.sxFell = function () {
   this.shake = 30;
   this.jolt(12);
   this.events.push({ type: 'sxWin' });
-  this.talk('THE SERAPHIM FALLS', 3.4);
+  this.talk('THE OPHAN FALLS', 3.4);
 };
 
 Pinball.prototype.endSeraphim = function (won) {
@@ -593,7 +612,7 @@ Pinball.prototype.endSeraphim = function (won) {
     this.floor = T.ROOM_SERAPH;
     var v2 = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v2);
-    this.bumpMult(15, 'THE SERAPHIM FALLS');
+    this.bumpMult(15, 'THE OPHAN FALLS');
     this.queenOpen = true;
     this.qnHeld = held;
     this.startQueen();
@@ -630,7 +649,7 @@ Pinball.prototype.endSeraphim = function (won) {
   if (won) {
     var v = 2000000 * (1 + (this.raidLevel || 0));
     this.add(v);
-    this.bumpMult(15, 'THE SERAPHIM FALLS');
+    this.bumpMult(15, 'THE OPHAN FALLS');
     /*
      * AND THE SERAPHIM WAS THE DOOR.
      *
@@ -1107,7 +1126,7 @@ Pinball.prototype.sxDrained = function () {
 Pinball.prototype.sxGoal = function () {
   var s = this.sx;
   if (!s || !s.live) return '';
-  if (s.phase === 'fade')     return 'THE SARCOPHAGUS OPENS';
+  if (s.phase === 'fade')     return 'THE OSSUARY OPENS';
   if (s.phase === 'face')     return 'BREAK THE FACE  ' + s.face + '/' + SX.FACE_HITS;
   if (s.phase === 'opening')  return 'IT SPLITS';
   if (s.phase === 'open')     return 'THE CORE  ' + s.open + '/' + SX.OPEN_HITS;
@@ -1119,7 +1138,7 @@ Pinball.prototype.sxGoal = function () {
   }
   if (s.phase === 'breaking') return 'IT COMES APART';
   if (s.phase === 'core')     return 'SHOOT THE CORE';
-  if (s.phase === 'won')      return 'THE SERAPHIM FALLS';
+  if (s.phase === 'won')      return 'THE OPHAN FALLS';
   return '';
 };
 

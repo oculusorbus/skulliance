@@ -34,15 +34,15 @@ The Warden is the table's boss, and killing him is **a qualified kill, not a luc
 
 The lock shot still pays while he is sealed. It just cannot open a door that is already open.
 
-## The Sarcophagus, and the Chamber Above It
+## The Ossuary, and the Chamber Above It
 
 Killing the Warden the third time does not end anything. It opens the lid.
 
-**The Sarcophagus** is a fourth room above the Vault, and the first boss on this table that is a fight rather than a target. The face has to be broken, then opened, then the rings that guard the core have to be stripped off it - five on the outer ring, four on the inner - before the core can be shot at all. You get four balls for that room alone, and a fifth if a Super Jackpot is lit when you arrive. They are not your game balls: the room borrows the balls you arrived with and gives them back on the way out, so reaching the boss costs you nothing and losing in there costs you the award, not your game.
+**The Ophan** waits in the Ossuary, a fourth room above the Vault, and he is the first boss on this table that is a fight rather than a target. He is a skull that opens into a single mechanical eye, guarded by two wheels of blades, which is where the name comes from: the ophanim are the wheels. The face has to be broken, then opened, then the rings that guard the core have to be stripped off it - five on the outer ring, four on the inner - before the core can be shot at all. You get four balls for that room alone, and a fifth if a Super Jackpot is lit when you arrive. They are not your game balls: the room borrows the balls you arrived with and gives them back on the way out, so reaching the boss costs you nothing and losing in there costs you the award, not your game.
 
 A run that used the admin level keys is marked and cannot post a score. Everything else counts.
 
-**The Queen's Chamber** is above that, and the only way in is through the Sarcophagus: take the core shot and you arrive in her room rather than back in the Vault. Four balls, because the room is harder.
+**The Queen's Chamber** is above that, and the only way in is through the Ossuary: take the core shot and you arrive in her room rather than back in the Vault. Four balls, because the room is harder.
 
 She sits flanked by two of her court, and their legs are the rails - the lane that runs around them is an orbit, so a shot up the side comes over the top and down the other flank. The court cannot be killed. Take a head off one, though, and that one stops throwing at you for the rest of the fight, which is the difference between a difficult shot and a decorative one.
 

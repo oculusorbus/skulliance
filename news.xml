@@ -33,13 +33,27 @@
     <language>en</language>
 
     <item>
+      <title>The boss above the Vault is the Ophan, and his room is the Ossuary</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2027-01-01-ophan-ossuary-names</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+      <category>Sarcophagus</category>
+      <description>Two names changed on the top of the table. The boss you reach by killing the Warden three times is the Ophan, and the room he is in is the Ossuary. Nothing about the fight changed, and the room used to share its name with the whole game, which made "I reached the Sarcophagus" mean two things.</description>
+      <content:encoded><![CDATA[Nothing about the fight has changed. Two names have.
+
+**The boss is the Ophan.** He was named before his art was drawn, and what got drawn is a skull that opens into a single mechanical eye, ringed by two turning wheels of blades. The ophanim are the wheels, so the name now describes the thing you are looking at.
+
+**His room is the Ossuary.** It used to be announced as the sarcophagus, which is also the name of the whole table, so "I reached the Sarcophagus" meant either the game or the floor. With a second boss above him now, that needed sorting out.]]></content:encoded>
+    </item>
+
+    <item>
       <title>The Queen's Chamber is open in Sarcophagus</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2027-01-01-sarcophagus-queens-chamber</guid>
       <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
       <category>Sarcophagus</category>
-      <description>There is a second boss above the Sarcophagus. Take the core shot that used to send you back to the Vault and you arrive in her chamber instead, with four balls to get through her. Her court flank her, their legs are the rails, and the lane around them is an orbit.</description>
-      <content:encoded><![CDATA[Beating the Sarcophagus used to drop you back in the Vault with your award. Take the core shot now and you land somewhere else.
+      <description>There is a second boss above the Ophan. Take the core shot that used to send you back to the Vault and you arrive in her chamber instead, with four balls to get through her. Her court flank her, their legs are the rails, and the lane around them is an orbit.</description>
+      <content:encoded><![CDATA[Beating the Ophan used to drop you back in the Vault with your award. Take the core shot now and you land somewhere else.
 
 **She is flanked by two of her court, and their legs are the rails.** The lane that runs around them is an orbit, so a shot up the side comes over the top and down the other flank. The court cannot be killed, and they would not be much use as rails if they could. Take a head off one, though, and that one stops throwing weapons at you for the rest of the fight.
 
