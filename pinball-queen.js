@@ -508,6 +508,10 @@ Pinball.prototype.startQueen = function () {
   this.shake = 24;
   this.events.push({ type: 'qnEnter' });
   this.talk("THE QUEEN'S CHAMBER", 3.2);
+  /* If nothing asked for it on the way here -- a jump from the admin
+     key, a reload mid-fight -- ask now. It arrives a beat late and the
+     figures fade in; the room opens either way. */
+  if (global.PBArt) global.PBArt.need('queen');
   if (global.PBQueenArt) global.PBQueenArt.preload();
 };
 

@@ -3573,6 +3573,25 @@ View.prototype.draw = function () {
   this.drawFeatures();
   /* The chamber's own objects, over its board and under the bats and
      the ball. Nothing draws when the fight is not running. */
+  /*
+   * AND THE BOSS ART IS ASKED FOR HERE, a floor or a fight ahead of
+   * when it is needed.
+   *
+   * The Seraphim's is wanted once the player is on the top floor or has
+   * a raid running, because that is the only place the Warden can be
+   * killed and the only way into his room. The Queen's is wanted the
+   * moment his fight starts, which buys her the thirty seconds of it.
+   *
+   * Cheap enough to sit in the frame: after the first call it is a
+   * property read. See pinball-art-lazy.js.
+   */
+  if (global.PBArt) {
+    var gg = this.g;
+    if (gg.floor >= Pinball.T.DECKS - 1 || gg.raidLevel || gg.sx) {
+      global.PBArt.need('seraphim');
+    }
+    if (gg.sx) global.PBArt.need('queen');
+  }
   this.drawSeraphim();
   this.drawQueen();
   /* Every deck's, not just the bottom one's -- on a stack the player

@@ -432,6 +432,10 @@ Pinball.prototype.startSeraphim = function () {
   this.shake = 22;
   this.events.push({ type: 'sxEnter' });
   this.talk('THE SARCOPHAGUS OPENS', 3.2);
+  /* If nothing asked for it on the way here -- a jump from the admin
+     key, a reload mid-fight -- ask now. It arrives a beat late and the
+     figures fade in; the room opens either way. */
+  if (global.PBArt) global.PBArt.need('seraphim');
   if (global.PBSeraphArt) global.PBSeraphArt.preload();
 };
 

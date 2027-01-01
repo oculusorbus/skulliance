@@ -597,30 +597,25 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-audio.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php if ($pb_admin): ?><script>window.PB_ADMIN = true;</script><?php endif; ?>
 <script src="pinball-sprites.js?v=<?php echo skl_asset_v(); ?>"></script>
-<?php /* THE CHAMBER ABOVE THE VAULT. Order matters: the room's numbers and
-         its art are data, pinball-seraphim.js reads them and registers
-         Pinball.SX, and the Table constructor asks for Pinball.SX when it
-         builds the fourth set of bats -- so all three have to be in before
-         pinball-game.js starts a game. */ ?>
-<script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
-<script src="pinball-seraphim-art.js?v=<?php echo skl_asset_v(); ?>"></script>
-<script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php
 /*
- * THE QUEEN'S CHAMBER, one room above the Seraphim's.
+ * THE TWO CHAMBERS ABOVE THE VAULT.
  *
- * LOADED FOR EVERYONE NOW. It was admin-only while it was being built,
- * because her door was shut and a phone should not download a room
- * nobody can open. The door is open: finishing the Seraphim carries the
- * player into her chamber, so the room has to be in the page before the
- * fight that leads to it.
+ * THEIR RULES LOAD HERE, THEIR PICTURES DO NOT. Order matters for the
+ * rules: each room registers Pinball.SX / Pinball.QX, and the Table
+ * constructor asks for both when it builds the fourth and fifth sets of
+ * bats and the chains that meet them -- so they have to be in before
+ * pinball-game.js starts a game.
  *
- * Same ordering rule as the Seraphim's: art and rules before
- * pinball-game.js, because the Table constructor asks for Pinball.QX
- * when it builds the fifth set of bats and the chains that meet them.
+ * The art is another megabyte and a half between them, and it is
+ * fetched when the player is actually on the way to a boss. See
+ * pinball-art-lazy.js for why, and the run() loop below for when.
  */
 ?>
-<script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script>window.PB_ASSET_V = <?php echo json_encode((string) skl_asset_v()); ?>;</script>
+<script src="pinball-art-lazy.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-seraphim-room.js?v=<?php echo skl_asset_v(); ?>"></script>
+<script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-queen.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
