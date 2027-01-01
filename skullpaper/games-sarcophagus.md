@@ -42,7 +42,7 @@ Killing the Warden the third time does not end anything. It opens the lid.
 
 A run that used the admin level keys is marked and cannot post a score. Everything else counts.
 
-**The Queen's Chamber** is above that, and the only way in is through the Ossuary: take the core shot and you arrive in her room rather than back in the Vault. Four balls, because the room is harder.
+**The Chambers** sit above that, and the only way in is through the Ossuary: take the core shot and you arrive in her room rather than back in the Vault. Four balls, because the room is harder.
 
 She sits flanked by two of her court, and their legs are the rails - the lane that runs around them is an orbit, so a shot up the side comes over the top and down the other flank. The court cannot be killed. Take a head off one, though, and that one stops throwing at you for the rest of the fight, which is the difference between a difficult shot and a decorative one.
 

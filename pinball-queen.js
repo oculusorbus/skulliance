@@ -507,7 +507,7 @@ Pinball.prototype.startQueen = function () {
   this.freezeTable();
   this.shake = 24;
   this.events.push({ type: 'qnEnter' });
-  this.talk("THE QUEEN'S CHAMBER", 3.2);
+  this.talk("THE CHAMBERS", 3.2);
   /* If nothing asked for it on the way here -- a jump from the admin
      key, a reload mid-fight -- ask now. It arrives a beat late and the
      figures fade in; the room opens either way. */
@@ -1331,7 +1331,7 @@ Pinball.prototype.qnDrained = function () {
 Pinball.prototype.qnGoal = function () {
   var s = this.qn;
   if (!s || !s.live) return '';
-  if (s.phase === 'fade')    return "THE QUEEN'S CHAMBER";
+  if (s.phase === 'fade')    return "THE CHAMBERS";
   if (s.phase === 'plate')   return 'BREAK THE PLATE - HIT IT HARD  '
                                   + s.plate + '/' + QX.PLATE_HP;
   if (s.phase === 'wake')    return 'SHE WAKES';
@@ -1348,6 +1348,6 @@ Pinball.prototype.qnGoal = function () {
   return '';
 };
 
-Pinball.QN_NAME = "THE QUEEN'S CHAMBER";
+Pinball.QN_NAME = "THE CHAMBERS";
 
 })(typeof window !== 'undefined' ? window : globalThis);

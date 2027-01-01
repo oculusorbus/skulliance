@@ -112,7 +112,7 @@ admin_chrome('queenroom');
 .aq-miss{color:#ff5c5c}
 </style>
 
-<h1 class="adm-h1">THE QUEEN'S CHAMBER - LAYOUT</h1>
+<h1 class="adm-h1">THE CHAMBERS - LAYOUT</h1>
 <p class="adm-note">
   Drag a piece to move it, or use the sliders. <b>Template</b> fades the original
   mockup in over the top, so matching it is something you can see rather than
