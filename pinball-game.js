@@ -2556,8 +2556,19 @@ View.prototype.drawQueen = function () {
      * is or how big. An overlay that moves on a state change is the
      * thing the whole template pass was about.
      */
+    /*
+     * SHE SHAKES WHEN THE HEART IS STRUCK, body and head as one piece.
+     * The plate had its own shake and she had none, so the better shot
+     * -- the one on the thing keeping her alive -- read as the weaker
+     * of the two. Slower than the plate's: armour rings and stops, a
+     * body keeps moving.
+     */
+    var bk = s.bodyShake || 0;
+    var bjx = bk ? Math.sin(g.clock * 44) * bk * 0.11 : 0;
+    var bjy = bk ? Math.cos(g.clock * 33) * bk * 0.07 : 0;
+
     fig(hurt ? 'bodyHurt' : 'body', A.get(hurt ? 'bodyHurt' : 'body'),
-        { alpha: bodyA, drop: drop });
+        { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
 
     /* The breastplate, over the chest the body already paints, while
        she is still wearing it. */
@@ -2620,7 +2631,7 @@ View.prototype.drawQueen = function () {
     var rage = (s.phase === 'core' || s.phase === 'shatter'
                 || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
     fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
-        { alpha: bodyA, drop: drop });
+        { alpha: bodyA, drop: drop, knock: [bjx, bjy] });
 
     /*
      * THE WOUND LIGHTS. IT IS NOT RINGED.
@@ -2640,7 +2651,8 @@ View.prototype.drawQueen = function () {
      * it belongs to the same picture as the rest of her.
      */
     if (s.phase === 'core') {
-      var cx = this.px(QX.CORE_X), cy = this.py(y0 + QX.CORE_Y);
+      var cx = this.px(QX.CORE_X) + bjx * PPU;
+      var cy = this.py(y0 + QX.CORE_Y) - bjy * PPU;
       var breathe = 0.74 + 0.26 * Math.sin(g.clock * 3.1);
       /* Sized off the ring drawn round the iris, not off the hit box,
          which is deliberately the more forgiving of the two. */

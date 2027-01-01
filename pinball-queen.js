@@ -208,7 +208,11 @@ var QX = {
 
   BAT_Y: 2.70,
 
-  PLATE_HP: 3,
+  /* FOUR, not three. "That feels much better. I think 3 hits may be too
+     few." With the domes throwing the ball back out instead of down the
+     middle, the phase got shorter as well as fairer -- three landed
+     almost as fast as they were aimed. */
+  PLATE_HP: 4,
   CORE_HP: 8,
   LIVES: 4,
 
@@ -393,7 +397,7 @@ Pinball.prototype.startQueen = function () {
   this.qn = {
     live: true, phase: 'fade', t: this.QN_FADE, clock: 0,
     lives: lives, livesMax: lives,
-    plate: 0, core: 0, plateShake: 0, ringAt: 0,
+    plate: 0, core: 0, plateShake: 0, bodyShake: 0, ringAt: 0,
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
@@ -632,6 +636,19 @@ Pinball.prototype.qnHitCore = function (ball) {
   this.add(QN_PTS.core);
   this.jolt(7);
   s.shake = 1.2;
+  /*
+   * AND SHE TAKES IT, VISIBLY.
+   *
+   * "Hitting the exposed heart doesn't shake like when hitting the
+   * breastplate." It did not: the plate's shake was the plate's, and
+   * once it was off there was nothing left to shake -- the better hit,
+   * on the thing actually keeping her alive, read as the weaker one.
+   *
+   * Her whole figure takes it now, head with body, because the heart
+   * is not a separate object bolted to her. A shade longer than the
+   * plate's, too: armour rings and stops, a body keeps moving.
+   */
+  s.bodyShake = 0.42;
   this.events.push({ type: 'qnCore', n: s.core, of: QX.CORE_HP });
   if (s.core < QX.CORE_HP) {
     this.talk('SHE FEELS IT - ' + s.core + '/' + QX.CORE_HP, 1.4);
@@ -673,6 +690,7 @@ Pinball.prototype.stepQueen = function (dt) {
   if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
   if (s.ring > 0)  s.ring  = Math.max(0, s.ring - dt * 3);
   if (s.plateShake > 0) s.plateShake = Math.max(0, s.plateShake - dt * 2.6);
+  if (s.bodyShake > 0)  s.bodyShake  = Math.max(0, s.bodyShake - dt * 2.1);
 
   /* Debris, wherever we are in the fight. */
   for (var d = s.shards.length - 1; d >= 0; d--) {
