@@ -715,8 +715,6 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
   m.knock = 0.26;
   m.knockAt = Math.random() * Math.PI * 2;
   this.add(QN_PTS.minion);
-  this.jolt(5);
-  s.shake = 1;
   /* It throws BECAUSE it was hit, which is what makes hitting one a
      decision rather than a free counter -- unless its head is off, and
      then it has nothing to aim with. */
@@ -733,6 +731,20 @@ Pinball.prototype.qnHitMinion = function (ball, m, i) {
  * back. It is feedback, not progress, and it keeps the order of the
  * fight intact: the plate is still the first thing that has to go.
  */
+/*
+ * ONE RULE FOR SHAKING, FROM HERE DOWN.
+ *
+ * "When you initially hit the queen on the breastplate, the minions
+ * shake too. I don't think the minions should shake when hitting the
+ * queen and vice versa."
+ *
+ * Right, and the cause was not her: jolt() raises the BOARD shake,
+ * which translates the whole canvas, so every hit on anything moved
+ * everything. A hit on a figure now moves that figure only -- her
+ * bodyShake, their knock -- and the board is shaken by room events:
+ * arriving, her waking, her coming apart, and losing a ball. The room
+ * moves when the room moves.
+ */
 Pinball.prototype.qnHitHead = function (ball, open) {
   var s = this.qn, y0 = T.ROOM_QUEEN * T.PITCH;
   var at = headAt('headCalm', false, y0);
@@ -746,7 +758,6 @@ Pinball.prototype.qnHitHead = function (ball, open) {
   s.lit = 0.25;
   s.litSoft = open ? 0 : 1;
   s.bodyShake = Math.max(s.bodyShake, 0.30);
-  this.jolt(5);
 
   if (!open) {
     this.events.push({ type: 'qnHeadRing' });
@@ -776,10 +787,8 @@ Pinball.prototype.qnHitHead = function (ball, open) {
                 vy: 5.6 + Math.random() * 1.8, rot: 0,
                 spin: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 3),
                 t: 0, life: 1.9 };
-  s.bodyShake = 0.55;
+  s.bodyShake = 0.72;
   this.add(QN_PTS.behead);
-  this.shake = Math.max(this.shake, 30);
-  this.jolt(11);
   this.qnShards(at[0], at[1], 9);
   this.events.push({ type: 'qnBehead' });
   this.talk('HER CROWN COMES OFF', 2.4);
@@ -803,7 +812,7 @@ Pinball.prototype.qnHitMinionHead = function (ball, i) {
   m.knock = 0.26;
   m.knockAt = Math.random() * Math.PI * 2;
   m.lit = 0.25;
-  this.jolt(4);
+  m.knock = 0.30;
 
   m.head++;
   this.add(QN_PTS.mhead);
@@ -812,12 +821,12 @@ Pinball.prototype.qnHitMinionHead = function (ball, i) {
 
   m.headOff = true;
   m.neck = 0.26;
+  m.knock = 0.40;
   m.headFly = { x: at[0], y: at[1], vx: (i > 0 ? -1 : 1) * (1.6 + Math.random() * 2.2),
                 vy: 4.4 + Math.random() * 1.6, rot: 0,
                 spin: (i > 0 ? -1 : 1) * (5 + Math.random() * 3),
                 t: 0, life: 1.7, mirror: i > 0 };
   this.add(QN_PTS.mbehead);
-  this.shake = Math.max(this.shake, 20);
   this.qnShards(at[0], at[1], 6);
   this.events.push({ type: 'qnMBehead' });
   this.talk('THAT ONE THROWS NOTHING NOW', 2.2);
@@ -897,15 +906,13 @@ Pinball.prototype.qnHitPlate = function (ball, speed, which) {
      * and wrong in weight.
      */
     s.ring = 0.35;
-    this.jolt(3);
     this.events.push({ type: 'qnRing' });
     this.talk('NOT HARD ENOUGH', 1.6);
     return;
   }
   s.plate++;
   this.add(QN_PTS.plate);
-  this.shake = Math.max(this.shake, 22);
-  this.jolt(9);
+  s.bodyShake = 0.46;              /* harder than a ring, still hers */
   this.qnShards(cx, cy, 3);
   this.events.push({ type: 'qnPlateHit', n: s.plate, of: QX.PLATE_HP });
   if (s.plate < QX.PLATE_HP) { this.talk('IT CRACKS', 1.8); return; }
@@ -914,7 +921,7 @@ Pinball.prototype.qnHitPlate = function (ball, speed, which) {
   s.phase = 'wake';
   s.t = this.QN_WAKE;
   this.freezeTable();
-  this.shake = 34;
+  this.shake = 34;                 /* a room beat: she stands up */
   this.qnShards(QX.PLATE_X, y0 + QX.PLATE_Y, 8);   /* the whole plate goes */
   this.events.push({ type: 'qnWake' });
   this.talk('SHE WAKES', 3.0);
@@ -932,8 +939,6 @@ Pinball.prototype.qnHitCore = function (ball) {
 
   s.core++;
   this.add(QN_PTS.core);
-  this.jolt(7);
-  s.shake = 1.2;
   /*
    * AND SHE TAKES IT, VISIBLY.
    *

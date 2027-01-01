@@ -2536,9 +2536,8 @@ View.prototype.drawQueen = function () {
     s._wash = Math.max(0, (wk - 0.45) / 0.55);
   } else { s._wash = 0; }
 
-  var jig = s.shake > 0 ? s.shake * 2.4 : 0;
-  var ox = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
-  var oy = jig ? (Math.random() - 0.5) * jig * PPU / 32 : 0;
+  /* s.shake was read here into an offset nothing ever used -- the
+     room's own shake has no picture. Her shake and their knock do. */
 
   /* --- HER ------------------------------------------------------- */
   /*
