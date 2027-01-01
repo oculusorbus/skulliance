@@ -607,23 +607,21 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 <script src="pinball-seraphim.js?v=<?php echo skl_asset_v(); ?>"></script>
 <?php
 /*
- * THE QUEEN'S CHAMBER, one room above the Seraphim's -- ADMIN ONLY while
- * it is being built.
+ * THE QUEEN'S CHAMBER, one room above the Seraphim's.
  *
- * Her door is shut either way (Pinball.QUEEN_LIVE), so a player who
- * loaded these could still never reach the room. They would just be
- * paying for it: the figures ship at source resolution, which is most of
- * a megabyte, and a phone should not download a room nobody can open.
+ * LOADED FOR EVERYONE NOW. It was admin-only while it was being built,
+ * because her door was shut and a phone should not download a room
+ * nobody can open. The door is open: finishing the Seraphim carries the
+ * player into her chamber, so the room has to be in the page before the
+ * fight that leads to it.
  *
- * Same ordering rule as the Seraphim's when it is loaded: art and rules
- * before pinball-game.js, because the Table constructor asks for
- * Pinball.QX when it builds the fifth set of bats.
+ * Same ordering rule as the Seraphim's: art and rules before
+ * pinball-game.js, because the Table constructor asks for Pinball.QX
+ * when it builds the fifth set of bats and the chains that meet them.
  */
 ?>
-<?php if ($pb_admin): ?>
 <script src="pinball-queen-art.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script src="pinball-queen.js?v=<?php echo skl_asset_v(); ?>"></script>
-<?php endif; ?>
 <script src="pinball-game.js?v=<?php echo skl_asset_v(); ?>"></script>
 <script>
 (function () {

@@ -277,12 +277,11 @@ var QX = {
   HEAD_KICK: 9.5,
   SAG: 0.055,          /* how far a dead queen settles, as a fraction of the board */
   NUDGE_BUDGET: 4.2,   /* u/s of shove a ball can take in here, see startQueen */
-  /* THREE, like the Seraphim's. "This is pretty cohesive but easier
-     than the previous boss." Four was set when the plate returned every
-     shot down the middle and half the lives went to the room rather
-     than to the fight. That is fixed, so the spare life is not owed any
-     more. */
-  LIVES: 3,
+  /* FOUR for the live room. It went to three while the fight was being
+     tuned and the court was doing nothing; with the court throwing
+     throughout and her weapons landing properly, four is what a player
+     meeting this room for the first time gets. */
+  LIVES: 4,
 
   HARD: 13.0,
   GAP: 0.22,
@@ -304,13 +303,13 @@ Pinball.QX = QX;
  *
  * WHAT THIS GATES IS THE DOOR, NOT THE ROOM. The chamber is still built
  * and the admin key still opens it, because that is where the alignment
- * work happens. What goes away is the only way a player could arrive:
- * beating the Seraphim sends them back to the Vault again, exactly as it
- * did before her chamber existed.
+ * work happened. It is open now: the Seraphim's core shot carries the
+ * player straight into her chamber, which is the only way in.
  *
- * To put it back: set this true. Nothing else moves.
+ * To close it again: set this false. Nothing else moves, and the admin
+ * key keeps working either way.
  */
-Pinball.QUEEN_LIVE = false;
+Pinball.QUEEN_LIVE = true;
 
 /* ------------------------------------------------------------------ *
  * BUILDING THE ROOM

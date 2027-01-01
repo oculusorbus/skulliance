@@ -34,6 +34,27 @@ The Warden is the table's boss, and killing him is **a qualified kill, not a luc
 
 The lock shot still pays while he is sealed. It just cannot open a door that is already open.
 
+## The Sarcophagus, and the Chamber Above It
+
+Killing the Warden the third time does not end anything. It opens the lid.
+
+**The Sarcophagus** is a fourth room above the Vault, and the first boss on this table that is a fight rather than a target. The face has to be broken, then opened, then the rings that guard the core have to be stripped off it - eight on the outer ring, six on the inner - before the core can be shot at all. You get three balls for that room alone. They are not your game balls: the room borrows the balls you arrived with and gives them back on the way out, so reaching the boss costs you nothing and losing in there costs you the award, not your game.
+
+A run that used the admin level keys is marked and cannot post a score. Everything else counts.
+
+**The Queen's Chamber** is above that, and the only way in is through the Sarcophagus: take the core shot and you arrive in her room rather than back in the Vault. Four balls, because the room is harder.
+
+She sits flanked by two of her court, and their legs are the rails - the lane that runs around them is an orbit, so a shot up the side comes over the top and down the other flank. The court cannot be killed. Take a head off one, though, and that one stops throwing at you for the rest of the fight, which is the difference between a difficult shot and a decorative one.
+
+She takes two things before she comes apart, and either order works:
+
+* **The breastplate, then the heart.** The two domes on her chest are bumpers. Hit them hard - a soft shot rings and does not count - and after four the plate gives and her chest opens. The thing burning inside is then the target.
+* **Her head.** It is armoured while the plate is on, and hitting it only makes her look at you. Once the chest is open, five hits take it off.
+
+The way out is the hole she leaves when her head comes off, and it only lights when both the heart and the head are done. Her body stays where it falls.
+
+Her court throw their weapons at you the whole time, faster with every crack in the plate, and she throws her own once the chest is open, faster the closer she is to dying. A weapon in the air will shove the ball off line. It cannot drain you on its own.
+
 ## Modes
 
 Five timed modes, taken in a fixed order because that order is the difficulty ramp - the first one is the only mode most players will ever see, so it has to be one they can finish:
