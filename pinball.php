@@ -278,7 +278,6 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="4" class="boss">OPHAN</button>
 						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
-						<span class="warn">these void the run</span>
 					</div>
 				<?php endif; ?>
 			</div>
@@ -410,7 +409,6 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-adm button:active { background:rgba(201,188,168,.26); transform:translateY(1px); }
 .pb-adm button.boss { border-color:#e8b14c; color:#e8b14c; }
 .pb-adm button.quiet { opacity:.72; }
-.pb-adm .warn { color:#e8b14c; font-size:.56rem; letter-spacing:.08em; opacity:.8; }
 /*
  * AND FLATTER ON A PHONE, BECAUSE THE SPACE IT TAKES IS PLAYFIELD.
  *
@@ -424,8 +422,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
  * not a mistake to design against.
  *
  * So on a phone the row loses 12px of height and the gap under it
- * closes: 34px tall becomes 22, the padding halves vertically, and the
- * warning drops to its own line only when it has to. They stay a
+ * closes: 34px tall becomes 22 and the padding halves vertically. They stay a
  * comfortable 34px WIDE and keep their full tap target horizontally,
  * which is the axis a thumb actually misses on.
  */
@@ -433,7 +430,6 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
   .pb-adm { gap:4px; margin-top:3px; }
   .pb-adm button { padding:3px 10px; min-height:22px; font-size:.58rem;
     line-height:1; border-radius:3px; }
-  .pb-adm .warn { font-size:.5rem; }
 }
 @media (max-width:560px) { .pb-keys { font-size:.52rem; } }
 .pb-ctl { display:flex; align-items:center; gap:10px; margin-top:8px; }
