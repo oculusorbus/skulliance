@@ -19,6 +19,34 @@
  */
 include_once 'db.php';
 
+/*
+ * AND THE SESSION IS RESTORED HERE, BECAUSE NOTHING ELSE ON THIS PAGE
+ * DOES IT.
+ *
+ * "The keys aren't working in browser for me to jump between levels."
+ * Measured on the live page: the document had no admin row, no queen
+ * scripts and no PB_ADMIN, while fetching the same URL a second later
+ * returned all three. The difference was not caching. It was that this
+ * page reads $_SESSION and never restores it.
+ *
+ * db.php starts a session when either cookie is present but does not
+ * refill it, and header.php includes nothing of its own -- so when
+ * PHPSESSID lapses and only the six-month SessionCookie survives, which
+ * is the normal state of an installed PWA left overnight, this page
+ * renders as a stranger. Every other page that touches the cookie
+ * restores it, so ARRIVING HERE FROM ANYWHERE ELSE worked and opening
+ * it cold did not, which is what made it look intermittent.
+ *
+ * Merged, never assigned -- a bare assign wipes whatever another page
+ * put in the session, and a malformed cookie nulls the whole thing.
+ * And no redirect on a missing cookie: this table is playable signed
+ * out, it just cannot post a score.
+ */
+if (!isset($_SESSION['logged_in']) && isset($_COOKIE['SessionCookie'])) {
+	$pb_sc = json_decode($_COOKIE['SessionCookie'], true);
+	if (is_array($pb_sc)) { $_SESSION = array_merge((array) $_SESSION, $pb_sc); }
+}
+
 if (isset($_SESSION['userData'])) {
 	$name = $_SESSION['userData']['username'] ?? $_SESSION['userData']['name'] ?? null;
 	if ($name === null) unset($name);
