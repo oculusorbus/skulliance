@@ -2731,6 +2731,72 @@ View.prototype.drawQueen = function () {
   }
 
   /*
+   * --- A STRUCK HEAD LIGHTS UP IN ITS OWN SHAPE ---------------------
+   *
+   * "Since we know the shape of the heads for the hit box, can we make
+   * them glow when hit like when hitting the individual hitboxes on
+   * the breastplate?" We do know it: the same traced outline the hit
+   * test uses, placed by the same numbers the sprite is placed by. So
+   * the glow is not a circle near the head, it is the head -- filled
+   * warm from the middle and rimmed along the edge it was hit on.
+   *
+   * On top of it the cutout is painted again additively, which lights
+   * the detail inside the silhouette rather than flooding it flat.
+   *
+   * Half strength while she is still armoured, the same rule the domes
+   * follow: the picture says whether the hit counted.
+   */
+  function headLight(key, sprite, poly, aspect, mirror, k, kn) {
+    if (!(k > 0)) return;
+    var L = QX.FIG[key];
+    if (!L) return;
+    var h = L.h * 9.00 * PPU, w = h * aspect;
+    var u = mirror ? (1 - L.u) : L.u;
+    var cx = self.px(u * T2.W) + (kn ? kn[0] * PPU : 0);
+    var cy = self.py((1 - (L.t + L.h / 2)) * 9.00 + y0) - (kn ? kn[1] * PPU : 0);
+    var flip = mirror ? !L.f : !!L.f;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.beginPath();
+    for (var i = 0; i < poly.length; i++) {
+      var fx = poly[i][0], fy = poly[i][1];
+      if (flip) fx = 1 - fx;
+      var px2 = cx - w / 2 + fx * w, py2 = cy - h / 2 + fy * h;
+      if (i) ctx.lineTo(px2, py2); else ctx.moveTo(px2, py2);
+    }
+    ctx.closePath();
+    var gd = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.6);
+    gd.addColorStop(0,   'rgba(255,238,206,' + (0.55 * k).toFixed(3) + ')');
+    gd.addColorStop(0.6, 'rgba(228,150,92,'  + (0.26 * k).toFixed(3) + ')');
+    gd.addColorStop(1,   'rgba(150,50,30,0)');
+    ctx.fillStyle = gd;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, 2.4 * LW);
+    ctx.strokeStyle = 'rgba(255,246,226,' + (0.5 * k).toFixed(3) + ')';
+    ctx.stroke();
+    var im = A.get(sprite);
+    if (im) {
+      ctx.globalAlpha = 0.45 * k;
+      if (flip) { ctx.translate(cx, cy); ctx.scale(-1, 1); ctx.translate(-cx, -cy); }
+      ctx.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+    }
+    ctx.restore();
+  }
+  if (!s.headOff) {
+    /* The CALM cutout lights, whichever face is showing: the outline
+       was traced off that one, and the screaming head is a different
+       shape -- painting it into this rect would stretch it. */
+    headLight('headCalm', 'headCalm',
+              QX.HEAD_POLY, QX.HEAD_ASPECT, false,
+              (s.lit || 0) / 0.25 * (s.litSoft ? 0.45 : 1), [bjx, bjy]);
+  }
+  for (var lt = 0; lt < s.court.length; lt++) {
+    if (s.court[lt].headOff) continue;
+    headLight('minionHead', 'minionHeadL', QX.MHEAD_POLY, QX.MHEAD_ASPECT,
+              lt > 0, (s.court[lt].lit || 0) / 0.25, g.qnKnock(s.court[lt]));
+  }
+
+  /*
    * --- HEADS IN THE AIR, AND THE NECKS THEY LEFT --------------------
    *
    * A decapitation is a thing that happens, not a sprite that stops

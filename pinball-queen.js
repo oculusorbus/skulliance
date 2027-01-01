@@ -469,14 +469,14 @@ Pinball.prototype.startQueen = function () {
        the chest is open -- "the queen can't be decapitated until her
        chest is open. Unlike the minions who can be decapitated at any
        point." Struck before that she only gets angry. */
-    head: 0, headOff: false, rage: 0, neck: 0, headFly: null,
+    head: 0, headOff: false, rage: 0, neck: 0, headFly: null, lit: 0, litSoft: 0,
     /* Two of them, mirrored, out of step so they never line up. */
     /* Two of them, standing where the template stands them. */
     court: [
       { side: -1, base: QX.U_MINION_L * T.W, hp: 1, knock: 0, dead: 0,
-        roused: false, head: 0, headOff: false, neck: 0, headFly: null },
+        roused: false, head: 0, headOff: false, neck: 0, headFly: null, lit: 0 },
       { side:  1, base: QX.U_MINION_R * T.W, hp: 1, knock: 0, dead: 0,
-        roused: false, head: 0, headOff: false, neck: 0, headFly: null }
+        roused: false, head: 0, headOff: false, neck: 0, headFly: null, lit: 0 }
     ],
     lastHit: -9, lastPlate: -9, lastHead: -9, volleyAt: 0, lostAt: -9,
     courtAt: 2.2, courtWho: 0,        /* the court's own rhythm */
@@ -738,6 +738,13 @@ Pinball.prototype.qnHitHead = function (ball, open) {
   var at = headAt('headCalm', false, y0);
   this.qnKickOff(ball, at[0], at[1], QX.HEAD_KICK);
   s.rage = 0.9;                       /* the brief angry face */
+  /* AND THE HEAD ITSELF LIGHTS, in its own shape -- the outline is
+     traced, so the glow can be the head rather than a circle near it.
+     Half strength while she is still armoured, the same way a soft
+     hit on a dome flares at half: the picture says whether it
+     counted. */
+  s.lit = 0.25;
+  s.litSoft = open ? 0 : 1;
   s.bodyShake = Math.max(s.bodyShake, 0.30);
   this.jolt(5);
 
@@ -795,6 +802,7 @@ Pinball.prototype.qnHitMinionHead = function (ball, i) {
   this.qnKickOff(ball, at[0], at[1], QX.HEAD_KICK);
   m.knock = 0.26;
   m.knockAt = Math.random() * Math.PI * 2;
+  m.lit = 0.25;
   this.jolt(4);
 
   m.head++;
@@ -1001,6 +1009,12 @@ Pinball.prototype.stepQueen = function (dt) {
   if (s.bodyShake > 0)  s.bodyShake  = Math.max(0, s.bodyShake - dt * 2.1);
   if (s.rage > 0)       s.rage       = Math.max(0, s.rage - dt);
   if (s.neck > 0)       s.neck       = Math.max(0, s.neck - dt * 3);
+  if (s.lit > 0)        s.lit        = Math.max(0, s.lit - dt * 4);
+  for (var li = 0; li < s.court.length; li++) {
+    if (s.court[li].lit > 0) {
+      s.court[li].lit = Math.max(0, s.court[li].lit - dt * 4);
+    }
+  }
   /* The heads that have left: thrown clear, falling, spinning. Same
      gravity the shards use, because they are the same event. */
   var flies = [s.headFly, s.court[0].headFly, s.court[1].headFly];
