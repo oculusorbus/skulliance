@@ -87,10 +87,9 @@ var NUDGE_MAX  = 0.95;       /* u/s, hard ceiling per hit */
  * consequence -- and it comes from the per-hit clamp, not from here.
  */
 var NUDGE_BUDGET = 1.5;      /* u/s of accumulated delta-v */
-/* A boss weapon's hit knocks the ball back the way the weapon came, like a
-   slingshot: the ball leaves at least this fast per unit of weight, measured
-   against the weapon's own direction. A ball already going that way faster
-   keeps its speed. */
+/* A boss weapon's hit throws the ball off the weapon, like a slingshot: the
+   ball leaves along the line from the weapon's centre at least this fast per
+   unit of weight, or as fast as it came in if that is faster. */
 var KNOCK_BACK = 4.5;
 var NUDGE_DECAY  = 2.6;      /* budget recovered per second */
 
@@ -260,20 +259,20 @@ Pinball.prototype.stepBullets = function (dt) {
        * speed, clamped, so no accumulation of them can ever add up to a
        * drain.
        *
-       * THE KNOCK. A boss's weapon is heavy enough to send the ball back
-       * the way it came: the ball's speed along the opposite of the
-       * weapon's travel is raised to KNOCK_BACK per unit of weight, and its
-       * sideways speed is kept. The budget does not apply; the push is a
-       * fixed hit, not an accumulation.
+       * THE KNOCK. A boss's weapon is heavy enough to turn the ball around:
+       * the ball's speed along the line from the weapon's centre is
+       * reflected, and raised to KNOCK_BACK per unit of weight if it was
+       * slower. Sideways speed is kept. The budget does not apply; the push
+       * is a fixed hit, not an accumulation.
        */
       var v = ball.getLinearVelocity();
       var w = b.push || 1;
       if (w > 1) {
-        var ud = Math.hypot(b.vx, b.vy) || 1;
-        var kx = -b.vx / ud, ky = -b.vy / ud;
-        var along = v.x * kx + v.y * ky;
-        var dk = Math.max(KNOCK_BACK * w - along, 0);
-        ball.setLinearVelocity(Vec2(v.x + kx * dk, v.y + ky * dk));
+        var nx = p.x - b.x, ny = p.y - b.y, nl = Math.hypot(nx, ny) || 1;
+        nx /= nl; ny /= nl;
+        var vn = v.x * nx + v.y * ny;
+        var dn = Math.max(Math.abs(vn), KNOCK_BACK * w) - vn;
+        ball.setLinearVelocity(Vec2(v.x + nx * dn, v.y + ny * dn));
       } else {
         var spent = ball._nudge || 0;
         var budget = this.nudgeBudget || NUDGE_BUDGET;
