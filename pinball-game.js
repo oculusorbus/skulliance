@@ -2453,7 +2453,7 @@ View.prototype.drawScare = function () {
      when she is closest and the scare ends. */
   var q = Math.min(1, Math.max(0, (p - 0.12) / 0.88)), crest = H * 0.08;
   var tc = 1 / (1 + Math.SQRT1_2);
-  var yTop = crest + (H * 0.86 - crest) * Math.pow((q - tc) / tc, 2) - H * 0.10 * q * q;
+  var yTop = crest + (H * 0.86 - crest) * Math.pow((q - tc) / tc, 2) - H * 0.35 * Math.pow(q, 4);
   ctx.save();
   ctx.globalAlpha = a;
   ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, yTop, w, h);
