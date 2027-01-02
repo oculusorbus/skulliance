@@ -282,8 +282,8 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="4" class="boss">OPHAN</button>
 						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
 						<button type="button" data-key="6" class="quiet">SCARE</button>
-						<button type="button" data-key="0" class="quiet">ALIGN</button>
 						<button type="button" id="pb-eye-preview" class="quiet">EYE</button>
+						<button type="button" data-key="0" class="quiet far">ALIGN</button>
 					</div>
 				<?php endif; ?>
 			</div>
@@ -421,6 +421,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 .pb-adm button:active { background:rgba(201,188,168,.26); transform:translateY(1px); }
 .pb-adm button.boss { border-color:#e8b14c; color:#e8b14c; }
 .pb-adm button.quiet { opacity:.72; }
+.pb-adm button.far { margin-left:auto; }
 /*
  * AND FLATTER ON A PHONE, BECAUSE THE SPACE IT TAKES IS PLAYFIELD.
  *
