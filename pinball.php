@@ -372,9 +372,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 #pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none;
   image-rendering: pixelated; image-rendering: -moz-crisp-edges; }
 
-.pb-eye { position:absolute; inset:0; z-index:2; background:#000; cursor:pointer; }
+.pb-eye { position:absolute; inset:0; z-index:2; background:#000; cursor:pointer; overflow:hidden; }
 .pb-eye[hidden] { display:none !important; }
-.pb-eye video { width:100%; height:100%; object-fit:cover; display:block;
+.pb-eye video { position:absolute; left:-2px; top:-2px; width:calc(100% + 4px); height:calc(100% + 4px);
+  object-fit:cover; display:block;
   filter:grayscale(.8) sepia(.3) saturate(.9) contrast(1.05) brightness(.92); }
 .pb-eye-skip { position:absolute; right:8px; bottom:6px; font:.56rem/1 'Courier New',monospace;
   letter-spacing:.08em; color:#c9bca8; opacity:.6; }
