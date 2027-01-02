@@ -2448,14 +2448,14 @@ View.prototype.drawScare = function () {
   var h = H * 0.05 * Math.pow(34, Math.pow(p, 2.2));
   var w = h * (im.width / im.height);
   var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
-  /* She crouches low, then leaves on one parabola: up to a crest, and back
-     down through the same curve into the middle. */
-  var q = Math.max(0, (p - 0.12) / 0.88), tc = 0.58, top = H * 0.10, y;
-  if (q < tc) y = top + (H * 0.86 - top) * Math.pow((q - tc) / tc, 2);
-  else y = top + (H / 2 - top) * Math.pow((q - tc) / (1 - tc), 2);
+  /* She crouches low, then leaves on one parabola. The head is what is
+     tracked: it crests just inside the top edge and lands at the middle. */
+  var q = Math.max(0, (p - 0.12) / 0.88), tc = 0.58, crest = H * 0.08, yTop;
+  if (q < tc) yTop = crest + (H * 0.86 - crest) * Math.pow((q - tc) / tc, 2);
+  else yTop = crest + (H / 2 - crest) * Math.pow((q - tc) / (1 - tc), 2);
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, y - h / 2, w, h);
+  ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, yTop, w, h);
   ctx.restore();
 };
 
