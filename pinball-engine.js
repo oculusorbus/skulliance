@@ -1256,7 +1256,7 @@ Table.prototype.buildUpper = function (deck) {
      * rests against that edge rather than floating above it. It used to sit
      * at yBot, the bottom of the whole cabinet, well below the pipes.
      */
-    this.chain([Vec2(W, -0.45), Vec2(W - LANE_IN, -0.45)], MAT.wall, 'lane-floor');
+    this.chain([Vec2(W, -0.52), Vec2(W - LANE_IN, -0.52)], MAT.wall, 'lane-floor');
   }
 
   this.spire(deck, top, S);
