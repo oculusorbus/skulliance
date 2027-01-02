@@ -2447,10 +2447,11 @@ View.prototype.drawScare = function () {
   var H = this.viewH * PPU;
   var h = H * 0.05 * Math.pow(34, Math.pow(p, 2.2));
   var w = h * (im.width / im.height);
-  var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+  var a = p < 0.9 ? 1 : 1 - (p - 0.9) / 0.1;
   /* She crouches low, then leaves on one parabola. The head is what is
-     tracked: it crests just inside the top edge and lands at the middle. */
-  var q = Math.max(0, (p - 0.12) / 0.88), tc = 0.58, crest = H * 0.08, yTop;
+     tracked: it crests just inside the top edge, lands at the middle by
+     85% of the run, and holds there while she grows and fades out. */
+  var q = Math.min(1, Math.max(0, (p - 0.12) / 0.73)), tc = 0.58, crest = H * 0.08, yTop;
   if (q < tc) yTop = crest + (H * 0.86 - crest) * Math.pow((q - tc) / tc, 2);
   else yTop = crest + (H / 2 - crest) * Math.pow((q - tc) / (1 - tc), 2);
   ctx.save();
