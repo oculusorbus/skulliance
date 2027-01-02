@@ -2438,12 +2438,22 @@ View.prototype.drawSeraphimPips = function () {
 /* Her jump scare on a rematch: she comes at the screen upright and grows
    past its edges. Drawn last, over every layer, so nothing hides her. */
 View.prototype.drawScare = function () {
-  var g = this.g, s = g.qn;
-  if (!s || !s.scare || !(s.t > g.QN_FADE)) return;
+  var g = this.g, s = g.qn, p, preview = false;
+  if (g.scareAt) {
+    p = (performance.now() - g.scareAt) / 1000 / g.QN_SCARE;
+    if (p >= 1) { g.scareAt = 0; return; }
+    preview = true;
+  } else {
+    if (!s || !s.scare || !(s.t > g.QN_FADE)) return;
+    p = (g.QN_FADE + s.scare - s.t) / s.scare;
+  }
   var im = global.PBScareArt && global.PBScareArt.get();
   if (!im) return;
-  var p = (g.QN_FADE + s.scare - s.t) / s.scare;
   var ctx = this.ctx;
+  if (preview) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, this.px(Pinball.T.W), this.py(0));
+  }
   var h = this.viewH * PPU * 0.05 * Math.pow(34, Math.pow(p, 1.4));
   var w = h * (im.width / im.height);
   var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;

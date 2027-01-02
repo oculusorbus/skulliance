@@ -277,6 +277,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="3">3</button>
 						<button type="button" data-key="4" class="boss">OPHAN</button>
 						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
+						<button type="button" data-key="6" class="quiet">SCARE</button>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
 					</div>
 				<?php endif; ?>
@@ -988,6 +989,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			sx.inner = Pinball.SX.INNER_HITS;
 			sx.rO = 0; sx.rI = 0;
 			game.talk('ADMIN - ONE SHOT FROM THE QUEEN', 2.6);
+		});
+
+		/* Plays her rematch jump scare on its own, over whatever is on the
+		   table, so the animation can be seen without beating the Queen. */
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '6') return;
+			e.preventDefault();
+			game.scareAt = performance.now();
+			game.events.push({ type: 'qnScare' });
 		});
 
 		document.addEventListener('keydown', function (e) {
