@@ -1971,6 +1971,12 @@ function qnHeartDone() {
 }
 
 /* She stands up. */
+function qnScare() {
+  if (!ctx) return;
+  noise({ type: 'highpass', f: 1800, q: 0.7, d: 0.4, g: 0.7, a: 0.0004, bus: mechBus, prio: 12 });
+  tone({ w: 'sawtooth', f: QN_ROOT * 0.5, f2: QN_ROOT * 0.125, a: 0.002, d: 1.0, g: 0.8, lp: 700, bus: mechBus, prio: 12 });
+}
+
 function qnWake() {
   if (!ctx) return;
   duck(0.25, 1.6, 0.9);
@@ -2111,6 +2117,7 @@ PBAudio.event = function (e, game) {
     case 'sxOut':       sxOut(); break;
     /* The Queen's court. A fifth above the Seraphim -- see the block. */
     case 'qnEnter':     qnEnter(); break;
+    case 'qnScare':     qnScare(); break;
     case 'qnMinion':    qnMinion(e.hp); break;
     case 'qnMinionDown':qnMinionDown(); break;
     case 'qnThrow':     qnThrow(e.kind); break;

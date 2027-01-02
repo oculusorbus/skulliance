@@ -410,6 +410,7 @@ Table.prototype.buildQueen = function () {
  * THE FIGHT
  * ------------------------------------------------------------------ */
 Pinball.prototype.QN_FADE    = 1.5;
+Pinball.prototype.QN_SCARE   = 1.1;   /* her rematch jump scare, ahead of the fade */
 Pinball.prototype.QN_WAKE    = 1.7;   /* the plate goes and she stands up */
 /*
  * LONGER, AND IT ENDS SOMEWHERE. "The kill animation should imply
@@ -550,11 +551,13 @@ Pinball.prototype.qnCourtWhole = function () {
 Pinball.prototype.qnRise = function () {
   var s = this.qn;
   s.phase = 'fade';
-  s.t = this.QN_FADE;
+  s.scare = this.QN_SCARE;
+  s.t = this.QN_FADE + s.scare;
   s.plate = 0; s.core = 0; s.head = 0; s.headOff = false;
   s.rage = 0; s.neck = 0; s.headFly = null; s.lit = 0; s.litSoft = 0;
   s.bodyShake = 0; s.sag = 0;
   this.talk('SHE RISES', 2.4);
+  this.events.push({ type: 'qnScare' });
 };
 
 Pinball.prototype.endQueen = function (won) {
@@ -1088,8 +1091,10 @@ Pinball.prototype.stepQueen = function (dt) {
   /* --- the beats that are not played ----------------------------- */
   if (s.phase === 'fade') {
     s.t -= dt;
+    if (s.scare && s.t > this.QN_FADE) this.shake = Math.max(this.shake, 14);
     if (s.t <= 0) {
       this.thawTable();
+      s.scare = 0;
       this.qnServe();
       /* STRAIGHT AT HER. The court used to be the first phase, and
          it cannot be any more: they are the rails now, and a rail
