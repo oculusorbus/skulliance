@@ -2445,13 +2445,14 @@ View.prototype.drawScare = function () {
   var p = (g.QN_FADE + s.scare - s.t) / s.scare;
   var ctx = this.ctx;
   var H = this.viewH * PPU;
-  var h = H * 0.05 * Math.pow(34, Math.pow(p, 1.4));
+  var h = H * 0.05 * Math.pow(34, Math.pow(p, 2.2));
   var w = h * (im.width / im.height);
   var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
-  /* A bounce, not a flight: low to start, up to a crest, down to the middle. */
-  var c = 0.45, y;
-  if (p < c) y = H * 0.18 + (H * 0.86 - H * 0.18) * Math.pow((c - p) / c, 2);
-  else y = H * 0.18 + (H / 2 - H * 0.18) * Math.pow((p - c) / (1 - c), 2);
+  /* A bounce, not a flight: low to start, crest early, then fall into the
+     middle while it is still small enough to read as falling. */
+  var c = 0.25, top = H * 0.14, y;
+  if (p < c) y = top + (H * 0.85 - top) * Math.pow((c - p) / c, 2);
+  else y = top + (H / 2 - top) * Math.pow((p - c) / (1 - c), 2);
   ctx.save();
   ctx.globalAlpha = a;
   ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, y - h / 2, w, h);
