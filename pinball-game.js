@@ -2435,21 +2435,21 @@ View.prototype.drawSeraphimPips = function () {
  * disagree -- qnMinionAt() is the one answer to where a minion is, and
  * both of them ask it.
  * ------------------------------------------------------------------ */
-/* Her jump scare on a rematch: a small figure at the centre that spins
-   and grows past the screen, so the last frames are the whole board
-   covered in her. */
-View.prototype.drawScare = function (p) {
+/* Her jump scare on a rematch: she comes at the screen upright and grows
+   past its edges. Drawn last, over every layer, so nothing hides her. */
+View.prototype.drawScare = function () {
+  var g = this.g, s = g.qn;
+  if (!s || !s.scare || !(s.t > g.QN_FADE)) return;
   var im = global.PBScareArt && global.PBScareArt.get();
   if (!im) return;
+  var p = (g.QN_FADE + s.scare - s.t) / s.scare;
   var ctx = this.ctx;
   var h = this.viewH * PPU * 0.05 * Math.pow(34, Math.pow(p, 1.4));
   var w = h * (im.width / im.height);
   var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.translate(this.px(Pinball.T.W / 2), this.viewH * PPU / 2);
-  ctx.rotate(p * Math.PI * 3);
-  ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, this.viewH * PPU / 2 - h / 2, w, h);
   ctx.restore();
 };
 
@@ -2524,8 +2524,6 @@ View.prototype.drawQueen = function () {
     ctx.fillStyle = 'rgba(0,0,0,' + k.toFixed(3) + ')';
     ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
     ctx.restore();
-    var sc = s.scare || 0;
-    if (sc && s.t > g.QN_FADE) this.drawScare((g.QN_FADE + sc - s.t) / sc);
   }
 
   /*
@@ -3698,6 +3696,7 @@ View.prototype.draw = function () {
   this.drawLetters();
   this.drawSeraphimPips();
   this.drawQueenPips();
+  this.drawScare();
 
   this.ctx = saveCtx;
   this.present();

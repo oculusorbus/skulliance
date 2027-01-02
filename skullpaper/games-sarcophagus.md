@@ -53,7 +53,7 @@ She takes two things before she comes apart, and either order works:
 
 The way out is the hole she leaves when her head comes off, and it only lights when both the heart and the head are done. Her body stays where it falls.
 
-But the room is not over while her court still has a head. If you reach the way out with one of them still whole, she gets back up: the plate, the heart and the head are all back, the court stays as you left it, and you fight her again with the balls you have left. Nothing is refilled, so every rematch is paid for in balls. The room only ends once both of her court are headless. She comes back out of the dark first: her face rushes at you, spinning and growing until it runs past the screen, and the room fades back in around her.
+But the room is not over while her court still has a head. If you reach the way out with one of them still whole, she gets back up: the plate, the heart and the head are all back, the court stays as you left it, and you fight her again with the balls you have left. Nothing is refilled, so every rematch is paid for in balls. The room only ends once both of her court are headless. She comes back out of the dark first: she rushes at you, upright and growing until she runs past the edges of the screen, and the room fades back in around her.
 
 Win or lose against her, her door shuts behind you. The next qualifying Warden kill takes you back down to the Ossuary, and beating the Ophan sends you straight up to her again.
 
