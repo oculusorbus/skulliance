@@ -539,6 +539,7 @@ Pinball.prototype.sxServe = function () {
     nb._deck = T.ROOM_SERAPH;
   }
   this.floor = T.ROOM_SERAPH;
+  if (T.ROOM_SERAPH > this.bestFloor) this.bestFloor = T.ROOM_SERAPH;
 };
 
 /**

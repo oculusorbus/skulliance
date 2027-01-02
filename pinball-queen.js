@@ -532,6 +532,7 @@ Pinball.prototype.qnServe = function () {
   nb._deck = T.ROOM_QUEEN;
   this.ready = false; this.plunger = 0; this.plungerHeld = false;
   this.floor = T.ROOM_QUEEN;
+  if (T.ROOM_QUEEN > this.bestFloor) this.bestFloor = T.ROOM_QUEEN;
 };
 
 Pinball.prototype.endQueen = function (won) {

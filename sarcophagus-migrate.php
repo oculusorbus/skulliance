@@ -198,7 +198,7 @@ foreach ($sm_want as $w) if (!isset($sm_cols[$w])) $sm_ok = false;
 			if ($sm_q) while ($sm_r = $sm_q->fetch_assoc()) $sm_mine[] = $sm_r;
 		}
 		if ($sm_mine):
-			$sm_floors = array('THE PIT', 'THE CRYPT', 'THE VAULT');
+			$sm_floors = array('THE PIT', 'THE CRYPT', 'THE VAULT', 'THE OSSUARY', 'THE CHAMBERS');
 		?>
 		<h3 style="margin-top:22px">Your runs</h3>
 		<table style="width:100%;border-collapse:collapse;font-size:.86rem">

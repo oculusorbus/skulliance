@@ -16919,7 +16919,7 @@ function sarcophagusFinalizeRun($conn, $user_id, $score, $balls, $best_floor, $s
 	/* The four stat columns are reported by the client and ranked on
 	   by nothing, but a nonsense value would still print on the board,
 	   so they are clamped to what the table can actually produce. */
-	if ($best_floor < 0 || $best_floor > 2) $best_floor = 0;
+	if ($best_floor < 0 || $best_floor > 4) $best_floor = 0;
 	if ($skulls  < 0 || $skulls  > 999) $skulls  = 0;
 	if ($raids   < 0 || $raids   > 999) $raids   = 0;
 	if ($wardens < 0 || $wardens > 999) $wardens = 0;
@@ -17048,7 +17048,7 @@ function sarcophagusAnnounceResult($conn, $run) {
 	if (sarcophagusLeaderboardLeaderUserId($conn, true) === $sa_user_id) {
 		$badges[] = "🔥 **#1 This Week!**";
 	}
-	$floors   = array('THE PIT', 'THE CRYPT', 'THE VAULT');
+	$floors   = array('THE PIT', 'THE CRYPT', 'THE VAULT', 'THE OSSUARY', 'THE CHAMBERS');
 	$fi       = intval($run['best_floor']);
 	$floor    = isset($floors[$fi]) ? $floors[$fi] : $floors[0];
 	$wardens  = intval($run['wardens']);

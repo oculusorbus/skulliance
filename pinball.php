@@ -1429,11 +1429,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	 * about that a score alone does not say.
 	 */
 	var $share = document.getElementById('pb-share');
-	var FLOORS = ['THE PIT', 'THE CRYPT', 'THE VAULT'];
+	var FLOORS = ['THE PIT', 'THE CRYPT', 'THE VAULT', 'THE OSSUARY', 'THE CHAMBERS'];
 	function shareLink(g) {
 		if (!$share) return;
 		var score = Math.round(g.score || 0);
-		var fl    = FLOORS[Math.max(0, Math.min(2, g.bestFloor || 0))];
+		var fl    = FLOORS[Math.max(0, Math.min(4, g.bestFloor || 0))];
 		var body  = 'I scored ' + score.toLocaleString() + ' on SARCOPHAGUS'
 		          + ' and got as deep as ' + fl + '.';
 		if (g.wardenRage > 0) {
