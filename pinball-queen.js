@@ -193,7 +193,7 @@ var QX = {
   DOME_KICK: 11.5,     /* a pop bumper is a kick, not a bounce */
   DOME_OUT: 0.58,      /* the least sideways it may leave, as a fraction */
   CORE_X: 2.79,  CORE_Y: 6.37,  CORE_R: 0.50,
-  M_HALF_X: 0.62, M_HALF_Y: 1.45, M_HIT_Y: 5.35,
+  M_HIT_Y: 5.35,
   /*
    * THE RAIL, traced off the minion's own inner edge: the right-hand
    * side of its silhouette from hip to ankle, as fractions of the
