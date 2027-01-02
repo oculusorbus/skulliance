@@ -283,6 +283,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 						<button type="button" data-key="5" class="boss">QUEEN</button><?php /* admin only, and the room is not live */ ?>
 						<button type="button" data-key="6" class="quiet">SCARE</button>
 						<button type="button" data-key="0" class="quiet">ALIGN</button>
+						<button type="button" id="pb-eye-preview" class="quiet">EYE</button>
 					</div>
 				<?php endif; ?>
 			</div>
@@ -1395,6 +1396,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		});
 	}
 	$eye.addEventListener('click', eyeEnd);
+	var $eyePreview = document.getElementById('pb-eye-preview');
+	if ($eyePreview) $eyePreview.addEventListener('click', function () {
+		this.blur();
+		if ($eye.hidden) eyePlay();
+	});
 
 	/* mm:ss, or h:mm:ss once a game runs past the hour -- which they now
 	   do. The same shape sarcophagusDuration() prints on the board and in
