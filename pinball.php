@@ -1376,9 +1376,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		$eye.hidden = true;
 		game.cutscene = false;
 		document.removeEventListener('keydown', eyeKey);
+		if (!game.paused() && window.pbOnPause) pbOnPause(false);
 	}
 	function eyePlay() {
 		game.cutscene = true;
+		if (window.pbOnPause) pbOnPause(true);
 		$eye.hidden = false;
 		$eyeV.onended = eyeEnd;
 		$eyeV.onerror = eyeEnd;
