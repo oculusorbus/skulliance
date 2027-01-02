@@ -662,19 +662,17 @@ var QN_PTS = { minion: 30000, plate: 60000, core: 80000,
  * so a glance at what is coming tells you how long you have.
  */
 /*
- * AND THEY CARRY WEIGHT NOW. "Do the projectiles actually effect the
+ * AND THEY BOUNCE THE BALL. "Do the projectiles actually effect the
  * ball? Seems like they just pass through it, making them less of a
- * threat and more of just a visual distraction."
+ * threat and more of just a visual distraction." And then: the ball
+ * does not bounce back off the projectile, it just carries on.
  *
- * They always connected -- a bullet dies on contact -- but an ordinary
- * bullet moves the ball by 8% of its own speed, capped at 0.95 u/s,
- * which is about four degrees. Nobody can see four degrees happen.
- *
- * Hers are a boss's weapons and are weighted to match, heaviest where
- * the art is heaviest: the orb is the slowest thing in the room and
- * hits like a thrown anvil, the shuriken is fast and stings. That
- * makes the four of them mean something beyond how they look, which is
- * what a glance at the incoming shot is supposed to tell you.
+ * They always connected -- a bullet dies on contact -- but the push was
+ * a nudge in the bullet's direction, so a head-on hit only shaved a
+ * little off the ball's speed. Hers are a boss's weapons and are heavy
+ * enough to reverse a ball that is coming at them: the orb is the
+ * slowest thing in the room and hits like a thrown anvil, the shuriken
+ * is fast and stings. `push` is that weight against a ball's.
  */
 var WEAPON = [
   { speed: 5.2, r: 0.17, push: 2.2 },   /* the saw disc: big and slow */

@@ -53,7 +53,7 @@ She takes two things before she comes apart, and either order works:
 
 The way out is the hole she leaves when her head comes off, and it only lights when both the heart and the head are done. Her body stays where it falls.
 
-Her court throw their weapons at you the whole time, faster with every crack in the plate, and she throws her own once the chest is open, faster the closer she is to dying. A weapon in the air will shove the ball off line. It cannot drain you on its own.
+Her court throw their weapons at you the whole time, faster with every crack in the plate, and she throws her own once the chest is open, faster the closer she is to dying. A weapon in the air hits like something with weight: the ball bounces back off it, so a shot coming at you sends the ball back the way it came. It cannot drain you on its own.
 
 ## Modes
 
