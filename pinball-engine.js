@@ -3678,6 +3678,7 @@ Pinball.prototype.ballSearch = function (dt) {
     /* A ball a saucer is holding is not stalled -- it is in a device,
        and that device has its own clock. */
     if (this.heldBall && this.heldBall.body === b) { b._stuck = 0; continue; }
+    if (this.ready && b === this.ball) { b._stuck = 0; continue; }
     v = b.getLinearVelocity();
     sp = Math.sqrt(v.x * v.x + v.y * v.y);
     if (sp > 0.55) { b._stuck = 0; b._shoves = 0; continue; }
