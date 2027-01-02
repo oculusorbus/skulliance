@@ -3674,7 +3674,7 @@ View.prototype.draw = function () {
   }
   /* Every deck's, not just the bottom one's -- on a stack the player
      can be on any floor, and the others are visible as they scroll by. */
-  for (var d = 0; d < this.g.decks.length; d++) {
+  if (!scaring) for (var d = 0; d < this.g.decks.length; d++) {
     this.drawFlipper(this.g.decks[d].flipL);
     this.drawFlipper(this.g.decks[d].flipR);
   }
