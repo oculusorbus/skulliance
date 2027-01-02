@@ -2882,8 +2882,9 @@ View.prototype.drawQueen = function () {
          says how fast each one is going. */
       var wxp = self.px(bu.x), wyp = self.py(bu.y), hr = 0.30 * PPU;
       var hg = ctx.createRadialGradient(wxp, wyp, 0, wxp, wyp, hr);
-      hg.addColorStop(0, 'rgba(214,78,34,0.55)');
-      hg.addColorStop(1, 'rgba(214,78,34,0)');
+      hg.addColorStop(0, 'rgba(252,216,180,0.55)');
+      hg.addColorStop(0.5, 'rgba(180,144,36,0.28)');
+      hg.addColorStop(1, 'rgba(180,144,36,0)');
       ctx.save(); ctx.fillStyle = hg;
       ctx.beginPath(); ctx.arc(wxp, wyp, hr, 0, 7); ctx.fill(); ctx.restore();
       stamp(wim, bu.x, bu.y, 0.48, 1, bu.t * (6 + bu.kind * 3));
