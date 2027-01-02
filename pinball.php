@@ -372,7 +372,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 #pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none;
   image-rendering: pixelated; image-rendering: -moz-crisp-edges; }
 
-.pb-eye { position:absolute; inset:0; z-index:2; background:#000; cursor:pointer; overflow:hidden; }
+.pb-eye { position:absolute; top:0; left:-1px; right:-1px; bottom:-1px; z-index:2; background:#000; cursor:pointer; overflow:hidden; }
 .pb-eye[hidden] { display:none !important; }
 .pb-eye video { position:absolute; left:-2px; top:-2px; width:calc(100% + 4px); height:calc(100% + 4px);
   object-fit:cover; display:block;
