@@ -1838,13 +1838,15 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		view.resize();
 	}
 	fit();
-	if (wrap) wrap.classList.add('pb-ready');
 	window.addEventListener('resize', fit);
 	window.addEventListener('orientationchange', fit);
 	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 	/* One more after the fonts and the navbar have settled, or the
 	   first measurement is taken against a layout that then moves. */
-	window.addEventListener('load', function () { setTimeout(fit, 60); });
+	window.addEventListener('load', function () {
+		setTimeout(function () { fit(); if (wrap) wrap.classList.add('pb-ready'); }, 60);
+	});
+	setTimeout(function () { if (wrap) wrap.classList.add('pb-ready'); }, 1500);
 
 	pinballRun(game, view);
 })();
