@@ -966,9 +966,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * stripped and the hole in the halo lit. One shot, and the
 		 * transition it tests is the one that actually exists.
 		 */
-		document.addEventListener('keydown', function (e) {
-			if (e.key !== '5') return;
-			e.preventDefault();
+		var admitToChamber = function () {
 			if (!game.startSeraphim) { game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4); return; }
 			game.markCheat('queen');
 			/* The chamber is not live for players -- see Pinball.QUEEN_LIVE
@@ -989,16 +987,22 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			sx.inner = Pinball.SX.INNER_HITS;
 			sx.rO = 0; sx.rI = 0;
 			game.talk('ADMIN - ONE SHOT FROM THE QUEEN', 2.6);
+		};
+
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '5') return;
+			e.preventDefault();
+			admitToChamber();
 		});
 
-		/* Plays her rematch jump scare on its own, over whatever is on the
-		   table, so the animation can be seen without beating the Queen. */
+		/* Drops into the core shot like 5, and plays her jump scare as the
+		   shot takes the ball into her chamber. */
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '6') return;
 			e.preventDefault();
 			if (window.PBArt) window.PBArt.need('scare');
-			game.scareAt = performance.now();
-			game.events.push({ type: 'qnScare' });
+			game.qnEntryScare = true;
+			admitToChamber();
 		});
 
 		document.addEventListener('keydown', function (e) {

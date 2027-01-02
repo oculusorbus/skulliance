@@ -495,6 +495,11 @@ Pinball.prototype.startQueen = function () {
        giving them back two floors down. */
     held: this.qnHeld || Math.min(3, this.balls.length + (this.pendingBalls || 0))
   };
+  var scare = this.qnEntryScare ? this.QN_SCARE : 0;
+  this.qnEntryScare = false;
+  this.qn.scare = scare;
+  this.qn.t = this.QN_FADE + scare;
+  if (scare) this.events.push({ type: 'qnScare' });
   this.qnHeld = 0;
   this.pendingBalls = 0;
   /*
