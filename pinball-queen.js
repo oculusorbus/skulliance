@@ -587,6 +587,8 @@ Pinball.prototype.endQueen = function (won) {
   this.wardenHits = 0;
 
   if (won) {
+    /* Her door shuts behind her: the next Warden kill goes back to the Ossuary. */
+    this.queenOpen = false;
     var v = 5000000 * (1 + (this.raidLevel || 0));
     this.add(v);
     this.bumpMult(20, 'THE QUEEN IS DEAD');

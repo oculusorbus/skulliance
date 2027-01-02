@@ -33,6 +33,15 @@
     <language>en</language>
 
     <item>
+      <title>Beating the Queen sends the next Warden kill back to the Ossuary</title>
+      <link>https://www.skulliance.io/staking/news.php</link>
+      <guid isPermaLink="false">2027-01-01-sarcophagus-queen-door</guid>
+      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
+      <category>Sarcophagus</category>
+      <description>Until now a Warden kill kept sending you to the Chambers even after you had beaten her, so you could never get back to the Ossuary. Now a qualifying Warden kill after she is beaten takes you back to the Ossuary. Beating the Ophan again sends you straight up to the Queen.</description>
+    </item>
+
+    <item>
       <title>The Queen gets back up while her court still has a head</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2027-01-01-sarcophagus-queen-rematch</guid>

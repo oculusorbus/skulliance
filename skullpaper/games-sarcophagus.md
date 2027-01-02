@@ -55,6 +55,8 @@ The way out is the hole she leaves when her head comes off, and it only lights w
 
 But the room is not over while her court still has a head. If you reach the way out with one of them still whole, she gets back up: the plate, the heart and the head are all back, the court stays as you left it, and you fight her again with the balls you have left. Nothing is refilled, so every rematch is paid for in balls. The room only ends once both of her court are headless.
 
+Once she is beaten for good, her door shuts. The next qualifying Warden kill takes you back down to the Ossuary, and beating the Ophan again sends you straight up to her.
+
 Her court throw their weapons at you the whole time, faster with every crack in the plate, and she throws her own once the chest is open, faster the closer she is to dying. A weapon in the air hits like something with weight: a hit knocks the ball back the way it came, like a slingshot, hard enough to turn it around. It cannot drain you on its own.
 
 ## Modes
