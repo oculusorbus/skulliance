@@ -184,6 +184,7 @@
   background: #0f0d0a;
 }
 .pb-over-card button:hover { background: #221c16; border-color: #6b5f50; }
+.pb-over-card #pb-again { font: bold .82rem/1 'Courier New', monospace; letter-spacing: .06em; }
 /* Play again and Share sit as a pair. The share is quieter than the
    primary action -- same shape, no fill -- because the first thing a
    player wants after a game is another one. */
