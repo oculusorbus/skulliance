@@ -976,10 +976,12 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			if (!game.inSeraphim()) game.startSeraphim();
 			var sx = game.sx;
 			if (!sx) return;
-			/* Straight to the end of that fight: everything down, the
-			   core open, and the way out already showing. */
-			sx.phase = 'core';
-			sx.t = 0;
+			/* Into the last beat of that fight: the face and both rings are
+			   spent, and the real break plays out before the core opens, so
+			   the ending looks the same as it does when it is earned. */
+			sx.phase = 'breaking';
+			sx.t = game.SX_BREAK;
+			game.freezeTable();
 			sx.face = game.SX && Pinball.SX ? Pinball.SX.FACE_HITS : 4;
 			sx.open = Pinball.SX.OPEN_HITS;
 			sx.outer = Pinball.SX.OUTER_HITS;
