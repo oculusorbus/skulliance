@@ -87,13 +87,11 @@ var NUDGE_MAX  = 0.95;       /* u/s, hard ceiling per hit */
  * consequence -- and it comes from the per-hit clamp, not from here.
  */
 var NUDGE_BUDGET = 1.5;      /* u/s of accumulated delta-v */
-/* A boss weapon is heavy and bounces the ball back off itself. Of the
-   speed that closes between the two, this much comes back; the rest is
-   lost to the impact. */
-var BOUNCE_E = 0.5;
-/* The least a heavy hit sends the ball off at, per unit of weight. A ball
-   that is already leaving faster than that keeps its speed. */
-var BOUNCE_MIN = 2.5;
+/* A boss weapon's hit knocks the ball back the way the weapon came, like a
+   slingshot: the ball leaves at least this fast per unit of weight, measured
+   against the weapon's own direction. A ball already going that way faster
+   keeps its speed. */
+var KNOCK_BACK = 4.5;
 var NUDGE_DECAY  = 2.6;      /* budget recovered per second */
 
 function isMobile() {
@@ -120,8 +118,8 @@ Pinball.prototype.initBullets = function (cap) {
  */
 /*
  * `push` is the bullet's weight against a ball's, 1 being the table's
- * ordinary bullet. Above 1 the bullet is a heavy object and BOUNCES the
- * ball rather than nudging it; see the note on THE BOUNCE below.
+ * ordinary bullet. Above 1 the bullet is a heavy object and KNOCKS the
+ * ball back rather than nudging it; see the note on THE KNOCK below.
  */
 Pinball.prototype.fireBullet = function (x, y, vx, vy, r, kind, push) {
   if (!this.bullets) this.initBullets();
@@ -262,24 +260,20 @@ Pinball.prototype.stepBullets = function (dt) {
        * speed, clamped, so no accumulation of them can ever add up to a
        * drain.
        *
-       * THE BOUNCE. A boss's weapon is a heavy object, and the ball
-       * reflects off it: the speed that closes between the two comes back
-       * as a push away from the impact. Only a closing pair is touched,
-       * so a ball already moving away is left alone, and the budget does
-       * not apply because the rebound is bounded by how fast the weapon
-       * was coming in.
+       * THE KNOCK. A boss's weapon is heavy enough to send the ball back
+       * the way it came: the ball's speed along the opposite of the
+       * weapon's travel is raised to KNOCK_BACK per unit of weight, and its
+       * sideways speed is kept. The budget does not apply; the push is a
+       * fixed hit, not an accumulation.
        */
       var v = ball.getLinearVelocity();
       var w = b.push || 1;
       if (w > 1) {
-        var nx = p.x - b.x, ny = p.y - b.y, nl = Math.hypot(nx, ny) || 1;
-        nx /= nl; ny /= nl;
-        var vn = v.x * nx + v.y * ny;
-        var closing = (b.vx - v.x) * nx + (b.vy - v.y) * ny;
-        var out = vn + (1 + BOUNCE_E) * Math.max(closing, 0) * w / (1 + w);
-        out = Math.max(out, BOUNCE_MIN * w);
-        var dv = out - vn;
-        ball.setLinearVelocity(Vec2(v.x + nx * dv, v.y + ny * dv));
+        var ud = Math.hypot(b.vx, b.vy) || 1;
+        var kx = -b.vx / ud, ky = -b.vy / ud;
+        var along = v.x * kx + v.y * ky;
+        var dk = Math.max(KNOCK_BACK * w - along, 0);
+        ball.setLinearVelocity(Vec2(v.x + kx * dk, v.y + ky * dk));
       } else {
         var spent = ball._nudge || 0;
         var budget = this.nudgeBudget || NUDGE_BUDGET;
