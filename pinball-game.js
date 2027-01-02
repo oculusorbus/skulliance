@@ -3506,8 +3506,8 @@ View.prototype.drawBall = function (b) {
    * still lands exactly where it would have.
    */
   var ld = p.y - Math.floor(p.y / T.PITCH) * T.PITCH;
-  /* Not in the Queen's room: her body stands in that same column. */
-  if (p.x > 2.77 && p.x < 3.23 && ld > 4.60 && ld < 6.70 && Math.floor(p.y / T.PITCH) !== T.ROOM_QUEEN) {
+  /* The climb column only exists on the two lower floors. */
+  if (p.x > 2.77 && p.x < 3.23 && ld > 4.60 && ld < 6.70 && Math.floor(p.y / T.PITCH) < 2) {
     /*
      * ONLY WHILE IT IS ACTUALLY TRAVELLING. A transit is doing twelve
      * units a second; anything that has come to rest in there is not
