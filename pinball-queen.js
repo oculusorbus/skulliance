@@ -410,7 +410,7 @@ Table.prototype.buildQueen = function () {
  * THE FIGHT
  * ------------------------------------------------------------------ */
 Pinball.prototype.QN_FADE    = 1.5;
-Pinball.prototype.QN_SCARE   = 1.1;   /* her rematch jump scare, ahead of the fade */
+Pinball.prototype.QN_SCARE   = 1.6;   /* her rematch jump scare, ahead of the fade */
 Pinball.prototype.QN_WAKE    = 1.7;   /* the plate goes and she stands up */
 /*
  * LONGER, AND IT ENDS SOMEWHERE. "The kill animation should imply
