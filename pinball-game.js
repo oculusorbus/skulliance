@@ -2445,9 +2445,9 @@ View.prototype.drawScare = function () {
   var p = (g.QN_FADE + s.scare - s.t) / s.scare;
   var ctx = this.ctx;
   var H = this.viewH * PPU;
-  var h = H * 0.05 * Math.pow(34, Math.pow(p, 2.2));
+  var h = H * 0.05 * Math.pow(34, Math.pow(p, 2.7));
   var w = h * (im.width / im.height);
-  var a = p < 0.9 ? 1 : 1 - (p - 0.9) / 0.1;
+  var a = p < 0.95 ? 1 : 1 - (p - 0.95) / 0.05;
   /* She crouches low, then leaves on one parabola. The head is what is
      tracked: it crests just inside the top edge, lands at the middle by
      85% of the run, and holds there while she grows and fades out. */
