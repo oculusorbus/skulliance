@@ -495,11 +495,6 @@ Pinball.prototype.startQueen = function () {
        giving them back two floors down. */
     held: this.qnHeld || Math.min(3, this.balls.length + (this.pendingBalls || 0))
   };
-  var scare = this.qnEntryScare ? this.QN_SCARE : 0;
-  this.qnEntryScare = false;
-  this.qn.scare = scare;
-  this.qn.t = this.QN_FADE + scare;
-  if (scare) this.events.push({ type: 'qnScare' });
   this.qnHeld = 0;
   this.pendingBalls = 0;
   /*
@@ -551,6 +546,26 @@ Pinball.prototype.qnCourtWhole = function () {
   var c = this.qn.court;
   for (var i = 0; i < c.length; i++) if (!c[i].headOff) return true;
   return false;
+};
+
+/* Admin: her body is down and the hole is open with both of her court
+   still standing, so the next shot into the hole is the real rematch. */
+Pinball.prototype.qnAdmitExit = function () {
+  if (!this.inQueen()) this.startQueen();
+  var s = this.qn;
+  s.phase = 'exit';
+  s.t = 0;
+  s.plate = QX.PLATE_HP;
+  s.core = QX.CORE_HP;
+  s.headOff = true;
+  s.sag = QX.SAG;
+  for (var c = 0; c < s.court.length; c++) {
+    s.court[c].dead = 0; s.court[c].hp = 1; s.court[c].headOff = false;
+    s.court[c].head = 0; s.court[c].roused = true;
+  }
+  this.thawTable();
+  this.qnServe();
+  this.talk('THE WAY OUT IS ABOVE HER', 3.0);
 };
 
 Pinball.prototype.qnRise = function () {

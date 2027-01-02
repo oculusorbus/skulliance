@@ -966,7 +966,9 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		 * stripped and the hole in the halo lit. One shot, and the
 		 * transition it tests is the one that actually exists.
 		 */
-		var admitToChamber = function () {
+		document.addEventListener('keydown', function (e) {
+			if (e.key !== '5') return;
+			e.preventDefault();
 			if (!game.startSeraphim) { game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4); return; }
 			game.markCheat('queen');
 			/* The chamber is not live for players -- see Pinball.QUEEN_LIVE
@@ -987,22 +989,17 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			sx.inner = Pinball.SX.INNER_HITS;
 			sx.rO = 0; sx.rI = 0;
 			game.talk('ADMIN - ONE SHOT FROM THE QUEEN', 2.6);
-		};
-
-		document.addEventListener('keydown', function (e) {
-			if (e.key !== '5') return;
-			e.preventDefault();
-			admitToChamber();
 		});
 
-		/* Drops into the core shot like 5, and plays her jump scare as the
-		   shot takes the ball into her chamber. */
+		/* Drops into the Chambers with her exit open and both court still
+		   standing, so shooting the hole plays the rematch and her scare. */
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '6') return;
 			e.preventDefault();
-			if (window.PBArt) window.PBArt.need('scare');
-			game.qnEntryScare = true;
-			admitToChamber();
+			if (!game.qnAdmitExit) { game.talk('ADMIN - NO CHAMBER IN THIS BUILD', 2.4); return; }
+			if (window.PBArt) { window.PBArt.need('queen'); window.PBArt.need('scare'); }
+			game.markCheat('queen');
+			game.qnAdmitExit();
 		});
 
 		document.addEventListener('keydown', function (e) {
