@@ -527,7 +527,7 @@ Pinball.prototype.qnServe = function () {
   }
   var nb = this.addBall(QX.SPAWN[0], y0 + QX.SPAWN[1]);
   if (!nb) { if (this.qn) this.qn.owed = true; return; }
-  if (this.qn) this.qn.owed = false;
+  if (this.qn) { this.qn.owed = false; this.qn.dropping = true; }
   nb.setLinearVelocity(Vec2(0, 0));           /* it drops; nothing pushes it */
   nb._played = T.ROOM_QUEEN;
   nb._deck = T.ROOM_QUEEN;
@@ -1200,6 +1200,10 @@ Pinball.prototype.stepQueen = function (dt) {
 
   var p = b.getPosition();
 
+  /* A serve lands inside the left minion's head outline, so a drop is
+     not a hit until the ball has fallen clear of the hole. */
+  if (s.dropping && p.y < y0 + QX.SPAWN[1] - 0.5) s.dropping = false;
+
   /*
    * --- HEADS, BEFORE BODIES -----------------------------------------
    *
@@ -1208,7 +1212,7 @@ Pinball.prototype.stepQueen = function (dt) {
    * outlines rather than boxes: these are mostly horns and jaw, and a
    * box round a horn is a hit on empty air.
    */
-  if (s.phase === 'plate' || s.phase === 'core') {
+  if ((s.phase === 'plate' || s.phase === 'core') && !s.dropping) {
     if (this.clock - s.lastHead >= QX.GAP) {
       for (var hi = 0; hi < s.court.length; hi++) {
         if (s.court[hi].headOff) continue;
@@ -1230,7 +1234,7 @@ Pinball.prototype.stepQueen = function (dt) {
   }
 
   /* --- the court ------------------------------------------------- */
-  if (s.phase === 'plate' || s.phase === 'core') {
+  if ((s.phase === 'plate' || s.phase === 'core') && !s.dropping) {
     for (var i = 0; i < s.court.length; i++) {
       var m = s.court[i];
       if (m.knock > 0) m.knock = Math.max(0, m.knock - dt);
