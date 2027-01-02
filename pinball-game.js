@@ -3641,6 +3641,17 @@ View.prototype.draw = function () {
    */
   var sh = this.g.shake || 0;
   this.clear();
+  /* The scare has the screen to itself: the room is not drawn under it,
+     and the room fades in from black once she is past the edges. */
+  var qs = this.g.qn;
+  if (qs && qs.scare && qs.phase === 'fade' && qs.t > this.g.QN_FADE) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, this.px(Pinball.T.W), this.py(0));
+    this.drawScare();
+    this.ctx = saveCtx;
+    this.present();
+    return;
+  }
   ctx.save();
   if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
   this.drawTable();
