@@ -86,6 +86,9 @@ var LW = PPU / 32;
  */
 var PANEL_NUDGE = { lidR: [0.055, 0.070] };
 
+/* The floor each letter's target sits on, from STANDUP_LETTER: S and K in the Pit, U in the Crypt, L and L2 on the Vault's slings. */
+var LETTER_FLOOR = { S: 0, K: 0, U: 1, L: 2, L2: 2 };
+
 /*
  * AND WHERE A LETTER SITS ON ITS TARGET. Module scope, not a local in
  * drawLetters, because the alignment tool writes into this object and
@@ -389,6 +392,7 @@ View.prototype.track = function (dt) {
    */
   if (g.inSeraphim && g.inSeraphim()) d = T.ROOM_SERAPH;
   if (g.inQueen && g.inQueen()) d = T.ROOM_QUEEN;
+  if (this.aligned != null) d = this.aligned;
   this.deck = d;
   var want = this.deckWant(d);
 
@@ -4061,12 +4065,16 @@ Align.prototype.say = function () {
 /* Selecting a saucer parks a ball in it and jumps the camera to its
    floor, because an offset you cannot see is an offset you cannot
    judge. */
+Align.prototype.deck = function (it) {
+  if (it.kind === 'hold') return Math.floor(it.sc.y / Pinball.T.PITCH);
+  if (it.kind === 'letter') return LETTER_FLOOR[it.id];
+  return LETTER_FLOOR[Pinball.STANDUP_LETTER[it.base]];
+};
 Align.prototype.show = function () {
   var it = this.cur(); if (!it) return;
-  var g = this.g, d = 0;
-  if (it.kind === 'hold') d = Math.floor(it.sc.y / Pinball.T.PITCH);
-  else if (it.id && /#(\d)/.test(it.id)) d = parseInt(/#(\d)/.exec(it.id)[1], 10);
+  var g = this.g, d = this.deck(it);
   g.floor = d;
+  this.v.aligned = d;
   if (it.kind === 'hold' && g.balls.length) {
     var b = g.balls[0], xy = this.vec();
     b.setActive(true);

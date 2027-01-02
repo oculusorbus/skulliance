@@ -911,7 +911,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			if (e.key === '0') {
 				aligning = !aligning;
 				if (aligning) { align.show(); }
-				else { align.dump(); game.talk('ALIGN OFF', 2); }
+				else { align.dump(); view.aligned = null; game.talk('ALIGN OFF', 2); }
 				e.preventDefault();
 				return;
 			}
