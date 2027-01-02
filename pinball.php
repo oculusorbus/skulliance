@@ -72,6 +72,7 @@ include 'header.php';
 $pb_admin = (isset($_SESSION['userData']['user_id'])
              && (int)$_SESSION['userData']['user_id'] === 1);
 ?>
+<style>.pb-wrap { visibility:hidden; } .pb-wrap.pb-ready { visibility:visible; }</style>
 <div class="row">
 	<div class="main pb-wrap">
 
@@ -1837,6 +1838,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		view.resize();
 	}
 	fit();
+	if (wrap) wrap.classList.add('pb-ready');
 	window.addEventListener('resize', fit);
 	window.addEventListener('orientationchange', fit);
 	if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
