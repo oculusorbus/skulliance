@@ -41,14 +41,6 @@
       <description>Every ball that dropped onto the Queen's room was counted as a hit on the minion on the left, so its head came off too soon. A drop now lands clean, the first ball and every ball after a lost one alike. Her court only takes damage from your shots.</description>
     </item>
     <item>
-      <title>The Queen's rematch opens with a jump scare</title>
-      <link>https://www.skulliance.io/staking/news.php</link>
-      <guid isPermaLink="false">2027-01-01-sarcophagus-queen-scare</guid>
-      <pubDate>Fri, 01 Jan 2027 00:00:00 +0000</pubDate>
-      <category>Sarcophagus</category>
-      <description>When the Queen gets back up for a rematch, her whole figure comes at you out of the dark first. She comes at you upright, growing until she runs past the edges of the screen, and then the room fades back in around her. It only happens on a rematch, so the first fight still opens the way it did.</description>
-    </item>
-    <item>
       <title>Beating the Queen sends the next Warden kill back to the Ossuary</title>
       <link>https://www.skulliance.io/staking/news.php</link>
       <guid isPermaLink="false">2027-01-01-sarcophagus-queen-door</guid>
