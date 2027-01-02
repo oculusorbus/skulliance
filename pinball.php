@@ -373,7 +373,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 
 .pb-eye { position:absolute; inset:0; z-index:2; background:#000; cursor:pointer; }
 .pb-eye[hidden] { display:none !important; }
-.pb-eye video { width:100%; height:100%; object-fit:contain; display:block; }
+.pb-eye video { width:100%; height:100%; object-fit:cover; display:block; }
 .pb-eye-skip { position:absolute; right:8px; bottom:6px; font:.56rem/1 'Courier New',monospace;
   letter-spacing:.08em; color:#c9bca8; opacity:.6; }
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
