@@ -2444,12 +2444,17 @@ View.prototype.drawScare = function () {
   if (!im) return;
   var p = (g.QN_FADE + s.scare - s.t) / s.scare;
   var ctx = this.ctx;
-  var h = this.viewH * PPU * 0.05 * Math.pow(34, Math.pow(p, 1.4));
+  var H = this.viewH * PPU;
+  var h = H * 0.05 * Math.pow(34, Math.pow(p, 1.4));
   var w = h * (im.width / im.height);
   var a = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+  /* A bounce, not a flight: low to start, up to a crest, down to the middle. */
+  var c = 0.45, y;
+  if (p < c) y = H * 0.18 + (H * 0.86 - H * 0.18) * Math.pow((c - p) / c, 2);
+  else y = H * 0.18 + (H / 2 - H * 0.18) * Math.pow((p - c) / (1 - c), 2);
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, this.viewH * PPU / 2 - h / 2, w, h);
+  ctx.drawImage(im, this.px(Pinball.T.W / 2) - w / 2, y - h / 2, w, h);
   ctx.restore();
 };
 
