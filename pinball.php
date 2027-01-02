@@ -1846,7 +1846,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	window.addEventListener('load', function () {
 		setTimeout(function () { fit(); if (wrap) wrap.classList.add('pb-ready'); }, 60);
 	});
-	setTimeout(function () { if (wrap) wrap.classList.add('pb-ready'); }, 1500);
+	setTimeout(function () { if (wrap) wrap.classList.add('pb-ready'); }, 6000);
 
 	pinballRun(game, view);
 })();
