@@ -2439,16 +2439,19 @@ View.prototype.drawSeraphimPips = function () {
    past its edges. Drawn last, over every layer, so nothing hides her. */
 View.prototype.drawScare = function () {
   var g = this.g, s = g.qn, p, preview = false;
+  var im = global.PBScareArt && global.PBScareArt.get();
   if (g.scareAt) {
+    /* The art loads on demand, so a preview pressed before it arrives
+       starts its clock once it is here rather than playing to nothing. */
+    if (!im) { g.scareAt = performance.now(); return; }
     p = (performance.now() - g.scareAt) / 1000 / g.QN_SCARE;
     if (p >= 1) { g.scareAt = 0; return; }
     preview = true;
   } else {
     if (!s || !s.scare || !(s.t > g.QN_FADE)) return;
     p = (g.QN_FADE + s.scare - s.t) / s.scare;
+    if (!im) return;
   }
-  var im = global.PBScareArt && global.PBScareArt.get();
-  if (!im) return;
   var ctx = this.ctx;
   if (preview) {
     ctx.fillStyle = '#000';

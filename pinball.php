@@ -996,6 +996,7 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 		document.addEventListener('keydown', function (e) {
 			if (e.key !== '6') return;
 			e.preventDefault();
+			if (window.PBArt) window.PBArt.need('scare');
 			game.scareAt = performance.now();
 			game.events.push({ type: 'qnScare' });
 		});
