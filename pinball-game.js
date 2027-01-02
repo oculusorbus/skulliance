@@ -2670,7 +2670,7 @@ View.prototype.drawQueen = function () {
      * counter.
      */
     if (!s.headOff) {
-      var rage = (s.rage > 0 || s.phase === 'core' || s.phase === 'shatter'
+      var rage = (s.rematch || s.rage > 0 || s.phase === 'core' || s.phase === 'shatter'
                   || (s.phase === 'wake' && s.t < g.QN_WAKE * 0.5));
       fig(rage ? 'headRage' : 'headCalm', A.get(rage ? 'headRage' : 'headCalm'),
           { alpha: bodyA, drop: drop, knock: [bjx, bjy] });

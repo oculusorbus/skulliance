@@ -570,6 +570,12 @@ Pinball.prototype.qnAdmitExit = function () {
 
 Pinball.prototype.qnRise = function () {
   var s = this.qn;
+  while (this.balls.length) {
+    var b = this.balls.pop();
+    this.world.destroyBody(b);
+    if (b === this.ball) this.ball = null;
+  }
+  s.rematch = true;
   s.phase = 'fade';
   s.scare = this.QN_SCARE;
   s.t = this.QN_FADE + s.scare;
