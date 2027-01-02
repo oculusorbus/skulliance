@@ -5490,37 +5490,32 @@ Pinball.prototype.startMultiball = function () {
  * super makes every multiball identical.
  */
 /*
- * FEED ONE BALL INTO PLAY, from wherever this floor can serve one.
- *
- * The mouth saucer is the right device on any floor that has one: it
- * is the arrival device already, the serve vector is tuned, and a
- * ball coming out of the skull's mouth is what the floor looks like
- * it should do. The top floor has no mouth -- there is nothing above
- * it to climb to -- so there it drops into the open playfield between
- * the slingshots, which is clear on every deck and is where a served
- * ball ends up anyway.
+ * FEED ONE BALL INTO PLAY. Levels 1 and 2 serve from the vestibule, the
+ * saucer in the top left, and the ball leaves on the same vector a
+ * locked ball does. The mouth is where the column starts and it sends
+ * a served ball straight down the middle, past the bats. The top floor
+ * has no vestibule and drops the ball into the open playfield instead.
  *
  * The ball is NOT marked as played. Being fed is not playing, by the
- * same rule that stops an arrival riding the express elevator: it has
- * to come down to the flippers before it may climb, which is one more
- * reason to serve it toward them.
+ * same rule that stops an arrival riding the express elevator.
  */
 Pinball.prototype.feedBall = function () {
   var d = this.floor || 0, y0 = d * T.PITCH;
   this.arriveSide = -(this.arriveSide || -1);
-  var sc = null;
+  var vest = null;
   for (var k = 0; k < this.table.scoops.length; k++) {
     var s = this.table.scoops[k];
-    if (Pinball.baseId(s.id) === 'mouth' && deckOf(s.y) === d) sc = s;
+    if (Pinball.baseId(s.id) === 'crypt' && deckOf(s.y) === d) vest = s;
   }
-  var kick = Vec2(this.arriveSide * ARRIVE_KICK.x, ARRIVE_KICK.y);
-  var x, y;
-  if (sc) {
-    var kl = Math.sqrt(kick.x * kick.x + kick.y * kick.y);
-    var out = sc.r + T.BALL_R + 0.02;
-    x = sc.x + (kick.x / kl) * out;
-    y = sc.y + (kick.y / kl) * out;
+  var kick, x, y;
+  if (vest) {
+    kick = Vec2(vest.kick.x, vest.kick.y);
+    var vk = Math.sqrt(kick.x * kick.x + kick.y * kick.y);
+    var vo = vest.r + T.BALL_R + 0.02;
+    x = vest.x + (kick.x / vk) * vo;
+    y = vest.y + (kick.y / vk) * vo;
   } else {
+    kick = Vec2(this.arriveSide * ARRIVE_KICK.x, ARRIVE_KICK.y);
     x = T.W / 2 + this.arriveSide * 0.80;
     y = y0 + 3.00;
   }
