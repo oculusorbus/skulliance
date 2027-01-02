@@ -2516,16 +2516,6 @@ View.prototype.drawQueen = function () {
     ctx.restore();
   }
 
-    /* The fade in, same device as the Seraphim's: the room rises out of
-     black rather than cutting to it. */
-  if (s.phase === 'fade') {
-    var k = Math.max(0, Math.min(1, s.t / g.QN_FADE));
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,' + k.toFixed(3) + ')';
-    ctx.fillRect(0, 0, this.px(T2.W), this.py(0));
-    ctx.restore();
-  }
-
   /*
    * --- the collapse, over everything, WITH HER STILL IN IT ----------
    *
@@ -3641,17 +3631,10 @@ View.prototype.draw = function () {
    */
   var sh = this.g.shake || 0;
   this.clear();
-  /* The scare has the screen to itself: the room is not drawn under it,
-     and the room fades in from black once she is past the edges. */
+  /* The scare sits over the empty board: the floor is drawn, but none of
+     her figures or the ball, until she is past the edges. */
   var qs = this.g.qn;
-  if (qs && qs.scare && qs.phase === 'fade' && qs.t > this.g.QN_FADE) {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, this.px(Pinball.T.W), this.py(0));
-    this.drawScare();
-    this.ctx = saveCtx;
-    this.present();
-    return;
-  }
+  var scaring = !!(qs && qs.scare && qs.phase === 'fade' && qs.t > this.g.QN_FADE);
   ctx.save();
   if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
   this.drawTable();
@@ -3677,15 +3660,23 @@ View.prototype.draw = function () {
     }
     if (gg.sx) { global.PBArt.need('queen'); global.PBArt.need('scare'); }
   }
-  this.drawSeraphim();
-  this.drawQueen();
+  if (!scaring) {
+    this.drawSeraphim();
+    this.drawQueen();
+  }
   /* Every deck's, not just the bottom one's -- on a stack the player
      can be on any floor, and the others are visible as they scroll by. */
   for (var d = 0; d < this.g.decks.length; d++) {
     this.drawFlipper(this.g.decks[d].flipL);
     this.drawFlipper(this.g.decks[d].flipR);
   }
-  for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
+  if (!scaring) for (var i = 0; i < this.g.balls.length; i++) this.drawBall(this.g.balls[i]);
+  if (qs && qs.live && qs.phase === 'fade' && !scaring) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0, Math.min(1, qs.t / this.g.QN_FADE)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, this.px(Pinball.T.W), this.py(0));
+    ctx.restore();
+  }
   ctx.restore();
 
   /*
@@ -3706,7 +3697,7 @@ View.prototype.draw = function () {
    */
   this.drawLetters();
   this.drawSeraphimPips();
-  this.drawQueenPips();
+  if (!scaring) this.drawQueenPips();
   this.drawScare();
 
   this.ctx = saveCtx;
