@@ -3310,7 +3310,7 @@ var HOLD_NUDGE = {
      gives the same answer twice at different scales has found a ring;
      one that gives a different answer per radius has found an edge. */
   'mouth':    [0.0004, 0.0156],   /* L1, ring found at (381, 494) */
-  'spire':    [ 0.000, 0.016],   /* L1, ring found at (384, 173) */
+  'spire':    [ 0.000, 0.0004],   /* L1, ring found at (384, 173) */
   'crypt':    [-0.062, 0.031],   /* L1, ring found at (187, 329) */
   /* The Gallery's rosette IS found, once the detector is given a
      radius that matches it: 70 and 84 both land on (381, 480) and
