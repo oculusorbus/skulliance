@@ -3309,7 +3309,7 @@ var HOLD_NUDGE = {
      smaller radii wander and score half that. A ring detector that
      gives the same answer twice at different scales has found a ring;
      one that gives a different answer per radius has found an edge. */
-  'mouth':    [-0.023, 0.039],   /* L1, ring found at (381, 494) */
+  'mouth':    [0.0004, 0.0156],   /* L1, ring found at (381, 494) */
   'spire':    [ 0.000, 0.016],   /* L1, ring found at (384, 173) */
   'crypt':    [-0.062, 0.031],   /* L1, ring found at (187, 329) */
   /* The Gallery's rosette IS found, once the detector is given a
