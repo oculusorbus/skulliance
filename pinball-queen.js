@@ -624,6 +624,7 @@ Pinball.prototype.endQueen = function (won) {
     this.bumpMult(20, 'THE QUEEN IS DEAD');
     this.shake = Math.max(this.shake, 18);
     this.talk('BACK TO THE CRYPT', 4.0);
+    this.eyeball = true;
   } else {
     this.events.push({ type: 'qnOut' });
     this.talk('THE COURT HOLDS - SHE WILL BE WHOLE AGAIN', 3.4);

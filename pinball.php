@@ -148,6 +148,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 
 			<div class="pb-field">
 				<canvas id="pb-canvas"></canvas>
+				<div class="pb-eye" id="pb-eye" hidden>
+					<video id="pb-eye-v" playsinline preload="auto"></video>
+					<span class="pb-eye-skip">TAP TO SKIP</span>
+				</div>
 				<div class="pb-over" id="pb-over" hidden>
 					<div class="pb-over-card">
 						<h2 id="pb-over-t">GAME OVER</h2>
@@ -367,6 +371,11 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 #pb-canvas { display:block; width:100%; height:auto; aspect-ratio:192 / 288; touch-action:none;
   image-rendering: pixelated; image-rendering: -moz-crisp-edges; }
 
+.pb-eye { position:absolute; inset:0; z-index:2; background:#000; cursor:pointer; }
+.pb-eye[hidden] { display:none !important; }
+.pb-eye video { width:100%; height:100%; object-fit:contain; display:block; }
+.pb-eye-skip { position:absolute; right:8px; bottom:6px; font:.56rem/1 'Courier New',monospace;
+  letter-spacing:.08em; color:#c9bca8; opacity:.6; }
 .pb-over { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   background:rgba(5,8,12,.82); }
 .pb-over[hidden] { display:none !important; }
@@ -1341,6 +1350,49 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 	var $final = document.getElementById('pb-final');
 	var $time  = document.getElementById('pb-time');
 
+	/*
+	 * THE EYE. After the Queen falls, the table plays one short clip and
+	 * then returns the balls to the Warden as it always has. The table is
+	 * held for the clip (game.cutscene gates the frame loop), so nothing
+	 * moves under it. Any tap or key skips it, and a clip that will not
+	 * load ends at once rather than leaving the table frozen.
+	 */
+	var EYE_SRC = 'images/sarcophagus/eyeball.mp4';
+	var $eye  = document.getElementById('pb-eye');
+	var $eyeV = document.getElementById('pb-eye-v');
+	function eyeKey(e) {
+		if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+			e.preventDefault();
+			eyeEnd();
+		}
+	}
+	function eyeEnd() {
+		if ($eye.hidden) return;
+		$eyeV.pause();
+		$eyeV.onended = null;
+		$eyeV.onerror = null;
+		$eyeV.removeAttribute('src');
+		$eyeV.load();
+		$eye.hidden = true;
+		game.cutscene = false;
+		document.removeEventListener('keydown', eyeKey);
+	}
+	function eyePlay() {
+		game.cutscene = true;
+		$eye.hidden = false;
+		$eyeV.onended = eyeEnd;
+		$eyeV.onerror = eyeEnd;
+		$eyeV.src = EYE_SRC;
+		document.addEventListener('keydown', eyeKey);
+		var p = $eyeV.play();
+		if (p && p.catch) p.catch(function () {
+			$eyeV.muted = true;
+			var q = $eyeV.play();
+			if (q && q.catch) q.catch(eyeEnd);
+		});
+	}
+	$eye.addEventListener('click', eyeEnd);
+
 	/* mm:ss, or h:mm:ss once a game runs past the hour -- which they now
 	   do. The same shape sarcophagusDuration() prints on the board and in
 	   the Discord post, so one game never reads two ways. */
@@ -1399,6 +1451,10 @@ $pb_admin = (isset($_SESSION['userData']['user_id'])
 			for (si = 0; si < skullCells.length; si++) {
 				skullCells[si].className = (sig.charAt(si) === '1') ? 'on' : '';
 			}
+		}
+		if (game.eyeball) {
+			game.eyeball = false;
+			eyePlay();
 		}
 		if (game.over && $over.hidden) {
 			$over.hidden = false;

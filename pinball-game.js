@@ -3968,7 +3968,7 @@ function run(game, view) {
     if (!(dt > 0)) return;
     if (dt > 0.1) dt = 0.1;                       /* a stall must not teleport */
     try {
-      if (!held) { game.tick(dt); view.track(dt); }
+      if (!held && !game.cutscene) { game.tick(dt); view.track(dt); }
       view.draw();
     } catch (e) {
       if (!told) {
