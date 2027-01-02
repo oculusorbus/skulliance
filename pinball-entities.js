@@ -91,6 +91,9 @@ var NUDGE_BUDGET = 1.5;      /* u/s of accumulated delta-v */
    speed that closes between the two, this much comes back; the rest is
    lost to the impact. */
 var BOUNCE_E = 0.5;
+/* The least a heavy hit sends the ball off at, per unit of weight. A ball
+   that is already leaving faster than that keeps its speed. */
+var BOUNCE_MIN = 2.5;
 var NUDGE_DECAY  = 2.6;      /* budget recovered per second */
 
 function isMobile() {
@@ -271,11 +274,12 @@ Pinball.prototype.stepBullets = function (dt) {
       if (w > 1) {
         var nx = p.x - b.x, ny = p.y - b.y, nl = Math.hypot(nx, ny) || 1;
         nx /= nl; ny /= nl;
+        var vn = v.x * nx + v.y * ny;
         var closing = (b.vx - v.x) * nx + (b.vy - v.y) * ny;
-        if (closing > 0) {
-          var bounce = (1 + BOUNCE_E) * closing * w / (1 + w);
-          ball.setLinearVelocity(Vec2(v.x + nx * bounce, v.y + ny * bounce));
-        }
+        var out = vn + (1 + BOUNCE_E) * Math.max(closing, 0) * w / (1 + w);
+        out = Math.max(out, BOUNCE_MIN * w);
+        var dv = out - vn;
+        ball.setLinearVelocity(Vec2(v.x + nx * dv, v.y + ny * dv));
       } else {
         var spent = ball._nudge || 0;
         var budget = this.nudgeBudget || NUDGE_BUDGET;

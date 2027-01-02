@@ -2861,9 +2861,17 @@ View.prototype.drawQueen = function () {
       if (!bu.live || bu.deck !== T2.ROOM_QUEEN) continue;
       var wim = A.weapon(bu.kind);
       if (!wim) continue;
-      /* Spun by how far it has flown, so a slow orb turns lazily and a
-         shuriken is a blur -- the speed is readable off the spin. */
-      stamp(wim, bu.x, bu.y, bu.r * 2.6, 1, bu.t * (6 + bu.kind * 3));
+      /* Every weapon is drawn the same width, about twice the ball, with an
+         ember halo behind it: the ball is the only plain chrome on the table,
+         so the eye finds it without sorting a weapon from it. The spin still
+         says how fast each one is going. */
+      var wxp = self.px(bu.x), wyp = self.py(bu.y), hr = 0.30 * PPU;
+      var hg = ctx.createRadialGradient(wxp, wyp, 0, wxp, wyp, hr);
+      hg.addColorStop(0, 'rgba(214,78,34,0.55)');
+      hg.addColorStop(1, 'rgba(214,78,34,0)');
+      ctx.save(); ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(wxp, wyp, hr, 0, 7); ctx.fill(); ctx.restore();
+      stamp(wim, bu.x, bu.y, 0.48, 1, bu.t * (6 + bu.kind * 3));
     }
   }
 
