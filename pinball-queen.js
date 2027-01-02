@@ -535,6 +535,28 @@ Pinball.prototype.qnServe = function () {
   if (T.ROOM_QUEEN > this.bestFloor) this.bestFloor = T.ROOM_QUEEN;
 };
 
+/*
+ * THE FIGHT ENDS WHEN THE COURT IS HEADLESS. Her exit only closes the
+ * room while a court member still has its head; until then she gets up
+ * and the whole fight starts again with the lives that are left. Nothing
+ * is refilled, so each rematch is paid for in balls.
+ */
+Pinball.prototype.qnCourtWhole = function () {
+  var c = this.qn.court;
+  for (var i = 0; i < c.length; i++) if (!c[i].headOff) return true;
+  return false;
+};
+
+Pinball.prototype.qnRise = function () {
+  var s = this.qn;
+  s.phase = 'fade';
+  s.t = this.QN_FADE;
+  s.plate = 0; s.core = 0; s.head = 0; s.headOff = false;
+  s.rage = 0; s.neck = 0; s.headFly = null; s.lit = 0; s.litSoft = 0;
+  s.bodyShake = 0; s.sag = 0;
+  this.talk('SHE RISES', 2.4);
+};
+
 Pinball.prototype.endQueen = function (won) {
   if (!this.qn) return;
   this.nudgeBudget = 0;               /* back to the table's own */
@@ -1082,7 +1104,9 @@ Pinball.prototype.stepQueen = function (dt) {
     s.t -= dt;
     var wk = 1 - Math.max(0, s.t) / this.QN_WIN;
     this.shake = Math.max(this.shake, 8 + 34 * wk * wk);
-    if (s.t <= 0) this.endQueen(true);
+    if (s.t <= 0) {
+      if (this.qnCourtWhole()) this.qnRise(); else this.endQueen(true);
+    }
     return;
   }
 
