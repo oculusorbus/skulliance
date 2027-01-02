@@ -1251,24 +1251,12 @@ Table.prototype.buildUpper = function (deck) {
      */
     this.chain([Vec2(W - LANE_IN, yBot), Vec2(W - LANE_IN, 2.80)], MAT.wall, 'shooter');
     /*
-     * THE LANE FLOOR IS NOT THE CABINET FLOOR. "Ball is off center and
-     * needs to move to between the bottom of the pipes."
-     *
-     * It was at yBot, the bottom edge of the whole cabinet, so a ball
-     * waiting on the plunger rested at -0.565 -- buffer row 1121, two
-     * ball-widths below the painted pipe ends at 1070 and sitting in
-     * the apron's shadow instead of in the channel the art draws for
-     * it. The painting puts the shooter's seat right under those two
-     * rounded ends. -0.45 landed it on row 1089, which is BELOW them
-     * rather than between them -- close enough to look deliberate and
-     * not close enough to be right. -0.23 seats it at row 1062, in
-     * the notch the two ends make.
-     *
-     * It costs 0.47 off a 3.5 lane, which the plunge does not notice:
-     * measured after the change the ball still clears the dome and
-     * comes down the far side on a full-power launch.
+     * THE LANE FLOOR IS NOT THE CABINET FLOOR. It sits at the lower edge of
+     * the right-hand pipe in the painting, so a ball waiting on the plunger
+     * rests against that edge rather than floating above it. It used to sit
+     * at yBot, the bottom of the whole cabinet, well below the pipes.
      */
-    this.chain([Vec2(W, -0.23), Vec2(W - LANE_IN, -0.23)], MAT.wall, 'lane-floor');
+    this.chain([Vec2(W, -0.45), Vec2(W - LANE_IN, -0.45)], MAT.wall, 'lane-floor');
   }
 
   this.spire(deck, top, S);
